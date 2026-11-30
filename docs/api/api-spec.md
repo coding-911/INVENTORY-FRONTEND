@@ -161,8 +161,9 @@
 | 항목 | 규칙 (2026-11-23 결정) |
 |---|---|
 | 페이지 번호 | **1부터** (`page=1`이 첫 페이지). Spring은 기본이 0부터라 설정으로 맞춘다(`spring.data.web.pageable.one-indexed-parameters=true`) |
-| 한 페이지 건수 | `size` 기본 50, 최대 200 |
+| 한 페이지 건수 | `size` 기본 50, 최대 200 (200보다 크면 200으로 본다) |
 | 정렬 | `sort=businessDate,desc` 형식, 여러 개 가능 |
+| 정렬 항목 | API마다 정한 항목만 받는다(API 목록의 행에 적는다). 그 밖의 항목이면 400 `VALIDATION_FAILED`(`errors[].field`=`sort`, `code`=`NOT_SORTABLE`). 값이 같은 행은 id 순으로 이어 정렬해 페이지 사이에 겹치거나 빠지는 행이 없게 한다. 빈 값(null)은 오름차순·내림차순 모두 뒤에 둔다 |
 | 검색 조건 | 쿼리 파라미터 camelCase(`productId`, `businessDateFrom`, `businessDateTo`). 여러 값은 반복(`status=CONFIRMED&status=COMPLETED`) |
 | 응답 | `data: { items, page, size, totalCount }`. `page`도 1부터 |
 
@@ -316,7 +317,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Me` | id, loginId, name, role{id, code, name}, permissions[권한 코드, 역할의 권한], mustChangePassword (2026-11-26 roles[] → role) |
-| `User` | id, loginId, name, email, isActive, role{id, code, name}, lastLoginAt, createdAt, updatedAt, version (2026-11-26 roles[]·permissions[] → role) |
+| `User` | id, loginId, name, email, isActive, role{id, code, name}, mustChangePassword, lastLoginAt, createdAt, updatedAt, version (2026-11-26 roles[]·permissions[] → role) |
 | `Role` | id, code, name, description, permissions[권한 코드], createdAt, updatedAt, version (2026-11-26) |
 | `Permission` | code, name, description (2026-11-26) |
 | `Product` | id, itemCode, productName, modelName, category{id, code, name}, manufacturer, componentRole, specification, unit, serialManaged, isActive, hasHistory, note, createdAt, updatedAt, version. `hasHistory`는 처리 이력이 있는지(삭제·Item Code 변경·시리얼 관리 변경 가능 여부를 화면이 미리 알기 위함) |
