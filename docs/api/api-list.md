@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고), "대상별"은 권한 매트릭스 3.5절이다. 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 > ⚠️ 확정 전인 행: 제품 수정. 이력 있는 제품의 시리얼 관리 여부 변경을 일단 막아 둔 상태다(`PRODUCT_SERIAL_LOCKED`, 가이드 A3). 행에 적힌 대로 구현하면 된다.
 
@@ -141,6 +141,7 @@ API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | loan | 대차 문서 하나 (정산·변경 이력 포함) | GET | `/api/v1/loan/{id}` | 모두 | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e5810f92dff346ed5689b9) |
 | loan | 대차 문서 수정 | PATCH | `/api/v1/loan/{id}` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5818fab32c5963ecec1df) |
 | loan | 대차 문서 삭제 | DELETE | `/api/v1/loan/{id}` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581e39133d539c6182c21) |
+| loan | 대차 문서 복구 | POST | `/api/v1/loan/{id}/restore` | `STOCK_OPERATE` |  |  | INV-54 | [열기](https://app.notion.com/p/42ab82ca31e581c5b7a0f642dc7ecc57) |
 | loan | 대차 기한 바꾸기 | POST | `/api/v1/loan/{id}/due-date` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58158b3e5c5a4c6b12ecc) |
 | loan | 대여 출고 | POST | `/api/v1/loan/{id}/issue` | `STOCK_OPERATE` |  | ✓ | INV-35 | [열기](https://app.notion.com/p/421b82ca31e58171ac2cf8bb3c17789f) |
 | loan | 차입 받기 (차입 입고·직접 임시 설치) | POST | `/api/v1/loan/{id}/receive` | `STOCK_OPERATE` |  | ✓ | INV-40 | [열기](https://app.notion.com/p/421b82ca31e581438e74ea880414b3c8) |
@@ -157,8 +158,7 @@ API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 거래 품목 잔량 마감 | POST | `/api/v1/project/trade-document/{id}/line/{lineId}/close` | `CLOSING` |  | ✓ | INV-28 | [열기](https://app.notion.com/p/421b82ca31e581d3bb1bc8540a02a6f5) |
 | project | 매입·매출 비교 | GET | `/api/v1/project/{id}/purchase-sales-comparison` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58167a077ff0107ad77ab) |
 | project | 한쪽에만 있는 품목 반대쪽으로 복사 | POST | `/api/v1/project/{id}/purchase-sales-comparison/copy-line` | `DOCUMENT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) |
-| trash | 삭제 목록 | GET | `/api/v1/trash` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f89f95e9a802cbf770) |
-| trash | 삭제한 것 복구 | POST | `/api/v1/trash/{entityType}/{id}/restore` | 삭제와 같은 권한 (권한 매트릭스 3.5) |  |  | INV-31 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
+| project | 거래 문서 복구 | POST | `/api/v1/project/trade-document/{id}/restore` | `DOCUMENT_MANAGE` |  |  | INV-31, INV-54 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
 
 ## 4단계 (15개)
 
