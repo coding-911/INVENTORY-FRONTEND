@@ -12,13 +12,13 @@
 ### 1.1 경로
 
 - 형식은 `/api/v1/{모듈}/{리소스}`, 리소스는 **단수형**, kebab-case다 (2026-11-23 결정).
-- 모듈의 대표 리소스는 모듈 경로 자체를 쓴다. 예: 제품 목록 `/api/v1/product`, 제품 하나 `/api/v1/product/{id}`, 품목군 `/api/v1/product/category`. ID는 UUID라 하위 리소스 이름과 헷갈리지 않는다(2026-11-23 숫자 → UUID, 1.13절).
+- 모듈의 대표 리소스는 모듈 경로 자체를 쓴다. 예: 제품 목록 `/api/v1/product`, 제품 상세 `/api/v1/product/{id}`, 품목군 `/api/v1/product/category`. ID는 UUID라 하위 리소스 이름과 헷갈리지 않는다(2026-11-23 숫자 → UUID, 1.13절).
 - 모듈 경로: user, product, warehouse, partner, inventory, equipment, project, allocation, delivery, loan, cost, dashboard, importing, admin(승인·확인 대기함, 알림, 정합성 점검 결과, 2026-11-23 추가). common 모듈은 API가 없고 중복 요청 키 테이블만 갖는다 ([디렉토리 구조](https://app.notion.com/p/408b82ca31e5802da847f03723e75a89) 3절).
 
 | 구분 | 메서드 | 경로 예 |
 |---|---|---|
 | 목록 조회 | GET | `/api/v1/product` |
-| 하나 조회 | GET | `/api/v1/product/{id}` |
+| 상세 조회 | GET | `/api/v1/product/{id}` |
 | 등록 | POST | `/api/v1/product` |
 | 수정 (바꾸는 항목만 보냄) | PATCH | `/api/v1/product/{id}` |
 | 삭제 (소프트 삭제) | DELETE | `/api/v1/project/trade-document/{id}` |
@@ -180,8 +180,8 @@
 
 ### 1.9 등록·수정·삭제 (2026-11-23 결정)
 
-- 사용자가 등록하는 모든 리소스에 목록·하나 조회·등록·수정·삭제 API를 둔다. 예외: 권한은 코드가 검사하므로 조회만(역할은 2026-11-26부터 만들기·수정·삭제 가능, 관리자 역할은 고정), 통화는 금액 기록이 참조하므로 삭제 없음.
-- **삭제는 소프트 삭제**다(`deleted_at`, `deleted_by`). 삭제하면 목록·선택에서 사라지고 되돌리지 않는다. 다시 쓸 수 있어야 하는 것은 삭제하지 않고 사용 중지한다. 예외로 입력이 많은 거래 문서와 대차 문서는 복구할 수 있다(`POST /api/v1/project/trade-document/{id}/restore`, `POST /api/v1/loan/{id}/restore`, PRJ-05). 복구할 문서는 목록의 `deleted=true`로 고르고, 하나 조회는 삭제된 문서도 돌려준다(`deletedAt`·`deletedBy`를 채움). 문서는 지운 거래처·제품을 가리킨 채 되살아난다. 지운 거래처·제품은 사용 중지한 것과 같이 새 처리에 쓸 수 없다.
+- 사용자가 등록하는 모든 리소스에 목록·상세 조회·등록·수정·삭제 API를 둔다. 예외: 권한은 코드가 검사하므로 조회만(역할은 2026-11-26부터 만들기·수정·삭제 가능, 관리자 역할은 고정), 통화는 금액 기록이 참조하므로 삭제 없음.
+- **삭제는 소프트 삭제**다(`deleted_at`, `deleted_by`). 삭제하면 목록·선택에서 사라지고 되돌리지 않는다. 다시 쓸 수 있어야 하는 것은 삭제하지 않고 사용 중지한다. 예외로 입력이 많은 거래 문서와 대차 문서는 복구할 수 있다(`POST /api/v1/project/trade-document/{id}/restore`, `POST /api/v1/loan/{id}/restore`, PRJ-05). 복구할 문서는 목록의 `deleted=true`로 고르고, 상세 조회는 삭제된 문서도 돌려준다(`deletedAt`·`deletedBy`를 채움). 문서는 지운 거래처·제품을 가리킨 채 되살아난다. 지운 거래처·제품은 사용 중지한 것과 같이 새 처리에 쓸 수 없다.
 - **이력이 있으면 삭제할 수 없다.** 더 안 쓰는 것은 사용 중지(`isActive: false`)한다. 사용 중지한 것은 목록에 보이고 다시 켤 수 있다. 삭제는 잘못 만든 것을 지울 때 쓴다 (확정 사항 #78과 같은 원칙).
 - 코드·번호(Item Code, 품목군 코드, 묶음 코드, 창고 코드, 위치 코드, 사업자등록번호, 로그인 ID, 역할 코드·이름, 거래처별 거래 문서번호)는 삭제된 것과도 겹치면 안 된다. 지운 것의 코드·번호는 다시 쓰지 못한다. 겹친 것이 지운 문서면 그 문서를 복구해서 쓴다.
 - 운영 제한은 최대한 열어 둔다 (2026-11-23): 로그인 실패 잠금 없음, 품목군 코드 변경 가능, 재고가 남은 위치도 사용 중지 가능. 데이터가 틀어지는 변경(이력 있는 위치의 유형·창고·상대 업체, 통화 코드·소수 자리, 이력 있는 제품의 시리얼 관리 여부), 로그인 ID 변경, 마지막 관리자 보호만 막는다. 로그인 ID는 한번 정하면 관리자도 본인도 바꿀 수 없다(계정 수정 API가 받지 않는다).
@@ -324,7 +324,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `Currency` | code, name, minorUnit(소수 자리), isActive |
 | `Warehouse` | id, warehouseCode, warehouseName, address, isActive, note, createdAt, updatedAt, version |
 | `Location` | id, locationCode, locationName, locationType(`INTERNAL`·`REPAIR`·`LOAN_OUT`·`CUSTOMER_SITE`), warehouse{id, warehouseCode, warehouseName} 또는 null, partner{id, partnerName} 또는 null, zone, rack, shelf, isActive, hasHistory, note, createdAt, updatedAt, version |
-| `Partner` | id, partnerName, businessRegNo, address, phone, roles[`CUSTOMER`·`SUPPLIER`], isActive, note, primaryContact(`Contact` 또는 null), createdAt, updatedAt, version. 하나 조회에서는 contacts[`Contact`]도 넣는다 |
+| `Partner` | id, partnerName, businessRegNo, address, phone, roles[`CUSTOMER`·`SUPPLIER`], isActive, note, primaryContact(`Contact` 또는 null), createdAt, updatedAt, version. 상세 조회에서는 contacts[`Contact`]도 넣는다 |
 | `Contact` | id, name, department, position, phone, email, isPrimary, version |
 
 **2단계 객체** (2026-11-23)
@@ -335,12 +335,12 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`], createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), route(`WAREHOUSE`·`DIRECT`), note, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity |
-| `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (하나 조회에서만), reversedBy[{transactionId, lineNo}] |
+| `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}] |
 | `LedgerLine` | id, lineNo, product, location, stockCondition, ownerType, ownerPartner, quantityDelta, equipment{id, serialNo} 또는 null, pairId, tradeLineId, reversalOfEntryId, itemCodeSnapshot, productNameSnapshot, note |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, warranty{status, startDate, endDate} 또는 null, version |
 | `EquipmentEvent` | id, eventType, businessDate, fromStatus, toStatus, fromLocation, toLocation, oldValue, newValue, source{type, id}, ledgerEntryId, note, createdBy{id, name}, createdAt |
-| `StockCount` | id, countNo, scopeType(`LOCATION`·`PRODUCT`), scopes[{locationId, productId}], baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy, approvedAt, adjustmentTransactionId, note, lines[{id, product, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity, difference, recounted, serials[{serialNo, equipmentId, result}]}] (하나 조회에서만), version |
-| `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion, events[{action, reason, actedBy, actedAt}] (하나 조회에서만) |
+| `StockCount` | id, countNo, scopeType(`LOCATION`·`PRODUCT`), scopes[{locationId, productId}], baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy, approvedAt, adjustmentTransactionId, note, lines[{id, product, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity, difference, recounted, serials[{serialNo, equipmentId, result}]}] (상세 조회에서만), version |
+| `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion, events[{action, reason, actedBy, actedAt}] (상세 조회에서만) |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status, summary, requestedBy{id, name}, requestedAt, decidedBy, decidedAt, decisionReason, version |
 | `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt |
 | `IntegrityResult` | id, checkCode, targetType, targetKey, detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt |
@@ -349,10 +349,10 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 
 | 객체 | 필드 |
 |---|---|
-| `Bundle` | id, bundleCode, bundleName, isActive, components[{product, quantityPerSet}], note, hasHistory(하나 조회), version |
-| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](하나 조회), version |
-| `Delivery` | id, deliveryNo, project, salesDocument, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status, transactionId, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine, purchaseLine, loanLine, equipment}], returns[](하나 조회) |
-| `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](하나 조회), note, deletedAt·deletedBy(삭제된 문서만), version |
+| `Bundle` | id, bundleCode, bundleName, isActive, components[{product, quantityPerSet}], note, hasHistory(상세 조회), version |
+| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](상세 조회), version |
+| `Delivery` | id, deliveryNo, project, salesDocument, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status, transactionId, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine, purchaseLine, loanLine, equipment}], returns[](상세 조회) |
+| `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](상세 조회), note, deletedAt·deletedBy(삭제된 문서만), version |
 | `ChangeHistory` | targetType, targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |
 
 **4단계 객체** (2026-11-23)
@@ -362,7 +362,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `LinePrice` | tradeLineId, unitPrice, currency, exchangeRate, exchangeRateDate, unitPriceKrw, amountKrw, taxType |
 | `ExtraCost` | id, project, costType(`SHIPPING`·`INSTALL`·`RENTAL`·`OTHER`), amount, currency, exchangeRate, exchangeRateDate, amountKrw, costDate, tradeDocument, loanDocument, note, version |
 | `ProjectMargin` | planned{salesKrw, costKrw, extraCostKrw, marginKrw, marginRate}, actual{…}, warnings[], products[{product, purchase, sales, actualCost{basis, unknownQuantity}, marginKrw}] |
-| `Warranty` | equipment{id, serialNo, product, status, deliveredPartner, project}, status(`CONFIRMED`·`UNKNOWN`), startDate, endDate, basis(`DELIVERY`·`MANUFACTURER`·`PURCHASE`·`MANUAL`), inheritedFrom{equipmentId, serialNo}, note, changes[](하나 조회), version |
+| `Warranty` | equipment{id, serialNo, product, status, deliveredPartner, project}, status(`CONFIRMED`·`UNKNOWN`), startDate, endDate, basis(`DELIVERY`·`MANUFACTURER`·`PURCHASE`·`MANUAL`), inheritedFrom{equipmentId, serialNo}, note, changes[](상세 조회), version |
 | `CostChange` | targetType(`LINE_PRICE`·`EXTRA_COST`·`LOAN_FEE`·`OPENING_COST`), targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |
 | `Attachment` (5단계) | id, target{type, id, label}, originalName, contentType(`application/pdf`·`image/jpeg`·`image/png`), sizeBytes, uploadedBy{id, name}, uploadedAt, note, canOpen(요청자가 열 수 있는지). 위치 키·해시는 응답에 넣지 않는다 |
 | `Home` | projectCounts{purchase, sales, preOrder}, categories[{category, warehouseQuantity, availableQuantity}], pendingReviewCount |
