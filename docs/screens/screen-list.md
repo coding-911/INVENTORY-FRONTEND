@@ -159,7 +159,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | S-93 | **통화 관리** | 통화를 추가하고 켜고 끈다 | `MASTER_MANAGE` | [통화 목록](https://app.notion.com/p/421b82ca31e581319c6af94efb6c80a4) `GET` · 모두<br>[통화 추가](https://app.notion.com/p/421b82ca31e5814eac28c515d8557d38) `POST` · `MASTER_MANAGE`<br>[통화 수정 (이름·켜기·끄기)](https://app.notion.com/p/421b82ca31e5812b862fdce833d06dcc) `PATCH` · `MASTER_MANAGE` | O3, K4 | 지금은 원화만 쓴다. 외화를 켜면 거래 문서에 통화·환율 칸이 보인다(K4) |
 | S-94 | **변경 이력** | 문서·배정·장비·보증·마감을 누가 언제 바꿨는지 찾는다 | `AUDIT_VIEW` | [변경 이력 조회 (통합)](https://app.notion.com/p/421b82ca31e581b5b05ffd2fa61314b6) `GET` · `AUDIT_VIEW` | O4 |  |
 | S-95 | **정합성 점검** | 매일 점검 결과를 보고 지금 다시 돌린다 | `AUDIT_VIEW` | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) `GET` · `AUDIT_VIEW`<br>[정합성 점검 지금 실행](https://app.notion.com/p/421b82ca31e581ac8236c41f39c1754e) `POST` · `AUDIT_VIEW` | O5 |  |
-| S-96 | **삭제된 거래 문서** | 지운 거래 문서를 보고 되살린다 | 모두 | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 (`deleted=true`)<br>[거래 문서 복구](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) `POST` · `DOCUMENT_MANAGE` | B9, UI-01 | 되살릴 수 있는 것은 거래 문서뿐이다. 기준 정보·첨부·부대비용은 지우면 되돌리지 않는다. 같은 거래처에 같은 문서번호가 생겼으면 복구할 수 없다(`DOCUMENT_NO_DUPLICATE`) |
+| S-96 | **삭제된 문서** | 지운 거래 문서·대차 문서를 보고 되살린다 | 모두 | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 (`deleted=true`)<br>[거래 문서 하나 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) `GET` · 모두<br>[거래 문서 복구](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) `POST` · `DOCUMENT_MANAGE`<br>[대차 문서 목록 (기한 지난 목록 포함)](https://app.notion.com/p/421b82ca31e58186b438e10754c19349) `GET` · 모두 (`deleted=true`)<br>[대차 문서 하나 (정산·변경 이력 포함)](https://app.notion.com/p/421b82ca31e5810f92dff346ed5689b9) `GET` · 모두<br>[대차 문서 복구](https://app.notion.com/p/42ab82ca31e581c5b7a0f642dc7ecc57) `POST` · `STOCK_OPERATE` | B9, UI-01 | 되살릴 수 있는 것은 입력이 많은 거래 문서·대차 문서다. 기준 정보·첨부·부대비용은 지우면 되돌리지 않는다. 문서는 지운 거래처·제품을 가리킨 채 되살아나고, 문서번호는 삭제된 문서와도 겹치지 않아 번호 때문에 막히지 않는다 |
 | S-97 | **역할 관리** | 역할(권한 묶음)을 만들고 이름·설명·권한을 고치고 지운다 | `USER_MANAGE` | [역할 목록](https://app.notion.com/p/421b82ca31e581eda913d6ec29659923) `GET` · 모두<br>[역할 하나](https://app.notion.com/p/424b82ca31e581c9aceccbaddb5357cb) `GET` · 모두<br>[권한 목록](https://app.notion.com/p/424b82ca31e581efa2ebf99c147804ff) `GET` · 모두<br>[역할 만들기](https://app.notion.com/p/424b82ca31e581f4b5aaea20e692c8bd) `POST` · `USER_MANAGE`<br>[역할 수정 (이름·설명·권한)](https://app.notion.com/p/424b82ca31e581d1a006d990ed15cd08) `PATCH` · `USER_MANAGE`<br>[역할 삭제](https://app.notion.com/p/424b82ca31e581f3ab81d321880c2f41) `DELETE` · `USER_MANAGE` | O2, 권한 매트릭스 1.5·1.6 | 관리자 역할(ADMIN)은 고치거나 지울 수 없다(R1, ROLE_LOCKED). `COST_EDIT`을 고르면 `COST_VIEW`도 골라야 한다(R3). 그 역할인 계정이 있으면 지울 수 없다(R4). 권한을 바꾸면 다음 요청부터 적용된다(R5) |
 
 ## 16. 화면이 없는 가이드와 확인할 것
@@ -266,7 +266,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | project | [프로젝트 만들기](https://app.notion.com/p/421b82ca31e58101af6ef5116ba4774b) | `POST` `/api/v1/project` | `DOCUMENT_MANAGE` | S-30 |
 | project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-31, S-32, S-41, S-96 |
 | project | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) | `POST` `/api/v1/project/trade-document` | `DOCUMENT_MANAGE` | S-33 |
-| project | [거래 문서 하나 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) | `GET` `/api/v1/project/trade-document/{id}` | 모두 | S-34 |
+| project | [거래 문서 하나 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) | `GET` `/api/v1/project/trade-document/{id}` | 모두 | S-34, S-96 |
 | project | [거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) | `PATCH` `/api/v1/project/trade-document/{id}` | `DOCUMENT_MANAGE` | S-33 |
 | project | [거래 문서 삭제](https://app.notion.com/p/421b82ca31e581568b52fbd2dca1b6a3) | `DELETE` `/api/v1/project/trade-document/{id}` | `DOCUMENT_MANAGE` | S-34 |
 | project | [거래 문서 확정](https://app.notion.com/p/421b82ca31e5816d8ce4dd96de2462a8) | `POST` `/api/v1/project/trade-document/{id}/confirm` | `DOCUMENT_MANAGE` | S-34 |
@@ -293,11 +293,12 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [폐기 요청](https://app.notion.com/p/421b82ca31e5813cadfdff45a160fa40) | `POST` `/api/v1/inventory/disposal` | `STOCK_OPERATE` | S-68 |
 | inventory | [수리 받기 (다른 시리얼 포함)](https://app.notion.com/p/421b82ca31e581119c90e765e4a4a566) | `POST` `/api/v1/inventory/repair-in` | `STOCK_OPERATE` | S-66 |
 | inventory | [수리 보내기](https://app.notion.com/p/421b82ca31e581a891ead2f9411a2435) | `POST` `/api/v1/inventory/repair-out` | `STOCK_OPERATE` | S-66 |
-| loan | [대차 문서 목록 (기한 지난 목록 포함)](https://app.notion.com/p/421b82ca31e58186b438e10754c19349) | `GET` `/api/v1/loan` | 모두 | S-70 |
+| loan | [대차 문서 목록 (기한 지난 목록 포함)](https://app.notion.com/p/421b82ca31e58186b438e10754c19349) | `GET` `/api/v1/loan` | 모두 | S-70, S-96 |
 | loan | [대차 문서 만들기 (차입·대여)](https://app.notion.com/p/421b82ca31e581b6b316feca2f7d6de9) | `POST` `/api/v1/loan` | `STOCK_OPERATE` | S-71 |
-| loan | [대차 문서 하나 (정산·변경 이력 포함)](https://app.notion.com/p/421b82ca31e5810f92dff346ed5689b9) | `GET` `/api/v1/loan/{id}` | 모두 | S-72 |
+| loan | [대차 문서 하나 (정산·변경 이력 포함)](https://app.notion.com/p/421b82ca31e5810f92dff346ed5689b9) | `GET` `/api/v1/loan/{id}` | 모두 | S-72, S-96 |
 | loan | [대차 문서 수정](https://app.notion.com/p/421b82ca31e5818fab32c5963ecec1df) | `PATCH` `/api/v1/loan/{id}` | `STOCK_OPERATE` | S-71 |
 | loan | [대차 문서 삭제](https://app.notion.com/p/421b82ca31e581e39133d539c6182c21) | `DELETE` `/api/v1/loan/{id}` | `STOCK_OPERATE` | S-72 |
+| loan | [대차 문서 복구](https://app.notion.com/p/42ab82ca31e581c5b7a0f642dc7ecc57) | `POST` `/api/v1/loan/{id}/restore` | `STOCK_OPERATE` | S-96 |
 | loan | [대차 기한 바꾸기](https://app.notion.com/p/421b82ca31e58158b3e5c5a4c6b12ecc) | `POST` `/api/v1/loan/{id}/due-date` | `STOCK_OPERATE` | S-72 |
 | loan | [대여 출고](https://app.notion.com/p/421b82ca31e58171ac2cf8bb3c17789f) | `POST` `/api/v1/loan/{id}/issue` | `STOCK_OPERATE` | S-72 |
 | loan | [차입 받기 (차입 입고·직접 임시 설치)](https://app.notion.com/p/421b82ca31e581438e74ea880414b3c8) | `POST` `/api/v1/loan/{id}/receive` | `STOCK_OPERATE` | S-72 |
