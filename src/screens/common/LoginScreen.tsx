@@ -52,7 +52,7 @@ export function LoginScreen() {
   return (
     <Box sx={{ maxWidth: 360, mx: "auto", mt: 12 }}>
       <Typography variant="h5" component="h1" gutterBottom>
-        자산관리 로그인
+        재고관리 로그인
       </Typography>
       <Stack
         component="form"

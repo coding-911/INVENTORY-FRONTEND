@@ -12,7 +12,7 @@ export const routes: RouteObject[] = [
     element: <AppLayout />,
     children: [
       // 홈(S-10)을 만들기 전까지 빈 첫 화면을 둔다.
-      { index: true, element: <Typography>자산관리</Typography> },
+      { index: true, element: <Typography>재고관리</Typography> },
       { id: "S-02", path: PASSWORD_PATH, element: <PasswordScreen /> },
     ],
   },
