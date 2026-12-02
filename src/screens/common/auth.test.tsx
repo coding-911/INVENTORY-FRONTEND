@@ -1,0 +1,268 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김입력",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000aa", code: "OPERATOR_BASIC", name: "입력자" },
+  permissions: ["STOCK_OPERATE"],
+  mustChangePassword: false,
+};
+
+const ok = (data: unknown) => HttpResponse.json({ status: 200, code: "OK", message: "", data });
+const fail = (status: number, code: string, errors?: unknown[]) =>
+  HttpResponse.json(
+    { status, code, message: "서버 문구", data: errors ? { errors } : null },
+    { status },
+  );
+
+/** 로그인 상태. null이면 로그인 전. */
+let session: typeof ME | null = null;
+let lastBody: unknown;
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => (session ? ok(session) : fail(401, "UNAUTHENTICATED"))),
+  http.post("*/api/v1/user/logout", () => {
+    session = null;
+    return ok(null);
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  session = null;
+  lastBody = undefined;
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+async function fillLogin(loginId: string, password: string) {
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("아이디"), loginId);
+  await user.type(screen.getByLabelText("비밀번호"), password);
+  await user.click(screen.getByRole("button", { name: "로그인" }));
+}
+
+describe("S-01 로그인", () => {
+  it("로그인하지 않았으면 로그인 화면으로 보낸다", async () => {
+    const router = open("/");
+
+    expect(await screen.findByRole("heading", { name: "자산관리 로그인" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("로그인하면 첫 화면으로 가고 이름과 로그아웃이 보인다", async () => {
+    server.use(
+      http.post("*/api/v1/user/login", async ({ request }) => {
+        lastBody = await request.json();
+        session = ME;
+        return ok(ME);
+      }),
+    );
+    const router = open("/login");
+
+    await fillLogin("kim", "1234");
+
+    expect(await screen.findByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "김입력" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(lastBody).toEqual({ loginId: "kim", password: "1234" });
+  });
+
+  it("아이디·비밀번호가 틀리면 오류 문구를 보여 준다", async () => {
+    server.use(http.post("*/api/v1/user/login", () => fail(401, "LOGIN_FAILED")));
+    open("/login");
+
+    await fillLogin("kim", "x");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "아이디 또는 비밀번호가 맞지 않습니다",
+    );
+  });
+
+  it("사용 중지된 계정이면 그 문구를 보여 준다", async () => {
+    server.use(http.post("*/api/v1/user/login", () => fail(403, "ACCOUNT_INACTIVE")));
+    open("/login");
+
+    await fillLogin("kim", "1234");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("사용 중지된 계정입니다");
+  });
+
+  it("빈 칸이면 요청하지 않는다", async () => {
+    open("/login");
+
+    await userEvent.click(await screen.findByRole("button", { name: "로그인" }));
+
+    expect(await screen.findByText("아이디를 넣어 주세요")).toBeInTheDocument();
+    expect(screen.getByText("비밀번호를 넣어 주세요")).toBeInTheDocument();
+  });
+
+  it("로그아웃하면 로그인 화면으로 돌아간다", async () => {
+    session = ME;
+    const router = open("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
+
+    expect(await screen.findByRole("heading", { name: "자산관리 로그인" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+});
+
+describe("S-02 비밀번호 변경", () => {
+  async function fillChange(current: string, next: string, confirm = next) {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("지금 비밀번호"), current);
+    await user.type(screen.getByLabelText("새 비밀번호"), next);
+    await user.type(screen.getByLabelText("새 비밀번호 확인"), confirm);
+    await user.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
+  }
+
+  it("비밀번호를 바꿔야 하면 다른 주소로 가도 이 화면으로 보내고 탈퇴는 보이지 않는다", async () => {
+    session = { ...ME, mustChangePassword: true };
+    const router = open("/");
+
+    expect(await screen.findByText(/새 비밀번호로 바꿔야 다른 화면을/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/me/password");
+    expect(screen.queryByRole("button", { name: "탈퇴하기" })).not.toBeInTheDocument();
+  });
+
+  it("로그인 응답이 비밀번호 변경 필요면 이 화면으로 간다", async () => {
+    server.use(
+      http.post("*/api/v1/user/login", () => {
+        session = { ...ME, mustChangePassword: true };
+        return ok(session);
+      }),
+    );
+    const router = open("/login");
+
+    await fillLogin("kim", "1234");
+
+    expect(await screen.findByRole("heading", { name: "비밀번호 변경" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/me/password");
+  });
+
+  it("바꾸면 세션이 끝나 로그인 화면에서 다시 로그인하라고 안내한다", async () => {
+    session = ME;
+    server.use(
+      http.post("*/api/v1/user/me/password", async ({ request }) => {
+        lastBody = await request.json();
+        session = null;
+        return ok(null);
+      }),
+    );
+    const router = open("/me/password");
+
+    await fillChange("old", "새비번-1");
+
+    expect(await screen.findByText(/새 비밀번호로 다시 로그인해 주세요/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(lastBody).toEqual({ currentPassword: "old", newPassword: "새비번-1" });
+
+    server.use(
+      http.post("*/api/v1/user/login", () => {
+        session = ME;
+        return ok(ME);
+      }),
+    );
+    await fillLogin("kim", "새비번-1");
+
+    expect(await screen.findByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("지금 비밀번호가 틀리면 오류 문구를 보여 주고 화면에 남는다", async () => {
+    session = ME;
+    server.use(http.post("*/api/v1/user/me/password", () => fail(400, "PASSWORD_MISMATCH")));
+    const router = open("/me/password");
+
+    await fillChange("wrong", "new");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("현재 비밀번호가 맞지 않습니다");
+    expect(router.state.location.pathname).toBe("/me/password");
+  });
+
+  it("새 비밀번호 확인이 다르거나 72바이트를 넘으면 요청하지 않는다", async () => {
+    session = ME;
+    open("/me/password");
+
+    await fillChange("old", "가".repeat(25), "다름");
+
+    expect(await screen.findByText(/비밀번호가 너무 깁니다/)).toBeInTheDocument();
+    expect(screen.getByText("새 비밀번호가 서로 다릅니다")).toBeInTheDocument();
+  });
+
+  it("탈퇴는 확인을 거쳐 비밀번호와 함께 보내고 로그인 화면으로 간다", async () => {
+    session = ME;
+    server.use(
+      http.delete("*/api/v1/user/me", async ({ request }) => {
+        lastBody = await request.json();
+        session = null;
+        return ok(null);
+      }),
+    );
+    const user = userEvent.setup();
+    const router = open("/me/password");
+    const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
+
+    await user.type(within(withdraw).getByLabelText("비밀번호"), "1234");
+    await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
+    expect(await screen.findByText(/되돌릴 수 없고/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "탈퇴" }));
+
+    expect(await screen.findByText("회원 탈퇴했습니다.")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(lastBody).toEqual({ password: "1234" });
+  });
+
+  it("탈퇴 비밀번호가 틀리면 오류 문구를 보여 준다", async () => {
+    session = ME;
+    server.use(http.delete("*/api/v1/user/me", () => fail(400, "PASSWORD_MISMATCH")));
+    const user = userEvent.setup();
+    open("/me/password");
+    const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
+
+    await user.type(within(withdraw).getByLabelText("비밀번호"), "x");
+    await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
+    await user.click(await screen.findByRole("button", { name: "탈퇴" }));
+
+    await waitFor(() =>
+      expect(within(withdraw).getByRole("alert")).toHaveTextContent(
+        "현재 비밀번호가 맞지 않습니다",
+      ),
+    );
+  });
+});
+
+describe("세션이 끊기면", () => {
+  it("다른 요청이 401 UNAUTHENTICATED를 받으면 로그인 화면으로 간다", async () => {
+    session = ME;
+    server.use(http.post("*/api/v1/user/me/password", () => fail(401, "UNAUTHENTICATED")));
+    const router = open("/me/password");
+
+    await userEvent.type(await screen.findByLabelText("지금 비밀번호"), "a");
+    await userEvent.type(screen.getByLabelText("새 비밀번호"), "b");
+    await userEvent.type(screen.getByLabelText("새 비밀번호 확인"), "b");
+    await userEvent.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+});

@@ -1,1 +1,6 @@
 import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+// vitest globals를 쓰지 않아 Testing Library가 화면을 자동으로 치우지 못한다.
+afterEach(cleanup);
