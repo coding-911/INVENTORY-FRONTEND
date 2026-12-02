@@ -15,27 +15,19 @@ import {
 } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { useForm, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { errorMessage, unwrap } from "../../api/errors";
 import { useMe } from "../../auth/me";
+import { passwordSchema, setFieldErrors } from "./forms";
 import type { LoginNotice } from "./paths";
-
-// 비밀번호 규칙은 없고 빈 값만 막는다. 길이는 해시 한도인 UTF-8 72바이트까지 (API 명세서 1.9, #100).
-const MAX_BYTES = 72;
-const password = z
-  .string()
-  .min(1, "비밀번호를 넣어 주세요")
-  .refine((value) => new TextEncoder().encode(value).length <= MAX_BYTES, {
-    message: "비밀번호가 너무 깁니다 (영문 72자, 한글 24자까지)",
-  });
 
 const changeSchema = z
   .object({
     currentPassword: z.string().min(1, "지금 비밀번호를 넣어 주세요"),
-    newPassword: password,
+    newPassword: passwordSchema,
     confirmPassword: z.string(),
   })
   .refine((v) => v.newPassword === v.confirmPassword, {
@@ -83,16 +75,6 @@ function useSignOutTo(notice: string) {
     const state: LoginNotice = { notice };
     void navigate("/login", { replace: true, state });
   };
-}
-
-/** 서버가 준 칸별 오류를 폼 칸에 붙인다. 붙일 칸이 없으면 false. */
-function setFieldErrors<T extends FieldValues>(form: UseFormReturn<T>, error: unknown): boolean {
-  if (!(error instanceof ApiError)) {
-    return false;
-  }
-  const known = error.fieldErrors.filter((e) => e.field in form.getValues());
-  known.forEach((e) => form.setError(e.field as Path<T>, { message: e.message }));
-  return known.length > 0;
 }
 
 function ChangePasswordForm() {

@@ -1,0 +1,339 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Divider,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { Link, useNavigate, useParams } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
+import { useMe } from "../../auth/me";
+import { passwordSchema, setFieldErrors } from "../common/forms";
+import { formatDateTime, USERS_PATH, useRoles, useUser, type User } from "./users";
+
+/**
+ * S-91 계정 상세. 이름·이메일·역할·사용 여부를 고치고, 비밀번호를 초기화하고, 계정을 지운다.
+ * 자기 역할·사용 여부 변경과 자기 삭제는 막는다(권한 매트릭스 1.6 R2). 역할·사용 여부를
+ * 바꾸면 그 사람의 세션이 끊긴다(R5).
+ */
+export function UserDetailScreen() {
+  const { id = "" } = useParams();
+  const user = useUser(id);
+
+  if (user.isPending) {
+    return <CircularProgress />;
+  }
+  if (user.isError) {
+    return (
+      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+        <Alert severity="error">
+          {user.error instanceof ApiError && user.error.status === 404
+            ? "없거나 삭제된 계정입니다."
+            : errorMessage(user.error)}
+        </Alert>
+        <Button component={Link} to={USERS_PATH}>
+          사용자 목록
+        </Button>
+      </Stack>
+    );
+  }
+  return <UserDetail user={user.data} />;
+}
+
+function UserDetail({ user }: { user: User }) {
+  const me = useMe();
+  const isMe = me.data?.id === user.id;
+  return (
+    <Box sx={{ maxWidth: 480 }}>
+      <Button component={Link} to={USERS_PATH} sx={{ mb: 1 }}>
+        ← 사용자 목록
+      </Button>
+      <Typography variant="h5" component="h1">
+        {user.loginId}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" gutterBottom>
+        마지막 로그인 {formatDateTime(user.lastLoginAt)} · 만든 때 {formatDateTime(user.createdAt)}
+        {user.mustChangePassword && " · 비밀번호 변경 필요"}
+      </Typography>
+      <EditForm user={user} isMe={isMe} />
+      <Divider sx={{ my: 4 }} />
+      <ResetPasswordForm user={user} />
+      {!isMe && (
+        <>
+          <Divider sx={{ my: 4 }} />
+          <DeleteSection user={user} />
+        </>
+      )}
+    </Box>
+  );
+}
+
+const editSchema = z.object({
+  name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
+  email: z.string().trim().max(200, "200자까지 넣을 수 있습니다"),
+  roleId: z.string().min(1, "역할을 골라 주세요"),
+  isActive: z.boolean(),
+});
+type EditForm = z.infer<typeof editSchema>;
+
+function toForm(user: User): EditForm {
+  return {
+    name: user.name ?? "",
+    email: user.email ?? "",
+    roleId: user.role?.id ?? "",
+    isActive: user.isActive ?? true,
+  };
+}
+
+/** 폼 전체를 보낸다. 지금과 같은 값은 서버가 바꾸지 않은 것으로 본다(API "계정 수정"). */
+function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const roles = useRoles();
+  const form = useForm<EditForm>({ resolver: zodResolver(editSchema), values: toForm(user) });
+  const update = useMutation({
+    // email은 빈 문자열이면 서버가 비운다.
+    mutationFn: async (values: EditForm) =>
+      unwrap(
+        await api.PATCH("/api/v1/user/{id}", {
+          params: { path: { id: user.id! } },
+          body: { ...values, version: user.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterUserChange(queryClient, user.id!, me.data?.id);
+    },
+    onError: (error) => setFieldErrors(form, error),
+  });
+  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
+  const { errors, isDirty } = form.formState;
+
+  async function reload() {
+    update.reset();
+    await queryClient.invalidateQueries({ queryKey: userKeys.detail(user.id!) });
+  }
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="계정 수정"
+      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+    >
+      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
+      {update.isError && (
+        <Alert
+          severity="error"
+          action={
+            conflict && (
+              <Button color="inherit" size="small" onClick={() => void reload()}>
+                최신 내용 다시 보기
+              </Button>
+            )
+          }
+        >
+          {errorMessage(update.error)}
+        </Alert>
+      )}
+      <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
+      <TextField
+        label="이름"
+        {...form.register("name")}
+        error={!!errors.name}
+        helperText={errors.name?.message}
+      />
+      <TextField
+        label="이메일"
+        type="email"
+        {...form.register("email")}
+        error={!!errors.email}
+        helperText={errors.email?.message}
+      />
+      <Controller
+        control={form.control}
+        name="roleId"
+        render={({ field }) => (
+          <TextField
+            select
+            label="역할"
+            {...field}
+            disabled={isMe}
+            error={!!errors.roleId}
+            helperText={
+              errors.roleId?.message ??
+              (isMe
+                ? "자기 역할은 바꿀 수 없습니다"
+                : "바꾸면 그 사람은 바로 로그아웃되고, 다시 로그인하면 새 권한이 적용됩니다")
+            }
+          >
+            {roles.data?.map((role) => (
+              <MenuItem key={role.id} value={role.id}>
+                {role.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="isActive"
+        render={({ field }) => (
+          <FormControlLabel
+            label="사용"
+            disabled={isMe}
+            control={
+              <Switch
+                checked={field.value}
+                onChange={(e) => field.onChange(e.target.checked)}
+                slotProps={{ input: { "aria-label": "사용" } }}
+              />
+            }
+          />
+        )}
+      />
+      <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+        저장
+      </Button>
+    </Stack>
+  );
+}
+
+const resetSchema = z
+  .object({ newPassword: passwordSchema, confirmPassword: z.string() })
+  .refine((v) => v.newPassword === v.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "비밀번호가 서로 다릅니다",
+  });
+type ResetForm = z.infer<typeof resetSchema>;
+
+/** 비밀번호 초기화. 그 사람은 다음 로그인 때 새 비밀번호로 바꿔야 한다(가이드 O2). */
+function ResetPasswordForm({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const form = useForm<ResetForm>({
+    resolver: zodResolver(resetSchema),
+    defaultValues: { newPassword: "", confirmPassword: "" },
+  });
+  const reset = useMutation({
+    mutationFn: async ({ newPassword }: ResetForm) =>
+      unwrap(
+        await api.POST("/api/v1/user/{id}/password-reset", {
+          params: { path: { id: user.id! } },
+          body: { newPassword },
+        }),
+      ),
+    onSuccess: async () => {
+      form.reset();
+      await afterUserChange(queryClient, user.id!, me.data?.id);
+    },
+    onError: (error) => setFieldErrors(form, error),
+  });
+  const { errors } = form.formState;
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="비밀번호 초기화"
+      onSubmit={form.handleSubmit((values) => reset.mutate(values))}
+    >
+      <Typography variant="h6" component="h2">
+        비밀번호 초기화
+      </Typography>
+      {reset.isSuccess && (
+        <Alert severity="success">
+          비밀번호를 초기화했습니다. 본인에게 전달해 주세요. 다음 로그인 때 새 비밀번호로 바꿔야
+          합니다.
+        </Alert>
+      )}
+      {reset.isError && <Alert severity="error">{errorMessage(reset.error)}</Alert>}
+      <TextField
+        label="새 비밀번호"
+        type="password"
+        autoComplete="new-password"
+        {...form.register("newPassword")}
+        error={!!errors.newPassword}
+        helperText={errors.newPassword?.message}
+      />
+      <TextField
+        label="새 비밀번호 확인"
+        type="password"
+        autoComplete="new-password"
+        {...form.register("confirmPassword")}
+        error={!!errors.confirmPassword}
+        helperText={errors.confirmPassword?.message}
+      />
+      <Button type="submit" variant="outlined" disabled={reset.isPending}>
+        비밀번호 초기화
+      </Button>
+    </Stack>
+  );
+}
+
+/** 계정 삭제. 되돌릴 수 없고 같은 로그인 ID는 다시 쓸 수 없다(가이드 O2). */
+function DeleteSection({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.DELETE("/api/v1/user/{id}", {
+          params: { path: { id: user.id! } },
+          body: { version: user.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterUserDelete(queryClient, user.id!);
+      void navigate(USERS_PATH, { replace: true });
+    },
+    onSettled: () => setConfirming(false),
+  });
+
+  return (
+    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+      <Typography variant="h6" component="h2">
+        계정 삭제
+      </Typography>
+      {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
+      <Button color="error" variant="outlined" onClick={() => setConfirming(true)}>
+        계정 삭제
+      </Button>
+      <Dialog open={confirming} onClose={() => setConfirming(false)}>
+        <DialogTitle>계정 삭제</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {user.loginId} 계정을 지웁니다. 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다.
+            처리한 기록은 이름과 함께 그대로 남습니다. 다시 쓸 수도 있다면 "사용"을 끄세요.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirming(false)}>취소</Button>
+          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            지우기
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Stack>
+  );
+}

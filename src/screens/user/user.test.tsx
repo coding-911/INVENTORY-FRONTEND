@@ -1,0 +1,293 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+
+const ADMIN_ROLE = { id: "0195f0b2-0000-7000-8000-0000000000a1", code: "ADMIN", name: "관리자" };
+const OPERATOR_ROLE = {
+  id: "0195f0b2-0000-7000-8000-0000000000a2",
+  code: "OPERATOR_BASIC",
+  name: "입력자",
+};
+const ME_ID = "0195f0b2-0000-7000-8000-000000000001";
+const LEE_ID = "0195f0b2-0000-7000-8000-000000000002";
+
+const ADMIN_ME = {
+  id: ME_ID,
+  loginId: "admin",
+  name: "관리자",
+  role: ADMIN_ROLE,
+  permissions: ["USER_MANAGE"],
+  mustChangePassword: false,
+};
+
+function user(id: string, loginId: string, name: string, role = OPERATOR_ROLE) {
+  return {
+    id,
+    loginId,
+    name,
+    email: `${loginId}@example.com`,
+    isActive: true,
+    role,
+    mustChangePassword: false,
+    lastLoginAt: "2026-12-01T01:00:00Z",
+    createdAt: "2026-11-30T01:00:00Z",
+    updatedAt: "2026-11-30T01:00:00Z",
+    version: 3,
+  };
+}
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, errors?: unknown[]) =>
+  HttpResponse.json(
+    { status, code, message: "서버 문구", data: errors ? { errors } : null },
+    { status },
+  );
+
+let me: Record<string, unknown> = ADMIN_ME;
+let users = [user(ME_ID, "admin", "관리자", ADMIN_ROLE), user(LEE_ID, "lee", "이입력")];
+let listUrls: URL[] = [];
+let lastBody: unknown;
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/user/role", () => ok([ADMIN_ROLE, OPERATOR_ROLE])),
+  http.get("*/api/v1/user", ({ request }) => {
+    listUrls.push(new URL(request.url));
+    return ok({ items: users, page: 1, size: 50, totalCount: users.length });
+  }),
+  http.get("*/api/v1/user/:id", ({ params }) => {
+    const found = users.find((u) => u.id === params.id);
+    return found ? ok(found) : fail(404, "NOT_FOUND");
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ADMIN_ME;
+  users = [user(ME_ID, "admin", "관리자", ADMIN_ROLE), user(LEE_ID, "lee", "이입력")];
+  listUrls = [];
+  lastBody = undefined;
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const lastListUrl = () => listUrls[listUrls.length - 1]!;
+
+describe("S-91 사용자 관리 목록", () => {
+  it("USER_MANAGE가 없으면 화면과 상단 메뉴를 보여 주지 않는다", async () => {
+    me = { ...ADMIN_ME, permissions: ["STOCK_OPERATE"] };
+    open("/admin/users");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "사용자 관리" })).not.toBeInTheDocument();
+    expect(listUrls).toHaveLength(0);
+  });
+
+  it("계정 목록을 보여 주고, 검색어·정렬을 주소와 요청에 담는다", async () => {
+    const router = open("/admin/users");
+    const table = await screen.findByRole("table", { name: "사용자 목록" });
+    expect(await within(table).findByRole("link", { name: "lee" })).toBeInTheDocument();
+    expect(within(table).getByText("이입력")).toBeInTheDocument();
+    expect(lastListUrl().searchParams.get("page")).toBe("1");
+    expect(lastListUrl().searchParams.get("size")).toBe("50");
+
+    const ui = userEvent.setup();
+    await ui.type(screen.getByLabelText("로그인 ID·이름"), "lee");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+    await waitFor(() => expect(lastListUrl().searchParams.get("keyword")).toBe("lee"));
+    expect(router.state.location.search).toContain("keyword=lee");
+
+    await ui.click(screen.getByRole("button", { name: "이름" }));
+    await waitFor(() => expect(lastListUrl().searchParams.get("sort")).toBe("name,asc"));
+    await ui.click(screen.getByRole("button", { name: "이름" }));
+    await waitFor(() => expect(lastListUrl().searchParams.get("sort")).toBe("name,desc"));
+  });
+
+  it("주소의 조건으로 목록을 연다 (새로고침·링크)", async () => {
+    open("/admin/users?role=ADMIN&isActive=false&page=2");
+    await screen.findByRole("table", { name: "사용자 목록" });
+    await waitFor(() => expect(listUrls.length).toBeGreaterThan(0));
+    const params = lastListUrl().searchParams;
+    expect(params.getAll("role")).toEqual(["ADMIN"]);
+    expect(params.get("isActive")).toBe("false");
+    expect(params.get("page")).toBe("2");
+  });
+});
+
+describe("S-91 계정 만들기", () => {
+  async function fillCreate(confirm = "first-pw") {
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "계정 만들기" }));
+    const dialog = await screen.findByRole("dialog", { name: "계정 만들기" });
+    await ui.type(within(dialog).getByLabelText("로그인 ID"), "park");
+    await ui.type(within(dialog).getByLabelText("이름"), "박신규");
+    await ui.type(within(dialog).getByLabelText("처음 비밀번호"), "first-pw");
+    await ui.type(within(dialog).getByLabelText("처음 비밀번호 확인"), confirm);
+    await ui.click(within(dialog).getByRole("combobox", { name: "역할" }));
+    await ui.click(await screen.findByRole("option", { name: "입력자" }));
+    await ui.click(within(dialog).getByRole("button", { name: "만들기" }));
+    return dialog;
+  }
+
+  it("만들고 그 계정 상세로 간다. 확인 칸은 보내지 않고 빈 이메일은 빼고 보낸다", async () => {
+    const PARK_ID = "0195f0b2-0000-7000-8000-000000000003";
+    server.use(
+      http.post("*/api/v1/user", async ({ request }) => {
+        lastBody = await request.json();
+        users = [...users, { ...user(PARK_ID, "park", "박신규"), mustChangePassword: true }];
+        return ok(users[users.length - 1], 201);
+      }),
+    );
+    const router = open("/admin/users");
+    await fillCreate();
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/users/${PARK_ID}`));
+    expect(lastBody).toEqual({
+      loginId: "park",
+      name: "박신규",
+      password: "first-pw",
+      roleId: OPERATOR_ROLE.id,
+    });
+    expect(await screen.findByRole("heading", { name: "park" })).toBeInTheDocument();
+  });
+
+  it("비밀번호 확인이 다르면 보내지 않는다", async () => {
+    open("/admin/users");
+    const dialog = await fillCreate("other");
+    expect(await within(dialog).findByText("비밀번호가 서로 다릅니다")).toBeInTheDocument();
+    expect(lastBody).toBeUndefined();
+  });
+
+  it("로그인 ID가 겹치면 서버 오류 문구를 보여 준다", async () => {
+    server.use(http.post("*/api/v1/user", () => fail(400, "USER_LOGIN_ID_DUPLICATE")));
+    open("/admin/users");
+    const dialog = await fillCreate();
+    expect(await within(dialog).findByText("이미 있는 로그인 ID입니다")).toBeInTheDocument();
+  });
+});
+
+describe("S-91 계정 상세", () => {
+  it("남의 계정: 폼 전체와 받은 version을 보내 저장한다", async () => {
+    server.use(
+      http.patch("*/api/v1/user/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return ok({ ...users[1], name: "이수정", version: 4 });
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    const ui = userEvent.setup();
+    const name = within(form).getByLabelText("이름");
+    await ui.clear(name);
+    await ui.type(name, "이수정");
+    await ui.click(within(form).getByRole("switch", { name: "사용" }));
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(lastBody).toEqual({
+        name: "이수정",
+        email: "lee@example.com",
+        roleId: OPERATOR_ROLE.id,
+        isActive: false,
+        version: 3,
+      }),
+    );
+  });
+
+  it("자기 계정: 역할·사용 여부를 바꿀 수 없고 삭제가 없다", async () => {
+    open(`/admin/users/${ME_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    expect(within(form).getByRole("combobox", { name: "역할" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(within(form).getByRole("switch", { name: "사용" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "계정 삭제" })).not.toBeInTheDocument();
+  });
+
+  it("다른 사람이 먼저 고쳤으면 최신 내용을 다시 불러온다", async () => {
+    server.use(http.patch("*/api/v1/user/:id", () => fail(409, "VERSION_CONFLICT")));
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("이름"), "2");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(
+      await screen.findByText("다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요"),
+    ).toBeInTheDocument();
+
+    users = [users[0]!, { ...users[1]!, name: "이최신", version: 5 }];
+    await ui.click(screen.getByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(within(form).getByLabelText("이름")).toHaveValue("이최신"));
+  });
+
+  it("비밀번호를 초기화한다", async () => {
+    server.use(
+      http.post("*/api/v1/user/:id/password-reset", async ({ request }) => {
+        lastBody = await request.json();
+        return ok(null);
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "비밀번호 초기화" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("새 비밀번호"), "reset-pw");
+    await ui.type(within(form).getByLabelText("새 비밀번호 확인"), "reset-pw");
+    await ui.click(within(form).getByRole("button", { name: "비밀번호 초기화" }));
+    expect(await within(form).findByText(/비밀번호를 초기화했습니다/)).toBeInTheDocument();
+    expect(lastBody).toEqual({ newPassword: "reset-pw" });
+  });
+
+  it("확인을 받고 지운 뒤 목록으로 돌아간다", async () => {
+    server.use(
+      http.delete("*/api/v1/user/:id", async ({ request }) => {
+        lastBody = await request.json();
+        users = users.filter((u) => u.id !== LEE_ID);
+        return ok(null);
+      }),
+    );
+    const router = open(`/admin/users/${LEE_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "계정 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "계정 삭제" });
+    expect(lastBody).toBeUndefined();
+    await ui.click(within(dialog).getByRole("button", { name: "지우기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/users"));
+    expect(lastBody).toEqual({ version: 3 });
+    const table = await screen.findByRole("table", { name: "사용자 목록" });
+    await waitFor(() => expect(within(table).queryByText("lee")).not.toBeInTheDocument());
+  });
+
+  it("마지막 관리자를 지우려 하면 서버 오류 문구를 보여 준다", async () => {
+    users = [...users, user("0195f0b2-0000-7000-8000-000000000009", "boss", "대표", ADMIN_ROLE)];
+    server.use(http.delete("*/api/v1/user/:id", () => fail(400, "USER_LAST_ADMIN")));
+    open("/admin/users/0195f0b2-0000-7000-8000-000000000009");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "계정 삭제" }));
+    await ui.click(
+      within(await screen.findByRole("dialog", { name: "계정 삭제" })).getByRole("button", {
+        name: "지우기",
+      }),
+    );
+    expect(await screen.findByText("사용 중인 관리자가 한 명은 있어야 합니다")).toBeInTheDocument();
+  });
+
+  it("없는 계정이면 안내한다", async () => {
+    open("/admin/users/0195f0b2-0000-7000-8000-00000000ffff");
+    expect(await screen.findByText("없거나 삭제된 계정입니다.")).toBeInTheDocument();
+  });
+});

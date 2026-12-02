@@ -2,7 +2,7 @@
   "openapi" : "3.1.0",
   "info" : {
     "description" : "규칙은 docs/api/api-spec.md, API별 권한은 docs/rules/permissions.md를 본다.",
-    "title" : "자산관리 API",
+    "title" : "재고관리 API",
     "version" : "v1"
   },
   "servers" : [ {
@@ -118,6 +118,32 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "category-controller" ]
+      },
+      "post" : {
+        "operationId" : "categoryAdd",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCategoryResponse"
+                }
+              }
+            },
+            "description" : "Created"
           }
         },
         "tags" : [ "category-controller" ]
@@ -638,6 +664,30 @@
   },
   "components" : {
     "schemas" : {
+      "ApiResponseCategoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/CategoryResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseCurrencyResponse" : {
         "type" : "object",
         "properties" : {
@@ -887,6 +937,26 @@
             }
           }
         }
+      },
+      "CategoryCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "maxLength" : 30,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "code", "name" ]
       },
       "CategoryResponse" : {
         "type" : "object",

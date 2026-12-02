@@ -3,7 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
+import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
+import { USERS_PATH } from "../user/users";
 import { PASSWORD_PATH } from "./paths";
 
 /** 로그인한 뒤의 화면 틀. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. */
@@ -40,6 +42,11 @@ export function AppLayout() {
           <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
             재고관리
           </Typography>
+          <Can need="USER_MANAGE">
+            <Button color="inherit" component={Link} to={USERS_PATH}>
+              사용자 관리
+            </Button>
+          </Can>
           <Button color="inherit" component={Link} to={PASSWORD_PATH}>
             {me.data.name}
           </Button>
