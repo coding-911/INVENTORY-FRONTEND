@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/425b82ca31e581c49f6bd4044e665efa  
 > 내보낸 날짜: 2026-11-27. **노션이 원본이다.** 이 파일과 노션이 다르면 노션을 따른다. 17절(API별로 쓰는 화면)은 노션에 없고 이 파일에서 만든 표다.
 
-> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 156개). **레이아웃·디자인·화면 배치는 다루지 않는다.** 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
+> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). **레이아웃·디자인·화면 배치는 다루지 않는다.** 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
 
 > ⚠️ **확정 전**: 정해진 메뉴는 UI-01(홈·프로젝트 관리·창고 관리, 그리고 제품·거래처·삭제 항목 관리로 들어가는 길)뿐이다. 나머지 화면이 어느 메뉴 아래에 들어갈지, 두 화면을 한 화면으로 합칠지(예: 목록과 상세, 등록과 수정)는 프론트 개발을 시작할 때 정한다. 아래 3절의 메뉴 배치는 제안이다.
 
@@ -48,7 +48,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
 | S-01 | **로그인** | 아이디·비밀번호로 로그인하고 로그아웃한다 | 로그인 전 | [로그인·로그아웃](https://app.notion.com/p/421b82ca31e5811c9b4bf2988866f304) `POST` · 모두<br>[내 정보](https://app.notion.com/p/421b82ca31e581f5a9dde4ac17f79776) `GET` · 모두 | O2 | 로그인 직후 내 정보로 권한 목록(permissions)을 받아 메뉴를 만든다. 비밀번호 변경이 필요한 사용자는 S-02로 보낸다 |
-| S-02 | **비밀번호 변경** | 본인 비밀번호를 바꾼다 | 모두 | [본인 비밀번호 변경](https://app.notion.com/p/421b82ca31e581c4987cdfe99e58da44) `POST` · 모두 | O2 | 새 계정·초기화 직후에는 이 화면과 로그아웃만 쓸 수 있다(나머지 API는 403 PASSWORD_CHANGE_REQUIRED) |
+| S-02 | **비밀번호 변경** | 본인 비밀번호를 바꾸거나 회원 탈퇴한다 | 모두 | [본인 비밀번호 변경](https://app.notion.com/p/421b82ca31e581c4987cdfe99e58da44) `POST` · 모두<br>[회원 탈퇴](https://app.notion.com/p/42ab82ca31e5817e9201ca695c10d0e6) `DELETE` · 모두 | O2 | 새 계정·초기화 직후에는 이 화면과 로그아웃만 쓸 수 있다(나머지 API는 403 PASSWORD_CHANGE_REQUIRED) |
 | S-03 | **알림** | 읽지 않은 알림 수를 보여 주고 알림 목록을 열어 읽음 처리한다 | 모두 | [내 알림 목록](https://app.notion.com/p/421b82ca31e581c3ac9cfeb7dac53cc4) `GET` · 모두<br>[알림 읽음 표시](https://app.notion.com/p/421b82ca31e581298181f48b93204922) `POST` · 모두 | O1, O5 | 화면 안 알림만 둔다(#98). 모든 화면 상단에 붙는 공통 영역이다 |
 
 ## 5. 홈
@@ -206,6 +206,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | user | [계정 만들기](https://app.notion.com/p/421b82ca31e5810f9f5ce2173c86476a) | `POST` `/api/v1/user` | `USER_MANAGE` | S-91 |
 | user | [내 정보](https://app.notion.com/p/421b82ca31e581f5a9dde4ac17f79776) | `GET` `/api/v1/user/me` | 모두 | S-01 |
 | user | [본인 비밀번호 변경](https://app.notion.com/p/421b82ca31e581c4987cdfe99e58da44) | `POST` `/api/v1/user/me/password` | 모두 | S-02 |
+| user | [회원 탈퇴](https://app.notion.com/p/42ab82ca31e5817e9201ca695c10d0e6) | `DELETE` `/api/v1/user/me` | 모두 | S-02 |
 | user | [역할 목록](https://app.notion.com/p/421b82ca31e581eda913d6ec29659923) | `GET` `/api/v1/user/role` | 모두 | S-91, S-97 |
 | user | [권한 목록](https://app.notion.com/p/424b82ca31e581efa2ebf99c147804ff) | `GET` `/api/v1/user/permission` | 모두 | S-97 |
 | user | [역할 만들기](https://app.notion.com/p/424b82ca31e581f4b5aaea20e692c8bd) | `POST` `/api/v1/user/role` | `USER_MANAGE` | S-97 |

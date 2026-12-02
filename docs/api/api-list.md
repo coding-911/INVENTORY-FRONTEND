@@ -3,12 +3,12 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 > ⚠️ 확정 전인 행: 제품 수정. 이력 있는 제품의 시리얼 관리 여부 변경을 일단 막아 둔 상태다(`PRODUCT_SERIAL_LOCKED`, 가이드 A3). 행에 적힌 대로 구현하면 된다.
 
 
-## 1단계 (48개)
+## 1단계 (49개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -39,6 +39,7 @@ API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | user | 계정 만들기 | POST | `/api/v1/user` | `USER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5810f9f5ce2173c86476a) |
 | user | 내 정보 | GET | `/api/v1/user/me` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f5a9dde4ac17f79776) |
 | user | 본인 비밀번호 변경 | POST | `/api/v1/user/me/password` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c4987cdfe99e58da44) |
+| user | 회원 탈퇴 | DELETE | `/api/v1/user/me` | 모두 |  |  | INV-80 | [열기](https://app.notion.com/p/42ab82ca31e5817e9201ca695c10d0e6) |
 | user | 역할 목록 | GET | `/api/v1/user/role` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581eda913d6ec29659923) |
 | user | 권한 목록 | GET | `/api/v1/user/permission` | 모두 |  |  | INV-88 | [열기](https://app.notion.com/p/424b82ca31e581efa2ebf99c147804ff) |
 | user | 역할 만들기 | POST | `/api/v1/user/role` | `USER_MANAGE` |  |  | INV-88 | [열기](https://app.notion.com/p/424b82ca31e581f4b5aaea20e692c8bd) |
