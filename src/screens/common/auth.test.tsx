@@ -65,7 +65,7 @@ describe("S-01 로그인", () => {
   it("로그인하지 않았으면 로그인 화면으로 보낸다", async () => {
     const router = open("/");
 
-    expect(await screen.findByRole("heading", { name: "자산관리 로그인" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });
 
@@ -122,7 +122,7 @@ describe("S-01 로그인", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
 
-    expect(await screen.findByRole("heading", { name: "자산관리 로그인" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });
 });

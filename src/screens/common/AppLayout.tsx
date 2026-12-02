@@ -38,7 +38,7 @@ export function AppLayout() {
       <AppBar position="static">
         <Toolbar sx={{ gap: 1 }}>
           <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
-            자산관리
+            재고관리
           </Typography>
           <Button color="inherit" component={Link} to={PASSWORD_PATH}>
             {me.data.name}

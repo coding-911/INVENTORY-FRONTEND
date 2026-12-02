@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/408b82ca31e580d19b7ee382dacd572b  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 이 파일과 노션이 다르면 노션을 따른다.
 
-> 🔌 자산관리 시스템 백엔드 API의 **설계용 명세**다. 최종본은 코드(springdoc)가 만든 OpenAPI이며, 개발 후 둘을 대조해 차이를 고친다. API 목록의 기준은 [기능별 가이드](https://app.notion.com/p/df42d680754d4861a1c741bff51dedfd)이고, 필드는 [테이블 정의서](https://app.notion.com/p/408b82ca31e58080bd5deb903f3026c6), 동작·검증은 [재고 원장 처리 규칙](https://app.notion.com/p/53340b01efa54f16a6217503509ca182)와 [불변 조건 목록](https://app.notion.com/p/795f92f07cab4e38860d4e9f1e6df2d0), 검수 기준은 [요구사항](https://app.notion.com/p/c6543c33806d46cf9c93e158c42ba650)를 따른다.
+> 🔌 재고관리 시스템 백엔드 API의 **설계용 명세**다. 최종본은 코드(springdoc)가 만든 OpenAPI이며, 개발 후 둘을 대조해 차이를 고친다. API 목록의 기준은 [기능별 가이드](https://app.notion.com/p/df42d680754d4861a1c741bff51dedfd)이고, 필드는 [테이블 정의서](https://app.notion.com/p/408b82ca31e58080bd5deb903f3026c6), 동작·검증은 [재고 원장 처리 규칙](https://app.notion.com/p/53340b01efa54f16a6217503509ca182)와 [불변 조건 목록](https://app.notion.com/p/795f92f07cab4e38860d4e9f1e6df2d0), 검수 기준은 [요구사항](https://app.notion.com/p/c6543c33806d46cf9c93e158c42ba650)를 따른다.
 
 > 🎨 이 페이지는 전부 요구사항 정의서 v1.1 이후 새로 작성한 내용이라 파란 글씨로 표기한다.
 
