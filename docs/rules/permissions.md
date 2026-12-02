@@ -30,7 +30,7 @@
 | `CLOSING` | 마감 | 월 마감·해제, 거래 품목 잔량 마감 |
 | `RECORD_CORRECT` | 기록 정정 | 확정된 기록 바로잡기: 7일보다 지난 날짜, 실사 중 범위 처리, 확정 문서의 프로젝트·거래처 변경, 이력 있는 제품의 Item Code 변경, 납품한 장비의 시리얼 변경, 정산 방식 바꾸기 |
 | `AUDIT_VIEW` | 감사 조회 | 정합성 점검 결과 보기·지금 실행, 통합 변경 이력, 제품 변경 이력 |
-| `USER_MANAGE` | 계정·역할 관리 | 계정 목록·하나·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제 |
+| `USER_MANAGE` | 계정·역할 관리 | 계정 목록·상세·만들기·수정·삭제, 비밀번호 초기화, 역할 만들기·수정·삭제 |
 | `COST_VIEW` | 금액 보기 | 응답의 금액 필드, 금액 이력·부대비용·마진·평가액 조회, 첨부 열기·내려받기 |
 | `COST_EDIT` | 금액 수정 | 단가·부대비용·대여료·초기 재고 단가 넣기·고치기·비우기 |
 
@@ -137,7 +137,7 @@
 
 | 권한 | API | 메서드·경로 | 근거 |
 |---|---|---|---|
-| `USER_MANAGE` | 사용자 목록·하나, 계정 만들기·수정·삭제, 비밀번호 초기화 | `/api/v1/user`, `/user/{id}`, `/user/{id}/password-reset` | INV-80, 1.14 |
+| `USER_MANAGE` | 사용자 목록·상세, 계정 만들기·수정·삭제, 비밀번호 초기화 | `/api/v1/user`, `/user/{id}`, `/user/{id}/password-reset` | INV-80, 1.14 |
 | `USER_MANAGE` | 역할 만들기·수정·삭제 | `POST /api/v1/user/role`, `PATCH·DELETE /user/role/{id}` | 1.6 |
 | `STOCK_ADJUST` | 재고 조정, 초기 재고 넣기 | `POST /api/v1/inventory/adjustment`, `/opening` | INV-63, INV-55·58 |
 | `STOCK_ADJUST` | 기준일 전 납품 장비 등록 | `POST /api/v1/equipment/pre-cutover-delivery` | INV-56 |
@@ -152,13 +152,13 @@
 
 | API | 메서드·경로 | 규칙 |
 |---|---|---|
-| 승인·확인 대기함 목록, 요청 하나 | `GET /api/v1/admin/review`, `/review/{id}` | 모두 호출할 수 있다. 자기가 낸 요청만 보이고, `APPROVE`가 있으면 전부 보인다. 남의 요청 하나를 열면 404 |
+| 승인·확인 대기함 목록, 요청 상세 | `GET /api/v1/admin/review`, `/review/{id}` | 모두 호출할 수 있다. 자기가 낸 요청만 보이고, `APPROVE`가 있으면 전부 보인다. 남의 요청 상세를 열면 404 |
 
 ### 3.3 금액 권한으로 막는 API
 
 | API | 메서드·경로 | 조건 |
 |---|---|---|
-| 금액 변경 이력, 부대비용 목록·하나, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
+| 금액 변경 이력, 부대비용 목록·상세, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
 | 부대비용 넣기·고치기·삭제, 거래 문서 품목 단가 | `POST·PATCH·DELETE /api/v1/cost/extra-cost…`, `PATCH /cost/trade-document/{id}/line-price` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` |
 | 대여료 | `PATCH /api/v1/cost/loan-fee/{loanDocumentId}` | `STOCK_OPERATE` 그리고 `COST_EDIT` |
 | 초기 재고 단가 | `PATCH /api/v1/cost/opening-cost` | `STOCK_ADJUST` 그리고 `COST_EDIT` (INV-74) |
@@ -167,7 +167,7 @@
 
 ### 3.4 응답에 금액 필드가 섞이는 API
 
-호출은 기본 조건(모두)이고, `COST_VIEW`가 없으면 금액 필드를 빼고 응답한다(INV-83, 개발 컨벤션 3절). 거래 문서 목록, 거래 문서 하나, 대차 문서 하나(대여료).
+호출은 기본 조건(모두)이고, `COST_VIEW`가 없으면 금액 필드를 빼고 응답한다(INV-83, 개발 컨벤션 3절). 거래 문서 목록, 거래 문서 상세, 대차 문서 상세(대여료).
 
 ## 4. 같은 API 안에서 권한에 따라 달라지는 규칙
 
