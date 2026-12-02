@@ -13,7 +13,7 @@
 
 - 형식은 `/api/v1/{모듈}/{리소스}`, 리소스는 **단수형**, kebab-case다 (2026-11-23 결정).
 - 모듈의 대표 리소스는 모듈 경로 자체를 쓴다. 예: 제품 목록 `/api/v1/product`, 제품 하나 `/api/v1/product/{id}`, 품목군 `/api/v1/product/category`. ID는 UUID라 하위 리소스 이름과 헷갈리지 않는다(2026-11-23 숫자 → UUID, 1.13절).
-- 모듈 경로: user, product, warehouse, partner, inventory, equipment, project, allocation, delivery, loan, cost, trash, dashboard, importing, admin(승인·확인 대기함, 알림, 정합성 점검 결과, 2026-11-23 추가). common 모듈은 API가 없고 중복 요청 키 테이블만 갖는다 ([디렉토리 구조](https://app.notion.com/p/408b82ca31e5802da847f03723e75a89) 3절).
+- 모듈 경로: user, product, warehouse, partner, inventory, equipment, project, allocation, delivery, loan, cost, dashboard, importing, admin(승인·확인 대기함, 알림, 정합성 점검 결과, 2026-11-23 추가). common 모듈은 API가 없고 중복 요청 키 테이블만 갖는다 ([디렉토리 구조](https://app.notion.com/p/408b82ca31e5802da847f03723e75a89) 3절).
 
 | 구분 | 메서드 | 경로 예 |
 |---|---|---|
@@ -21,7 +21,7 @@
 | 하나 조회 | GET | `/api/v1/product/{id}` |
 | 등록 | POST | `/api/v1/product` |
 | 수정 (바꾸는 항목만 보냄) | PATCH | `/api/v1/product/{id}` |
-| 삭제 (삭제 목록으로 보냄) | DELETE | `/api/v1/project/trade-document/{id}` |
+| 삭제 (소프트 삭제) | DELETE | `/api/v1/project/trade-document/{id}` |
 | 업무 동작 (재고·장비·문서가 바뀌는 처리) | POST | `/api/v1/delivery/receipt`, `/api/v1/inventory/transfer` |
 | 승인·반려 | POST | `/api/v1/admin/review/{id}/approve`, `…/reject`, `…/confirm` (모든 승인·확인을 여기 하나로) |
 | 처리 묶음 조회 | GET | `/api/v1/inventory/stock-transaction?type=RECEIPT` |
@@ -144,7 +144,7 @@
 
 같은 요청이 두 번 와도 한 번만 반영한다 (INV-08, 2026-11-23 결정). 저장 버튼을 두 번 누르거나 네트워크가 끊겨 다시 보내는 경우를 막는다.
 
-- 헤더 `Idempotency-Key`로 보낸다. 프론트가 "저장"을 누를 때 UUID를 하나 만들고, 다시 보낼 때는 같은 값을 쓴다. 서버는 `common.idempotency_keys`에 키·요청자·동작·요청 내용 해시·처음 응답을 저장하고, 재고 처리 묶음을 만드는 동작은 `stock_transactions.request_id`에도 같은 값을 넣는다 (2026-11-23, [테이블 정의서](https://app.notion.com/p/408b82ca31e58080bd5deb903f3026c6) 5.13).
+- 헤더 `Idempotency-Key`로 보낸다. 프론트가 "저장"을 누를 때 UUID를 하나 만들고, 다시 보낼 때는 같은 값을 쓴다. 서버는 `common.idempotency_keys`에 키·요청자·동작·요청 내용 해시·처음 응답을 저장하고, 재고 처리 묶음을 만드는 동작은 `stock_transactions.request_id`에도 같은 값을 넣는다 (2026-11-23, [테이블 정의서](https://app.notion.com/p/408b82ca31e58080bd5deb903f3026c6) 5.12).
 - 재고·장비·문서 상태가 바뀌는 **업무 동작**(입고·출고·교체·승인 등)에는 필수다. 없으면 400 `VALIDATION_FAILED`. 일반 등록·수정에는 선택이다. API 목록의 "중복 요청 키" 칸에 표시한다.
 - 같은 키로 다시 오면, 이미 끝난 요청은 처음 결과를 그대로 돌려주고, 처리 중이면 409 `REQUEST_IN_PROGRESS`를 돌려준다.
 - 같은 키에 요청자·동작·요청 내용 중 하나라도 다르면 400 `REQUEST_KEY_REUSED`. 프론트는 새 요청마다 키를 새로 만든다.
@@ -181,7 +181,7 @@
 ### 1.9 등록·수정·삭제 (2026-11-23 결정)
 
 - 사용자가 등록하는 모든 리소스에 목록·하나 조회·등록·수정·삭제 API를 둔다. 예외: 권한은 코드가 검사하므로 조회만(역할은 2026-11-26부터 만들기·수정·삭제 가능, 관리자 역할은 고정), 통화는 금액 기록이 참조하므로 삭제 없음.
-- **삭제는 소프트 삭제**다(`deleted_at`, `deleted_by`). 삭제하면 목록·선택에서 사라지고 삭제 목록(trash)에서 복구한다. 복구하려는 값이 그사이 다른 데이터와 겹치면 복구할 수 없다.
+- **삭제는 소프트 삭제**다(`deleted_at`, `deleted_by`). 삭제하면 목록·선택에서 사라지고 되돌리지 않는다. 다시 쓸 수 있어야 하는 것은 삭제하지 않고 사용 중지한다. 예외로 거래 문서만 복구할 수 있다(`POST /api/v1/project/trade-document/{id}/restore`, PRJ-05). 문서번호가 그사이 다른 문서와 겹치면 복구할 수 없다(`DOCUMENT_NO_DUPLICATE`).
 - **이력이 있으면 삭제할 수 없다.** 더 안 쓰는 것은 사용 중지(`isActive: false`)한다. 사용 중지한 것은 목록에 보이고 다시 켤 수 있다. 삭제는 잘못 만든 것을 지울 때 쓴다 (확정 사항 #78과 같은 원칙).
 - 코드·번호의 겹침 검사(Item Code, 품목군 코드, 창고 코드, 위치 코드, 사업자등록번호, 로그인 ID)는 삭제된 것을 빼고 한다. 거래 문서번호(INV-31)와 같다.
 - 운영 제한은 최대한 열어 둔다 (2026-11-23): 로그인 실패 잠금 없음, 품목군 코드 변경 가능, 재고가 남은 위치도 사용 중지 가능. 데이터가 틀어지는 변경(이력 있는 위치의 유형·창고·상대 업체, 통화 코드·소수 자리, 이력 있는 제품의 시리얼 관리 여부), 로그인 ID 변경, 마지막 관리자 보호만 막는다. 로그인 ID는 한번 정하면 관리자도 본인도 바꿀 수 없다(계정 수정 API가 받지 않는다).
@@ -261,7 +261,6 @@
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
 | `BUNDLE_COMPONENT_DUPLICATE` | 한 묶음에 같은 구성품 두 줄 | A4 |
 | `TRADE_LINE_DUPLICATE_PRODUCT` | 비교 화면 복사 대상 문서에 같은 제품 줄이 이미 있음. `details`에 기존 줄 | B6, #99 |
-| `TRASH_RESTORE_CONFLICT` | 복구하면 유니크 값이 겹침. `details`에 겹치는 항목 | B9 |
 
 자동 처리(오류 아님): 검수 불량·잔량 마감으로 배정이 풀리면 응답 `data.releasedAllocations[]`와 알림 `ALLOCATION_RELEASED`로 알린다(#88).
 
@@ -291,7 +290,7 @@
 
 ### 1.15 5단계: 증빙 첨부 (2026-11-24)
 
-- PDF를 읽어 문서를 채우는 기능은 보류했다. 거래 문서는 사람이 입력하고 파일은 증빙으로만 붙는다 (#104). API는 `/api/v1/importing/attachment` 아래 4개(목록·올리기·열기·떼기), 복구는 삭제 목록 API(`entityType=ATTACHMENT`).
+- PDF를 읽어 문서를 채우는 기능은 보류했다. 거래 문서는 사람이 입력하고 파일은 증빙으로만 붙는다 (#104). API는 `/api/v1/importing/attachment` 아래 4개(목록·올리기·열기·떼기). 뗀 첨부는 되돌리지 않는다(다시 올린다).
 - 첫 대상은 거래 문서(`targetType=TRADE_DOCUMENT`) 하나다. 대상은 종류+ID라 나중에 납품·대차 등에 붙일 때는 종류 코드와 권한 규칙만 더한다.
 - 형식 PDF·JPG·JPEG·PNG, 파일당 20MB. 확장자와 파일 앞부분 서명이 모두 맞아야 한다.
 - 열기·내려받기는 `COST_VIEW`가 있는 사람만(INV-86). 목록(이름·크기·올린 사람)은 문서를 볼 수 있는 사람 모두.
@@ -334,7 +333,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, createdAt, updatedAt, version |
-| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`], createdAt, updatedAt, version |
+| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`], createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서 목록에서만), version |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), route(`WAREHOUSE`·`DIRECT`), note, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity |
 | `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (하나 조회에서만), reversedBy[{transactionId, lineNo}] |
@@ -355,7 +354,6 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](하나 조회), version |
 | `Delivery` | id, deliveryNo, project, salesDocument, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status, transactionId, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine, purchaseLine, loanLine, equipment}], returns[](하나 조회) |
 | `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](하나 조회), note, version |
-| `TrashItem` | entityType, entityId, label, deletedAt, deletedBy, reason, restorable |
 | `ChangeHistory` | targetType, targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |
 
 **4단계 객체** (2026-11-23)

@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고), "대상별"은 권한 매트릭스 3.5절이다. 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 155개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 > ⚠️ 확정 전인 행: 제품 수정. 이력 있는 제품의 시리얼 관리 여부 변경을 일단 막아 둔 상태다(`PRODUCT_SERIAL_LOCKED`, 가이드 A3). 행에 적힌 대로 구현하면 된다.
 
@@ -112,7 +112,7 @@ API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 프로젝트 수정 (이름·고객사·상태) | PATCH | `/api/v1/project/{id}` | `DOCUMENT_MANAGE` |  |  | INV-65, INV-66 | [열기](https://app.notion.com/p/421b82ca31e58165a80ff7cd0803bb4e) |
 | project | 프로젝트 삭제 | DELETE | `/api/v1/project/{id}` | `DOCUMENT_MANAGE` |  |  | INV-65, INV-66 | [열기](https://app.notion.com/p/421b82ca31e58133810ecafeadf970e7) |
 
-## 3단계 (43개)
+## 3단계 (42개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -157,8 +157,7 @@ API 156개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 거래 품목 잔량 마감 | POST | `/api/v1/project/trade-document/{id}/line/{lineId}/close` | `CLOSING` |  | ✓ | INV-28 | [열기](https://app.notion.com/p/421b82ca31e581d3bb1bc8540a02a6f5) |
 | project | 매입·매출 비교 | GET | `/api/v1/project/{id}/purchase-sales-comparison` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58167a077ff0107ad77ab) |
 | project | 한쪽에만 있는 품목 반대쪽으로 복사 | POST | `/api/v1/project/{id}/purchase-sales-comparison/copy-line` | `DOCUMENT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) |
-| trash | 삭제 목록 | GET | `/api/v1/trash` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f89f95e9a802cbf770) |
-| trash | 삭제한 것 복구 | POST | `/api/v1/trash/{entityType}/{id}/restore` | 삭제와 같은 권한 (권한 매트릭스 3.5) |  |  | INV-31 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
+| project | 거래 문서 복구 | POST | `/api/v1/project/trade-document/{id}/restore` | `DOCUMENT_MANAGE` |  |  | INV-31, INV-54 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
 
 ## 4단계 (15개)
 
