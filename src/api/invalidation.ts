@@ -1,0 +1,32 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { ME_KEY } from "../auth/me";
+
+// 업무 처리가 끝나면 다시 불러올 캐시. API 행의 "하고 나면 바뀌는 것"을 따른다 (컨벤션 1절).
+// 캐시 키는 이 파일에서만 만든다.
+
+export const userKeys = {
+  list: (params: object) => ["user", "list", params] as const,
+  lists: ["user", "list"] as const,
+  detail: (id: string) => ["user", "detail", id] as const,
+  roles: ["user", "role"] as const,
+};
+
+/** 계정 만들기: 사용자 목록. */
+export function afterUserCreate(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: userKeys.lists });
+}
+
+/** 계정 수정·비밀번호 초기화: 사용자 목록과 그 계정 상세. 내 계정이면 내 정보(이름)도. */
+export function afterUserChange(queryClient: QueryClient, id: string, myId: string | undefined) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: userKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: userKeys.detail(id) }),
+    id === myId ? queryClient.invalidateQueries({ queryKey: ME_KEY }) : undefined,
+  ]);
+}
+
+/** 계정 삭제: 사용자 목록. 지운 계정의 상세는 버린다. */
+export function afterUserDelete(queryClient: QueryClient, id: string) {
+  queryClient.removeQueries({ queryKey: userKeys.detail(id) });
+  return queryClient.invalidateQueries({ queryKey: userKeys.lists });
+}

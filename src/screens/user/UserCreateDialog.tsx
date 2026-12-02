@@ -1,0 +1,167 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterUserCreate } from "../../api/invalidation";
+import { passwordSchema, setFieldErrors } from "../common/forms";
+import { useRoles } from "./users";
+
+const schema = z
+  .object({
+    loginId: z
+      .string()
+      .trim()
+      .min(1, "로그인 ID를 넣어 주세요")
+      .max(50, "50자까지 넣을 수 있습니다"),
+    name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
+    email: z.string().trim().max(200, "200자까지 넣을 수 있습니다"),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+    roleId: z.string().min(1, "역할을 골라 주세요"),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "비밀번호가 서로 다릅니다",
+  });
+type CreateForm = z.infer<typeof schema>;
+
+const EMPTY: CreateForm = {
+  loginId: "",
+  name: "",
+  email: "",
+  password: "",
+  confirmPassword: "",
+  roleId: "",
+};
+
+/**
+ * S-91 계정 만들기. 로그인 ID는 나중에 바꿀 수 없다. 만든 계정은 처음 로그인할 때 비밀번호를
+ * 바꿔야 한다(가이드 O2).
+ */
+export function UserCreateDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const roles = useRoles();
+  const form = useForm<CreateForm>({ resolver: zodResolver(schema), defaultValues: EMPTY });
+  const create = useMutation({
+    mutationFn: async ({ loginId, name, email, password, roleId }: CreateForm) =>
+      unwrap(
+        await api.POST("/api/v1/user", {
+          body: { loginId, name, email: email || undefined, password, roleId },
+        }),
+      ),
+    onSuccess: async (user) => {
+      await afterUserCreate(queryClient);
+      close();
+      if (user?.id) onCreated(user.id);
+    },
+    onError: (error) => setFieldErrors(form, error),
+  });
+  const { errors } = form.formState;
+
+  function close() {
+    form.reset(EMPTY);
+    create.reset();
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+      <DialogTitle>계정 만들기</DialogTitle>
+      <DialogContent>
+        <Stack
+          component="form"
+          id="user-create"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          aria-label="계정 만들기"
+          onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        >
+          {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+          <TextField
+            label="로그인 ID"
+            autoComplete="off"
+            {...form.register("loginId")}
+            error={!!errors.loginId}
+            helperText={errors.loginId?.message ?? "만든 뒤에는 바꿀 수 없습니다"}
+          />
+          <TextField
+            label="이름"
+            {...form.register("name")}
+            error={!!errors.name}
+            helperText={errors.name?.message}
+          />
+          <TextField
+            label="이메일"
+            type="email"
+            {...form.register("email")}
+            error={!!errors.email}
+            helperText={errors.email?.message}
+          />
+          <TextField
+            label="처음 비밀번호"
+            type="password"
+            autoComplete="new-password"
+            {...form.register("password")}
+            error={!!errors.password}
+            helperText={errors.password?.message ?? "처음 로그인할 때 본인이 바꿔야 합니다"}
+          />
+          <TextField
+            label="처음 비밀번호 확인"
+            type="password"
+            autoComplete="new-password"
+            {...form.register("confirmPassword")}
+            error={!!errors.confirmPassword}
+            helperText={errors.confirmPassword?.message}
+          />
+          <Controller
+            control={form.control}
+            name="roleId"
+            render={({ field }) => (
+              <TextField
+                select
+                label="역할"
+                {...field}
+                error={!!errors.roleId}
+                helperText={errors.roleId?.message}
+              >
+                {roles.data?.map((role) => (
+                  <MenuItem key={role.id} value={role.id}>
+                    {role.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>취소</Button>
+        <Button type="submit" form="user-create" variant="contained" disabled={create.isPending}>
+          만들기
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

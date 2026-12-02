@@ -45,7 +45,7 @@ export interface paths {
         };
         get: operations["categoryList"];
         put?: never;
-        post?: never;
+        post: operations["categoryAdd"];
         delete?: never;
         options?: never;
         head?: never;
@@ -216,6 +216,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApiResponseCategoryResponse: {
+            code?: string;
+            data?: components["schemas"]["CategoryResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseCurrencyResponse: {
             code?: string;
             data?: components["schemas"]["CurrencyResponse"];
@@ -295,6 +303,12 @@ export interface components {
             /** Format: int32 */
             status?: number;
             warnings?: components["schemas"]["Warning"][];
+        };
+        CategoryCreateRequest: {
+            code: string;
+            name: string;
+            /** Format: int32 */
+            sortOrder?: number;
         };
         CategoryResponse: {
             code?: string;
@@ -539,6 +553,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListCategoryResponse"];
+                };
+            };
+        };
+    };
+    categoryAdd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCategoryResponse"];
                 };
             };
         };
