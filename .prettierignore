@@ -1,0 +1,4 @@
+docs/
+src/api/openapi.json
+src/api/schema.d.ts
+package-lock.json
