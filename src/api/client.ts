@@ -20,7 +20,11 @@ export const xsrfMiddleware: Middleware = {
   },
 };
 
-export const api = createClient<paths>({ baseUrl: "" });
+// 화면과 같은 주소로 보낸다. 테스트(jsdom·MSW)에서도 쓰려고 절대 주소로 두고, fetch는 부를 때 찾는다.
+export const api = createClient<paths>({
+  baseUrl: window.location.origin,
+  fetch: (request) => fetch(request),
+});
 api.use(xsrfMiddleware);
 
 function readCookie(name: string): string | undefined {

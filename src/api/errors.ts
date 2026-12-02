@@ -1,0 +1,75 @@
+/**
+ * 서버 오류 코드 → 화면 문구 표 (컨벤션 6절). 화면마다 문구를 따로 쓰지 않는다.
+ * 코드는 백엔드 ErrorCode와 같다. 표에 없는 코드는 서버가 준 message를 보여 준다.
+ */
+export const ERROR_MESSAGES: Record<string, string> = {
+  VALIDATION_FAILED: "입력 내용을 확인해 주세요",
+  CONFIRMATION_REQUIRED: "확인이 필요합니다",
+  UNAUTHENTICATED: "로그인이 필요합니다",
+  LOGIN_FAILED: "아이디 또는 비밀번호가 맞지 않습니다",
+  PASSWORD_CHANGE_REQUIRED: "비밀번호를 바꾼 뒤 사용할 수 있습니다",
+  ACCOUNT_INACTIVE: "사용 중지된 계정입니다. 관리자에게 문의해 주세요",
+  FORBIDDEN: "권한이 없습니다",
+  NOT_FOUND: "대상을 찾을 수 없습니다",
+  METHOD_NOT_ALLOWED: "지원하지 않는 요청 방식입니다",
+  UNSUPPORTED_MEDIA_TYPE: "지원하지 않는 요청 형식입니다",
+  VERSION_CONFLICT: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+  REQUEST_IN_PROGRESS: "같은 요청을 처리하고 있습니다",
+  REQUEST_KEY_REUSED: "이미 다른 요청에 쓴 키입니다",
+  PASSWORD_MISMATCH: "현재 비밀번호가 맞지 않습니다",
+  CURRENCY_CODE_DUPLICATE: "이미 있는 통화입니다",
+  CURRENCY_KRW_REQUIRED: "원화는 끌 수 없습니다",
+  USER_LOGIN_ID_DUPLICATE: "이미 있는 로그인 ID입니다",
+  USER_LAST_ADMIN: "사용 중인 관리자가 한 명은 있어야 합니다",
+  USER_SELF_CHANGE: "자기 계정의 역할·사용 여부는 바꿀 수 없습니다",
+  ROLE_CODE_DUPLICATE: "이미 있는 역할 코드입니다",
+  ROLE_NAME_DUPLICATE: "이미 있는 역할 이름입니다",
+  ROLE_LOCKED: "관리자 역할은 바꾸거나 지울 수 없습니다",
+  ROLE_IN_USE: "이 역할을 쓰는 계정이 있어 지울 수 없습니다",
+  ROLE_COST_EDIT_WITHOUT_VIEW: "금액 수정에는 금액 보기가 함께 있어야 합니다",
+  INTERNAL_ERROR: "서버 오류가 발생했습니다",
+};
+
+const UNKNOWN_MESSAGE = "요청을 처리하지 못했습니다. 잠시 뒤 다시 해 주세요";
+
+/** 입력 칸 하나의 오류 (API 명세서 1.4의 data.errors). */
+export interface FieldError {
+  field: string;
+  code?: string;
+  message: string;
+}
+
+/** 실패한 API 응답. status는 HTTP 상태, code는 서버 오류 코드다. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+    message: string,
+    readonly fieldErrors: FieldError[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+interface ErrorBody {
+  code?: string;
+  message?: string;
+  data?: { errors?: FieldError[] } | null;
+}
+
+/** openapi-fetch 결과를 data로 풀고, 실패면 ApiError를 던진다. */
+export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; response: Response }): T {
+  if (result.response.ok) {
+    return result.data?.data as T;
+  }
+  const body = (result.error ?? {}) as ErrorBody;
+  const code = body.code;
+  const message = (code && ERROR_MESSAGES[code]) || body.message || UNKNOWN_MESSAGE;
+  throw new ApiError(result.response.status, code, message, body.data?.errors ?? []);
+}
+
+/** 화면에 보여 줄 문구. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : UNKNOWN_MESSAGE;
+}

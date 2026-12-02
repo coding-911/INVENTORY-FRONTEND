@@ -1,0 +1,56 @@
+import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { signedOut, useMe } from "../../auth/me";
+import { PASSWORD_PATH } from "./paths";
+
+/** 로그인한 뒤의 화면 틀. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. */
+export function AppLayout() {
+  const me = useMe();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const logout = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/v1/user/logout")),
+    onSettled: () => {
+      signedOut(queryClient);
+      void navigate("/login", { replace: true });
+    },
+  });
+
+  if (me.isPending) {
+    return <CircularProgress sx={{ m: 4 }} />;
+  }
+  if (me.isError) {
+    return <Typography sx={{ m: 4 }}>내 정보를 불러오지 못했습니다. 새로고침해 주세요.</Typography>;
+  }
+  if (!me.data) {
+    return <Navigate to="/login" replace />;
+  }
+  if (me.data.mustChangePassword && location.pathname !== PASSWORD_PATH) {
+    return <Navigate to={PASSWORD_PATH} replace />;
+  }
+
+  return (
+    <>
+      <AppBar position="static">
+        <Toolbar sx={{ gap: 1 }}>
+          <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
+            자산관리
+          </Typography>
+          <Button color="inherit" component={Link} to={PASSWORD_PATH}>
+            {me.data.name}
+          </Button>
+          <Button color="inherit" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            로그아웃
+          </Button>
+        </Toolbar>
+      </AppBar>
+      <Box component="main" sx={{ p: 3 }}>
+        <Outlet />
+      </Box>
+    </>
+  );
+}
