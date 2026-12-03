@@ -7,6 +7,8 @@ import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
 import { CURRENCIES_PATH } from "./screens/cost/currencies";
 import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
+import { CATEGORIES_PATH } from "./screens/product/categories";
+import { CategoryScreen } from "./screens/product/CategoryScreen";
 import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
@@ -38,6 +40,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="USER_MANAGE" otherwise={noPermission}>
             <UserDetailScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-92",
+        path: CATEGORIES_PATH,
+        element: (
+          <Can need="MASTER_MANAGE" otherwise={noPermission}>
+            <CategoryScreen />
           </Can>
         ),
       },

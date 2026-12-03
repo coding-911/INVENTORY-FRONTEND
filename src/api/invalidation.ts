@@ -40,3 +40,13 @@ export const currencyKeys = {
 export function afterCurrencyChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: currencyKeys.all });
 }
+
+export const categoryKeys = {
+  all: ["product", "category"] as const,
+  list: (isActive?: boolean) => ["product", "category", { isActive }] as const,
+};
+
+/** 품목군 추가·수정·삭제: 모든 품목군 목록. 제품 화면이 쓰는 사용 중 품목군 목록도 함께. */
+export function afterCategoryChange(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: categoryKeys.all });
+}

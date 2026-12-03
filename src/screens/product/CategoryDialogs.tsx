@@ -1,0 +1,201 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterCategoryChange } from "../../api/invalidation";
+import { setFieldErrors } from "../common/forms";
+import type { Category } from "./categories";
+
+const schema = z.object({
+  code: z.string().trim().min(1, "코드를 넣어 주세요").max(30, "30자까지 넣을 수 있습니다"),
+  name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
+  sortOrder: z.string().regex(/^\d*$/, "0 이상의 정수를 넣어 주세요"),
+});
+type CategoryForm = z.infer<typeof schema>;
+
+function toForm(category: Category | undefined): CategoryForm {
+  return {
+    code: category?.code ?? "",
+    name: category?.name ?? "",
+    sortOrder: category?.sortOrder === undefined ? "" : String(category.sortOrder),
+  };
+}
+
+/**
+ * S-92 품목군 추가·고치기. category가 있으면 고치기다. 순서를 비우면 추가할 때 맨 뒤에 넣고,
+ * 고칠 때는 순서를 바꾸지 않는다.
+ */
+export function CategoryFormDialog({
+  open,
+  category,
+  onClose,
+}: {
+  open: boolean;
+  category: Category | undefined;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const editing = !!category;
+  const form = useForm<CategoryForm>({ resolver: zodResolver(schema), values: toForm(category) });
+  const save = useMutation({
+    mutationFn: async ({ code, name, sortOrder }: CategoryForm) => {
+      const body = { code, name, sortOrder: sortOrder === "" ? undefined : Number(sortOrder) };
+      return unwrap(
+        category?.id
+          ? await api.PATCH("/api/v1/product/category/{id}", {
+              params: { path: { id: category.id } },
+              body,
+            })
+          : await api.POST("/api/v1/product/category", { body }),
+      );
+    },
+    onSuccess: async () => {
+      await afterCategoryChange(queryClient);
+      close();
+    },
+    onError: (error) => setFieldErrors(form, error),
+  });
+  const { errors } = form.formState;
+  const title = editing ? `${category.code} 고치기` : "품목군 추가";
+
+  function close() {
+    form.reset(toForm(category));
+    save.reset();
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>
+        <Stack
+          component="form"
+          id="category-form"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          aria-label={title}
+          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+        >
+          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          <TextField
+            label="코드"
+            autoComplete="off"
+            {...form.register("code")}
+            error={!!errors.code}
+            helperText={errors.code?.message ?? "지운 품목군의 코드도 다시 쓸 수 없습니다"}
+          />
+          <TextField
+            label="이름"
+            {...form.register("name")}
+            error={!!errors.name}
+            helperText={errors.name?.message}
+          />
+          <TextField
+            label="표시 순서"
+            inputMode="numeric"
+            {...form.register("sortOrder")}
+            error={!!errors.sortOrder}
+            helperText={
+              errors.sortOrder?.message ?? (editing ? "작은 수가 앞에 옵니다" : "비우면 맨 뒤")
+            }
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>취소</Button>
+        <Button type="submit" form="category-form" variant="contained" disabled={save.isPending}>
+          {editing ? "저장" : "추가"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+export type CategoryAction = "toggle" | "delete";
+
+/**
+ * S-92 사용 중지·다시 사용·삭제 확인. 제품이 있는 품목군은 지울 수 없어 사용 중지를 안내한다
+ * (API "품목군 삭제", 가이드 O3).
+ */
+export function CategoryConfirmDialog({
+  open,
+  action,
+  category,
+  onClose,
+}: {
+  open: boolean;
+  action: CategoryAction | undefined;
+  category: Category | undefined;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const id = category?.id ?? "";
+  const run = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        action === "delete"
+          ? await api.DELETE("/api/v1/product/category/{id}", { params: { path: { id } } })
+          : await api.PATCH("/api/v1/product/category/{id}", {
+              params: { path: { id } },
+              body: { isActive: !category?.isActive },
+            }),
+      ),
+    onSuccess: async () => {
+      await afterCategoryChange(queryClient);
+      close();
+    },
+  });
+
+  function close() {
+    run.reset();
+    onClose();
+  }
+
+  const label = `${category?.code}(${category?.name})`;
+  const verb = action === "delete" ? "삭제" : category?.isActive ? "사용 중지" : "다시 사용";
+  const text =
+    action === "delete"
+      ? "삭제하면 되돌릴 수 없고 코드도 다시 쓸 수 없습니다. 이 품목군의 제품이 있으면 지울 수 없으니 사용 중지해 주세요."
+      : category?.isActive
+        ? "새 제품에는 이 품목군을 고를 수 없습니다. 이미 이 품목군인 제품은 그대로입니다."
+        : "새 제품에 이 품목군을 다시 고를 수 있습니다.";
+
+  return (
+    <Dialog open={open} onClose={close}>
+      <DialogTitle>{`${label} ${verb}`}</DialogTitle>
+      <DialogContent>
+        {run.isError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {errorMessage(run.error)}
+          </Alert>
+        )}
+        <DialogContentText>{text}</DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>취소</Button>
+        <Button
+          variant="contained"
+          color={action === "delete" ? "error" : "primary"}
+          onClick={() => run.mutate()}
+          disabled={run.isPending}
+        >
+          {verb}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
