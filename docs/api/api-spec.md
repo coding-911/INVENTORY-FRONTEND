@@ -213,6 +213,7 @@
 | `WAREHOUSE_CODE_DUPLICATE` / `WAREHOUSE_IN_USE` | 이미 있는 창고 코드입니다 / 이 창고에 위치가 있어 삭제할 수 없습니다 | 창고 등록·수정 / 삭제 |
 | `LOCATION_CODE_DUPLICATE` | 이미 있는 위치 코드입니다 | 위치 등록·수정 |
 | `LOCATION_TYPE_RULE` | 자사 창고 위치는 창고가, 외부 위치는 상대 업체가 필요합니다 | 위치 등록·수정 (`ck_locations_2`) |
+| `LOCATION_WAREHOUSE_INACTIVE` / `LOCATION_PARTNER_INACTIVE` | 사용 중지된 창고입니다 / 사용 중지된 거래처입니다 | 위치 등록·수정 (새로 가리키는 창고·상대 업체) |
 | `LOCATION_HAS_HISTORY` | 이력이 있는 위치는 삭제할 수 없습니다. 사용 중지해 주세요 | 위치 삭제, 이력 있는 위치의 유형·창고·상대 업체 변경 |
 | `PARTNER_BIZ_NO_DUPLICATE` | 이미 등록된 사업자등록번호입니다 | 거래처 등록·수정. `details`에 기존 거래처 |
 | `PARTNER_HAS_HISTORY` | 이력이 있는 거래처는 삭제할 수 없습니다. 사용 중지해 주세요 | 거래처 삭제 |

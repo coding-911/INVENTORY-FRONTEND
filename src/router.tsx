@@ -20,6 +20,8 @@ import { PRODUCT_NEW_PATH, PRODUCTS_PATH } from "./screens/product/products";
 import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
+import { WAREHOUSES_PATH } from "./screens/warehouse/warehouses";
+import { WarehouseScreen } from "./screens/warehouse/WarehouseScreen";
 
 const noPermission = <Typography>이 화면을 볼 권한이 없습니다.</Typography>;
 
@@ -44,6 +46,7 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-22", path: `${PRODUCTS_PATH}/:id`, element: <ProductDetailScreen /> },
+      { id: "S-25", path: WAREHOUSES_PATH, element: <WarehouseScreen /> },
       { id: "S-26", path: PARTNERS_PATH, element: <PartnerListScreen /> },
       {
         id: "S-27",

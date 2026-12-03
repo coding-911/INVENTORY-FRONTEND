@@ -10,6 +10,7 @@ import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
 import { USERS_PATH } from "../user/users";
+import { WAREHOUSES_PATH } from "../warehouse/warehouses";
 import { PASSWORD_PATH } from "./paths";
 
 /** 로그인한 뒤의 화면 틀. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. */
@@ -51,6 +52,9 @@ export function AppLayout() {
           </Button>
           <Button color="inherit" component={Link} to={PARTNERS_PATH}>
             거래처
+          </Button>
+          <Button color="inherit" component={Link} to={WAREHOUSES_PATH}>
+            창고·위치
           </Button>
           <Can need="USER_MANAGE">
             <Button color="inherit" component={Link} to={USERS_PATH}>
