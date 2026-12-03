@@ -11,6 +11,20 @@ import { PartnerCreateScreen } from "./screens/partner/PartnerCreateScreen";
 import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
 import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
 import { PARTNER_NEW_PATH, PARTNERS_PATH } from "./screens/partner/partners";
+import { EquipmentDetailScreen } from "./screens/equipment/EquipmentDetailScreen";
+import { EQUIPMENT_PATH } from "./screens/equipment/equipment";
+import { EquipmentListScreen } from "./screens/equipment/EquipmentListScreen";
+import {
+  OPENING_PATH,
+  STOCK_PATH,
+  TRANSACTIONS_PATH,
+  TRANSFER_PATH,
+} from "./screens/inventory/inventory";
+import { OpeningScreen } from "./screens/inventory/OpeningScreen";
+import { StockListScreen } from "./screens/inventory/StockListScreen";
+import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
+import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
+import { TransferScreen } from "./screens/inventory/TransferScreen";
 import { CATEGORIES_PATH } from "./screens/product/categories";
 import { CategoryScreen } from "./screens/product/CategoryScreen";
 import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
@@ -60,6 +74,29 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-27-detail", path: `${PARTNERS_PATH}/:id`, element: <PartnerDetailScreen /> },
+      { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
+      {
+        id: "S-43",
+        path: TRANSFER_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <TransferScreen />
+          </Can>
+        ),
+      },
+      { id: "S-45", path: EQUIPMENT_PATH, element: <EquipmentListScreen /> },
+      { id: "S-46", path: `${EQUIPMENT_PATH}/:id`, element: <EquipmentDetailScreen /> },
+      { id: "S-48", path: TRANSACTIONS_PATH, element: <TransactionListScreen /> },
+      { id: "S-49", path: `${TRANSACTIONS_PATH}/:id`, element: <TransactionDetailScreen /> },
+      {
+        id: "S-84",
+        path: OPENING_PATH,
+        element: (
+          <Can need="STOCK_ADJUST" otherwise={noPermission}>
+            <OpeningScreen />
+          </Can>
+        ),
+      },
       {
         id: "S-91",
         path: USERS_PATH,

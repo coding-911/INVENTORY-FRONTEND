@@ -1,0 +1,66 @@
+import { Autocomplete, TextField } from "@mui/material";
+import { useEffect, useState } from "react";
+import { placeOf, useLocationList, type Location, type LocationType } from "./warehouses";
+
+const SEARCH_DELAY_MS = 300;
+
+/** "A-01 1층 선반 (본사 창고)"처럼 위치 코드·이름과 놓인 곳. */
+export function locationLabel(location: Location | undefined | null): string {
+  if (!location) return "";
+  const place = placeOf(location);
+  return `${location.locationCode ?? ""} ${location.locationName ?? ""}${place ? ` (${place})` : ""}`;
+}
+
+/**
+ * 위치 고르기 (공통 부품 "고르기"). 위치 코드·이름으로 검색하고, 사용 중인 위치만 20개까지 보여
+ * 준다. types를 주면 그 종류만.
+ */
+export function LocationPicker({
+  label,
+  types,
+  value,
+  onChange,
+  error,
+  helperText,
+}: {
+  label: string;
+  types?: LocationType[];
+  value: Location | null;
+  onChange: (value: Location | null) => void;
+  error?: boolean;
+  helperText?: string;
+}) {
+  const [input, setInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const list = useLocationList({
+    keyword: keyword || undefined,
+    locationType: types,
+    isActive: true,
+    size: 20,
+    sort: ["locationCode,asc"],
+  });
+
+  return (
+    <Autocomplete<Location>
+      value={value}
+      onChange={(_, next) => onChange(next)}
+      inputValue={input}
+      onInputChange={(_, next) => setInput(next)}
+      options={list.data?.items ?? []}
+      filterOptions={(options) => options}
+      getOptionLabel={locationLabel}
+      isOptionEqualToValue={(option, selected) => option.id === selected.id}
+      loading={list.isFetching}
+      noOptionsText="맞는 위치가 없습니다"
+      loadingText="찾는 중…"
+      sx={{ minWidth: 260 }}
+      renderInput={(params) => (
+        <TextField {...params} label={label} error={error} helperText={helperText} />
+      )}
+    />
+  );
+}

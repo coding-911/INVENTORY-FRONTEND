@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 160개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (49개)
@@ -28,7 +28,7 @@ API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | product | 품목군 수정 (이름·순서·사용 여부) | PATCH | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581338cefd75249c8cf47) |
 | product | 품목군 삭제 | DELETE | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5812297c1cc28b322b7c6) |
 | product | 제품 상세 | GET | `/api/v1/product/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58117ac44fab5619de40e) |
-| product | 제품 수정 ⚠️확정 전 | PATCH | `/api/v1/product/{id}` | `PRODUCT_MANAGE` |  |  | INV-72 | [열기](https://app.notion.com/p/421b82ca31e581539055ff7c030b7cd4) |
+| product | 제품 수정 | PATCH | `/api/v1/product/{id}` | `PRODUCT_MANAGE` |  |  | INV-72 | [열기](https://app.notion.com/p/421b82ca31e581539055ff7c030b7cd4) |
 | product | 제품 삭제 | DELETE | `/api/v1/product/{id}` | `PRODUCT_MANAGE` |  |  | INV-71 | [열기](https://app.notion.com/p/421b82ca31e5819ca427df70027d6b01) |
 | product | 제품 다시 사용 | POST | `/api/v1/product/{id}/activate` | `MASTER_MANAGE` |  |  | INV-72 | [열기](https://app.notion.com/p/421b82ca31e58175aa28c80640d9f1a7) |
 | product | 제품 변경 이력 | GET | `/api/v1/product/{id}/change` | `AUDIT_VIEW` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581a083e1f7da9d5c95b2) |
@@ -60,7 +60,7 @@ API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | warehouse | 창고 수정 | PATCH | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) |
 | warehouse | 창고 삭제 | DELETE | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) |
 
-## 2단계 (46개)
+## 2단계 (49개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -81,6 +81,8 @@ API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | equipment | 장비 시리얼·메모 수정 | PATCH | `/api/v1/equipment/{id}` | `STOCK_OPERATE` |  |  | INV-17 | [열기](https://app.notion.com/p/421b82ca31e581a8a69af8cfea884055) |
 | inventory | 재고 조정 (이번 달 조정) | POST | `/api/v1/inventory/adjustment` | `STOCK_ADJUST` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581bb999cf3743045cb49) |
 | inventory | 검수 판정 | POST | `/api/v1/inventory/inspection-result` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581d1a8e4f44cb6f2ff12) |
+| inventory | 기준일 조회 | GET | `/api/v1/inventory/cutover` | 모두 |  |  | INV-58 | [열기](https://app.notion.com/p/42bb82ca31e581aebe9fef102d8f731f) |
+| inventory | 기준일 정하기 | PATCH | `/api/v1/inventory/cutover` | `STOCK_ADJUST` |  |  | INV-58 | [열기](https://app.notion.com/p/42bb82ca31e581e0b6a0f6aa02e6b0f2) |
 | inventory | 초기 재고 넣기 | POST | `/api/v1/inventory/opening` | `STOCK_ADJUST` |  | ✓ | INV-58, INV-60 | [열기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) |
 | inventory | 월 마감 목록 | GET | `/api/v1/inventory/period-closing` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) |
 | inventory | 월 마감 하기 | POST | `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` |  | ✓ | INV-46, INV-78 | [열기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) |
@@ -94,6 +96,7 @@ API 157개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | inventory | 실사 시작 (잠금) | POST | `/api/v1/inventory/stock-count/{id}/start` | `STOCK_OPERATE` |  | ✓ | INV-48 | [열기](https://app.notion.com/p/421b82ca31e581078c45f5d90f3ede5b) |
 | inventory | 실사 제출 | POST | `/api/v1/inventory/stock-count/{id}/submit` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581fe894edaeb07585868) |
 | inventory | 처리 묶음 목록 (처리 이력) | GET | `/api/v1/inventory/stock-transaction` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5814bbb63dd560a67dd26) |
+| inventory | 처리 줄 목록 (품목별 처리 이력) | GET | `/api/v1/inventory/stock-transaction/line` | 모두 |  |  |  | [열기](https://app.notion.com/p/42bb82ca31e581aab45eeefb0cf4afa2) |
 | inventory | 처리 묶음 상세 (줄 포함) | GET | `/api/v1/inventory/stock-transaction/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581659081f3d08b8d1eda) |
 | inventory | 처리 정정 (취소 + 다시 입력) | POST | `/api/v1/inventory/stock-transaction/{id}/correction` | `STOCK_OPERATE` |  | ✓ | INV-10, INV-11 | [열기](https://app.notion.com/p/421b82ca31e581b1a129d48fd320779e) |
 | inventory | 처리 취소 | POST | `/api/v1/inventory/stock-transaction/{id}/reversal` | `STOCK_OPERATE` |  | ✓ | INV-10, INV-11, INV-12 | [열기](https://app.notion.com/p/421b82ca31e581ccb512dd0c88ef126c) |

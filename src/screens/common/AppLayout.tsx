@@ -6,6 +6,8 @@ import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
 import { CURRENCIES_PATH } from "../cost/currencies";
+import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
@@ -48,6 +50,15 @@ export function AppLayout() {
           <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
             재고관리
           </Typography>
+          <Button color="inherit" component={Link} to={STOCK_PATH}>
+            재고
+          </Button>
+          <Button color="inherit" component={Link} to={TRANSACTIONS_PATH}>
+            처리 이력
+          </Button>
+          <Button color="inherit" component={Link} to={EQUIPMENT_PATH}>
+            장비
+          </Button>
           <Button color="inherit" component={Link} to={PRODUCTS_PATH}>
             제품
           </Button>
@@ -57,6 +68,11 @@ export function AppLayout() {
           <Button color="inherit" component={Link} to={WAREHOUSES_PATH}>
             창고·위치
           </Button>
+          <Can need="STOCK_ADJUST">
+            <Button color="inherit" component={Link} to={OPENING_PATH}>
+              초기 재고
+            </Button>
+          </Can>
           <Can need="USER_MANAGE">
             <Button color="inherit" component={Link} to={USERS_PATH}>
               사용자 관리

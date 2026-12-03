@@ -36,6 +36,150 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/equipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["equipmentList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["equipmentGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/cutover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cutoverGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["cutoverSet"];
+        trace?: never;
+    };
+    "/api/v1/inventory/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-transaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockTransactionList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-transaction/line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockTransactionLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-transaction/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockTransactionGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partner": {
         parameters: {
             query?: never;
@@ -464,6 +608,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseCutoverResponse: {
+            code?: string;
+            data?: components["schemas"]["CutoverResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseEquipmentResponse: {
+            code?: string;
+            data?: components["schemas"]["EquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseListCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"][];
@@ -512,6 +672,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseEquipmentResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseEquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseLocationResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseLocationResponse"];
@@ -539,6 +707,30 @@ export interface components {
         ApiResponsePageResponseProductResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseProductResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseStockBalanceResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseStockBalanceResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseStockTransactionLineResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseStockTransactionLineResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseStockTransactionResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseStockTransactionResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -579,6 +771,14 @@ export interface components {
         ApiResponseRoleResponse: {
             code?: string;
             data?: components["schemas"]["RoleResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseStockTransactionResponse: {
+            code?: string;
+            data?: components["schemas"]["StockTransactionResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -693,6 +893,102 @@ export interface components {
             isActive?: boolean;
             name?: string;
         };
+        CutoverResponse: {
+            /** Format: date */
+            cutoverDate?: string;
+            locked?: boolean;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: components["schemas"]["UserRef"];
+            /** Format: int32 */
+            version?: number;
+        };
+        CutoverUpdateRequest: {
+            /** Format: date */
+            cutoverDate: string;
+            /** Format: int32 */
+            version: number;
+        };
+        EquipmentEventResponse: {
+            /** Format: date */
+            businessDate?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            eventType?: string;
+            fromLocation?: components["schemas"]["LocationRef"];
+            /** @enum {string} */
+            fromStatus?: "IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED";
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            ledgerEntryId?: string;
+            newValue?: string;
+            note?: string;
+            oldValue?: string;
+            source?: components["schemas"]["SourceRef"];
+            toLocation?: components["schemas"]["LocationRef"];
+            /** @enum {string} */
+            toStatus?: "IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED";
+        };
+        EquipmentRef: {
+            /** Format: uuid */
+            id?: string;
+            serialNo?: string;
+        };
+        EquipmentResponse: {
+            currentLocation?: components["schemas"]["LocationRef"];
+            deliveredPartner?: components["schemas"]["PartnerRef"];
+            events?: components["schemas"]["EquipmentEventResponse"][];
+            /** Format: uuid */
+            id?: string;
+            /** Format: date */
+            lastEventDate?: string;
+            /** @enum {string} */
+            originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY";
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            product?: components["schemas"]["ProductRef"];
+            project?: components["schemas"]["ProjectRef"];
+            /** Format: uuid */
+            replacedByEquipmentId?: string;
+            /** Format: uuid */
+            replacesEquipmentId?: string;
+            serialNo?: string;
+            /** @enum {string} */
+            serialStatus?: "CONFIRMED" | "UNKNOWN";
+            /** @enum {string} */
+            status?: "IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED";
+            /** Format: int32 */
+            version?: number;
+            warranty?: components["schemas"]["WarrantySummary"];
+        };
+        LedgerLineResponse: {
+            equipment?: components["schemas"]["EquipmentRef"];
+            /** Format: uuid */
+            id?: string;
+            itemCodeSnapshot?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            location?: components["schemas"]["LocationRef"];
+            note?: string;
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            pairId?: string;
+            product?: components["schemas"]["ProductRef"];
+            productNameSnapshot?: string;
+            /** Format: int32 */
+            quantityDelta?: number;
+            /** Format: uuid */
+            reversalOfEntryId?: string;
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            tradeLineId?: string;
+        };
         LocationCreateRequest: {
             locationCode: string;
             locationName: string;
@@ -706,6 +1002,13 @@ export interface components {
             /** Format: uuid */
             warehouseId?: string;
             zone?: string;
+        };
+        LocationRef: {
+            /** Format: uuid */
+            id?: string;
+            locationCode?: string;
+            locationName?: string;
+            locationType?: string;
         };
         LocationResponse: {
             /** Format: date-time */
@@ -759,6 +1062,42 @@ export interface components {
             permissions?: string[];
             role?: components["schemas"]["Role"];
         };
+        OpeningLine: {
+            /** Format: uuid */
+            loanDocumentId?: string;
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            serials?: components["schemas"]["OpeningSerial"][];
+            /** @enum {string} */
+            stockCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
+        OpeningRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["OpeningLine"][];
+            note?: string;
+        };
+        OpeningSerial: {
+            note?: string;
+            serialNo?: string;
+        };
+        PageResponseEquipmentResponse: {
+            items?: components["schemas"]["EquipmentResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseLocationResponse: {
             items?: components["schemas"]["LocationResponse"][];
             /** Format: int32 */
@@ -788,6 +1127,33 @@ export interface components {
         };
         PageResponseProductResponse: {
             items?: components["schemas"]["ProductResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseStockBalanceResponse: {
+            items?: components["schemas"]["StockBalanceResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseStockTransactionLineResponse: {
+            items?: components["schemas"]["StockTransactionLineResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseStockTransactionResponse: {
+            items?: components["schemas"]["StockTransactionResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -893,6 +1259,12 @@ export interface components {
             specification?: string;
             unit?: string;
         };
+        ProductRef: {
+            /** Format: uuid */
+            id?: string;
+            itemCode?: string;
+            productName?: string;
+        };
         ProductResponse: {
             category?: components["schemas"]["Category"];
             componentRole?: string;
@@ -935,6 +1307,18 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProjectRef: {
+            /** Format: uuid */
+            id?: string;
+            projectCode?: string;
+            projectName?: string;
+        };
+        ReversedBy: {
+            /** Format: int32 */
+            lineNo?: number;
+            /** Format: uuid */
+            transactionId?: string;
+        };
         Role: {
             code?: string;
             /** Format: uuid */
@@ -972,6 +1356,95 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        SourceRef: {
+            /** Format: uuid */
+            id?: string;
+            type?: string;
+        };
+        StockBalanceResponse: {
+            /** Format: int64 */
+            allocatableQuantity?: number;
+            /** Format: int64 */
+            allocatedQuantity?: number;
+            conditionQuantities?: {
+                [key: string]: number;
+            };
+            location?: components["schemas"]["LocationRef"];
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int64 */
+            quantity?: number;
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            warehouse?: components["schemas"]["WarehouseRef"];
+        };
+        StockTransactionLineResponse: {
+            line?: components["schemas"]["LedgerLineResponse"];
+            /** Format: uuid */
+            reversedByTransactionId?: string;
+            transaction?: components["schemas"]["TransactionRef"];
+        };
+        StockTransactionResponse: {
+            /** Format: date-time */
+            approvedAt?: string;
+            approvedBy?: components["schemas"]["UserRef"];
+            /** Format: date */
+            businessDate?: string;
+            counterpartyPartner?: components["schemas"]["PartnerRef"];
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            /** Format: uuid */
+            id?: string;
+            lines?: components["schemas"]["LedgerLineResponse"][];
+            note?: string;
+            reason?: string;
+            reasonCode?: string;
+            referenceNo?: string;
+            /** Format: uuid */
+            relatedTransactionId?: string;
+            reversedBy?: components["schemas"]["ReversedBy"][];
+            source?: components["schemas"]["SourceRef"];
+            status?: string;
+            transactionNo?: string;
+            /** @enum {string} */
+            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION";
+        };
+        TransactionRef: {
+            /** Format: date */
+            businessDate?: string;
+            /** Format: uuid */
+            id?: string;
+            status?: string;
+            transactionNo?: string;
+            /** @enum {string} */
+            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION";
+        };
+        TransferLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            fromLocationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            stockCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            toLocationId: string;
+        };
+        TransferRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["TransferLine"][];
+            note?: string;
+        };
         UserCreateRequest: {
             email?: string;
             loginId: string;
@@ -983,6 +1456,11 @@ export interface components {
         UserDeleteRequest: {
             /** Format: int32 */
             version: number;
+        };
+        UserRef: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
         };
         UserResponse: {
             /** Format: date-time */
@@ -1054,6 +1532,13 @@ export interface components {
         Warning: {
             code?: string;
             message?: string;
+        };
+        WarrantySummary: {
+            /** Format: date */
+            endDate?: string;
+            /** Format: date */
+            startDate?: string;
+            status?: string;
         };
         WithdrawRequest: {
             password: string;
@@ -1135,6 +1620,288 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCurrencyResponse"];
+                };
+            };
+        };
+    };
+    equipmentList: {
+        parameters: {
+            query?: {
+                serialNo?: string;
+                productId?: string;
+                status?: ("IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED")[];
+                serialStatus?: "CONFIRMED" | "UNKNOWN";
+                locationId?: string;
+                projectId?: string;
+                deliveredPartnerId?: string;
+                originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY";
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseEquipmentResponse"];
+                };
+            };
+        };
+    };
+    equipmentGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEquipmentResponse"];
+                };
+            };
+        };
+    };
+    cutoverGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCutoverResponse"];
+                };
+            };
+        };
+    };
+    cutoverSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CutoverUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCutoverResponse"];
+                };
+            };
+        };
+    };
+    stockOpening: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockStock: {
+        parameters: {
+            query?: {
+                productId?: string;
+                categoryId?: string;
+                warehouseId?: string;
+                locationId?: string;
+                stockCondition?: ("AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR")[];
+                ownerType?: "OWN" | "THIRD_PARTY";
+                ownerPartnerId?: string;
+                keyword?: string;
+                includeZero?: boolean;
+                groupBy?: "NONE" | "PRODUCT" | "LOCATION";
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseStockBalanceResponse"];
+                };
+            };
+        };
+    };
+    stockTransactionList: {
+        parameters: {
+            query?: {
+                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION")[];
+                businessDateFrom?: string;
+                businessDateTo?: string;
+                productId?: string;
+                locationId?: string;
+                equipmentId?: string;
+                createdBy?: string;
+                transactionNo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockTransactionLines: {
+        parameters: {
+            query?: {
+                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION")[];
+                businessDateFrom?: string;
+                businessDateTo?: string;
+                productId?: string;
+                locationId?: string;
+                equipmentId?: string;
+                createdBy?: string;
+                transactionNo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseStockTransactionLineResponse"];
+                };
+            };
+        };
+    };
+    stockTransactionGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };

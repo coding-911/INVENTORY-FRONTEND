@@ -94,7 +94,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | S-45 | **장비 목록** | 시리얼로 장비를 찾는다 | 모두 | [장비 목록 (시리얼 찾기)](https://app.notion.com/p/421b82ca31e58190abdbf1112f5b48df) `GET` · 모두 | D2 |  |
 | S-46 | **장비 상세** | 장비 한 대의 위치·상태·납품처·이력과 보증을 보고, 시리얼·메모·보증을 고치고 현장 수리를 기록한다 | 모두 | [장비 상세 (이력 포함)](https://app.notion.com/p/421b82ca31e5811bb99ce89ed8cf52fa) `GET` · 모두<br>[장비 시리얼·메모 수정](https://app.notion.com/p/421b82ca31e581a8a69af8cfea884055) `PATCH` · `STOCK_OPERATE`<br>[현장 수리 기록](https://app.notion.com/p/421b82ca31e581c9970de60cb6399111) `POST` · `STOCK_OPERATE`<br>[장비 보증 상세 (변경 이력 포함)](https://app.notion.com/p/421b82ca31e581dcaf4ec9ce62ec8ce4) `GET` · 모두<br>[장비 보증 넣기·고치기](https://app.notion.com/p/421b82ca31e5813cb73fea9600446859) `PATCH` · `STOCK_OPERATE` | D2, G5, L1, L2, N3 | 납품한 적 있는 장비의 시리얼은 `STOCK_OPERATE` 그리고 `RECORD_CORRECT`로 고친다. 확인된 시리얼을 바꾸면 누가 고치든 사후 확인 요청이 생긴다(INV-61·77). 확정 전: 시리얼 모르는 장비(N3) 가이드 확정 전 |
 | S-47 | **보증 목록** | 만료일이 다가오거나 보증이 미확인인 장비를 찾는다 | 모두 | [보증 목록 (만료일·미확인 찾기)](https://app.notion.com/p/421b82ca31e58133b239d331d63cdaa1) `GET` · 모두 | L1 |  |
-| S-48 | **처리 이력** | 처리 묶음별·품목별로 언제 누가 무엇을 처리했는지 찾는다 | 모두 | [처리 묶음 목록 (처리 이력)](https://app.notion.com/p/421b82ca31e5814bbb63dd560a67dd26) `GET` · 모두 | M2 |  |
+| S-48 | **처리 이력** | 처리 묶음별·품목별로 언제 누가 무엇을 처리했는지 찾는다 | 모두 | [처리 묶음 목록 (처리 이력)](https://app.notion.com/p/421b82ca31e5814bbb63dd560a67dd26) `GET` · 모두<br>[처리 줄 목록 (품목별 처리 이력)](https://app.notion.com/p/42bb82ca31e581aab45eeefb0cf4afa2) `GET` · 모두 | M2 |  |
 | S-49 | **처리 상세** | 처리 묶음 하나와 줄을 보고, 잘못 넣은 처리를 취소하거나 정정한다 | 모두 | [처리 묶음 상세 (줄 포함)](https://app.notion.com/p/421b82ca31e581659081f3d08b8d1eda) `GET` · 모두<br>[처리 취소](https://app.notion.com/p/421b82ca31e581ccb512dd0c88ef126c) `POST` · `STOCK_OPERATE`<br>[처리 정정 (취소 + 다시 입력)](https://app.notion.com/p/421b82ca31e581b1a129d48fd320779e) `POST` · `STOCK_OPERATE` | I1, M2 | 지우지 않고 취소·정정한다 |
 
 ## 9. 배정
@@ -139,7 +139,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | S-81 | **실사 상세** | 실사를 시작(잠금)하고 수량·시리얼을 넣어 제출하거나 취소한다 | 모두 | [실사 상세 (줄·시리얼 포함)](https://app.notion.com/p/421b82ca31e5811493d7feb02bbd04c8) `GET` · 모두<br>[실사 시작 (잠금)](https://app.notion.com/p/421b82ca31e581078c45f5d90f3ede5b) `POST` · `STOCK_OPERATE`<br>[실사 수량 입력](https://app.notion.com/p/421b82ca31e581efa51ae563863ec0b0) `PATCH` · `STOCK_OPERATE`<br>[실사 제출](https://app.notion.com/p/421b82ca31e581fe894edaeb07585868) `POST` · `STOCK_OPERATE`<br>[실사 취소](https://app.notion.com/p/421b82ca31e581069ab5f9804e03bd5d) `POST` · `STOCK_OPERATE` | J1 | 실사 중인 범위는 다른 처리가 막힌다(`RECORD_CORRECT`가 있으면 예외 처리, INV-48). 차이가 있으면 `APPROVE` 승인 후 반영 |
 | S-82 | **월 마감** | 달별 마감 상태를 보고 마감·해제하고, 마감 전 정합성 점검을 돌린다 | 모두 | [월 마감 목록](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) `GET` · 모두<br>[월 마감 하기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) `POST` · `CLOSING`<br>[월 마감 해제](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) `POST` · `CLOSING`<br>[정합성 점검 지금 실행](https://app.notion.com/p/421b82ca31e581ac8236c41f39c1754e) `POST` · `AUDIT_VIEW` | J2, N4, I3 | 마감·해제는 `CLOSING`, 점검 실행은 `AUDIT_VIEW` |
 | S-83 | **재고 조정** | 마감된 달의 오류를 이번 달 조정으로 바로잡는다 | `STOCK_ADJUST` | [재고 조정 (이번 달 조정)](https://app.notion.com/p/421b82ca31e581bb999cf3743045cb49) `POST` · `STOCK_ADJUST` | I3 |  |
-| S-84 | **초기 재고 넣기** | 기준일 현재 재고를 초기 재고로 한 번 넣고 초기 단가를 넣는다 | `STOCK_ADJUST` | [초기 재고 넣기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) `POST` · `STOCK_ADJUST`<br>[초기 재고 단가 넣기·고치기·비우기](https://app.notion.com/p/421b82ca31e581dab6fdc95927b5a3f7) `PATCH` · `STOCK_ADJUST` 그리고 `COST_EDIT` | N2, N3 | 초기 단가는 `STOCK_ADJUST` 그리고 `COST_EDIT`(INV-74) |
+| S-84 | **초기 재고 넣기** | 기준일을 정하고, 기준일 현재 재고를 초기 재고로 한 번 넣고 초기 단가를 넣는다 | `STOCK_ADJUST` | [기준일 조회](https://app.notion.com/p/42bb82ca31e581aebe9fef102d8f731f) `GET` · 모두<br>[기준일 정하기](https://app.notion.com/p/42bb82ca31e581e0b6a0f6aa02e6b0f2) `PATCH` · `STOCK_ADJUST`<br>[초기 재고 넣기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) `POST` · `STOCK_ADJUST`<br>[초기 재고 단가 넣기·고치기·비우기](https://app.notion.com/p/421b82ca31e581dab6fdc95927b5a3f7) `PATCH` · `STOCK_ADJUST` 그리고 `COST_EDIT` | N2, N3 | 기준일은 보통 달의 마지막 날로 정한다고 안내한다. 초기 재고를 넣으면 기준일은 잠긴다. 초기 단가는 `STOCK_ADJUST` 그리고 `COST_EDIT`(INV-74) |
 | S-85 | **기준일 전 납품 장비 등록** | 보증이 남은 예전 납품 장비를 재고 없이 납품 완료로 등록한다 | `STOCK_ADJUST` | [기준일 전 납품 장비 등록](https://app.notion.com/p/421b82ca31e581149965e7f715074ffc) `POST` · `STOCK_ADJUST` | N5 |  |
 
 ## 14. 금액
@@ -245,6 +245,8 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | equipment | [장비 시리얼·메모 수정](https://app.notion.com/p/421b82ca31e581a8a69af8cfea884055) | `PATCH` `/api/v1/equipment/{id}` | `STOCK_OPERATE` | S-46 |
 | inventory | [재고 조정 (이번 달 조정)](https://app.notion.com/p/421b82ca31e581bb999cf3743045cb49) | `POST` `/api/v1/inventory/adjustment` | `STOCK_ADJUST` | S-83 |
 | inventory | [검수 판정](https://app.notion.com/p/421b82ca31e581d1a8e4f44cb6f2ff12) | `POST` `/api/v1/inventory/inspection-result` | `STOCK_OPERATE` | S-44 |
+| inventory | [기준일 조회](https://app.notion.com/p/42bb82ca31e581aebe9fef102d8f731f) | `GET` `/api/v1/inventory/cutover` | 모두 | S-84 |
+| inventory | [기준일 정하기](https://app.notion.com/p/42bb82ca31e581e0b6a0f6aa02e6b0f2) | `PATCH` `/api/v1/inventory/cutover` | `STOCK_ADJUST` | S-84 |
 | inventory | [초기 재고 넣기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) | `POST` `/api/v1/inventory/opening` | `STOCK_ADJUST` | S-84 |
 | inventory | [월 마감 목록](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) | `GET` `/api/v1/inventory/period-closing` | 모두 | S-82 |
 | inventory | [월 마감 하기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) | `POST` `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` | S-82 |
@@ -258,6 +260,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [실사 시작 (잠금)](https://app.notion.com/p/421b82ca31e581078c45f5d90f3ede5b) | `POST` `/api/v1/inventory/stock-count/{id}/start` | `STOCK_OPERATE` | S-81 |
 | inventory | [실사 제출](https://app.notion.com/p/421b82ca31e581fe894edaeb07585868) | `POST` `/api/v1/inventory/stock-count/{id}/submit` | `STOCK_OPERATE` | S-81 |
 | inventory | [처리 묶음 목록 (처리 이력)](https://app.notion.com/p/421b82ca31e5814bbb63dd560a67dd26) | `GET` `/api/v1/inventory/stock-transaction` | 모두 | S-48 |
+| inventory | [처리 줄 목록 (품목별 처리 이력)](https://app.notion.com/p/42bb82ca31e581aab45eeefb0cf4afa2) | `GET` `/api/v1/inventory/stock-transaction/line` | 모두 | S-48 |
 | inventory | [처리 묶음 상세 (줄 포함)](https://app.notion.com/p/421b82ca31e581659081f3d08b8d1eda) | `GET` `/api/v1/inventory/stock-transaction/{id}` | 모두 | S-49 |
 | inventory | [처리 정정 (취소 + 다시 입력)](https://app.notion.com/p/421b82ca31e581b1a129d48fd320779e) | `POST` `/api/v1/inventory/stock-transaction/{id}/correction` | `STOCK_OPERATE` | S-49 |
 | inventory | [처리 취소](https://app.notion.com/p/421b82ca31e581ccb512dd0c88ef126c) | `POST` `/api/v1/inventory/stock-transaction/{id}/reversal` | `STOCK_OPERATE` | S-49 |
