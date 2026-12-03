@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
-import { USERS_PATH } from "../user/users";
+import { USERS_PATH } from "../admin/users";
 import { PASSWORD_PATH } from "./paths";
 
 /** 로그인한 뒤의 화면 틀. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. */
