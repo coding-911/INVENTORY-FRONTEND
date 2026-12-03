@@ -18,7 +18,7 @@
 | 빌드·개발 서버 | Vite | 8 | 빠른 개발 서버와 빌드. 개발 중 `/api` 요청을 백엔드로 넘긴다(4절) |
 | 화면 이동 | React Router (데이터 모드) | 8 | React에서 가장 많이 쓰는 라우터. 브라우저에서만 도는 SPA로 쓰고 프레임워크 모드·서버 렌더링은 쓰지 않는다. 주소의 검색 조건은 Zod로 검사해 읽는다 |
 | 서버 데이터 | TanStack Query | 5 | 캐시 공유, 업무 처리 뒤 무효화(컨벤션 1절) |
-| 표 | TanStack Table | 8 | 서버 페이지 조회·정렬·열 보이기를 다루고, 그리는 것은 MUI 표 부품으로 한다. 금액 열을 권한에 따라 빼기 쉽다 |
+| 표 | TanStack Table | 9 | 서버 페이지 조회·정렬·열 보이기를 다루고, 그리는 것은 MUI 표 부품으로 한다. 금액 열을 권한에 따라 빼기 쉽다 |
 | 화면 부품 | Material UI (MUI) + MUI X Date Pickers(무료 버전) | 9 | React 부품 라이브러리 중 가장 널리 쓴다. 자동완성(Autocomplete)이 "고르기", 날짜 막기(shouldDisableDate)가 "업무 날짜 선택기"에 맞고, 표·입력창을 조밀하게(UI-05) 만들 수 있다. 디자인은 나중에 테마로 입힌다 |
 | 날짜 | Day.js | | MUI 날짜 부품의 어댑터. 업무 날짜는 Asia/Seoul 기준 |
 | 입력 폼·검증 | React Hook Form + Zod | 7 / 4 | 품목 줄이 많은 폼(거래 문서·입고)을 다루기 쉽고 널리 쓴다. 화면은 형식만 검사하고 업무 규칙은 서버가 검사한다 |
@@ -65,20 +65,17 @@ frontend/
 │   ├── api/             openapi.json, schema.d.ts(생성), client.ts, invalidation.ts(무효화 목록)
 │   ├── auth/            내 정보(useMe), 권한 상수, Can·useCan
 │   ├── components/      공통 부품 (업무 버튼, 고르기, 업무 날짜 선택기, 오류 메시지, 목록 표)
-│   └── screens/         화면 목록의 영역별 폴더
-│       ├── common/      S-01–S-03
-│       ├── home/        S-10
-│       ├── master/      S-20–S-27
-│       ├── project/     S-30–S-36
-│       ├── inventory/   S-40–S-49
-│       ├── allocation/  S-50–S-51
-│       ├── delivery/    S-60–S-68
-│       ├── loan/        S-70–S-72
-│       ├── closing/     S-80–S-87
-│       └── admin/       S-90–S-97
+│   └── screens/         화면 폴더 = 그 화면이 주로 부르는 백엔드 모듈
+│       ├── common/      화면 틀·로그인·비밀번호 (S-01–S-03)
+│       ├── user/        사용자·역할 (S-91, S-97)
+│       ├── product/     제품·구성 묶음·품목군 (S-20–S-24, S-92)
+│       ├── cost/        금액·통화 (S-86–S-87, S-93)
+│       └── …            나머지 화면도 같은 규칙 (partner, warehouse, project, inventory 등)
 ├── e2e/                 Playwright (검수 시나리오 AT-xx)
 └── package.json
 ```
+
+화면 폴더는 화면 번호대·메뉴가 아니라 백엔드 모듈로 나눈다. 메뉴는 아직 제안이고, "관리" 메뉴 하나에 사용자·품목군·통화처럼 다른 모듈 화면이 섞인다. 같은 모듈의 화면은 API 타입·캐시 키·조회 함수를 같이 쓰므로 한 폴더에 둔다.
 
 ## 6. 배포
 

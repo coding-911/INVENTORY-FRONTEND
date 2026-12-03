@@ -119,12 +119,33 @@ describe("S-91 사용자 관리 목록", () => {
     await waitFor(() => expect(lastListUrl().searchParams.get("sort")).toBe("name,desc"));
   });
 
+  it("역할 필터는 여러 개를 함께 고른다", async () => {
+    const router = open("/admin/users");
+    await screen.findByRole("table", { name: "사용자 목록" });
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("combobox", { name: "역할" }));
+    await ui.click(await screen.findByRole("option", { name: "관리자" }));
+    await ui.click(screen.getByRole("option", { name: "입력자" }));
+    await waitFor(() =>
+      expect(lastListUrl().searchParams.getAll("role")).toEqual(["ADMIN", "OPERATOR_BASIC"]),
+    );
+    expect(new URLSearchParams(router.state.location.search).getAll("role")).toEqual([
+      "ADMIN",
+      "OPERATOR_BASIC",
+    ]);
+
+    await ui.click(screen.getByRole("option", { name: "관리자" }));
+    await waitFor(() =>
+      expect(lastListUrl().searchParams.getAll("role")).toEqual(["OPERATOR_BASIC"]),
+    );
+  });
+
   it("주소의 조건으로 목록을 연다 (새로고침·링크)", async () => {
-    open("/admin/users?role=ADMIN&isActive=false&page=2");
+    open("/admin/users?role=ADMIN&role=OPERATOR_BASIC&isActive=false&page=2");
     await screen.findByRole("table", { name: "사용자 목록" });
     await waitFor(() => expect(listUrls.length).toBeGreaterThan(0));
     const params = lastListUrl().searchParams;
-    expect(params.getAll("role")).toEqual(["ADMIN"]);
+    expect(params.getAll("role")).toEqual(["ADMIN", "OPERATOR_BASIC"]);
     expect(params.get("isActive")).toBe("false");
     expect(params.get("page")).toBe("2");
   });
