@@ -30,3 +30,13 @@ export function afterUserDelete(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: userKeys.detail(id) });
   return queryClient.invalidateQueries({ queryKey: userKeys.lists });
 }
+
+export const currencyKeys = {
+  all: ["cost", "currency"] as const,
+  list: (isActive?: boolean) => ["cost", "currency", { isActive }] as const,
+};
+
+/** 통화 추가·수정: 모든 통화 목록. 금액 입력 화면이 쓰는 켜진 통화 목록도 함께. */
+export function afterCurrencyChange(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: currencyKeys.all });
+}
