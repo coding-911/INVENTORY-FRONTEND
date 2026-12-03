@@ -14,6 +14,7 @@ import { Controller, type UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { ApiError, errorMessage } from "../../api/errors";
+import { emailSchema } from "../common/forms";
 import {
   formatBizNo,
   PARTNERS_PATH,
@@ -27,7 +28,6 @@ const max = (n: number) => z.string().trim().max(n, `${n}자까지 넣을 수 �
 
 /** 백엔드 요청 검사와 같은 형식. 빈 값은 "없음"이다. */
 const BIZ_NO = /^\d{3}-?\d{2}-?\d{5}$/;
-const EMAIL = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 /** 거래처 칸 (API "거래처 등록"). 선택 칸은 빈 문자열이 값 없음이다(API 명세서 1.9). */
 export const partnerSchema = z.object({
@@ -69,7 +69,7 @@ export const contactSchema = z.object({
   department: max(100),
   position: max(100),
   phone: max(50),
-  email: max(200).refine((v) => !v || EMAIL.test(v), "이메일 형식(아이디@도메인.끝)이 아닙니다"),
+  email: emailSchema,
   isPrimary: z.boolean(),
 });
 export type ContactForm = z.infer<typeof contactSchema>;

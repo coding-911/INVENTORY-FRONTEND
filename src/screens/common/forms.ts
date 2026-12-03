@@ -11,6 +11,14 @@ export const passwordSchema = z
     message: "비밀번호가 너무 깁니다 (영문 72자, 한글 24자까지)",
   });
 
+// 이메일은 아이디@도메인.끝 (백엔드 EmailFormat과 같은 형식). 빈 값은 "없음"이다(API 명세서 1.9).
+const EMAIL = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
+export const emailSchema = z
+  .string()
+  .trim()
+  .max(200, "200자까지 넣을 수 있습니다")
+  .refine((v) => !v || EMAIL.test(v), "이메일 형식(아이디@도메인.끝)이 아닙니다");
+
 /** 서버가 준 칸별 오류를 폼 칸에 붙인다. 붙일 칸이 없으면 false. */
 export function setFieldErrors<T extends FieldValues>(
   form: UseFormReturn<T>,

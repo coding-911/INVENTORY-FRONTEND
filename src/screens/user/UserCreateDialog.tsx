@@ -16,7 +16,7 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterUserCreate } from "../../api/invalidation";
-import { passwordSchema, setFieldErrors } from "../common/forms";
+import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
 import { useRoles } from "./users";
 
 const schema = z
@@ -27,7 +27,7 @@ const schema = z
       .min(1, "로그인 ID를 넣어 주세요")
       .max(50, "50자까지 넣을 수 있습니다"),
     name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
-    email: z.string().trim().max(200, "200자까지 넣을 수 있습니다"),
+    email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string(),
     roleId: z.string().min(1, "역할을 골라 주세요"),

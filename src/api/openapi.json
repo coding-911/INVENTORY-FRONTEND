@@ -3407,7 +3407,8 @@
           "email" : {
             "type" : "string",
             "maxLength" : 200,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "\\s*|[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+"
           },
           "loginId" : {
             "type" : "string",
@@ -3489,7 +3490,8 @@
           "email" : {
             "type" : "string",
             "maxLength" : 200,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "\\s*|[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+"
           },
           "isActive" : {
             "type" : "boolean"

@@ -26,7 +26,7 @@ import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
-import { passwordSchema, setFieldErrors } from "../common/forms";
+import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
 import { formatDateTime } from "../common/lists";
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
@@ -89,7 +89,7 @@ function UserDetail({ user }: { user: User }) {
 
 const editSchema = z.object({
   name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
-  email: z.string().trim().max(200, "200자까지 넣을 수 있습니다"),
+  email: emailSchema,
   roleId: z.string().min(1, "역할을 골라 주세요"),
   isActive: z.boolean(),
 });
