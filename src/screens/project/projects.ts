@@ -1,0 +1,165 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { projectKeys, tradeDocumentKeys } from "../../api/invalidation";
+import type { components, operations } from "../../api/schema";
+import { booleanOf, pageOf } from "../common/lists";
+
+export type Project = components["schemas"]["ProjectResponse"];
+export type ProjectStatus = NonNullable<Project["status"]>;
+export type ProjectListQuery = NonNullable<operations["projectList"]["parameters"]["query"]>;
+export type TradeDocument = components["schemas"]["TradeDocumentResponse"];
+export type TradeLine = components["schemas"]["TradeLineResponse"];
+export type TradeType = NonNullable<TradeDocument["tradeType"]>;
+export type TradeDocumentStatus = NonNullable<TradeDocument["status"]>;
+export type TradeRoute = NonNullable<TradeLine["route"]>;
+export type TradeDocumentListQuery = NonNullable<
+  operations["tradeDocumentList"]["parameters"]["query"]
+>;
+
+/** S-30 프로젝트 목록 주소. 상세는 PROJECTS_PATH/{id}. */
+export const PROJECTS_PATH = "/projects";
+/** S-32 거래 문서 목록 주소. 등록은 TRADE_DOCUMENT_NEW_PATH, 상세는 /{id}, 수정은 /{id}/edit. */
+export const TRADE_DOCUMENTS_PATH = "/trade-documents";
+export const TRADE_DOCUMENT_NEW_PATH = `${TRADE_DOCUMENTS_PATH}/new`;
+
+export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
+  { value: "ACTIVE", label: "진행 중" },
+  { value: "COMPLETED", label: "완료" },
+  { value: "CANCELLED", label: "취소" },
+];
+
+export const TRADE_TYPES: { value: TradeType; label: string }[] = [
+  { value: "PURCHASE", label: "발주서" },
+  { value: "SALES", label: "매출" },
+  { value: "PRE_ORDER", label: "선발주" },
+];
+
+export const DOCUMENT_STATUSES: { value: TradeDocumentStatus; label: string }[] = [
+  { value: "DRAFT", label: "작성 중" },
+  { value: "CONFIRMED", label: "확정" },
+  { value: "COMPLETED", label: "완료" },
+  { value: "CANCELLED", label: "취소" },
+];
+
+export const ROUTES: { value: TradeRoute; label: string }[] = [
+  { value: "WAREHOUSE", label: "창고 경유" },
+  { value: "DIRECT", label: "현장 직납" },
+];
+
+function labelOf<T extends string>(list: { value: T; label: string }[], value: T | undefined) {
+  return list.find((x) => x.value === value)?.label ?? value ?? "";
+}
+
+export const projectStatusLabel = (v: ProjectStatus | undefined) => labelOf(PROJECT_STATUSES, v);
+export const tradeTypeLabel = (v: TradeType | undefined) => labelOf(TRADE_TYPES, v);
+export const documentStatusLabel = (v: TradeDocumentStatus | undefined) =>
+  labelOf(DOCUMENT_STATUSES, v);
+export const routeLabel = (v: TradeRoute | undefined) => labelOf(ROUTES, v);
+
+/** "P-2026-000001 서울 데이터센터"처럼 코드와 이름. */
+export function projectLabel(
+  project: { projectCode?: string; projectName?: string } | undefined | null,
+): string {
+  return project ? `${project.projectCode ?? ""} ${project.projectName ?? ""}`.trim() : "";
+}
+
+/** 매입(발주서·선발주)은 공급사, 매출은 고객사를 먼저 보여 준다. 서버는 구분을 검사하지 않는다. */
+export function preferredRole(tradeType: TradeType): "SUPPLIER" | "CUSTOMER" {
+  return tradeType === "SALES" ? "CUSTOMER" : "SUPPLIER";
+}
+
+/** 처리된 수량 = 기준일 이전 처리 + 처리 + 마감. 줄일 수 있는 하한이다(원장 규칙 11.2). */
+export function processedOf(line: TradeLine): number {
+  return (
+    (line.openingFulfilledQuantity ?? 0) +
+    (line.fulfilledQuantity ?? 0) +
+    (line.closedQuantity ?? 0)
+  );
+}
+
+/** 정렬할 수 있는 항목 (API "프로젝트 목록"). 기본은 createdAt 내림차순. */
+export const PROJECT_SORTABLE = ["projectCode", "projectName", "createdAt"] as const;
+export type ProjectSortField = (typeof PROJECT_SORTABLE)[number];
+
+/** 정렬할 수 있는 항목 (API "거래 문서 목록"). 기본은 documentDate 내림차순. */
+export const DOCUMENT_SORTABLE = ["documentDate", "documentNo", "createdAt"] as const;
+export type DocumentSortField = (typeof DOCUMENT_SORTABLE)[number];
+
+function oneOf<T extends string>(list: { value: T }[], value: string | null): T | undefined {
+  return list.find((x) => x.value === value)?.value;
+}
+
+function manyOf<T extends string>(list: { value: T }[], values: string[]): T[] {
+  return values.filter((v): v is T => list.some((x) => x.value === v));
+}
+
+/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */
+export function toProjectQuery(search: URLSearchParams): ProjectListQuery {
+  const sort = search.get("sort");
+  return {
+    keyword: search.get("keyword") || undefined,
+    customerId: search.get("customerId") || undefined,
+    tradeType: oneOf(TRADE_TYPES, search.get("tradeType")),
+    status: manyOf(PROJECT_STATUSES, search.getAll("status")),
+    includeStock: booleanOf(search.get("includeStock")),
+    ...pageOf(search),
+    sort: sort ? [sort] : undefined,
+  };
+}
+
+/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */
+export function toDocumentQuery(search: URLSearchParams): TradeDocumentListQuery {
+  const sort = search.get("sort");
+  return {
+    projectId: search.get("projectId") || undefined,
+    partnerId: search.get("partnerId") || undefined,
+    tradeType: oneOf(TRADE_TYPES, search.get("tradeType")),
+    status: manyOf(DOCUMENT_STATUSES, search.getAll("status")),
+    documentNo: search.get("documentNo") || undefined,
+    documentDateFrom: search.get("documentDateFrom") || undefined,
+    documentDateTo: search.get("documentDateTo") || undefined,
+    hasRemaining: booleanOf(search.get("hasRemaining")),
+    ...pageOf(search),
+    sort: sort ? [sort] : undefined,
+  };
+}
+
+export function useProjectList(query: ProjectListQuery, enabled = true) {
+  return useQuery({
+    queryKey: projectKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/project", { params: { query } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** 연결된 거래 문서(documents)가 함께 온다. */
+export function useProject(id: string) {
+  return useQuery({
+    queryKey: projectKeys.detail(id),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/project/{id}", { params: { path: { id } } })),
+    retry: false,
+    enabled: !!id,
+  });
+}
+
+export function useTradeDocumentList(query: TradeDocumentListQuery) {
+  return useQuery({
+    queryKey: tradeDocumentKeys.list(query),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/project/trade-document", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** 품목·잔량이 함께 온다. 삭제된 문서도 온다(deletedAt). */
+export function useTradeDocument(id: string) {
+  return useQuery({
+    queryKey: tradeDocumentKeys.detail(id),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/project/trade-document/{id}", { params: { path: { id } } })),
+    retry: false,
+  });
+}

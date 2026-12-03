@@ -1,0 +1,69 @@
+import { Autocomplete, TextField } from "@mui/material";
+import { useEffect, useState } from "react";
+import { projectLabel, useProjectList } from "./projects";
+
+export interface ProjectChoice {
+  id?: string;
+  projectCode?: string;
+  projectName?: string;
+}
+
+const SEARCH_DELAY_MS = 300;
+
+/**
+ * 프로젝트 고르기 (공통 부품 "고르기"). 이름·코드로 검색하고, 진행 중인 프로젝트만 20개까지 보여
+ * 준다(진행 중이 아닌 프로젝트에는 문서를 넣을 수 없다). 스탁 프로젝트도 고를 수 있다.
+ */
+export function ProjectPicker({
+  label = "프로젝트",
+  value,
+  onChange,
+  disabled,
+  error,
+  helperText,
+}: {
+  label?: string;
+  value: ProjectChoice | null;
+  onChange: (value: ProjectChoice | null) => void;
+  disabled?: boolean;
+  error?: boolean;
+  helperText?: string;
+}) {
+  const [input, setInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const list = useProjectList(
+    {
+      keyword: keyword || undefined,
+      status: ["ACTIVE"],
+      size: 20,
+      sort: ["projectCode,asc"],
+    },
+    !disabled,
+  );
+
+  return (
+    <Autocomplete<ProjectChoice>
+      value={value}
+      onChange={(_, next) => onChange(next)}
+      inputValue={input}
+      onInputChange={(_, next) => setInput(next)}
+      options={list.data?.items ?? []}
+      // 검색은 서버가 한다.
+      filterOptions={(options) => options}
+      getOptionLabel={projectLabel}
+      isOptionEqualToValue={(option, selected) => option.id === selected.id}
+      loading={list.isFetching}
+      disabled={disabled}
+      noOptionsText="맞는 진행 중 프로젝트가 없습니다"
+      loadingText="찾는 중…"
+      sx={{ minWidth: 300 }}
+      renderInput={(params) => (
+        <TextField {...params} label={label} error={error} helperText={helperText} />
+      )}
+    />
+  );
+}

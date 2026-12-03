@@ -1,17 +1,19 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
-import { usePartnerList } from "./partners";
+import { ROLES, usePartnerList, type PartnerRole } from "./partners";
 
 export interface PartnerChoice {
   id?: string;
   partnerName?: string;
+  roles?: PartnerRole[];
 }
 
 const SEARCH_DELAY_MS = 300;
 
 /**
  * 거래처 고르기 (공통 부품 "고르기"). 이름·사업자등록번호로 검색하고, 사용 중인 거래처만 20개까지
- * 보여 준다. 이미 고른 거래처는 사용 중지됐어도 그대로 보인다.
+ * 보여 준다. 이미 고른 거래처는 사용 중지됐어도 그대로 보인다. preferRole을 주면 그 구분의 거래처를
+ * 먼저 묶어 보여 주고, 다른 거래처도 고를 수 있다(거래 문서: 매입은 공급사, 매출은 고객사).
  */
 export function PartnerPicker({
   label,
@@ -20,6 +22,7 @@ export function PartnerPicker({
   disabled,
   error,
   helperText,
+  preferRole,
 }: {
   label: string;
   value: PartnerChoice | null;
@@ -27,6 +30,7 @@ export function PartnerPicker({
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
+  preferRole?: PartnerRole;
 }) {
   const [input, setInput] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -34,12 +38,23 @@ export function PartnerPicker({
     const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [input]);
-  const list = usePartnerList({
+  const query = {
     keyword: keyword || undefined,
     isActive: true,
     size: 20,
     sort: ["partnerName,asc"],
-  });
+  };
+  const list = usePartnerList(query);
+  const preferred = usePartnerList({ ...query, role: preferRole ? [preferRole] : undefined });
+  const isPreferred = (option: PartnerChoice) =>
+    !!preferRole && (option.roles ?? []).includes(preferRole);
+  const options = preferRole
+    ? [
+        ...(preferred.data?.items ?? []),
+        ...(list.data?.items ?? []).filter((option) => !isPreferred(option)),
+      ]
+    : (list.data?.items ?? []);
+  const preferredLabel = ROLES.find((r) => r.value === preferRole)?.label;
 
   return (
     <Autocomplete<PartnerChoice>
@@ -47,12 +62,13 @@ export function PartnerPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
-      options={list.data?.items ?? []}
+      options={options}
+      groupBy={preferRole ? (o) => (isPreferred(o) ? preferredLabel! : "다른 거래처") : undefined}
       // 검색은 서버가 한다.
       filterOptions={(options) => options}
       getOptionLabel={(option) => option.partnerName ?? ""}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
+      loading={list.isFetching || preferred.isFetching}
       disabled={disabled}
       noOptionsText="맞는 거래처가 없습니다"
       loadingText="찾는 중…"

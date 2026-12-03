@@ -58,6 +58,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // OPENING_NOT_ALLOWED는 넣지 않는다. 서버가 이유(기준일 없음·다른 날짜·마감 뒤·타사 재고)를 문구로 준다.
   CUTOVER_LOCKED:
     "초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없습니다",
+  DOCUMENT_NO_DUPLICATE: "같은 거래처에 같은 문서번호가 이미 있습니다(삭제된 문서 포함)",
+  PROJECT_STOCK_PROTECTED: "스탁 프로젝트는 상태를 바꾸거나 지울 수 없습니다",
+  PROJECT_HAS_DOCUMENTS: "거래 문서가 있는 프로젝트는 삭제할 수 없습니다",
+  TRADE_LINE_REDUCE_BLOCKED: "처리된 수량보다 적게 줄일 수 없습니다",
+  TRADE_DOCUMENT_HAS_PROCESSING:
+    "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다",
+  // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
 

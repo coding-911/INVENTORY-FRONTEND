@@ -26,6 +26,19 @@ import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailSc
 import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
 import { TransferScreen } from "./screens/inventory/TransferScreen";
 import { CATEGORIES_PATH } from "./screens/product/categories";
+import { ProjectDetailScreen } from "./screens/project/ProjectDetailScreen";
+import { ProjectListScreen } from "./screens/project/ProjectListScreen";
+import {
+  PROJECTS_PATH,
+  TRADE_DOCUMENT_NEW_PATH,
+  TRADE_DOCUMENTS_PATH,
+} from "./screens/project/projects";
+import { TradeDocumentDetailScreen } from "./screens/project/TradeDocumentDetailScreen";
+import {
+  TradeDocumentCreateScreen,
+  TradeDocumentEditScreen,
+} from "./screens/project/TradeDocumentFormScreen";
+import { TradeDocumentListScreen } from "./screens/project/TradeDocumentListScreen";
 import { CategoryScreen } from "./screens/product/CategoryScreen";
 import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
 import { ProductDetailScreen } from "./screens/product/ProductDetailScreen";
@@ -74,6 +87,28 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-27-detail", path: `${PARTNERS_PATH}/:id`, element: <PartnerDetailScreen /> },
+      { id: "S-30", path: PROJECTS_PATH, element: <ProjectListScreen /> },
+      { id: "S-31", path: `${PROJECTS_PATH}/:id`, element: <ProjectDetailScreen /> },
+      { id: "S-32", path: TRADE_DOCUMENTS_PATH, element: <TradeDocumentListScreen /> },
+      {
+        id: "S-33",
+        path: TRADE_DOCUMENT_NEW_PATH,
+        element: (
+          <Can need="DOCUMENT_MANAGE" otherwise={noPermission}>
+            <TradeDocumentCreateScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-33-edit",
+        path: `${TRADE_DOCUMENTS_PATH}/:id/edit`,
+        element: (
+          <Can need="DOCUMENT_MANAGE" otherwise={noPermission}>
+            <TradeDocumentEditScreen />
+          </Can>
+        ),
+      },
+      { id: "S-34", path: `${TRADE_DOCUMENTS_PATH}/:id`, element: <TradeDocumentDetailScreen /> },
       { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
       {
         id: "S-43",

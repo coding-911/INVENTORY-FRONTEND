@@ -24,12 +24,14 @@ export function ProductPicker({
   label = "제품",
   value,
   onChange,
+  disabled,
   error,
   helperText,
 }: {
   label?: string;
   value: ProductChoice | null;
   onChange: (value: ProductChoice | null) => void;
+  disabled?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -58,6 +60,7 @@ export function ProductPicker({
       getOptionLabel={productLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}
+      disabled={disabled}
       noOptionsText="맞는 제품이 없습니다"
       loadingText="찾는 중…"
       sx={{ minWidth: 260 }}
