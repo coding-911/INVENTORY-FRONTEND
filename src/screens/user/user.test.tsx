@@ -152,12 +152,13 @@ describe("S-91 사용자 관리 목록", () => {
 });
 
 describe("S-91 계정 만들기", () => {
-  async function fillCreate(confirm = "first-pw") {
+  async function fillCreate(confirm = "first-pw", email = "") {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "계정 만들기" }));
     const dialog = await screen.findByRole("dialog", { name: "계정 만들기" });
     await ui.type(within(dialog).getByLabelText("로그인 ID"), "park");
     await ui.type(within(dialog).getByLabelText("이름"), "박신규");
+    if (email) await ui.type(within(dialog).getByLabelText("이메일"), email);
     await ui.type(within(dialog).getByLabelText("처음 비밀번호"), "first-pw");
     await ui.type(within(dialog).getByLabelText("처음 비밀번호 확인"), confirm);
     await ui.click(within(dialog).getByRole("combobox", { name: "역할" }));
@@ -191,6 +192,15 @@ describe("S-91 계정 만들기", () => {
     open("/admin/users");
     const dialog = await fillCreate("other");
     expect(await within(dialog).findByText("비밀번호가 서로 다릅니다")).toBeInTheDocument();
+    expect(lastBody).toBeUndefined();
+  });
+
+  it("이메일 형식이 아니면 보내지 않는다", async () => {
+    open("/admin/users");
+    const dialog = await fillCreate("first-pw", "park@vertiv");
+    expect(
+      await within(dialog).findByText("이메일 형식(아이디@도메인.끝)이 아닙니다"),
+    ).toBeInTheDocument();
     expect(lastBody).toBeUndefined();
   });
 

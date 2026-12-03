@@ -115,8 +115,8 @@ function useCategoryOptions(product: Product): CategoryOption[] {
 }
 
 /**
- * 제품 수정 (API "제품 수정" ⚠️ 확정 전, A3). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
- * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED), Item Code는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
+ * 제품 수정 (API "제품 수정"). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
+ * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED, A3), Item Code는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
  * (INV-72). PRODUCT_MANAGE가 없으면 보기만 한다.
  */
 function EditForm({ product }: { product: Product }) {
@@ -192,8 +192,8 @@ function EditForm({ product }: { product: Product }) {
         locks={
           hasHistory
             ? {
-                // ⚠️ 확정 전(A3): 이력 있는 제품의 시리얼 관리 변경은 막아 둔다.
-                serialManaged: "처리 기록이 있는 제품은 바꿀 수 없습니다",
+                serialManaged:
+                  "처리 기록이 있는 제품은 바꿀 수 없습니다. 잘못 정했으면 제품을 새로 등록해 주세요",
                 itemCode: canCorrect
                   ? undefined
                   : "처리 기록이 있는 제품은 기록 정정 권한(RECORD_CORRECT)이 있어야 바꿀 수 있습니다",
