@@ -9,7 +9,20 @@ export const userKeys = {
   lists: ["user", "list"] as const,
   detail: (id: string) => ["user", "detail", id] as const,
   roles: ["user", "role"] as const,
+  permissions: ["user", "permission"] as const,
 };
+
+/**
+ * 역할 만들기·수정·삭제: 역할 목록, 계정 목록(역할 이름이 보인다). 권한은 다음 요청부터 바뀌므로
+ * 내 역할을 고쳤으면 내 정보(권한)도 (권한 매트릭스 1.6 R5).
+ */
+export function afterRoleChange(queryClient: QueryClient, mine: boolean) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: userKeys.roles }),
+    queryClient.invalidateQueries({ queryKey: userKeys.lists }),
+    mine ? queryClient.invalidateQueries({ queryKey: ME_KEY }) : undefined,
+  ]);
+}
 
 /** 계정 만들기: 사용자 목록. */
 export function afterUserCreate(queryClient: QueryClient) {

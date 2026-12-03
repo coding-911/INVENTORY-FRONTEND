@@ -9,6 +9,7 @@ import { CURRENCIES_PATH } from "../cost/currencies";
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
+import { ROLES_PATH } from "../user/roles";
 import { USERS_PATH } from "../user/users";
 import { WAREHOUSES_PATH } from "../warehouse/warehouses";
 import { PASSWORD_PATH } from "./paths";
@@ -59,6 +60,9 @@ export function AppLayout() {
           <Can need="USER_MANAGE">
             <Button color="inherit" component={Link} to={USERS_PATH}>
               사용자 관리
+            </Button>
+            <Button color="inherit" component={Link} to={ROLES_PATH}>
+              역할 관리
             </Button>
           </Can>
           <Can need="MASTER_MANAGE">

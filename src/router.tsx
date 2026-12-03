@@ -17,6 +17,8 @@ import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
 import { ProductDetailScreen } from "./screens/product/ProductDetailScreen";
 import { ProductListScreen } from "./screens/product/ProductListScreen";
 import { PRODUCT_NEW_PATH, PRODUCTS_PATH } from "./screens/product/products";
+import { ROLES_PATH } from "./screens/user/roles";
+import { RoleScreen } from "./screens/user/RoleScreen";
 import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
@@ -73,6 +75,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="USER_MANAGE" otherwise={noPermission}>
             <UserDetailScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-97",
+        path: ROLES_PATH,
+        element: (
+          <Can need="USER_MANAGE" otherwise={noPermission}>
+            <RoleScreen />
           </Can>
         ),
       },
