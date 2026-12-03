@@ -19,6 +19,14 @@ Thumbs.db
 .env.*
 !.env.example
 
+# 키·인증서 파일
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
 # Claude Code 로컬 파일 (백엔드 docs/dev/conventions.md 10절과 같음: CLAUDE.md는 Git에 올리지 않는다)
 CLAUDE.md
 CLAUDE.local.md
