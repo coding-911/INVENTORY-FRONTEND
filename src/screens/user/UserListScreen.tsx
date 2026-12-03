@@ -2,10 +2,12 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   FormControl,
   InputLabel,
   LinearProgress,
+  ListItemText,
   MenuItem,
   Select,
   Stack,
@@ -54,15 +56,18 @@ export function UserListScreen() {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const selectedRoles = query.role ?? [];
 
   const [sortField, sortDir] = (query.sort?.[0] ?? "loginId,asc").split(",");
 
   /** 조건을 바꾸면 첫 페이지로 간다. 페이지만 바꿀 때는 keepPage. */
-  function update(changes: Record<string, string | undefined>, keepPage = false) {
+  function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     const next = new URLSearchParams(search);
     for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
+      next.delete(key);
+      for (const v of Array.isArray(value) ? value : [value]) {
+        if (v) next.append(key, v);
+      }
     }
     if (!keepPage) next.delete("page");
     setSearch(next);
@@ -103,18 +108,25 @@ export function UserListScreen() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 160 }}>
+        <FormControl size="small" sx={{ minWidth: 200, maxWidth: 360 }}>
           <InputLabel id="role-filter">역할</InputLabel>
-          <Select
+          <Select<string[]>
+            multiple
             labelId="role-filter"
             label="역할"
-            value={query.role?.[0] ?? ""}
-            onChange={(e) => update({ role: e.target.value || undefined })}
+            value={selectedRoles}
+            onChange={(e) => {
+              const value = e.target.value;
+              update({ role: typeof value === "string" ? value.split(",") : value });
+            }}
+            renderValue={(codes) =>
+              codes.map((code) => roles.data?.find((r) => r.code === code)?.name ?? code).join(", ")
+            }
           >
-            <MenuItem value="">전체</MenuItem>
             {roles.data?.map((role) => (
               <MenuItem key={role.id} value={role.code}>
-                {role.name}
+                <Checkbox size="small" checked={selectedRoles.includes(role.code ?? "")} />
+                <ListItemText primary={role.name} />
               </MenuItem>
             ))}
           </Select>
