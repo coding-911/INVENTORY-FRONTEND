@@ -36,6 +36,22 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["productList"];
+        put?: never;
+        post: operations["productCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product/category": {
         parameters: {
             query?: never;
@@ -66,6 +82,70 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["categoryUpdate"];
+        trace?: never;
+    };
+    "/api/v1/product/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["productGet"];
+        put?: never;
+        post?: never;
+        delete: operations["productDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["productUpdate"];
+        trace?: never;
+    };
+    "/api/v1/product/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["productActivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product/{id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["productChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["productDeactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/user": {
@@ -288,9 +368,33 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseProductChangeResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseProductChangeResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseProductResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseProductResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseUserResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseUserResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseProductResponse: {
+            code?: string;
+            data?: components["schemas"]["ProductResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -320,6 +424,12 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        Category: {
+            code?: string;
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
         CategoryCreateRequest: {
             code: string;
             name: string;
@@ -345,6 +455,11 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        ChangedBy: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
         };
         CurrencyCreateRequest: {
             code: string;
@@ -377,6 +492,24 @@ export interface components {
             permissions?: string[];
             role?: components["schemas"]["Role"];
         };
+        PageResponseProductChangeResponse: {
+            items?: components["schemas"]["ProductChangeResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseProductResponse: {
+            items?: components["schemas"]["ProductResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseUserResponse: {
             items?: components["schemas"]["UserResponse"][];
             /** Format: int32 */
@@ -393,6 +526,72 @@ export interface components {
             code?: string;
             description?: string;
             name?: string;
+        };
+        ProductChangeResponse: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: components["schemas"]["ChangedBy"];
+            fieldName?: string;
+            /** Format: uuid */
+            id?: string;
+            newValue?: string;
+            oldValue?: string;
+            reason?: string;
+        };
+        ProductCreateRequest: {
+            /** Format: uuid */
+            categoryId: string;
+            componentRole?: string;
+            itemCode: string;
+            manufacturer?: string;
+            modelName?: string;
+            note?: string;
+            productName: string;
+            serialManaged?: boolean;
+            specification?: string;
+            unit?: string;
+        };
+        ProductResponse: {
+            category?: components["schemas"]["Category"];
+            componentRole?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            hasHistory?: boolean;
+            /** Format: uuid */
+            id?: string;
+            isActive?: boolean;
+            itemCode?: string;
+            manufacturer?: string;
+            modelName?: string;
+            note?: string;
+            productName?: string;
+            serialManaged?: boolean;
+            specification?: string;
+            unit?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ProductUpdateRequest: {
+            /** Format: uuid */
+            categoryId?: string;
+            componentRole?: string;
+            itemCode?: string;
+            manufacturer?: string;
+            modelName?: string;
+            note?: string;
+            productName?: string;
+            reason?: string;
+            serialManaged?: boolean;
+            specification?: string;
+            unit?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ProductVersionRequest: {
+            /** Format: int32 */
+            version: number;
         };
         Role: {
             code?: string;
@@ -558,6 +757,61 @@ export interface operations {
             };
         };
     };
+    productList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                categoryId?: string[];
+                isActive?: boolean;
+                serialManaged?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseProductResponse"];
+                };
+            };
+        };
+    };
+    productCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
     categoryList: {
         parameters: {
             query?: {
@@ -648,6 +902,161 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCategoryResponse"];
+                };
+            };
+        };
+    };
+    productGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
+    productDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    productUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
+    productActivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
+    productChanges: {
+        parameters: {
+            query?: {
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseProductChangeResponse"];
+                };
+            };
+        };
+    };
+    productDeactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProductResponse"];
                 };
             };
         };

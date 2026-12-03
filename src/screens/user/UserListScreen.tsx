@@ -26,16 +26,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { UserCreateDialog } from "./UserCreateDialog";
-import {
-  DEFAULT_PAGE_SIZE,
-  formatDateTime,
-  PAGE_SIZES,
-  toListQuery,
-  USERS_PATH,
-  useRoles,
-  useUserList,
-  type SortField,
-} from "./users";
+import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import { toListQuery, USERS_PATH, useRoles, useUserList, type SortField } from "./users";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
   { label: "로그인 ID", sort: "loginId" },
@@ -62,15 +54,7 @@ export function UserListScreen() {
 
   /** 조건을 바꾸면 첫 페이지로 간다. 페이지만 바꿀 때는 keepPage. */
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    const next = new URLSearchParams(search);
-    for (const [key, value] of Object.entries(changes)) {
-      next.delete(key);
-      for (const v of Array.isArray(value) ? value : [value]) {
-        if (v) next.append(key, v);
-      }
-    }
-    if (!keepPage) next.delete("page");
-    setSearch(next);
+    setSearch(nextSearch(search, changes, keepPage));
   }
 
   function submitKeyword(event: FormEvent) {

@@ -9,6 +9,10 @@ import { CURRENCIES_PATH } from "./screens/cost/currencies";
 import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
 import { CATEGORIES_PATH } from "./screens/product/categories";
 import { CategoryScreen } from "./screens/product/CategoryScreen";
+import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
+import { ProductDetailScreen } from "./screens/product/ProductDetailScreen";
+import { ProductListScreen } from "./screens/product/ProductListScreen";
+import { PRODUCT_NEW_PATH, PRODUCTS_PATH } from "./screens/product/products";
 import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
@@ -25,6 +29,17 @@ export const routes: RouteObject[] = [
       // 홈(S-10)을 만들기 전까지 빈 첫 화면을 둔다.
       { index: true, element: <Typography>재고관리</Typography> },
       { id: "S-02", path: PASSWORD_PATH, element: <PasswordScreen /> },
+      { id: "S-20", path: PRODUCTS_PATH, element: <ProductListScreen /> },
+      {
+        id: "S-21",
+        path: PRODUCT_NEW_PATH,
+        element: (
+          <Can need="PRODUCT_MANAGE" otherwise={noPermission}>
+            <ProductCreateScreen />
+          </Can>
+        ),
+      },
+      { id: "S-22", path: `${PRODUCTS_PATH}/:id`, element: <ProductDetailScreen /> },
       {
         id: "S-91",
         path: USERS_PATH,

@@ -27,7 +27,8 @@ import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
 import { passwordSchema, setFieldErrors } from "../common/forms";
-import { formatDateTime, USERS_PATH, useRoles, useUser, type User } from "./users";
+import { formatDateTime } from "../common/lists";
+import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
 /**
  * S-91 계정 상세. 이름·이메일·역할·사용 여부를 고치고, 비밀번호를 초기화하고, 계정을 지운다.
