@@ -5,6 +5,8 @@ import { AppLayout } from "./screens/common/AppLayout";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
+import { CURRENCIES_PATH } from "./screens/cost/currencies";
+import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
 import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
@@ -36,6 +38,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="USER_MANAGE" otherwise={noPermission}>
             <UserDetailScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-93",
+        path: CURRENCIES_PATH,
+        element: (
+          <Can need="MASTER_MANAGE" otherwise={noPermission}>
+            <CurrencyScreen />
           </Can>
         ),
       },

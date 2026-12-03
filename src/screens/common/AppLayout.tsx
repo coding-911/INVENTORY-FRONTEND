@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
+import { CURRENCIES_PATH } from "../cost/currencies";
 import { USERS_PATH } from "../user/users";
 import { PASSWORD_PATH } from "./paths";
 
@@ -45,6 +46,11 @@ export function AppLayout() {
           <Can need="USER_MANAGE">
             <Button color="inherit" component={Link} to={USERS_PATH}>
               사용자 관리
+            </Button>
+          </Can>
+          <Can need="MASTER_MANAGE">
+            <Button color="inherit" component={Link} to={CURRENCIES_PATH}>
+              통화 관리
             </Button>
           </Can>
           <Button color="inherit" component={Link} to={PASSWORD_PATH}>
