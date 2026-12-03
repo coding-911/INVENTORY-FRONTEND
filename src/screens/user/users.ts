@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { userKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import { booleanOf, pageOf } from "../common/lists";
 
 export type User = components["schemas"]["UserResponse"];
 export type Role = components["schemas"]["RoleResponse"];
@@ -15,20 +16,14 @@ export const USERS_PATH = "/admin/users";
 export const SORTABLE = ["loginId", "name", "lastLoginAt", "createdAt"] as const;
 export type SortField = (typeof SORTABLE)[number];
 
-export const DEFAULT_PAGE_SIZE = 50;
-export const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 100, 200];
-
 /** 주소의 검색 조건 → API 쿼리. 주소에는 검색 조건만 담는다 (컨벤션 2절). */
 export function toListQuery(search: URLSearchParams): UserListQuery {
-  const isActive = search.get("isActive");
   const sort = search.get("sort");
-  const size = Number(search.get("size"));
   return {
     keyword: search.get("keyword") || undefined,
     role: search.getAll("role").filter(Boolean),
-    isActive: isActive === "true" ? true : isActive === "false" ? false : undefined,
-    page: Math.max(1, Number(search.get("page")) || 1),
-    size: PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE,
+    isActive: booleanOf(search.get("isActive")),
+    ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };
 }
@@ -56,10 +51,4 @@ export function useRoles() {
     queryFn: async () => unwrap(await api.GET("/api/v1/user/role")),
     staleTime: 5 * 60_000,
   });
-}
-
-const dateTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
-
-export function formatDateTime(value: string | undefined): string {
-  return value ? dateTime.format(new Date(value)) : "—";
 }

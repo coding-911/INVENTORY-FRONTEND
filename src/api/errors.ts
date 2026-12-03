@@ -21,6 +21,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CURRENCY_KRW_REQUIRED: "원화는 끌 수 없습니다",
   CATEGORY_CODE_DUPLICATE: "이미 있는 품목군 코드입니다",
   CATEGORY_IN_USE: "이 품목군의 제품이 있어 삭제할 수 없습니다",
+  PRODUCT_ITEM_CODE_DUPLICATE: "이미 있는 Item Code입니다",
+  PRODUCT_IN_USE: "남은 재고·문서·배정·대차가 있어 사용 중지할 수 없습니다",
+  PRODUCT_HAS_HISTORY: "이력이 있는 제품은 삭제할 수 없습니다. 사용 중지해 주세요",
+  PRODUCT_SERIAL_LOCKED: "이력이 있는 제품은 시리얼 관리 여부를 바꿀 수 없습니다",
+  PRODUCT_CATEGORY_INACTIVE: "사용 중지된 품목군입니다",
   USER_LOGIN_ID_DUPLICATE: "이미 있는 로그인 ID입니다",
   USER_LAST_ADMIN: "사용 중인 관리자가 한 명은 있어야 합니다",
   USER_SELF_CHANGE: "자기 계정의 역할·사용 여부는 바꿀 수 없습니다",
@@ -41,13 +46,17 @@ export interface FieldError {
   message: string;
 }
 
-/** 실패한 API 응답. status는 HTTP 상태, code는 서버 오류 코드다. */
+/**
+ * 실패한 API 응답. status는 HTTP 상태, code는 서버 오류 코드다. details는 오류마다 다른 추가 정보다
+ * (예: PRODUCT_IN_USE의 남은 양).
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
     message: string,
     readonly fieldErrors: FieldError[] = [],
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -57,7 +66,7 @@ export class ApiError extends Error {
 interface ErrorBody {
   code?: string;
   message?: string;
-  data?: { errors?: FieldError[] } | null;
+  data?: { errors?: FieldError[]; details?: unknown } | null;
 }
 
 /** openapi-fetch 결과를 data로 풀고, 실패면 ApiError를 던진다. */
@@ -68,7 +77,13 @@ export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; respon
   const body = (result.error ?? {}) as ErrorBody;
   const code = body.code;
   const message = (code && ERROR_MESSAGES[code]) || body.message || UNKNOWN_MESSAGE;
-  throw new ApiError(result.response.status, code, message, body.data?.errors ?? []);
+  throw new ApiError(
+    result.response.status,
+    code,
+    message,
+    body.data?.errors ?? [],
+    body.data?.details,
+  );
 }
 
 /** 화면에 보여 줄 문구. */

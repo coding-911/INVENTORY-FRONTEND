@@ -50,3 +50,32 @@ export const categoryKeys = {
 export function afterCategoryChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: categoryKeys.all });
 }
+
+export const productKeys = {
+  lists: ["product", "list"] as const,
+  list: (params: object) => ["product", "list", params] as const,
+  detail: (id: string) => ["product", "detail", id] as const,
+  changes: (id: string, params?: object) =>
+    params ? (["product", "change", id, params] as const) : (["product", "change", id] as const),
+};
+
+/** 제품 등록: 제품 목록 (API "제품 등록"). 재고는 0이라 다른 화면은 그대로다. */
+export function afterProductCreate(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: productKeys.lists });
+}
+
+/** 제품 수정·사용 중지·다시 사용: 제품 목록, 그 제품 상세와 변경 이력. */
+export function afterProductChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: productKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: productKeys.detail(id) }),
+    queryClient.invalidateQueries({ queryKey: productKeys.changes(id) }),
+  ]);
+}
+
+/** 제품 삭제: 제품 목록. 지운 제품의 상세·이력은 버린다. */
+export function afterProductDelete(queryClient: QueryClient, id: string) {
+  queryClient.removeQueries({ queryKey: productKeys.detail(id) });
+  queryClient.removeQueries({ queryKey: productKeys.changes(id) });
+  return queryClient.invalidateQueries({ queryKey: productKeys.lists });
+}

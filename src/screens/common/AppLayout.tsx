@@ -7,6 +7,7 @@ import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { CATEGORIES_PATH } from "../product/categories";
+import { PRODUCTS_PATH } from "../product/products";
 import { USERS_PATH } from "../user/users";
 import { PASSWORD_PATH } from "./paths";
 
@@ -44,6 +45,9 @@ export function AppLayout() {
           <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
             재고관리
           </Typography>
+          <Button color="inherit" component={Link} to={PRODUCTS_PATH}>
+            제품
+          </Button>
           <Can need="USER_MANAGE">
             <Button color="inherit" component={Link} to={USERS_PATH}>
               사용자 관리
