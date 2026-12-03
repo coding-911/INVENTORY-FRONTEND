@@ -372,6 +372,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["warehouseList"];
+        put?: never;
+        post: operations["warehouseCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["locationList"];
+        put?: never;
+        post: operations["locationCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/location/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["locationGet"];
+        put?: never;
+        post?: never;
+        delete: operations["locationDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["locationUpdate"];
+        trace?: never;
+    };
+    "/api/v1/warehouse/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["warehouseGet"];
+        put?: never;
+        post?: never;
+        delete: operations["warehouseDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["warehouseUpdate"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -432,9 +496,25 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseLocationResponse: {
+            code?: string;
+            data?: components["schemas"]["LocationResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseMeResponse: {
             code?: string;
             data?: components["schemas"]["MeResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseLocationResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseLocationResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -467,6 +547,14 @@ export interface components {
         ApiResponsePageResponseUserResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseUserResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseWarehouseResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseWarehouseResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -507,6 +595,14 @@ export interface components {
         ApiResponseVoid: {
             code?: string;
             data?: unknown;
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseWarehouseResponse: {
+            code?: string;
+            data?: components["schemas"]["WarehouseResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -597,6 +693,59 @@ export interface components {
             isActive?: boolean;
             name?: string;
         };
+        LocationCreateRequest: {
+            locationCode: string;
+            locationName: string;
+            /** @enum {string} */
+            locationType?: "INTERNAL" | "REPAIR" | "LOAN_OUT" | "CUSTOMER_SITE";
+            note?: string;
+            /** Format: uuid */
+            partnerId?: string;
+            rack?: string;
+            shelf?: string;
+            /** Format: uuid */
+            warehouseId?: string;
+            zone?: string;
+        };
+        LocationResponse: {
+            /** Format: date-time */
+            createdAt?: string;
+            hasHistory?: boolean;
+            /** Format: uuid */
+            id?: string;
+            isActive?: boolean;
+            locationCode?: string;
+            locationName?: string;
+            /** @enum {string} */
+            locationType?: "INTERNAL" | "REPAIR" | "LOAN_OUT" | "CUSTOMER_SITE";
+            note?: string;
+            partner?: components["schemas"]["PartnerRef"];
+            rack?: string;
+            shelf?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+            warehouse?: components["schemas"]["WarehouseRef"];
+            zone?: string;
+        };
+        LocationUpdateRequest: {
+            isActive?: boolean;
+            locationCode?: string;
+            locationName?: string;
+            /** @enum {string} */
+            locationType?: "INTERNAL" | "REPAIR" | "LOAN_OUT" | "CUSTOMER_SITE";
+            note?: string;
+            /** Format: uuid */
+            partnerId?: string;
+            rack?: string;
+            shelf?: string;
+            /** Format: int32 */
+            version: number;
+            /** Format: uuid */
+            warehouseId?: string;
+            zone?: string;
+        };
         LoginRequest: {
             loginId: string;
             password: string;
@@ -609,6 +758,15 @@ export interface components {
             name?: string;
             permissions?: string[];
             role?: components["schemas"]["Role"];
+        };
+        PageResponseLocationResponse: {
+            items?: components["schemas"]["LocationResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PageResponsePartnerResponse: {
             items?: components["schemas"]["PartnerResponse"][];
@@ -646,6 +804,15 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        PageResponseWarehouseResponse: {
+            items?: components["schemas"]["WarehouseResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PartnerCreateRequest: {
             address?: string;
             businessRegNo?: string;
@@ -654,6 +821,11 @@ export interface components {
             partnerName: string;
             phone?: string;
             roles?: ("CUSTOMER" | "SUPPLIER")[];
+        };
+        PartnerRef: {
+            /** Format: uuid */
+            id?: string;
+            partnerName?: string;
         };
         PartnerResponse: {
             address?: string;
@@ -836,6 +1008,46 @@ export interface components {
             name?: string;
             /** Format: uuid */
             roleId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        WarehouseCreateRequest: {
+            address?: string;
+            note?: string;
+            warehouseCode: string;
+            warehouseName: string;
+        };
+        WarehouseRef: {
+            /** Format: uuid */
+            id?: string;
+            warehouseCode?: string;
+            warehouseName?: string;
+        };
+        WarehouseResponse: {
+            address?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            id?: string;
+            isActive?: boolean;
+            note?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+            warehouseCode?: string;
+            warehouseName?: string;
+        };
+        WarehouseUpdateRequest: {
+            address?: string;
+            isActive?: boolean;
+            note?: string;
+            /** Format: int32 */
+            version: number;
+            warehouseCode?: string;
+            warehouseName?: string;
+        };
+        WarehouseVersionRequest: {
             /** Format: int32 */
             version: number;
         };
@@ -1837,6 +2049,263 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    warehouseList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                isActive?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWarehouseResponse"];
+                };
+            };
+        };
+    };
+    warehouseCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWarehouseResponse"];
+                };
+            };
+        };
+    };
+    locationList: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                locationType?: ("INTERNAL" | "REPAIR" | "LOAN_OUT" | "CUSTOMER_SITE")[];
+                partnerId?: string;
+                keyword?: string;
+                isActive?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseLocationResponse"];
+                };
+            };
+        };
+    };
+    locationCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLocationResponse"];
+                };
+            };
+        };
+    };
+    locationGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLocationResponse"];
+                };
+            };
+        };
+    };
+    locationDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    locationUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLocationResponse"];
+                };
+            };
+        };
+    };
+    warehouseGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWarehouseResponse"];
+                };
+            };
+        };
+    };
+    warehouseDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    warehouseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWarehouseResponse"];
                 };
             };
         };
