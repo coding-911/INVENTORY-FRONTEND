@@ -5,9 +5,9 @@ import { AppLayout } from "./screens/common/AppLayout";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
-import { UserDetailScreen } from "./screens/admin/UserDetailScreen";
-import { UserListScreen } from "./screens/admin/UserListScreen";
-import { USERS_PATH } from "./screens/admin/users";
+import { UserDetailScreen } from "./screens/user/UserDetailScreen";
+import { UserListScreen } from "./screens/user/UserListScreen";
+import { USERS_PATH } from "./screens/user/users";
 
 const noPermission = <Typography>이 화면을 볼 권한이 없습니다.</Typography>;
 
