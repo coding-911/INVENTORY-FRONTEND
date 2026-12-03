@@ -1,0 +1,176 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { inventoryKeys } from "../../api/invalidation";
+import type { components, operations } from "../../api/schema";
+import { booleanOf, pageOf } from "../common/lists";
+
+export type StockBalance = components["schemas"]["StockBalanceResponse"];
+export type StockTransaction = components["schemas"]["StockTransactionResponse"];
+export type StockTransactionLine = components["schemas"]["StockTransactionLineResponse"];
+export type LedgerLine = components["schemas"]["LedgerLineResponse"];
+export type Cutover = components["schemas"]["CutoverResponse"];
+export type StockQuery = NonNullable<operations["stockStock"]["parameters"]["query"]>;
+export type TransactionQuery = NonNullable<
+  operations["stockTransactionList"]["parameters"]["query"]
+>;
+export type StockCondition = NonNullable<StockBalance["stockCondition"]>;
+export type TransactionType = NonNullable<StockTransaction["transactionType"]>;
+export type StockGrouping = NonNullable<StockQuery["groupBy"]>;
+
+/** S-40 재고 목록, S-43 위치 옮기기, S-48 처리 이력(상세는 /{id}), S-84 초기 재고 넣기. */
+export const STOCK_PATH = "/stock";
+export const TRANSFER_PATH = "/stock/transfer";
+export const TRANSACTIONS_PATH = "/stock/transactions";
+export const OPENING_PATH = "/admin/opening";
+
+/** 재고 상태 4종 (재고 원장 처리 규칙 2절). */
+export const STOCK_CONDITIONS: { value: StockCondition; label: string }[] = [
+  { value: "AVAILABLE", label: "정상" },
+  { value: "INSPECTION", label: "검수 대기" },
+  { value: "DEFECTIVE", label: "불량" },
+  { value: "IN_REPAIR", label: "수리 중" },
+];
+
+export function conditionLabel(value: string | undefined): string {
+  return STOCK_CONDITIONS.find((c) => c.value === value)?.label ?? value ?? "";
+}
+
+/** 처리 유형 (재고 원장 처리 규칙 4절). */
+const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
+  OPENING: "초기 재고",
+  RECEIPT: "입고",
+  UNPLANNED_RECEIPT: "발주 외 입고",
+  ISSUE: "출고",
+  TRANSFER: "이동",
+  ADJUSTMENT: "재고 조정",
+  CUSTOMER_RETURN: "고객 반품 입고",
+  INSPECTION_RESULT: "검수 판정",
+  SUPPLIER_RETURN: "공급사 반품 출고",
+  REPAIR_OUT: "수리 출고",
+  REPAIR_IN: "수리 입고",
+  EXCHANGE: "교체",
+  DISPOSAL: "폐기",
+  LOAN_IN_RECEIPT: "차입 입고",
+  LOAN_IN_REPAY: "차입 상환 출고",
+  LOAN_IN_RETURN: "차입 반환 출고",
+  TEMP_INSTALL: "임시 설치",
+  LOAN_OUT_ISSUE: "대여 출고",
+  LOAN_OUT_RETURN: "대여 회수 입고",
+  LOAN_OUT_SETTLE: "현물 회수 입고",
+  OWNERSHIP_TRANSFER: "소유 전환",
+  REVERSAL: "취소",
+  CORRECTION: "정정",
+};
+export const TRANSACTION_TYPES = Object.entries(TRANSACTION_TYPE_LABELS).map(([value, label]) => ({
+  value: value as TransactionType,
+  label,
+}));
+
+export function transactionTypeLabel(value: string | undefined): string {
+  return TRANSACTION_TYPE_LABELS[value as TransactionType] ?? value ?? "";
+}
+
+/** 처리 묶음 상태. 지금은 확정(POSTED)만 생긴다. */
+export function transactionStatusLabel(value: string | undefined): string {
+  return value === "POSTED" ? "확정" : (value ?? "");
+}
+
+export function ownerLabel(ownerType: string | undefined, partnerName?: string): string {
+  return ownerType === "THIRD_PARTY" ? `타사(${partnerName ?? ""})` : "자사";
+}
+
+/** 수량 변화는 +3, −2처럼 부호를 붙인다. */
+export function signed(quantity: number | undefined): string {
+  if (quantity === undefined) return "";
+  return quantity > 0 ? `+${quantity}` : `−${Math.abs(quantity)}`;
+}
+
+function sortOf(search: URLSearchParams) {
+  const sort = search.get("sort");
+  return sort ? [sort] : undefined;
+}
+
+const GROUPINGS: StockGrouping[] = ["NONE", "PRODUCT", "LOCATION"];
+
+/** 주소의 검색 조건 → 재고 목록 쿼리 (컨벤션 2절). */
+export function toStockQuery(search: URLSearchParams): StockQuery {
+  const groupBy = search.get("groupBy") as StockGrouping | null;
+  return {
+    keyword: search.get("keyword") || undefined,
+    categoryId: search.get("categoryId") || undefined,
+    warehouseId: search.get("warehouseId") || undefined,
+    locationId: search.get("locationId") || undefined,
+    productId: search.get("productId") || undefined,
+    stockCondition: search
+      .getAll("stockCondition")
+      .filter((c): c is StockCondition => STOCK_CONDITIONS.some((x) => x.value === c)),
+    includeZero: booleanOf(search.get("includeZero")),
+    groupBy: groupBy && GROUPINGS.includes(groupBy) ? groupBy : undefined,
+    ...pageOf(search),
+    sort: sortOf(search),
+  };
+}
+
+/** 주소의 검색 조건 → 처리 이력 쿼리. 묶음 목록과 줄 목록이 같은 조건을 쓴다. */
+export function toTransactionQuery(search: URLSearchParams): TransactionQuery {
+  return {
+    transactionType: search
+      .getAll("transactionType")
+      .filter((t): t is TransactionType => t in TRANSACTION_TYPE_LABELS),
+    businessDateFrom: search.get("businessDateFrom") || undefined,
+    businessDateTo: search.get("businessDateTo") || undefined,
+    transactionNo: search.get("transactionNo") || undefined,
+    productId: search.get("productId") || undefined,
+    locationId: search.get("locationId") || undefined,
+    equipmentId: search.get("equipmentId") || undefined,
+    ...pageOf(search),
+    sort: sortOf(search),
+  };
+}
+
+export function useStockList(query: StockQuery) {
+  return useQuery({
+    queryKey: inventoryKeys.stock(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/inventory/stock", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useTransactionList(query: TransactionQuery, enabled = true) {
+  return useQuery({
+    queryKey: inventoryKeys.transactionList(query),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/inventory/stock-transaction", { params: { query } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useTransactionLines(query: TransactionQuery, enabled = true) {
+  return useQuery({
+    queryKey: inventoryKeys.transactionLines(query),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/inventory/stock-transaction/line", { params: { query } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useTransaction(id: string) {
+  return useQuery({
+    queryKey: inventoryKeys.transaction(id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/inventory/stock-transaction/{id}", { params: { path: { id } } }),
+      ),
+    retry: false,
+  });
+}
+
+export function useCutover() {
+  return useQuery({
+    queryKey: inventoryKeys.cutover,
+    queryFn: async () => unwrap(await api.GET("/api/v1/inventory/cutover")),
+  });
+}

@@ -1,0 +1,69 @@
+import { Autocomplete, TextField } from "@mui/material";
+import { useEffect, useState } from "react";
+import { useProductList } from "./products";
+
+export interface ProductChoice {
+  id?: string;
+  itemCode?: string;
+  productName?: string;
+  serialManaged?: boolean;
+}
+
+const SEARCH_DELAY_MS = 300;
+
+/** "01230850 UPS 3kVA"처럼 Item Code와 제품명. */
+export function productLabel(product: ProductChoice | undefined | null): string {
+  return product ? `${product.itemCode ?? ""} ${product.productName ?? ""}`.trim() : "";
+}
+
+/**
+ * 제품 고르기 (공통 부품 "고르기"). Item Code·제품명·모델명으로 검색하고, 사용 중인 제품만 20개까지
+ * 보여 준다.
+ */
+export function ProductPicker({
+  label = "제품",
+  value,
+  onChange,
+  error,
+  helperText,
+}: {
+  label?: string;
+  value: ProductChoice | null;
+  onChange: (value: ProductChoice | null) => void;
+  error?: boolean;
+  helperText?: string;
+}) {
+  const [input, setInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const list = useProductList({
+    keyword: keyword || undefined,
+    isActive: true,
+    size: 20,
+    sort: ["itemCode,asc"],
+  });
+
+  return (
+    <Autocomplete<ProductChoice>
+      value={value}
+      onChange={(_, next) => onChange(next)}
+      inputValue={input}
+      onInputChange={(_, next) => setInput(next)}
+      options={list.data?.items ?? []}
+      // 검색은 서버가 한다.
+      filterOptions={(options) => options}
+      getOptionLabel={productLabel}
+      isOptionEqualToValue={(option, selected) => option.id === selected.id}
+      loading={list.isFetching}
+      noOptionsText="맞는 제품이 없습니다"
+      loadingText="찾는 중…"
+      sx={{ minWidth: 260 }}
+      renderInput={(params) => (
+        <TextField {...params} label={label} error={error} helperText={helperText} />
+      )}
+    />
+  );
+}

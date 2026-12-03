@@ -134,3 +134,37 @@ export function afterPartnerDelete(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: partnerKeys.detail(id) });
   return queryClient.invalidateQueries({ queryKey: partnerKeys.lists });
 }
+
+export const inventoryKeys = {
+  stocks: ["inventory", "stock"] as const,
+  stock: (params: object) => ["inventory", "stock", params] as const,
+  transactions: ["inventory", "transaction"] as const,
+  transactionList: (params: object) => ["inventory", "transaction", "list", params] as const,
+  transactionLines: (params: object) => ["inventory", "transaction", "line", params] as const,
+  transaction: (id: string) => ["inventory", "transaction", "detail", id] as const,
+  cutover: ["inventory", "cutover"] as const,
+};
+
+export const equipmentKeys = {
+  all: ["equipment"] as const,
+  list: (params: object) => ["equipment", "list", params] as const,
+  detail: (id: string) => ["equipment", "detail", id] as const,
+};
+
+/** 기준일 정하기: 기준일. */
+export function afterCutoverChange(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover });
+}
+
+/**
+ * 초기 재고 넣기·위치 옮기기: 재고 목록, 처리 이력(묶음·줄), 장비 목록·상세(새 장비, 옮긴 장비의 위치·이력).
+ * 초기 재고를 넣으면 기준일이 잠기므로 기준일도.
+ */
+export function afterStockMove(queryClient: QueryClient, opening = false) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.transactions }),
+    queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
+    opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
+  ]);
+}

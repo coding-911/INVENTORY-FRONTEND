@@ -43,6 +43,21 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ROLE_LOCKED: "관리자 역할은 바꾸거나 지울 수 없습니다",
   ROLE_IN_USE: "이 역할을 쓰는 계정이 있어 지울 수 없습니다",
   ROLE_COST_EDIT_WITHOUT_VIEW: "금액 수정에는 금액 보기가 함께 있어야 합니다",
+  BUSINESS_DATE_FUTURE: "미래 날짜로는 처리할 수 없습니다",
+  BUSINESS_DATE_TOO_OLD: "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다",
+  PERIOD_CLOSED: "마감된 기간입니다",
+  STOCK_COUNT_LOCKED: "실사 중인 위치·제품입니다",
+  STOCK_INSUFFICIENT: "재고가 부족합니다",
+  STOCK_NEGATIVE_ON_PAST_DATE: "지난 날짜 재고가 음수가 됩니다",
+  EQUIPMENT_STATE_INVALID: "장비 상태가 맞지 않아 처리할 수 없습니다",
+  EQUIPMENT_DATE_ORDER: "장비의 마지막 처리일보다 앞선 날짜입니다",
+  SERIAL_DUPLICATE: "이미 등록된 시리얼입니다",
+  SERIAL_COUNT_MISMATCH: "수량과 장비 수가 다릅니다",
+  PRODUCT_INACTIVE: "사용 중지된 제품입니다",
+  LOCATION_INACTIVE: "사용 중지된 위치입니다",
+  // OPENING_NOT_ALLOWED는 넣지 않는다. 서버가 이유(기준일 없음·다른 날짜·마감 뒤·타사 재고)를 문구로 준다.
+  CUTOVER_LOCKED:
+    "초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없습니다",
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
 

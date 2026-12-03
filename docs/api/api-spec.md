@@ -241,7 +241,8 @@
 | `TRADE_LINE_MISMATCH` / `TRADE_LINE_CLOSED` | 문서 품목과 제품·구분이 다름 / 마감된 품목·완료·취소 문서 | INV-27·28 |
 | `LOAN_NO_PERMANENT_DELIVERY` | ③ 원물 반환 차입 장비를 납품 | INV-40 |
 | `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 줄. `details`에 이유와 뒤 처리 목록 | INV-10·11·12 |
-| `OPENING_NOT_ALLOWED` | 기준일과 다른 날짜, 첫 마감 뒤, 대차 문서 없는 타사·대여처 재고 | INV-58·60 |
+| `OPENING_NOT_ALLOWED` | 기준일을 정하지 않음, 기준일과 다른 날짜, 첫 마감 뒤, 대차 문서 없는 타사·대여처 재고 | INV-58·60 |
+| `CUTOVER_LOCKED` | 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없음 | INV-58 |
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
 | `STOCK_COUNT_STATE_INVALID` | 실사 단계에 맞지 않는 요청 (예: 준비 안 끝낸 실사에 수량 입력) | 12.1 |
 | `PERIOD_INTEGRITY_OPEN` / `PERIOD_ORDER` | 해결 안 된 점검 결과 / 앞 달이 열려 있는데 뒷달 마감(해제는 반대) | INV-78 |
@@ -337,9 +338,11 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, createdAt, updatedAt, version |
 | `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`], createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), route(`WAREHOUSE`·`DIRECT`), note, version |
-| `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity |
+| `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |
+| `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseCode, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity, conditionQuantities{상태: 수량}, allocatedQuantity, allocatableQuantity. `groupBy=PRODUCT`면 location·warehouse·stockCondition·ownerType·ownerPartner가 null이고 allocatableQuantity = AVAILABLE 수량 − allocatedQuantity. `groupBy=LOCATION`이면 product·stockCondition·ownerType·ownerPartner가 null이고 allocatedQuantity·allocatableQuantity가 null. 묶지 않으면 conditionQuantities·allocatedQuantity·allocatableQuantity가 null |
 | `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}] |
 | `LedgerLine` | id, lineNo, product, location, stockCondition, ownerType, ownerPartner, quantityDelta, equipment{id, serialNo} 또는 null, pairId, tradeLineId, reversalOfEntryId, itemCodeSnapshot, productNameSnapshot, note |
+| `StockTransactionLine` | transaction{id, transactionNo, transactionType, businessDate, status}, line(`LedgerLine`), reversedByTransactionId 또는 null |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, warranty{status, startDate, endDate} 또는 null, version |
 | `EquipmentEvent` | id, eventType, businessDate, fromStatus, toStatus, fromLocation, toLocation, oldValue, newValue, source{type, id}, ledgerEntryId, note, createdBy{id, name}, createdAt |
 | `StockCount` | id, countNo, scopeType(`LOCATION`·`PRODUCT`), scopes[{locationId, productId}], baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy, approvedAt, adjustmentTransactionId, note, lines[{id, product, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity, difference, recounted, serials[{serialNo, equipmentId, result}]}] (상세 조회에서만), version |
