@@ -71,7 +71,7 @@ frontend/
 │       ├── product/     제품·구성 묶음·품목군 (S-20–S-24, S-92)
 │       ├── cost/        금액·통화 (S-86–S-87, S-93)
 │       └── …            나머지 화면도 같은 규칙 (partner, warehouse, project, inventory 등)
-├── e2e/                 Playwright (검수 시나리오 AT-xx)
+├── e2e/                 Playwright (묶음별 스모크, 검수 시나리오 AT-xx). 로컬 백엔드에 대고 PC의 Edge로 돈다
 └── package.json
 ```
 

@@ -79,3 +79,28 @@ export function afterProductDelete(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: productKeys.changes(id) });
   return queryClient.invalidateQueries({ queryKey: productKeys.lists });
 }
+
+export const partnerKeys = {
+  lists: ["partner", "list"] as const,
+  list: (params: object) => ["partner", "list", params] as const,
+  detail: (id: string) => ["partner", "detail", id] as const,
+};
+
+/** 거래처 등록: 거래처 목록. */
+export function afterPartnerCreate(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: partnerKeys.lists });
+}
+
+/** 거래처 수정·담당자 추가·수정·삭제: 거래처 목록(주 담당자가 보인다)과 그 거래처 상세. */
+export function afterPartnerChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: partnerKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: partnerKeys.detail(id) }),
+  ]);
+}
+
+/** 거래처 삭제: 거래처 목록. 지운 거래처의 상세는 버린다. */
+export function afterPartnerDelete(queryClient: QueryClient, id: string) {
+  queryClient.removeQueries({ queryKey: partnerKeys.detail(id) });
+  return queryClient.invalidateQueries({ queryKey: partnerKeys.lists });
+}

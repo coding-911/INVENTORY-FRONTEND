@@ -7,6 +7,10 @@ import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
 import { CURRENCIES_PATH } from "./screens/cost/currencies";
 import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
+import { PartnerCreateScreen } from "./screens/partner/PartnerCreateScreen";
+import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
+import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
+import { PARTNER_NEW_PATH, PARTNERS_PATH } from "./screens/partner/partners";
 import { CATEGORIES_PATH } from "./screens/product/categories";
 import { CategoryScreen } from "./screens/product/CategoryScreen";
 import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
@@ -40,6 +44,17 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-22", path: `${PRODUCTS_PATH}/:id`, element: <ProductDetailScreen /> },
+      { id: "S-26", path: PARTNERS_PATH, element: <PartnerListScreen /> },
+      {
+        id: "S-27",
+        path: PARTNER_NEW_PATH,
+        element: (
+          <Can need="PARTNER_MANAGE" otherwise={noPermission}>
+            <PartnerCreateScreen />
+          </Can>
+        ),
+      },
+      { id: "S-27-detail", path: `${PARTNERS_PATH}/:id`, element: <PartnerDetailScreen /> },
       {
         id: "S-91",
         path: USERS_PATH,
