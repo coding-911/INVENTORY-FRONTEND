@@ -1,0 +1,195 @@
+import {
+  Alert,
+  Checkbox,
+  FormControl,
+  FormControlLabel,
+  FormGroup,
+  FormHelperText,
+  FormLabel,
+  Stack,
+  TextField,
+} from "@mui/material";
+import type { ReactNode } from "react";
+import { Controller, type UseFormReturn } from "react-hook-form";
+import { Link } from "react-router";
+import { z } from "zod";
+import { ApiError, errorMessage } from "../../api/errors";
+import {
+  formatBizNo,
+  PARTNERS_PATH,
+  ROLES,
+  type Contact,
+  type Partner,
+  type PartnerRole,
+} from "./partners";
+
+const max = (n: number) => z.string().trim().max(n, `${n}자까지 넣을 수 있습니다`);
+
+/** 백엔드 요청 검사와 같은 형식. 빈 값은 "없음"이다. */
+const BIZ_NO = /^\d{3}-?\d{2}-?\d{5}$/;
+const EMAIL = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
+
+/** 거래처 칸 (API "거래처 등록"). 선택 칸은 빈 문자열이 값 없음이다(API 명세서 1.9). */
+export const partnerSchema = z.object({
+  partnerName: max(200).min(1, "거래처명을 넣어 주세요"),
+  businessRegNo: z
+    .string()
+    .trim()
+    .refine((v) => !v || BIZ_NO.test(v), "숫자 10자리로 넣어 주세요 (하이픈은 있어도 됩니다)"),
+  address: max(300),
+  phone: max(50),
+  roles: z.array(z.enum(["CUSTOMER", "SUPPLIER"])),
+  note: z.string().trim(),
+});
+export type PartnerForm = z.infer<typeof partnerSchema>;
+
+export const EMPTY_PARTNER: PartnerForm = {
+  partnerName: "",
+  businessRegNo: "",
+  address: "",
+  phone: "",
+  roles: [],
+  note: "",
+};
+
+export function toPartnerForm(partner: Partner): PartnerForm {
+  return {
+    partnerName: partner.partnerName ?? "",
+    businessRegNo: formatBizNo(partner.businessRegNo),
+    address: partner.address ?? "",
+    phone: partner.phone ?? "",
+    roles: [...(partner.roles ?? [])],
+    note: partner.note ?? "",
+  };
+}
+
+/** 담당자 칸 (API "담당자 추가"). */
+export const contactSchema = z.object({
+  name: max(100).min(1, "이름을 넣어 주세요"),
+  department: max(100),
+  position: max(100),
+  phone: max(50),
+  email: max(200).refine((v) => !v || EMAIL.test(v), "이메일 형식(아이디@도메인.끝)이 아닙니다"),
+  isPrimary: z.boolean(),
+});
+export type ContactForm = z.infer<typeof contactSchema>;
+
+export const EMPTY_CONTACT: ContactForm = {
+  name: "",
+  department: "",
+  position: "",
+  phone: "",
+  email: "",
+  isPrimary: false,
+};
+
+/** 담당자 추가 본문. 빈 선택 칸은 보내지 않는다. */
+export function toContactBody(values: ContactForm) {
+  return {
+    name: values.name,
+    department: values.department || undefined,
+    position: values.position || undefined,
+    phone: values.phone || undefined,
+    email: values.email || undefined,
+    isPrimary: values.isPrimary,
+  };
+}
+
+export function toContactForm(contact: Contact): ContactForm {
+  return {
+    name: contact.name ?? "",
+    department: contact.department ?? "",
+    position: contact.position ?? "",
+    phone: contact.phone ?? "",
+    email: contact.email ?? "",
+    isPrimary: contact.isPrimary ?? false,
+  };
+}
+
+/** 등록·수정 오류. 사업자등록번호가 겹치면 기존 거래처로 가는 링크를 붙인다(삭제된 곳이면 없다). */
+export function PartnerErrorAlert({ error, action }: { error: unknown; action?: ReactNode }) {
+  const existing =
+    error instanceof ApiError && error.code === "PARTNER_BIZ_NO_DUPLICATE"
+      ? (error.details as { id?: string; partnerName?: string } | undefined)
+      : undefined;
+  return (
+    <Alert severity="error" action={action}>
+      {errorMessage(error)}
+      {existing?.id && (
+        <>
+          {" "}
+          <Link to={`${PARTNERS_PATH}/${existing.id}`}>{existing.partnerName}</Link>
+        </>
+      )}
+    </Alert>
+  );
+}
+
+/** 거래처 칸들. readOnly면 보기만 한다(PARTNER_MANAGE 없는 사람의 상세). */
+export function PartnerFormFields({
+  form,
+  readOnly = false,
+}: {
+  form: UseFormReturn<PartnerForm>;
+  readOnly?: boolean;
+}) {
+  const { errors } = form.formState;
+  const text = (
+    name: Exclude<keyof PartnerForm, "roles">,
+    label: string,
+    extra: { multiline?: boolean; helper?: string } = {},
+  ) => (
+    <TextField
+      label={label}
+      autoComplete="off"
+      multiline={extra.multiline}
+      minRows={extra.multiline ? 2 : undefined}
+      disabled={readOnly}
+      {...form.register(name)}
+      error={!!errors[name]}
+      helperText={errors[name]?.message ?? extra.helper}
+    />
+  );
+
+  return (
+    <Stack spacing={2}>
+      {text("partnerName", "거래처명")}
+      {text("businessRegNo", "사업자등록번호", {
+        helper: "숫자 10자리. 해외 업체처럼 번호가 없으면 비워 둡니다",
+      })}
+      <Controller
+        control={form.control}
+        name="roles"
+        render={({ field }) => (
+          <FormControl component="fieldset" disabled={readOnly}>
+            <FormLabel component="legend">구분</FormLabel>
+            <FormGroup row>
+              {ROLES.map((role) => (
+                <FormControlLabel
+                  key={role.value}
+                  label={role.label}
+                  control={
+                    <Checkbox
+                      checked={field.value.includes(role.value)}
+                      onChange={(e) =>
+                        field.onChange(
+                          e.target.checked
+                            ? [...field.value, role.value]
+                            : field.value.filter((r: PartnerRole) => r !== role.value),
+                        )
+                      }
+                    />
+                  }
+                />
+              ))}
+            </FormGroup>
+            <FormHelperText>수리처·차입처처럼 둘 다 아니면 비워 둡니다</FormHelperText>
+          </FormControl>
+        )}
+      />
+      {text("address", "주소")}
+      {text("phone", "대표 번호")}
+      {text("note", "비고", { multiline: true })}
+    </Stack>
+  );
+}

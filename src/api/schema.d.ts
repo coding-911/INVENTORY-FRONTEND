@@ -36,6 +36,70 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["partnerList"];
+        put?: never;
+        post: operations["partnerCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/partner/contact/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["partnerDeleteContact"];
+        options?: never;
+        head?: never;
+        patch: operations["partnerUpdateContact"];
+        trace?: never;
+    };
+    "/api/v1/partner/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["partnerGet"];
+        put?: never;
+        post?: never;
+        delete: operations["partnerDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["partnerUpdate"];
+        trace?: never;
+    };
+    "/api/v1/partner/{id}/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["partnerAddContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product": {
         parameters: {
             query?: never;
@@ -320,6 +384,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseContactResponse: {
+            code?: string;
+            data?: components["schemas"]["ContactResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseCurrencyResponse: {
             code?: string;
             data?: components["schemas"]["CurrencyResponse"];
@@ -368,6 +440,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponsePartnerResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponsePartnerResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseProductChangeResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseProductChangeResponse"];
@@ -387,6 +467,14 @@ export interface components {
         ApiResponsePageResponseUserResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseUserResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePartnerResponse: {
+            code?: string;
+            data?: components["schemas"]["PartnerResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -461,6 +549,36 @@ export interface components {
             id?: string;
             name?: string;
         };
+        ContactCreateRequest: {
+            department?: string;
+            email?: string;
+            isPrimary?: boolean;
+            name: string;
+            phone?: string;
+            position?: string;
+        };
+        ContactResponse: {
+            department?: string;
+            email?: string;
+            /** Format: uuid */
+            id?: string;
+            isPrimary?: boolean;
+            name?: string;
+            phone?: string;
+            position?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ContactUpdateRequest: {
+            department?: string;
+            email?: string;
+            isPrimary?: boolean;
+            name?: string;
+            phone?: string;
+            position?: string;
+            /** Format: int32 */
+            version: number;
+        };
         CurrencyCreateRequest: {
             code: string;
             isActive?: boolean;
@@ -492,6 +610,15 @@ export interface components {
             permissions?: string[];
             role?: components["schemas"]["Role"];
         };
+        PageResponsePartnerResponse: {
+            items?: components["schemas"]["PartnerResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseProductChangeResponse: {
             items?: components["schemas"]["ProductChangeResponse"][];
             /** Format: int32 */
@@ -518,6 +645,49 @@ export interface components {
             size?: number;
             /** Format: int64 */
             totalCount?: number;
+        };
+        PartnerCreateRequest: {
+            address?: string;
+            businessRegNo?: string;
+            contacts?: components["schemas"]["ContactCreateRequest"][];
+            note?: string;
+            partnerName: string;
+            phone?: string;
+            roles?: ("CUSTOMER" | "SUPPLIER")[];
+        };
+        PartnerResponse: {
+            address?: string;
+            businessRegNo?: string;
+            contacts?: components["schemas"]["ContactResponse"][];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            id?: string;
+            isActive?: boolean;
+            note?: string;
+            partnerName?: string;
+            phone?: string;
+            primaryContact?: components["schemas"]["ContactResponse"];
+            roles?: ("CUSTOMER" | "SUPPLIER")[];
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        PartnerUpdateRequest: {
+            address?: string;
+            businessRegNo?: string;
+            isActive?: boolean;
+            note?: string;
+            partnerName?: string;
+            phone?: string;
+            roles?: ("CUSTOMER" | "SUPPLIER")[];
+            /** Format: int32 */
+            version: number;
+        };
+        PartnerVersionRequest: {
+            /** Format: int32 */
+            version: number;
         };
         PasswordResetRequest: {
             newPassword: string;
@@ -753,6 +923,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCurrencyResponse"];
+                };
+            };
+        };
+    };
+    partnerList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                role?: ("CUSTOMER" | "SUPPLIER")[];
+                isActive?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponsePartnerResponse"];
+                };
+            };
+        };
+    };
+    partnerCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePartnerResponse"];
+                };
+            };
+        };
+    };
+    partnerDeleteContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    partnerUpdateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseContactResponse"];
+                };
+            };
+        };
+    };
+    partnerGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePartnerResponse"];
+                };
+            };
+        };
+    };
+    partnerDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    partnerUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePartnerResponse"];
+                };
+            };
+        };
+    };
+    partnerAddContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseContactResponse"];
                 };
             };
         };

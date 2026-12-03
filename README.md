@@ -13,6 +13,7 @@ npm install
 npm run gen:api    # ../backend/docs/api/openapi.json → src/api/openapi.json, schema.d.ts
 npm run dev        # http://localhost:5173, /api는 로컬 백엔드(localhost:8080)로 넘긴다
 npm run lint && npm run typecheck && npm test && npm run build
+npm run e2e        # Playwright 스모크. 로컬 백엔드(admin / 1234)를 먼저 띄운다. 개발 서버는 알아서 띄운다
 ```
 
 백엔드와 같이 띄울 때는 백엔드 저장소에서 `./gradlew bootRun`(local 프로필)을 먼저 켠다.
