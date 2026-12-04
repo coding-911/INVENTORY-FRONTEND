@@ -1,0 +1,319 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import { Can } from "../../auth/can";
+import { formatDateTime } from "../common/lists";
+import { useIdempotencyKey, WorkError } from "../common/work";
+import { productLabel } from "../product/ProductPicker";
+import {
+  documentStatusLabel,
+  processedOf,
+  PROJECTS_PATH,
+  projectLabel,
+  routeLabel,
+  TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
+  useTradeDocument,
+  type TradeDocument,
+} from "./projects";
+
+/**
+ * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정하고 지운다. 취소·잔량
+ * 마감·매출로 복사는 처리 묶음에서, 단가는 cost 묶음에서, 증빙 첨부는 5단계에서 더한다. 삭제된 문서도
+ * 보여 준다(복구는 S-96).
+ */
+export function TradeDocumentDetailScreen() {
+  const { id = "" } = useParams();
+  const document = useTradeDocument(id);
+
+  if (document.isPending) {
+    return <CircularProgress />;
+  }
+  if (document.isError) {
+    return (
+      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+        <Alert severity="error">
+          {document.error instanceof ApiError && document.error.status === 404
+            ? "없는 거래 문서입니다."
+            : errorMessage(document.error)}
+        </Alert>
+        <Button component={Link} to={TRADE_DOCUMENTS_PATH}>
+          거래 문서 목록
+        </Button>
+      </Stack>
+    );
+  }
+  return <DocumentDetail document={document.data} />;
+}
+
+function DocumentDetail({ document }: { document: TradeDocument }) {
+  const deleted = !!document.deletedAt;
+  const lines = document.lines ?? [];
+  const processing = lines.some((line) => processedOf(line) > 0);
+  const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
+
+  return (
+    <Box sx={{ maxWidth: 1100 }}>
+      <Button component={Link} to={TRADE_DOCUMENTS_PATH} sx={{ mb: 1 }}>
+        ← 거래 문서 목록
+      </Button>
+      <Typography variant="h5" component="h1">
+        {title}
+      </Typography>
+      <Stack direction="row" spacing={1} sx={{ my: 1, alignItems: "center" }}>
+        <Chip
+          size="small"
+          label={documentStatusLabel(document.status)}
+          color={document.status === "CONFIRMED" ? "primary" : "default"}
+        />
+        <Typography variant="body2" color="text.secondary">
+          등록 {formatDateTime(document.createdAt)} · 마지막 수정{" "}
+          {formatDateTime(document.updatedAt)}
+        </Typography>
+      </Stack>
+      {deleted && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {formatDateTime(document.deletedAt)}에 {document.deletedBy?.name ?? ""}이(가) 지운
+          문서입니다.
+        </Alert>
+      )}
+
+      <Table size="small" aria-label="문서 정보" sx={{ maxWidth: 720, mb: 3 }}>
+        <TableBody>
+          <InfoRow label="프로젝트">
+            <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
+              {projectLabel(document.project)}
+            </Link>
+          </InfoRow>
+          <InfoRow label="거래처">{document.partner?.partnerName}</InfoRow>
+          <InfoRow label="문서번호">{document.documentNo ?? ""}</InfoRow>
+          <InfoRow label="문서일">{document.documentDate}</InfoRow>
+          <InfoRow label="메모">{document.note ?? ""}</InfoRow>
+        </TableBody>
+      </Table>
+
+      {!deleted && (
+        <Can need="DOCUMENT_MANAGE">
+          <Stack direction="row" spacing={1} sx={{ mb: 3 }}>
+            {document.status !== "CANCELLED" && (
+              <Button
+                variant="outlined"
+                component={Link}
+                to={`${TRADE_DOCUMENTS_PATH}/${document.id}/edit`}
+                aria-label={`${title} 수정`}
+              >
+                수정
+              </Button>
+            )}
+            {document.status === "DRAFT" && <ConfirmButton document={document} title={title} />}
+            {(document.status === "DRAFT" || document.status === "CONFIRMED") && !processing && (
+              <DeleteButton document={document} title={title} />
+            )}
+          </Stack>
+        </Can>
+      )}
+
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        품목
+      </Typography>
+      <TableContainer>
+        <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>번호</TableCell>
+              <TableCell>제품</TableCell>
+              <TableCell>경로</TableCell>
+              <TableCell align="right">수량</TableCell>
+              <TableCell align="right">기준일 이전 처리</TableCell>
+              <TableCell align="right">처리</TableCell>
+              <TableCell align="right">마감</TableCell>
+              <TableCell align="right">잔량</TableCell>
+              <TableCell>메모</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {lines.map((line) => (
+              <TableRow key={line.id}>
+                <TableCell>{line.lineNo}</TableCell>
+                <TableCell>{productLabel(line.product)}</TableCell>
+                <TableCell>{routeLabel(line.route)}</TableCell>
+                <TableCell align="right">{line.quantity}</TableCell>
+                <TableCell align="right">{line.openingFulfilledQuantity}</TableCell>
+                <TableCell align="right">{line.fulfilledQuantity}</TableCell>
+                <TableCell align="right">{line.closedQuantity}</TableCell>
+                <TableCell align="right">{line.remainingQuantity}</TableCell>
+                <TableCell>{line.note ?? ""}</TableCell>
+              </TableRow>
+            ))}
+            {lines.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9}>품목이 없습니다.</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
+  );
+}
+
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <TableRow>
+      <TableCell component="th" sx={{ width: 140, color: "text.secondary" }}>
+        {label}
+      </TableCell>
+      <TableCell>{children}</TableCell>
+    </TableRow>
+  );
+}
+
+/** 작성 중 → 확정 (DOCUMENT_MANAGE, 중복 요청 키). 품목이 없으면 서버가 막는다. 확정해야 입고·출고에 쓸 수 있다. */
+function ConfirmButton({ document, title }: { document: TradeDocument; title: string }) {
+  const queryClient = useQueryClient();
+  const idempotency = useIdempotencyKey();
+  const [open, setOpen] = useState(false);
+  const confirm = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/v1/project/trade-document/{id}/confirm", {
+          params: { path: { id: document.id! }, header: { "Idempotency-Key": idempotency.key } },
+          body: { version: document.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      idempotency.renew();
+      await afterTradeDocumentChange(queryClient, document.id);
+      setOpen(false);
+    },
+    onError: idempotency.afterError,
+  });
+  const conflict = confirm.error instanceof ApiError && confirm.error.code === "VERSION_CONFLICT";
+
+  function start() {
+    confirm.reset();
+    setOpen(true);
+  }
+
+  return (
+    <>
+      <Button variant="contained" onClick={start} aria-label={`${title} 확정`}>
+        확정
+      </Button>
+      <Dialog open={open} onClose={() => setOpen(false)}>
+        <DialogTitle>{`${title} 확정`}</DialogTitle>
+        <DialogContent>
+          {confirm.isError && (
+            <Box sx={{ mb: 2 }}>
+              <WorkError error={confirm.error} />
+            </Box>
+          )}
+          <DialogContentText>
+            확정하면 입고·출고 같은 처리에 쓸 수 있습니다. 확정 뒤에는 처리된 수량보다 적게 줄이거나
+            처리된 품목을 뺄 수 없고, 모든 변경이 이력에 남습니다.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)}>닫기</Button>
+          {conflict ? (
+            <Button
+              onClick={() => {
+                setOpen(false);
+                void queryClient.invalidateQueries({
+                  queryKey: tradeDocumentKeys.detail(document.id!),
+                });
+              }}
+            >
+              최신 내용 다시 보기
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              onClick={() => confirm.mutate()}
+              disabled={confirm.isPending}
+            >
+              확정
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+/** 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 되살리기(S-96)는 3단계. */
+function DeleteButton({ document, title }: { document: TradeDocument; title: string }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const remove = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.DELETE("/api/v1/project/trade-document/{id}", {
+          params: { path: { id: document.id! } },
+          body: { version: document.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterTradeDocumentChange(queryClient, document.id);
+      setOpen(false);
+      void navigate(TRADE_DOCUMENTS_PATH, { replace: true });
+    },
+  });
+
+  function start() {
+    remove.reset();
+    setOpen(true);
+  }
+
+  return (
+    <>
+      <Button color="error" variant="outlined" onClick={start} aria-label={`${title} 삭제`}>
+        삭제
+      </Button>
+      <Dialog open={open} onClose={() => setOpen(false)}>
+        <DialogTitle>{`${title} 삭제`}</DialogTitle>
+        <DialogContent>
+          {remove.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {errorMessage(remove.error)}
+            </Alert>
+          )}
+          <DialogContentText>
+            문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸
+            수 없습니다.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)}>취소</Button>
+          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            지우기
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}

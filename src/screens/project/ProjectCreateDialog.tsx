@@ -1,0 +1,145 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Controller, useForm, type UseFormReturn } from "react-hook-form";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterProjectCreate } from "../../api/invalidation";
+import { setFieldErrors } from "../common/forms";
+import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
+
+export const projectSchema = z.object({
+  projectName: z
+    .string()
+    .trim()
+    .min(1, "프로젝트명을 넣어 주세요")
+    .max(200, "200자까지 넣을 수 있습니다"),
+  customer: z.custom<PartnerChoice | null>(),
+  note: z.string(),
+});
+export type ProjectForm = z.infer<typeof projectSchema>;
+
+/** 서버 칸별 오류를 폼에 붙인다. 서버 칸 customerId는 폼 칸 customer다. */
+export function setProjectFieldErrors(form: UseFormReturn<ProjectForm>, error: unknown) {
+  setFieldErrors(form, error);
+  if (error instanceof ApiError) {
+    const found = error.fieldErrors.find((e) => e.field === "customerId");
+    if (found) form.setError("customer", { message: found.message });
+  }
+}
+
+const EMPTY: ProjectForm = { projectName: "", customer: null, note: "" };
+
+/** 프로젝트 이름·고객사·메모 칸. 만들기와 상세(S-31)가 같이 쓴다. 고객사는 없어도 된다. */
+export function ProjectFields({
+  form,
+  readOnly = false,
+}: {
+  form: UseFormReturn<ProjectForm>;
+  readOnly?: boolean;
+}) {
+  const { errors } = form.formState;
+  return (
+    <>
+      <TextField
+        label="프로젝트명"
+        {...form.register("projectName")}
+        error={!!errors.projectName}
+        helperText={errors.projectName?.message}
+        slotProps={{ htmlInput: { readOnly } }}
+      />
+      <Controller
+        control={form.control}
+        name="customer"
+        render={({ field }) => (
+          <PartnerPicker
+            label="고객사"
+            preferRole="CUSTOMER"
+            value={field.value}
+            onChange={field.onChange}
+            disabled={readOnly}
+            error={!!errors.customer}
+            helperText={errors.customer?.message}
+          />
+        )}
+      />
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        {...form.register("note")}
+        slotProps={{ htmlInput: { readOnly } }}
+      />
+    </>
+  );
+}
+
+/** S-30 프로젝트 만들기 (DOCUMENT_MANAGE). 코드(P-연도-일련번호)는 서버가 붙인다. */
+export function ProjectCreateDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const form = useForm<ProjectForm>({ resolver: zodResolver(projectSchema), defaultValues: EMPTY });
+  const create = useMutation({
+    mutationFn: async ({ projectName, customer, note }: ProjectForm) =>
+      unwrap(
+        await api.POST("/api/v1/project", {
+          body: { projectName, customerId: customer?.id, note: note || undefined },
+        }),
+      ),
+    onSuccess: async (project) => {
+      await afterProjectCreate(queryClient);
+      close();
+      if (project?.id) onCreated(project.id);
+    },
+    onError: (error) => setProjectFieldErrors(form, error),
+  });
+
+  function close() {
+    form.reset(EMPTY);
+    create.reset();
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+      <DialogTitle>프로젝트 만들기</DialogTitle>
+      <DialogContent>
+        <Stack
+          component="form"
+          id="project-create"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          aria-label="프로젝트 만들기"
+          onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        >
+          {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+          <ProjectFields form={form} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>취소</Button>
+        <Button type="submit" form="project-create" variant="contained" disabled={create.isPending}>
+          만들기
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

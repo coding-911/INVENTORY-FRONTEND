@@ -168,3 +168,48 @@ export function afterStockMove(queryClient: QueryClient, opening = false) {
     opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
   ]);
 }
+
+export const projectKeys = {
+  lists: ["project", "list"] as const,
+  list: (params: object) => ["project", "list", params] as const,
+  detail: (id: string) => ["project", "detail", id] as const,
+};
+
+export const tradeDocumentKeys = {
+  lists: ["project", "trade-document", "list"] as const,
+  list: (params: object) => ["project", "trade-document", "list", params] as const,
+  detail: (id: string) => ["project", "trade-document", "detail", id] as const,
+};
+
+/** 프로젝트 만들기: 프로젝트 목록. */
+export function afterProjectCreate(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: projectKeys.lists });
+}
+
+/** 프로젝트 수정: 프로젝트 목록과 그 상세. 문서에 프로젝트 이름이 보이므로 거래 문서도. */
+export function afterProjectChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: projectKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: projectKeys.detail(id) }),
+    queryClient.invalidateQueries({ queryKey: ["project", "trade-document"] }),
+  ]);
+}
+
+/** 프로젝트 삭제: 프로젝트 목록. 지운 프로젝트의 상세는 버린다. */
+export function afterProjectDelete(queryClient: QueryClient, id: string) {
+  queryClient.removeQueries({ queryKey: projectKeys.detail(id) });
+  return queryClient.invalidateQueries({ queryKey: projectKeys.lists });
+}
+
+/**
+ * 거래 문서 등록·수정·확정·삭제: 거래 문서 목록과 그 상세, 프로젝트 목록(문서 구분 조건)과 상세(문서
+ * 목록). 프로젝트를 옮기면 두 프로젝트가 바뀌므로 프로젝트 상세는 모두.
+ */
+export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.lists }),
+    id ? queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(id) }) : undefined,
+    queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
+    queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
+  ]);
+}

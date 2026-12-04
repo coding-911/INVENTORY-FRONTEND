@@ -11,6 +11,7 @@ import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/invent
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
+import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { ROLES_PATH } from "../user/roles";
 import { USERS_PATH } from "../user/users";
 import { WAREHOUSES_PATH } from "../warehouse/warehouses";
@@ -50,6 +51,12 @@ export function AppLayout() {
           <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
             재고관리
           </Typography>
+          <Button color="inherit" component={Link} to={PROJECTS_PATH}>
+            프로젝트
+          </Button>
+          <Button color="inherit" component={Link} to={TRADE_DOCUMENTS_PATH}>
+            거래 문서
+          </Button>
           <Button color="inherit" component={Link} to={STOCK_PATH}>
             재고
           </Button>

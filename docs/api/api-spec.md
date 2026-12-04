@@ -249,6 +249,7 @@
 | `REVIEW_ALREADY_DECIDED` | 이미 처리된 승인·확인 요청 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
 | `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제 | 11.1 |
+| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리(·배정, 3단계)보다 작게 수량을 줄임. `details`에 줄 번호·처리된 수량 / 처리가 있는 문서의 취소·거래처·프로젝트 변경 | 11.2 |
 
 ### 1.11 3단계 오류 코드 (2026-11-23)
 
@@ -258,7 +259,6 @@
 |---|---|---|
 | `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량 | INV-35, #88 |
 | `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비 | E2 |
-| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리·배정보다 작게 수량을 줄임 / 처리가 있는 문서의 취소·거래처·프로젝트 변경 | B8 |
 | `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 직납이 발주·매출 잔량을 넘음 / 반품이 납품·입고 수량을 넘음 | F2, G1, G2 |
 | `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
@@ -335,8 +335,8 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 
 | 객체 | 필드 |
 |---|---|
-| `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, createdAt, updatedAt, version |
-| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`], createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
+| `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, documents[{id, tradeType, partner, documentNo, documentDate, status}](상세·만들기·수정만, 삭제되지 않은 문서), createdAt, updatedAt, version |
+| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), route(`WAREHOUSE`·`DIRECT`), note, version |
 | `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseCode, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity, conditionQuantities{상태: 수량}, allocatedQuantity, allocatableQuantity. `groupBy=PRODUCT`면 location·warehouse·stockCondition·ownerType·ownerPartner가 null이고 allocatableQuantity = AVAILABLE 수량 − allocatedQuantity. `groupBy=LOCATION`이면 product·stockCondition·ownerType·ownerPartner가 null이고 allocatedQuantity·allocatableQuantity가 null. 묶지 않으면 conditionQuantities·allocatedQuantity·allocatableQuantity가 null |

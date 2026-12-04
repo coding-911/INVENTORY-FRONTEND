@@ -356,6 +356,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["projectList"];
+        put?: never;
+        post: operations["projectCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tradeDocumentList"];
+        put?: never;
+        post: operations["tradeDocumentCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tradeDocumentGet"];
+        put?: never;
+        post?: never;
+        delete: operations["tradeDocumentDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["tradeDocumentUpdate"];
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tradeDocumentConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["projectGet"];
+        put?: never;
+        post?: never;
+        delete: operations["projectDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["projectUpdate"];
+        trace?: never;
+    };
     "/api/v1/user": {
         parameters: {
             query?: never;
@@ -712,6 +792,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseProjectResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseProjectResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseStockBalanceResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseStockBalanceResponse"];
@@ -731,6 +819,14 @@ export interface components {
         ApiResponsePageResponseStockTransactionResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseStockTransactionResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseTradeDocumentResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseTradeDocumentResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -768,6 +864,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseProjectResponse: {
+            code?: string;
+            data?: components["schemas"]["ProjectResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseRoleResponse: {
             code?: string;
             data?: components["schemas"]["RoleResponse"];
@@ -779,6 +883,14 @@ export interface components {
         ApiResponseStockTransactionResponse: {
             code?: string;
             data?: components["schemas"]["StockTransactionResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseTradeDocumentResponse: {
+            code?: string;
+            data?: components["schemas"]["TradeDocumentResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1134,6 +1246,15 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        PageResponseProjectResponse: {
+            items?: components["schemas"]["ProjectResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseStockBalanceResponse: {
             items?: components["schemas"]["StockBalanceResponse"][];
             /** Format: int32 */
@@ -1154,6 +1275,15 @@ export interface components {
         };
         PageResponseStockTransactionResponse: {
             items?: components["schemas"]["StockTransactionResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseTradeDocumentResponse: {
+            items?: components["schemas"]["TradeDocumentResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -1307,11 +1437,57 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProjectCreateRequest: {
+            /** Format: uuid */
+            customerId?: string;
+            note?: string;
+            projectName: string;
+        };
+        ProjectDocumentResponse: {
+            /** Format: date */
+            documentDate?: string;
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            partner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            status?: "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+            /** @enum {string} */
+            tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+        };
         ProjectRef: {
             /** Format: uuid */
             id?: string;
             projectCode?: string;
             projectName?: string;
+        };
+        ProjectResponse: {
+            /** Format: date-time */
+            createdAt?: string;
+            customer?: components["schemas"]["PartnerRef"];
+            documents?: components["schemas"]["ProjectDocumentResponse"][];
+            /** Format: uuid */
+            id?: string;
+            isStock?: boolean;
+            note?: string;
+            projectCode?: string;
+            projectName?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "COMPLETED" | "CANCELLED";
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ProjectUpdateRequest: {
+            /** Format: uuid */
+            customerId?: string;
+            note?: string;
+            projectName?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "COMPLETED" | "CANCELLED";
+            /** Format: int32 */
+            version: number;
         };
         ReversedBy: {
             /** Format: int32 */
@@ -1412,6 +1588,100 @@ export interface components {
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION";
         };
+        TradeDocumentCreateRequest: {
+            /** Format: date */
+            documentDate: string;
+            documentNo?: string;
+            lines: components["schemas"]["TradeLineCreateRequest"][];
+            note?: string;
+            /** Format: uuid */
+            partnerId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @enum {string} */
+            tradeType: "PURCHASE" | "SALES" | "PRE_ORDER";
+        };
+        TradeDocumentResponse: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            deletedAt?: string;
+            deletedBy?: components["schemas"]["UserRef"];
+            /** Format: date */
+            documentDate?: string;
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            lines?: components["schemas"]["TradeLineResponse"][];
+            note?: string;
+            partner?: components["schemas"]["PartnerRef"];
+            project?: components["schemas"]["ProjectRef"];
+            /** @enum {string} */
+            status?: "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+            /** @enum {string} */
+            tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        TradeDocumentUpdateRequest: {
+            /** Format: date */
+            documentDate?: string;
+            documentNo?: string;
+            lines?: components["schemas"]["TradeLineUpdateRequest"][];
+            note?: string;
+            /** Format: uuid */
+            partnerId?: string;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        TradeLineCreateRequest: {
+            note?: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            route?: "WAREHOUSE" | "DIRECT";
+        };
+        TradeLineResponse: {
+            /** Format: int32 */
+            closedQuantity?: number;
+            /** Format: int32 */
+            fulfilledQuantity?: number;
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            note?: string;
+            /** Format: int32 */
+            openingFulfilledQuantity?: number;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            remainingQuantity?: number;
+            /** @enum {string} */
+            route?: "WAREHOUSE" | "DIRECT";
+            /** Format: int32 */
+            version?: number;
+        };
+        TradeLineUpdateRequest: {
+            /** Format: uuid */
+            id?: string;
+            note?: string;
+            /** Format: int32 */
+            openingFulfilledQuantity?: number;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            route?: "WAREHOUSE" | "DIRECT";
+        };
         TransactionRef: {
             /** Format: date */
             businessDate?: string;
@@ -1486,6 +1756,10 @@ export interface components {
             name?: string;
             /** Format: uuid */
             roleId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        VersionRequest: {
             /** Format: int32 */
             version: number;
         };
@@ -2412,6 +2686,298 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
+    projectList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                customerId?: string;
+                tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+                status?: ("ACTIVE" | "COMPLETED" | "CANCELLED")[];
+                includeStock?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseProjectResponse"];
+                };
+            };
+        };
+    };
+    projectCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProjectResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentList: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+                partnerId?: string;
+                status?: ("DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED")[];
+                documentNo?: string;
+                documentDateFrom?: string;
+                documentDateTo?: string;
+                productId?: string;
+                hasRemaining?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradeDocumentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    tradeDocumentUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradeDocumentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentConfirm: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    projectGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProjectResponse"];
+                };
+            };
+        };
+    };
+    projectDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    projectUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProjectResponse"];
                 };
             };
         };

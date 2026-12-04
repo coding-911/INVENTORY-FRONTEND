@@ -26,6 +26,7 @@ import { Can, useCan } from "../../auth/can";
 import { setFieldErrors } from "../common/forms";
 import { formatDateTime } from "../common/lists";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
+import { PartnerLinks } from "../project/PartnerLinks";
 import {
   EMPTY_CONTACT,
   PartnerErrorAlert,
@@ -44,7 +45,7 @@ type ContactUpdateBody = components["schemas"]["ContactUpdateRequest"];
 
 /**
  * S-27 거래처 상세. 누구나 보고, PARTNER_MANAGE는 고치고 사용 중지·다시 사용하고 지우고 담당자를
- * 관리한다. 연결된 프로젝트 보기(B7)는 프로젝트 API가 생기면 더한다.
+ * 관리한다. 이 거래처가 고객사인 프로젝트와 이 거래처의 거래 문서를 보여 준다(B7).
  */
 export function PartnerDetailScreen() {
   const { id = "" } = useParams();
@@ -92,6 +93,8 @@ function PartnerDetail({ partner }: { partner: Partner }) {
       <EditForm partner={partner} />
       <Divider sx={{ my: 4 }} />
       <ContactsSection partner={partner} />
+      <Divider sx={{ my: 4 }} />
+      <PartnerLinks partnerId={partner.id!} />
       <Can need="PARTNER_MANAGE">
         <Divider sx={{ my: 4 }} />
         <ActivationSection partner={partner} />

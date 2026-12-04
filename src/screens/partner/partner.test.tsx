@@ -74,6 +74,11 @@ const server = setupServer(
     const items = partners.map((p) => ({ ...p, contacts: undefined }));
     return ok({ items, page: 1, size: 50, totalCount: items.length });
   }),
+  // 거래처 상세의 연결된 프로젝트·문서(B7). 이 테스트에서는 비어 있다.
+  http.get("*/api/v1/project", () => ok({ items: [], page: 1, size: 10, totalCount: 0 })),
+  http.get("*/api/v1/project/trade-document", () =>
+    ok({ items: [], page: 1, size: 10, totalCount: 0 }),
+  ),
   http.get("*/api/v1/partner/:id", ({ params }) => {
     const found = partners.find((p) => p.id === params.id);
     return found ? ok(found) : fail(404, "NOT_FOUND");
