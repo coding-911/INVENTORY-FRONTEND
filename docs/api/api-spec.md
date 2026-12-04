@@ -259,7 +259,7 @@
 |---|---|---|
 | `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량 | INV-35, #88 |
 | `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비 | E2 |
-| `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 직납이 발주·매출 잔량을 넘음 / 반품이 납품·입고 수량을 넘음 | F2, G1, G2 |
+| `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고 수량을 넘음 | F1, F2, G1, G2 |
 | `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
 | `BUNDLE_COMPONENT_DUPLICATE` | 한 묶음에 같은 구성품 두 줄 | A4 |
@@ -357,7 +357,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 |---|---|
 | `Bundle` | id, bundleCode, bundleName, isActive, components[{product, quantityPerSet}], note, hasHistory(상세 조회), version |
 | `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](상세 조회), version |
-| `Delivery` | id, deliveryNo, project, salesDocument, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status, transactionId, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine, purchaseLine, loanLine, equipment}], returns[](상세 조회) |
+| `Delivery` | id, deliveryNo, project, salesDocument{id, documentNo}, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status(`DRAFT`·`POSTED`·`CANCELLED`), transactionId, note, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine{id, lineNo}, purchaseLine, loanLine, equipment{id, serialNo}}], returns[](상세 조회). 창고 출고(2단계)가 먼저 쓰고, bundle·bundleSetQuantity·purchaseLine·loanLine·returns는 그 기능(3단계)에서 더한다 |
 | `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](상세 조회), note, deletedAt·deletedBy(삭제된 문서만), version |
 | `ChangeHistory` | targetType, targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |
 

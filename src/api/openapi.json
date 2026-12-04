@@ -97,6 +97,43 @@
         "tags" : [ "currency-controller" ]
       }
     },
+    "/api/v1/delivery/issue" : {
+      "post" : {
+        "operationId" : "issueIssue",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IssueRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseIssueResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "issue-controller" ]
+      }
+    },
     "/api/v1/delivery/receipt" : {
       "post" : {
         "operationId" : "receiptReceive",
@@ -3203,6 +3240,30 @@
           }
         }
       },
+      "ApiResponseIssueResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IssueResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseListCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -4194,6 +4255,85 @@
         },
         "required" : [ "cutoverDate", "version" ]
       },
+      "DeliveryLineResponse" : {
+        "type" : "object",
+        "properties" : {
+          "equipment" : {
+            "$ref" : "#/components/schemas/EquipmentRef"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "returnedQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "salesLine" : {
+            "$ref" : "#/components/schemas/SalesLineRef"
+          }
+        }
+      },
+      "DeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "customer" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "deliveryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "deliveryNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryLineResponse"
+            }
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "route" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE", "DIRECT" ]
+          },
+          "salesDocument" : {
+            "$ref" : "#/components/schemas/SalesDocumentRef"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "POSTED", "CANCELLED" ]
+          },
+          "transactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "EquipmentEventResponse" : {
         "type" : "object",
         "properties" : {
@@ -4415,6 +4555,85 @@
           }
         },
         "required" : [ "businessDate", "lines" ]
+      },
+      "IssueLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "locationId", "quantity", "tradeLineId" ]
+      },
+      "IssueRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IssueLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string",
+            "maxLength" : 300,
+            "minLength" : 0
+          },
+          "referenceNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "tradeDocumentId" ]
+      },
+      "IssueResponse" : {
+        "type" : "object",
+        "properties" : {
+          "delivery" : {
+            "$ref" : "#/components/schemas/DeliveryResponse"
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          }
+        }
       },
       "LedgerLineResponse" : {
         "type" : "object",
@@ -5828,6 +6047,31 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "SalesDocumentRef" : {
+        "type" : "object",
+        "properties" : {
+          "documentNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "SalesLineRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
       },
       "SourceRef" : {
         "type" : "object",

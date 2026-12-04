@@ -182,6 +182,11 @@ export function afterReceipt(queryClient: QueryClient, documentId: string) {
   ]);
 }
 
+/** 창고 출고: 발주 입고와 같다(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세). */
+export function afterIssue(queryClient: QueryClient, documentId: string) {
+  return afterReceipt(queryClient, documentId);
+}
+
 /** 장비 시리얼·메모 수정: 장비 목록과 그 장비 상세(이력). 재고 수량은 바뀌지 않는다. */
 export function afterEquipmentChange(queryClient: QueryClient, id: string) {
   return Promise.all([

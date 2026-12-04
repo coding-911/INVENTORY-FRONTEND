@@ -1,0 +1,44 @@
+import type { Page } from "@playwright/test";
+
+/** 화면 밖 준비 데이터는 API로 만든다. 로그인한 세션과 CSRF 토큰을 쓴다. */
+export async function call(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Record<string, unknown> & { id: string }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const token = decodeURIComponent(
+        document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "",
+      );
+      const res = await fetch(path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "X-XSRF-TOKEN": token,
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(`${path} ${res.status} ${JSON.stringify(json)}`);
+      return json.data;
+    },
+    { method, path, body },
+  );
+}
+
+/** 자동완성 칸에 글자를 넣고 맞는 첫 선택지를 고른다. */
+export async function pick(
+  page: Page,
+  scope: ReturnType<Page["getByRole"]>,
+  label: string,
+  text: string,
+) {
+  await scope.getByRole("combobox", { name: label }).fill(text);
+  await page
+    .getByRole("option", { name: new RegExp(text) })
+    .first()
+    .click();
+}

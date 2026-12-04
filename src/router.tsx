@@ -16,8 +16,10 @@ import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "./screens/equipment/equipment"
 import { EquipmentListScreen } from "./screens/equipment/EquipmentListScreen";
 import { PreCutoverScreen } from "./screens/equipment/PreCutoverScreen";
 import { InspectionScreen } from "./screens/inventory/InspectionScreen";
+import { IssueScreen } from "./screens/inventory/IssueScreen";
 import {
   INSPECTION_PATH,
+  ISSUE_PATH,
   OPENING_PATH,
   RECEIPT_PATH,
   STOCK_PATH,
@@ -139,6 +141,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <InspectionScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-60",
+        path: ISSUE_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <IssueScreen />
           </Can>
         ),
       },

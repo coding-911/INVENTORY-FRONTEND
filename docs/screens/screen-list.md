@@ -108,7 +108,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
-| S-60 | **창고 출고** | 창고 재고를 고객사로 내보낸다 | `STOCK_OPERATE` | [창고 출고](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) `POST` · `STOCK_OPERATE` | F1 | 확정 전: 출고(F1) 가이드 확정 전 |
+| S-60 | **창고 출고** | 창고 재고를 고객사로 내보낸다 | `STOCK_OPERATE` | [창고 출고](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | F1 | 확정 전: 출고(F1) 가이드 확정 전 |
 | S-61 | **현장 직납** | 공급사에서 고객사로 바로 간 물건을 기록한다(차입 직납 포함) | `STOCK_OPERATE` | [현장 직납 기록 (차입 직납 포함)](https://app.notion.com/p/421b82ca31e5811abf2ff7e3dd61fd16) `POST` · `STOCK_OPERATE` | F2, H1 | 창고 재고는 바뀌지 않는다 |
 | S-62 | **납품 현황** | 회차별 납품과 남은 수량을 본다 | 모두 | [납품 현황 (회차 목록)](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) `GET` · 모두<br>[납품 회차 상세](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) `GET` · 모두 | F3, F4, G1 | 구성품을 덜 보낸 회차는 "구성품 부족"으로 표시한다 |
 | S-63 | **구성 묶음 납품** | 세트 단위로 날짜·장소를 한 번 넣어 납품한다 | `STOCK_OPERATE` | [구성 묶음 납품 (세트 출고)](https://app.notion.com/p/421b82ca31e581628bd9d1f0f9bfccb2) `POST` · `STOCK_OPERATE` | F4 |  |
@@ -267,7 +267,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [발주 없이 입고 (비정상 입고)](https://app.notion.com/p/421b82ca31e581108c75fb33ccf50fba) | `POST` `/api/v1/inventory/unplanned-receipt` | `STOCK_OPERATE` | S-42 |
 | project | [프로젝트 목록](https://app.notion.com/p/421b82ca31e58173b92dec331201910a) | `GET` `/api/v1/project` | 모두 | S-27, S-30 |
 | project | [프로젝트 만들기](https://app.notion.com/p/421b82ca31e58101af6ef5116ba4774b) | `POST` `/api/v1/project` | `DOCUMENT_MANAGE` | S-30 |
-| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-27, S-31, S-32, S-41, S-96 |
+| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-27, S-31, S-32, S-41, S-60, S-96 |
 | project | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) | `POST` `/api/v1/project/trade-document` | `DOCUMENT_MANAGE` | S-33 |
 | project | [거래 문서 상세 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) | `GET` `/api/v1/project/trade-document/{id}` | 모두 | S-34, S-96 |
 | project | [거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) | `PATCH` `/api/v1/project/trade-document/{id}` | `DOCUMENT_MANAGE` | S-33 |

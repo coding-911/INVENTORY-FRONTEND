@@ -43,12 +43,14 @@ const DAY_LIMIT = 7;
  * STOCK_ADJUST 동작(noDayLimit)이면 앞쪽 제한이 없다. 마감된 달은 서버가 막는다(PERIOD_CLOSED).
  */
 export function BusinessDateField({
+  label = "처리 날짜",
   value,
   onChange,
   noDayLimit = false,
   error,
   helperText,
 }: {
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   noDayLimit?: boolean;
@@ -61,7 +63,7 @@ export function BusinessDateField({
   return (
     <TextField
       type="date"
-      label="처리 날짜"
+      label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       error={error}
