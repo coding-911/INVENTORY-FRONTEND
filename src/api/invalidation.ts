@@ -188,6 +188,17 @@ export function afterIssue(queryClient: QueryClient, documentId: string) {
 }
 
 /**
+ * 발주 없이 입고: 위치 옮기기와 같은 것(재고·처리 이력·장비)에 더해 승인·확인 대기함(확인 요청이 같이
+ * 생긴다). 관련 발주는 출처로만 남아 거래 문서는 바뀌지 않는다.
+ */
+export function afterUnplannedReceipt(queryClient: QueryClient) {
+  return Promise.all([
+    afterStockMove(queryClient),
+    queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
+  ]);
+}
+
+/**
  * 처리 취소: 재고·처리 이력·장비(되돌린 위치·상태), 원래 묶음 상세(취소된 줄), 거래 문서 전부(처리 수량·잔량·
  * 상태가 되돌아간 문서를 화면이 모른다), 프로젝트 상세(문서 상태).
  */
@@ -257,4 +268,32 @@ export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) 
     queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
     queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
   ]);
+}
+
+export const reviewKeys = {
+  lists: ["admin", "review", "list"] as const,
+  list: (params: object) => ["admin", "review", "list", params] as const,
+  detail: (id: string) => ["admin", "review", "detail", id] as const,
+};
+
+export const notificationKeys = {
+  all: ["admin", "notification"] as const,
+  list: (params: object) => ["admin", "notification", params] as const,
+};
+
+/**
+ * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자에게 알림이 생긴다. 자기 요청일 수
+ * 있다). 승인을 받아 처리하는 모듈(실사 차이 등)이 생기면 그 대상도 여기에 더한다.
+ */
+export function afterReviewDecision(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: reviewKeys.detail(id) }),
+    queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  ]);
+}
+
+/** 알림 읽음 표시: 알림 목록과 읽지 않은 수. */
+export function afterNotificationRead(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: notificationKeys.all });
 }

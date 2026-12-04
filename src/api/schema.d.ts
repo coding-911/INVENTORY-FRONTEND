@@ -4,6 +4,118 @@
  */
 
 export interface paths {
+    "/api/v1/admin/notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notificationList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notification/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["notificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reviewList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reviewGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/currency": {
         parameters: {
             query?: never;
@@ -334,6 +446,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stockCorrectTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/unplanned-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unplannedReceiptReceive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -944,6 +1072,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseNotificationListResponse: {
+            code?: string;
+            data?: components["schemas"]["NotificationListResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseNotificationReadResponse: {
+            code?: string;
+            data?: components["schemas"]["NotificationReadResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseEquipmentResponse"];
@@ -987,6 +1131,14 @@ export interface components {
         ApiResponsePageResponseProjectResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseProjectResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseReviewRequestResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseReviewRequestResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1064,6 +1216,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseReviewRequestResponse: {
+            code?: string;
+            data?: components["schemas"]["ReviewRequestResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseRoleResponse: {
             code?: string;
             data?: components["schemas"]["RoleResponse"];
@@ -1083,6 +1243,14 @@ export interface components {
         ApiResponseTradeDocumentResponse: {
             code?: string;
             data?: components["schemas"]["TradeDocumentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseUnplannedReceiptResponse: {
+            code?: string;
+            data?: components["schemas"]["UnplannedReceiptResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1484,6 +1652,37 @@ export interface components {
             permissions?: string[];
             role?: components["schemas"]["Role"];
         };
+        NotificationListResponse: {
+            items?: components["schemas"]["NotificationResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+            /** Format: int64 */
+            unreadCount?: number;
+        };
+        NotificationReadRequest: {
+            all?: boolean;
+            ids?: string[];
+        };
+        NotificationReadResponse: {
+            /** Format: int32 */
+            updatedCount?: number;
+        };
+        NotificationResponse: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            id?: string;
+            message?: string;
+            notificationType?: string;
+            /** Format: date-time */
+            readAt?: string;
+            target?: components["schemas"]["TargetRef"];
+            title?: string;
+        };
         OpeningCorrectionRequest: {
             /** Format: date */
             businessDate: string;
@@ -1565,6 +1764,15 @@ export interface components {
         };
         PageResponseProjectResponse: {
             items?: components["schemas"]["ProjectResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseReviewRequestResponse: {
+            items?: components["schemas"]["ReviewRequestResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -1868,6 +2076,41 @@ export interface components {
             /** Format: uuid */
             transactionId?: string;
         };
+        ReviewApproveRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ReviewConfirmRequest: {
+            note?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ReviewRejectRequest: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ReviewRequestResponse: {
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: components["schemas"]["UserRef"];
+            decisionReason?: string;
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "APPROVAL" | "CONFIRM";
+            requestType?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED";
+            summary?: string;
+            target?: components["schemas"]["TargetRef"];
+            /** Format: int32 */
+            version?: number;
+        };
         Role: {
             code?: string;
             /** Format: uuid */
@@ -1971,6 +2214,11 @@ export interface components {
             transactionNo?: string;
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
+        };
+        TargetRef: {
+            /** Format: uuid */
+            id?: string;
+            type?: string;
         };
         TradeDocumentCreateRequest: {
             /** Format: date */
@@ -2106,6 +2354,34 @@ export interface components {
             lines: components["schemas"]["TransferLine"][];
             note?: string;
         };
+        UnplannedReceiptLine: {
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            serials?: string[];
+        };
+        UnplannedReceiptRequest: {
+            /** Format: date */
+            businessDate: string;
+            /** Format: uuid */
+            counterpartyPartnerId: string;
+            lines: components["schemas"]["UnplannedReceiptLine"][];
+            note?: string;
+            reason: string;
+            /** @enum {string} */
+            reasonCode: "OVER_RECEIPT" | "MIS_SHIPMENT" | "FREE_REPLACEMENT" | "SAMPLE" | "PRE_CUTOVER_RETURN" | "OTHER";
+            referenceNo?: string;
+            /** Format: uuid */
+            tradeDocumentId?: string;
+        };
+        UnplannedReceiptResponse: {
+            /** Format: uuid */
+            reviewRequestId?: string;
+            transaction?: components["schemas"]["StockTransactionResponse"];
+        };
         UserCreateRequest: {
             email?: string;
             loginId: string;
@@ -2217,6 +2493,194 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    notificationList: {
+        parameters: {
+            query?: {
+                unreadOnly?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseNotificationListResponse"];
+                };
+            };
+        };
+    };
+    notificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationReadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseNotificationReadResponse"];
+                };
+            };
+        };
+    };
+    reviewList: {
+        parameters: {
+            query?: {
+                status?: ("PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED")[];
+                kind?: "APPROVAL" | "CONFIRM";
+                requestType?: string;
+                requestedBy?: string;
+                mine?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    reviewGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    reviewApprove: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    reviewConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    reviewReject: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
     currencyList: {
         parameters: {
             query?: {
@@ -2865,6 +3329,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
+                };
+            };
+        };
+    };
+    unplannedReceiptReceive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnplannedReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseUnplannedReceiptResponse"];
                 };
             };
         };

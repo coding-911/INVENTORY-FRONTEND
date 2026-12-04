@@ -19,11 +19,12 @@ export type TransactionType = NonNullable<StockTransaction["transactionType"]>;
 export type StockGrouping = NonNullable<StockQuery["groupBy"]>;
 
 /**
- * S-40 재고 목록, S-41 발주 입고(?documentId=), S-43 위치 옮기기, S-44 검수 판정, S-48 처리 이력(상세는
+ * S-40 재고 목록, S-41 발주 입고(?documentId=), S-42 발주 없이 입고, S-43 위치 옮기기, S-44 검수 판정, S-48 처리 이력(상세는
  * /{id}), S-84 초기 재고 넣기.
  */
 export const STOCK_PATH = "/stock";
 export const RECEIPT_PATH = "/stock/receipt";
+export const UNPLANNED_RECEIPT_PATH = "/stock/unplanned-receipt";
 export const ISSUE_PATH = "/stock/issue";
 export const TRANSFER_PATH = "/stock/transfer";
 export const INSPECTION_PATH = "/stock/inspection";
@@ -71,6 +72,23 @@ export const TRANSACTION_TYPES = Object.entries(TRANSACTION_TYPE_LABELS).map(([v
   value: value as TransactionType,
   label,
 }));
+
+export type UnplannedReason = components["schemas"]["UnplannedReceiptRequest"]["reasonCode"];
+
+/** 발주 없이 입고 사유 (기능별 가이드 C4, 재고 원장 처리 규칙 #8·#12·#52). */
+export const UNPLANNED_REASONS: { value: UnplannedReason; label: string }[] = [
+  { value: "OVER_RECEIPT", label: "발주보다 많이 옴·잔량 마감 뒤 도착" },
+  { value: "MIS_SHIPMENT", label: "다른 물건이 옴(오배송)" },
+  { value: "FREE_REPLACEMENT", label: "무상 교체품" },
+  { value: "SAMPLE", label: "샘플" },
+  { value: "PRE_CUTOVER_RETURN", label: "기준일 이전 납품분 반품" },
+  { value: "OTHER", label: "그 밖" },
+];
+
+/** 처리 묶음의 사유 코드. 지금은 발주 없이 입고만 쓴다. */
+export function reasonCodeLabel(value: string | undefined): string {
+  return UNPLANNED_REASONS.find((r) => r.value === value)?.label ?? value ?? "";
+}
 
 export function transactionTypeLabel(value: string | undefined): string {
   return TRANSACTION_TYPE_LABELS[value as TransactionType] ?? value ?? "";
