@@ -7,6 +7,7 @@ export interface ProductChoice {
   itemCode?: string;
   productName?: string;
   serialManaged?: boolean;
+  isActive?: boolean;
 }
 
 const SEARCH_DELAY_MS = 300;
@@ -18,17 +19,20 @@ export function productLabel(product: ProductChoice | undefined | null): string 
 
 /**
  * 제품 고르기 (공통 부품 "고르기"). Item Code·제품명·모델명으로 검색하고, 사용 중인 제품만 20개까지
- * 보여 준다.
+ * 보여 준다. 지난 일을 넣을 때(기준일 전 납품 장비)는 includeInactive로 사용 중지된 제품도 보여 주고
+ * "(사용 중지)"를 붙인다.
  */
 export function ProductPicker({
   label = "제품",
   value,
   onChange,
   disabled,
+  includeInactive = false,
   error,
   helperText,
 }: {
   label?: string;
+  includeInactive?: boolean;
   value: ProductChoice | null;
   onChange: (value: ProductChoice | null) => void;
   disabled?: boolean;
@@ -43,7 +47,7 @@ export function ProductPicker({
   }, [input]);
   const list = useProductList({
     keyword: keyword || undefined,
-    isActive: true,
+    isActive: includeInactive ? undefined : true,
     size: 20,
     sort: ["itemCode,asc"],
   });
@@ -57,7 +61,9 @@ export function ProductPicker({
       options={list.data?.items ?? []}
       // 검색은 서버가 한다.
       filterOptions={(options) => options}
-      getOptionLabel={productLabel}
+      getOptionLabel={(option) =>
+        option.isActive === false ? `${productLabel(option)} (사용 중지)` : productLabel(option)
+      }
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}
       disabled={disabled}

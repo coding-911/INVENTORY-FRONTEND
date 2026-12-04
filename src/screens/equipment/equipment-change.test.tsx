@@ -34,6 +34,14 @@ const CABLE = {
   productName: "케이블",
   serialManaged: false,
 };
+// 단종돼 사용 중지된 모델. 지난 납품이라 S-85에서는 고를 수 있다.
+const OLD_UPS = {
+  ...UPS,
+  id: "0195f0b2-0000-7000-8000-0000000000b3",
+  itemCode: "GXT5-3K",
+  productName: "단종 UPS",
+  isActive: false,
+};
 const CUSTOMER = {
   id: "0195f0b2-0000-7000-8000-0000000000d1",
   partnerName: "서울병원",
@@ -92,7 +100,10 @@ const server = setupServer(
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),
   http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
-  http.get("*/api/v1/product", () => page([UPS, CABLE])),
+  http.get("*/api/v1/product", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([UPS, CABLE, OLD_UPS]);
+  }),
   http.get("*/api/v1/partner", () => page([CUSTOMER])),
   http.get("*/api/v1/project", ({ request }) => {
     urls.push(new URL(request.url));
@@ -241,7 +252,10 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     ).toBeInTheDocument();
     expect(requests).toHaveLength(0);
 
-    await pick(ui, line, "제품", /UPS 3kVA/);
+    expect(urls.find((u) => u.pathname === "/api/v1/product")!.searchParams.has("isActive")).toBe(
+      false,
+    );
+    await pick(ui, line, "제품", /단종 UPS \(사용 중지\)/);
     await ui.type(within(line).getByLabelText("시리얼"), "OLD-1");
     await pick(ui, line, "납품처", /서울병원/);
     await pick(ui, line, "프로젝트", /서울 병원/);
@@ -258,7 +272,7 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     expect(requests[0]!.body).toEqual({
       items: [
         {
-          productId: UPS.id,
+          productId: OLD_UPS.id,
           serialNo: "OLD-1",
           deliveredPartnerId: CUSTOMER.id,
           projectId: PROJECT.id,

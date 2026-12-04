@@ -99,7 +99,7 @@ const EMPTY_ITEM: ItemForm = {
 /**
  * S-85 기준일 전 납품 장비 등록 (STOCK_ADJUST). 기준일 전에 고객에게 납품해 보증이 남은 장비를 재고 없이
  * 납품 완료로 넣는다(확정 사항 #50). 납품일은 기준일보다 앞서야 하고, 매출 문서를 고르면 장비 이력의
- * 출처로 남는다. 보증은 뒤 묶음에서 넣는다.
+ * 출처로 남는다. 지난 납품이라 사용 중지된 제품·끝난 프로젝트도 고를 수 있다. 보증은 뒤 묶음에서 넣는다.
  */
 export function PreCutoverScreen() {
   const cutover = useCutover();
@@ -230,6 +230,7 @@ function ItemFields({
           name={`items.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              includeInactive
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
