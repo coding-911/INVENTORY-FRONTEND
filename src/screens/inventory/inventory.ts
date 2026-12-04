@@ -66,7 +66,6 @@ const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   LOAN_OUT_SETTLE: "현물 회수 입고",
   OWNERSHIP_TRANSFER: "소유 전환",
   REVERSAL: "취소",
-  CORRECTION: "정정",
 };
 export const TRANSACTION_TYPES = Object.entries(TRANSACTION_TYPE_LABELS).map(([value, label]) => ({
   value: value as TransactionType,

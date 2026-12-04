@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-transaction/{id}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockTransactionReverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/transfer": {
         parameters: {
             query?: never;
@@ -1702,6 +1718,10 @@ export interface components {
         ReceiptSerial: {
             serialNo?: string;
         };
+        ReversalRequest: {
+            lineIds?: string[];
+            reason: string;
+        };
         ReversedBy: {
             /** Format: int32 */
             lineNo?: number;
@@ -1810,7 +1830,7 @@ export interface components {
             status?: string;
             transactionNo?: string;
             /** @enum {string} */
-            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION";
+            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
         };
         TradeDocumentCreateRequest: {
             /** Format: date */
@@ -1914,7 +1934,7 @@ export interface components {
             status?: string;
             transactionNo?: string;
             /** @enum {string} */
-            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION";
+            transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
         };
         TransferLine: {
             equipmentIds?: string[];
@@ -2419,7 +2439,7 @@ export interface operations {
     stockTransactionList: {
         parameters: {
             query?: {
-                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION")[];
+                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL")[];
                 businessDateFrom?: string;
                 businessDateTo?: string;
                 productId?: string;
@@ -2454,7 +2474,7 @@ export interface operations {
     stockTransactionLines: {
         parameters: {
             query?: {
-                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL" | "CORRECTION")[];
+                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL")[];
                 businessDateFrom?: string;
                 businessDateTo?: string;
                 productId?: string;
@@ -2496,6 +2516,34 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockTransactionReverse: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversalRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

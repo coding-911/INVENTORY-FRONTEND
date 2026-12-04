@@ -12,8 +12,10 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { errorMessage } from "../../api/errors";
+import { useCan } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import {
@@ -25,15 +27,21 @@ import {
   transactionTypeLabel,
   useTransaction,
 } from "./inventory";
+import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
  * S-49 처리 상세. 처리 묶음 하나와 원장 줄을 본다. 옮기기는 나가는 줄(−)과 들어오는 줄(+)이 짝으로
- * 보인다. 취소·정정은 처리 취소 묶음(⑩)에서 더한다.
+ * 보인다. 취소된 줄은 취소한 처리로, 취소 처리는 원래 처리로 이어진다. 처리 취소는 STOCK_OPERATE(초기
+ * 재고는 STOCK_ADJUST도). 정정은 ⑩-2에서 더한다.
  */
 export function TransactionDetailScreen() {
   const { id = "" } = useParams();
   const transaction = useTransaction(id);
   const t = transaction.data;
+  const isOpening = t?.transactionType === "OPENING";
+  const canReverse = useCan(isOpening ? ["STOCK_OPERATE", "STOCK_ADJUST"] : "STOCK_OPERATE");
+  const [reversal, setReversal] = useState({ open: false, key: 0 });
+  const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
 
   return (
     <Box>
@@ -44,9 +52,20 @@ export function TransactionDetailScreen() {
       {transaction.isError && <Alert severity="error">{errorMessage(transaction.error)}</Alert>}
       {t && (
         <>
-          <Typography variant="h5" component="h1" gutterBottom>
-            {t.transactionNo}
-          </Typography>
+          <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "center" }}>
+            <Typography variant="h5" component="h1">
+              {t.transactionNo}
+            </Typography>
+            {canReverse && reversibleLines(t).length > 0 && (
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => setReversal((r) => ({ open: true, key: r.key + 1 }))}
+              >
+                처리 취소
+              </Button>
+            )}
+          </Stack>
           <Stack direction="row" spacing={4} sx={{ mb: 2, flexWrap: "wrap" }}>
             <Typography>유형: {transactionTypeLabel(t.transactionType)}</Typography>
             <Typography>처리 날짜: {t.businessDate}</Typography>
@@ -55,6 +74,12 @@ export function TransactionDetailScreen() {
               처리한 사람: {t.createdBy?.name} ({formatDateTime(t.createdAt)})
             </Typography>
           </Stack>
+          {t.relatedTransactionId && (
+            <Typography sx={{ mb: 1 }}>
+              <Link to={`${TRANSACTIONS_PATH}/${t.relatedTransactionId}`}>원래 처리 보기</Link>
+            </Typography>
+          )}
+          {t.reason && <Typography sx={{ mb: 1 }}>사유: {t.reason}</Typography>}
           {t.note && <Typography sx={{ mb: 2 }}>메모: {t.note}</Typography>}
           <TableContainer>
             <Table size="small" aria-label="원장 줄" sx={{ whiteSpace: "nowrap" }}>
@@ -69,6 +94,7 @@ export function TransactionDetailScreen() {
                   <TableCell>수량</TableCell>
                   <TableCell>시리얼</TableCell>
                   <TableCell>메모</TableCell>
+                  <TableCell>취소</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -93,11 +119,29 @@ export function TransactionDetailScreen() {
                       )}
                     </TableCell>
                     <TableCell>{line.note ?? ""}</TableCell>
+                    <TableCell>
+                      {reversedBy.has(line.lineNo) && (
+                        <Link
+                          to={`${TRANSACTIONS_PATH}/${reversedBy.get(line.lineNo)}`}
+                          aria-label={`${line.lineNo}번 줄을 취소한 처리`}
+                        >
+                          취소됨
+                        </Link>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </TableContainer>
+          {reversal.key > 0 && (
+            <ReversalDialog
+              key={reversal.key}
+              open={reversal.open}
+              transaction={t}
+              onClose={() => setReversal((r) => ({ ...r, open: false }))}
+            />
+          )}
         </>
       )}
     </Box>
