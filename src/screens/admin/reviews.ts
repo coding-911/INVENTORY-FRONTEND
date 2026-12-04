@@ -1,0 +1,107 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { notificationKeys, reviewKeys } from "../../api/invalidation";
+import type { components, operations } from "../../api/schema";
+import { booleanOf, pageOf } from "../common/lists";
+import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { TRANSACTIONS_PATH } from "../inventory/inventory";
+
+export type ReviewRequest = components["schemas"]["ReviewRequestResponse"];
+export type ReviewQuery = NonNullable<operations["reviewList"]["parameters"]["query"]>;
+export type ReviewStatus = NonNullable<ReviewRequest["status"]>;
+export type ReviewKind = NonNullable<ReviewRequest["kind"]>;
+export type Notification = components["schemas"]["NotificationResponse"];
+type TargetRef = components["schemas"]["TargetRef"];
+
+/** S-90 승인·확인 대기함(상세는 /{id}). */
+export const REVIEWS_PATH = "/admin/review";
+
+const STATUS_LABELS: Record<ReviewStatus, string> = {
+  PENDING: "대기",
+  APPROVED: "승인",
+  REJECTED: "반려",
+  CONFIRMED: "확인",
+};
+export const REVIEW_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]) => ({
+  value: value as ReviewStatus,
+  label,
+}));
+export const reviewStatusLabel = (v: string | undefined) =>
+  STATUS_LABELS[v as ReviewStatus] ?? v ?? "";
+
+export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
+  { value: "APPROVAL", label: "승인" },
+  { value: "CONFIRM", label: "사후 확인" },
+];
+export const reviewKindLabel = (v: string | undefined) =>
+  REVIEW_KINDS.find((k) => k.value === v)?.label ?? v ?? "";
+
+/** 요청 유형 (테이블 정의서 review_requests). 아직 만들지 않은 기능의 유형도 이름을 둔다. */
+const TYPE_LABELS: Record<string, string> = {
+  DISPOSAL: "폐기",
+  LOAN_OUT: "대여 출고",
+  EQUIVALENT_SETTLEMENT: "현물 정산",
+  COUNT_DIFFERENCE: "실사 차이",
+  UNPLANNED_RECEIPT: "발주 없이 입고",
+  SERIAL_CHANGE: "시리얼 변경",
+  LOAN_DUE_CHANGE: "대여 반납일 변경",
+};
+export const REQUEST_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+export const requestTypeLabel = (v: string | undefined) => TYPE_LABELS[v ?? ""] ?? v ?? "";
+
+/** 요청 대상의 상세 화면 주소. 화면이 없는 대상은 undefined. */
+export function targetPath(target: TargetRef | undefined): string | undefined {
+  if (!target?.id) return undefined;
+  if (target.type === "STOCK_TRANSACTION") return `${TRANSACTIONS_PATH}/${target.id}`;
+  if (target.type === "EQUIPMENT") return `${EQUIPMENT_PATH}/${target.id}`;
+  if (target.type === "REVIEW_REQUEST") return `${REVIEWS_PATH}/${target.id}`;
+  return undefined;
+}
+
+/** 주소의 검색 조건 → 대기함 쿼리. 상태를 고르지 않으면 대기만 본다(서버 기본값). */
+export function toReviewQuery(search: URLSearchParams): ReviewQuery {
+  const sort = search.get("sort");
+  return {
+    status: search.getAll("status").filter((s): s is ReviewStatus => s in STATUS_LABELS),
+    kind: (search.get("kind") as ReviewKind | null) || undefined,
+    requestType: search.get("requestType") || undefined,
+    mine: booleanOf(search.get("mine")),
+    ...pageOf(search),
+    sort: sort ? [sort] : undefined,
+  };
+}
+
+export function useReviewList(query: ReviewQuery) {
+  return useQuery({
+    queryKey: reviewKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReview(id: string) {
+  return useQuery({
+    queryKey: reviewKeys.detail(id),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/admin/review/{id}", { params: { path: { id } } })),
+    retry: false,
+  });
+}
+
+/** 알림을 다시 불러오는 간격. 화면 안 알림만 있어(#98) 열어 둔 화면에서도 새 알림이 보이게 한다. */
+const NOTIFICATION_REFRESH_MS = 60_000;
+export const NOTIFICATION_PAGE_SIZE = 20;
+
+/** S-03 내 알림. 최근 20개와 읽지 않은 수. */
+export function useNotifications() {
+  const query = { page: 1, size: NOTIFICATION_PAGE_SIZE };
+  return useQuery({
+    queryKey: notificationKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/notification", { params: { query } })),
+    refetchInterval: NOTIFICATION_REFRESH_MS,
+  });
+}

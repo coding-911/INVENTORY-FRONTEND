@@ -5,6 +5,8 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
+import { NotificationMenu } from "../admin/NotificationMenu";
+import { REVIEWS_PATH } from "../admin/reviews";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -99,6 +101,10 @@ export function AppLayout() {
               통화 관리
             </Button>
           </Can>
+          <Button color="inherit" component={Link} to={REVIEWS_PATH}>
+            승인·확인
+          </Button>
+          <NotificationMenu />
           <Button color="inherit" component={Link} to={PASSWORD_PATH}>
             {me.data.name}
           </Button>

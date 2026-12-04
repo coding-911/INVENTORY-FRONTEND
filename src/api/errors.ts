@@ -71,6 +71,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // REVERSAL_NOT_ALLOWED는 details.reason별 안내를 처리 취소 대화상자가 더한다.
   REVERSAL_NOT_ALLOWED: "취소할 수 없는 처리입니다",
   INSPECTION_NOT_ALLOWED: "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다",
+  REVIEW_ALREADY_DECIDED: "이미 처리된 승인·확인 요청입니다",
+  REVIEW_KIND_MISMATCH: "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다",
   // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };

@@ -1,0 +1,100 @@
+import { expect, test } from "@playwright/test";
+import { call, pick } from "./helpers";
+import { login } from "./login";
+
+// ⑪ 스모크: S-40 → S-42 발주 없이 입고 → S-49 처리 상세 → S-90 대기함에서 확인 → S-03 알림 열기.
+// 재고 원장은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다). 반려 알림은 승인 종류(⑫ 실사
+// 차이 등)가 생긴 뒤 더한다.
+test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) => {
+  const tag = Date.now().toString().slice(-8);
+  const itemCode = `E2EN${tag}`;
+  const location = `E2E-N${tag}`;
+  const documentNo = `E2E-NPO-${tag}`;
+  const supplierName = `E2E 무발주 공급사 ${tag}`;
+  const reason = `E2E 샘플 도착 ${tag}`;
+
+  await login(page);
+  const category = await call(page, "POST", "/api/v1/product/category", {
+    code: `E2N${tag}`,
+    name: `E2E 무발주 품목군 ${tag}`,
+  });
+  const product = await call(page, "POST", "/api/v1/product", {
+    categoryId: category.id,
+    itemCode,
+    productName: `E2E 무발주 케이블 ${tag}`,
+    serialManaged: false,
+  });
+  const supplier = await call(page, "POST", "/api/v1/partner", {
+    partnerName: supplierName,
+    roles: ["SUPPLIER"],
+  });
+  const customer = await call(page, "POST", "/api/v1/partner", {
+    partnerName: `E2E 무발주 고객 ${tag}`,
+    roles: ["CUSTOMER"],
+  });
+  const project = await call(page, "POST", "/api/v1/project", {
+    projectName: `E2E 무발주 ${tag}`,
+    customerId: customer.id,
+  });
+  const warehouse = await call(page, "POST", "/api/v1/warehouse", {
+    warehouseCode: `E2E-NW${tag}`,
+    warehouseName: `E2E 무발주 창고 ${tag}`,
+  });
+  await call(page, "POST", "/api/v1/warehouse/location", {
+    warehouseId: warehouse.id,
+    locationCode: location,
+    locationName: "E2E 무발주 선반",
+    locationType: "INTERNAL",
+  });
+  // 관련 발주는 확정 전(작성 중) 문서도 고를 수 있다.
+  const document = await call(page, "POST", "/api/v1/project/trade-document", {
+    tradeType: "PURCHASE",
+    projectId: project.id,
+    partnerId: supplier.id,
+    documentNo,
+    documentDate: new Date().toISOString().slice(0, 10),
+    lines: [{ productId: product.id, quantity: 5, route: "WAREHOUSE" }],
+  });
+
+  // S-40 → S-42: 케이블 2개를 검수 대기로 넣는다.
+  await page.goto("/stock");
+  await page.getByRole("link", { name: "발주 없이 입고" }).click();
+  const form = page.getByRole("form", { name: "발주 없이 입고" });
+  await pick(page, form, "거래처", supplierName);
+  await pick(page, form, "관련 발주 (선택, 문서번호로 찾기)", documentNo);
+  await form.getByRole("combobox", { name: "사유 구분" }).click();
+  await page.getByRole("option", { name: "샘플" }).click();
+  await form.getByRole("textbox", { name: "사유" }).fill(reason);
+  const line = form.getByRole("group", { name: "1번 줄" });
+  await pick(page, line, "제품", itemCode);
+  await pick(page, line, "위치", location);
+  await line.getByLabel("수량").fill("2");
+  await form.getByRole("button", { name: "입고" }).click();
+
+  // S-49: 검수 대기로 들어가고 관련 발주로 이어진다.
+  await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("유형: 발주 외 입고")).toBeVisible();
+  await expect(page.getByText(`거래처: ${supplierName}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: "관련 발주 보기" })).toHaveAttribute(
+    "href",
+    `/trade-documents/${document.id}`,
+  );
+  await expect(page.getByRole("table", { name: "원장 줄" })).toContainText("검수 대기");
+
+  // S-90: 대기함에서 찾아 확인한다.
+  await page.getByRole("link", { name: "승인·확인" }).click();
+  await page.getByRole("link", { name: new RegExp(reason) }).click();
+  await expect(page.getByText("상태: 대기")).toBeVisible();
+  await page.getByRole("button", { name: "확인" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("메모 (선택)").fill("E2E 실물 확인");
+  await dialog.getByRole("button", { name: "확인" }).click();
+  await expect(page.getByText("상태: 확인")).toBeVisible();
+  await expect(page.getByText("처리 사유·메모: E2E 실물 확인")).toBeVisible();
+  await page.getByRole("link", { name: "대상 보기" }).click();
+  await expect(page.getByText("유형: 발주 외 입고")).toBeVisible();
+
+  // S-03: 알림 목록을 연다.
+  await page.getByRole("button", { name: /^알림/ }).click();
+  await expect(page.getByRole("region", { name: "알림 목록" })).toBeVisible();
+});

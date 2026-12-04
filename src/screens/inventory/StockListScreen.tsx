@@ -39,6 +39,7 @@ import {
   toStockQuery,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
+  UNPLANNED_RECEIPT_PATH,
   INSPECTION_PATH,
   ISSUE_PATH,
   RECEIPT_PATH,
@@ -150,6 +151,9 @@ export function StockListScreen() {
           </Button>
           <Button variant="contained" component={Link} to={RECEIPT_PATH}>
             발주 입고
+          </Button>
+          <Button variant="outlined" component={Link} to={UNPLANNED_RECEIPT_PATH}>
+            발주 없이 입고
           </Button>
           <Button variant="contained" component={Link} to={ISSUE_PATH}>
             창고 출고

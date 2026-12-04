@@ -246,7 +246,7 @@
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
 | `STOCK_COUNT_STATE_INVALID` | 실사 단계에 맞지 않는 요청 (예: 준비 안 끝낸 실사에 수량 입력) | 12.1 |
 | `PERIOD_INTEGRITY_OPEN` / `PERIOD_ORDER` | 해결 안 된 점검 결과 / 앞 달이 열려 있는데 뒷달 마감(해제는 반대) | INV-78 |
-| `REVIEW_ALREADY_DECIDED` | 이미 처리된 승인·확인 요청 | INV-77 |
+| `REVIEW_ALREADY_DECIDED` / `REVIEW_KIND_MISMATCH` | 이미 처리된 승인·확인 요청 / 확인 요청을 승인·반려하거나 승인 요청을 확인 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
 | `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제 | 11.1 |
 | `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리(·배정, 3단계)보다 작게 수량을 줄임. `details`에 줄 번호·처리된 수량 / 처리가 있는 문서의 취소·거래처·프로젝트 변경 | 11.2 |
@@ -348,7 +348,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `StockCount` | id, countNo, scopeType(`LOCATION`·`PRODUCT`), scopes[{locationId, productId}], baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy, approvedAt, adjustmentTransactionId, note, lines[{id, product, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity, difference, recounted, serials[{serialNo, equipmentId, result}]}] (상세 조회에서만), version |
 | `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion, events[{action, reason, actedBy, actedAt}] (상세 조회에서만) |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status, summary, requestedBy{id, name}, requestedAt, decidedBy, decidedAt, decisionReason, version |
-| `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt |
+| `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt. 내 알림 목록의 `data`는 페이지 목록에 unreadCount를 더한다 |
 | `IntegrityResult` | id, checkCode, targetType, targetKey, detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt |
 
 **3단계 객체** (2026-11-23)
