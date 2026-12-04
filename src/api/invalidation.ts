@@ -187,6 +187,17 @@ export function afterIssue(queryClient: QueryClient, documentId: string) {
   return afterReceipt(queryClient, documentId);
 }
 
+/**
+ * 처리 취소: 재고·처리 이력·장비(되돌린 위치·상태), 원래 묶음 상세(취소된 줄), 거래 문서 전부(처리 수량·잔량·
+ * 상태가 되돌아간 문서를 화면이 모른다), 프로젝트 상세(문서 상태).
+ */
+export function afterReversal(queryClient: QueryClient) {
+  return Promise.all([
+    afterStockMove(queryClient),
+    queryClient.invalidateQueries({ queryKey: ["project"] }),
+  ]);
+}
+
 /** 장비 시리얼·메모 수정: 장비 목록과 그 장비 상세(이력). 재고 수량은 바뀌지 않는다. */
 export function afterEquipmentChange(queryClient: QueryClient, id: string) {
   return Promise.all([

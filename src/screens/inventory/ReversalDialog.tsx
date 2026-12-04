@@ -1,0 +1,234 @@
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { api } from "../../api/client";
+import { ApiError, unwrap } from "../../api/errors";
+import { afterReversal } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { serialLabel } from "../equipment/equipment";
+import { daysBefore, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  type LedgerLine,
+  signed,
+  type StockTransaction,
+  TRANSACTIONS_PATH,
+  transactionTypeLabel,
+} from "./inventory";
+
+/** 아직 취소되지 않은 줄. 취소 줄(REVERSAL)은 다시 취소할 수 없다. */
+export function reversibleLines(t: StockTransaction): LedgerLine[] {
+  if (t.transactionType === "REVERSAL") return [];
+  const reversed = new Set(t.reversedBy?.map((r) => r.lineNo));
+  return (t.lines ?? []).filter((l) => !reversed.has(l.lineNo));
+}
+
+/**
+ * 처리 취소 (S-49, STOCK_OPERATE. 초기 재고는 STOCK_ADJUST도). 원래 줄을 지우지 않고 반대 수량 줄을
+ * 원래 처리 날짜로 만든다. 짝 줄(옮기기·검수 판정)은 하나만 골라도 함께 취소된다. 출고는 묶음 전체만
+ * 취소하고 납품도 취소된다. 성공하면 새 취소 처리의 상세로 간다.
+ */
+export function ReversalDialog({
+  open,
+  transaction,
+  onClose,
+}: {
+  open: boolean;
+  transaction: StockTransaction;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  const canCorrect = useCan("RECORD_CORRECT");
+  const lines = reversibleLines(transaction);
+  const whole = transaction.transactionType === "ISSUE";
+  const opening = transaction.transactionType === "OPENING";
+  const [selected, setSelected] = useState(() => new Set(lines.map((l) => l.id!)));
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+
+  const tooOld =
+    !opening && !canCorrect && (transaction.businessDate ?? "") < daysBefore(today(), 7);
+  const reasonError = !reason.trim() && "취소 사유를 넣어 주세요";
+  const selectError = selected.size === 0 && "취소할 줄을 골라 주세요";
+
+  /** 짝 줄은 함께 고르고 함께 뺀다(서버도 짝을 함께 취소한다). */
+  function toggle(line: LedgerLine) {
+    const group = line.pairId ? lines.filter((l) => l.pairId === line.pairId) : [line];
+    const next = new Set(selected);
+    const on = !selected.has(line.id!);
+    for (const l of group) {
+      if (on) next.add(l.id!);
+      else next.delete(l.id!);
+    }
+    setSelected(next);
+  }
+
+  const reverse = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/v1/inventory/stock-transaction/{id}/reversal", {
+          params: {
+            path: { id: transaction.id! },
+            header: { "Idempotency-Key": idempotency.key },
+          },
+          // 남은 줄을 전부 고르면 비워 보낸다(서버가 아직 취소되지 않은 줄 전부를 취소한다).
+          body: {
+            reason: reason.trim(),
+            lineIds: whole || selected.size === lines.length ? [] : [...selected],
+          },
+        }),
+      ),
+    onSuccess: async (created) => {
+      idempotency.renew();
+      await afterReversal(queryClient);
+      onClose();
+      navigate(`${TRANSACTIONS_PATH}/${created.id}`);
+    },
+    onError: async (error) => {
+      idempotency.afterError(error);
+      if (error instanceof ApiError && error.code === "REVERSAL_NOT_ALLOWED") {
+        await afterReversal(queryClient);
+      }
+    },
+  });
+
+  function submit() {
+    setChecked(true);
+    if (!reasonError && !selectError) reverse.mutate();
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} aria-labelledby="reversal-title" maxWidth="md" fullWidth>
+      <DialogTitle id="reversal-title">처리 취소</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {reverse.isError && <ReversalError error={reverse.error} onLeave={onClose} />}
+          <Typography>
+            {transaction.transactionNo}의 줄을 지우지 않고 반대 수량으로 기록합니다. 처리 날짜는
+            원래 처리 날짜({transaction.businessDate})입니다.
+          </Typography>
+          {tooOld && (
+            <Alert severity="warning">
+              7일보다 지난 처리는 기록 정정 권한이 있어야 취소할 수 있습니다.
+            </Alert>
+          )}
+          {whole ? (
+            <Alert severity="info">
+              출고는 묶음 전체만 취소합니다. 납품도 함께 취소되고 장비는 원래 위치로 돌아갑니다.
+              일부만 바꾸려면 정정을 쓰세요.
+            </Alert>
+          ) : (
+            <Stack role="group" aria-label="취소할 줄">
+              {lines.map((line) => (
+                <FormControlLabel
+                  key={line.id}
+                  control={
+                    <Checkbox checked={selected.has(line.id!)} onChange={() => toggle(line)} />
+                  }
+                  label={lineText(line)}
+                />
+              ))}
+              {lines.some((l) => l.pairId) && (
+                <Typography variant="body2" color="text.secondary">
+                  나가는 줄과 들어오는 줄은 짝이라 함께 취소됩니다.
+                </Typography>
+              )}
+              {checked && selectError && (
+                <Typography variant="body2" color="error">
+                  {selectError}
+                </Typography>
+              )}
+            </Stack>
+          )}
+          <TextField
+            label="취소 사유"
+            required
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            error={checked && !!reasonError}
+            helperText={checked && reasonError ? reasonError : undefined}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>닫기</Button>
+        <Button
+          variant="contained"
+          color="error"
+          disabled={tooOld || reverse.isPending}
+          onClick={submit}
+        >
+          처리 취소
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function lineText(line: LedgerLine): string {
+  const where = `${line.location?.locationCode ?? ""} ${line.location?.locationName ?? ""}`.trim();
+  const serial = line.equipment ? ` ${serialLabel(line.equipment.serialNo)}` : "";
+  return `${line.lineNo}번 줄: ${line.itemCodeSnapshot} ${line.productNameSnapshot} · ${where} · ${signed(line.quantityDelta)}${serial}`;
+}
+
+interface ReversalDetails {
+  reason?: string;
+  lineIds?: string[];
+  transactions?: { id: string; transactionNo: string; transactionType: string }[];
+}
+
+/** REVERSAL_NOT_ALLOWED는 이유(details.reason)별로 안내한다(API "처리 취소"). */
+function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void }) {
+  if (!(error instanceof ApiError && error.code === "REVERSAL_NOT_ALLOWED")) {
+    return <WorkError error={error} />;
+  }
+  const d = (error.details ?? {}) as ReversalDetails;
+  switch (d.reason) {
+    case "LATER_TRANSACTIONS":
+      return (
+        <Alert severity="error">
+          이 처리 뒤에 같은 장비를 움직인 처리가 있습니다. 뒤 처리부터 취소해 주세요.
+          <ul style={{ margin: 0, paddingLeft: 20 }}>
+            {d.transactions?.map((t) => (
+              <li key={t.id}>
+                <Link to={`${TRANSACTIONS_PATH}/${t.id}`} onClick={onLeave}>
+                  {t.transactionNo}
+                </Link>{" "}
+                ({transactionTypeLabel(t.transactionType)})
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      );
+    case "ALREADY_REVERSED":
+      return (
+        <Alert severity="error">
+          이미 취소된 줄이 있습니다. 다른 사람이 먼저 취소했을 수 있으니 다시 열어 확인해 주세요.
+        </Alert>
+      );
+    case "WHOLE_TRANSACTION_ONLY":
+      return (
+        <Alert severity="error">
+          출고는 묶음 전체만 취소할 수 있습니다. 일부만 바꾸려면 정정을 쓰세요.
+        </Alert>
+      );
+    case "REVERSAL_LINE":
+      return <Alert severity="error">취소 처리는 다시 취소할 수 없습니다.</Alert>;
+    default:
+      return <WorkError error={error} />;
+  }
+}

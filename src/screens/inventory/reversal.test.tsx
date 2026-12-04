@@ -1,0 +1,233 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { daysBefore, today } from "../common/work";
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "park",
+  name: "박창고",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "R", name: "역할" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
+
+const TX = "0195f0b2-0000-7000-8000-0000000000aa";
+const NEW_TX = "0195f0b2-0000-7000-8000-0000000000ab";
+const LATER = "0195f0b2-0000-7000-8000-0000000000ac";
+const PAIR = "0195f0b2-0000-7000-8000-0000000000p1";
+const LOC = {
+  id: "0195f0b2-0000-7000-8000-0000000000c1",
+  locationCode: "A-01",
+  locationName: "선반",
+};
+
+const line = (n: number, delta: number, extra: object = {}) => ({
+  id: `0195f0b2-0000-7000-8000-0000000001a${n}`,
+  lineNo: n,
+  itemCodeSnapshot: "01230850",
+  productNameSnapshot: "UPS 3kVA",
+  location: LOC,
+  stockCondition: "AVAILABLE",
+  ownerType: "OWN",
+  quantityDelta: delta,
+  ...extra,
+});
+
+/** 옮기기 2건(짝 둘) + 받은 케이블 한 줄. */
+const TRANSFER = {
+  id: TX,
+  transactionNo: "ST-20261201-000001",
+  transactionType: "TRANSFER",
+  businessDate: today(),
+  status: "POSTED",
+  createdBy: { id: ME.id, name: "박창고" },
+  createdAt: "2026-12-01T01:00:00Z",
+  reversedBy: [] as { transactionId: string; lineNo: number }[],
+  lines: [line(1, -1, { pairId: PAIR }), line(2, 1, { pairId: PAIR }), line(3, -2), line(4, 2)],
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, data: unknown = null) =>
+  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+
+let me: Record<string, unknown> = ME;
+let detail: Record<string, unknown> = TRANSFER;
+let posts: { body: unknown; key: string | null }[] = [];
+let respond: () => Response = () => ok({ ...TRANSFER, id: NEW_TX }, 201);
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/inventory/stock-transaction/:id", ({ params }) =>
+    ok(
+      params.id === NEW_TX
+        ? {
+            ...TRANSFER,
+            id: NEW_TX,
+            transactionNo: "ST-20261201-000009",
+            transactionType: "REVERSAL",
+            relatedTransactionId: TX,
+            reason: "잘못 옮김",
+          }
+        : detail,
+    ),
+  ),
+  http.post("*/api/v1/inventory/stock-transaction/:id/reversal", async ({ request }) => {
+    posts.push({ body: await request.json(), key: request.headers.get("Idempotency-Key") });
+    return respond();
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  detail = TRANSFER;
+  posts = [];
+  respond = () => ok({ ...TRANSFER, id: NEW_TX }, 201);
+});
+afterAll(() => server.close());
+
+function open(path = `/stock/transactions/${TX}`) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+async function openDialog(ui: ReturnType<typeof userEvent.setup>) {
+  await ui.click(await screen.findByRole("button", { name: "처리 취소" }));
+  return screen.findByRole("dialog", { name: "처리 취소" });
+}
+
+describe("S-49 처리 취소", () => {
+  it("STOCK_OPERATE가 없으면 취소 버튼이 없다", async () => {
+    open();
+    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
+  });
+
+  it("초기 재고는 STOCK_ADJUST도 있어야 버튼이 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = { ...TRANSFER, transactionType: "OPENING" };
+    open();
+    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
+  });
+
+  it("취소 처리와 모두 취소된 처리에는 버튼이 없고, 취소된 줄은 취소한 처리로 이어진다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = {
+      ...TRANSFER,
+      reversedBy: [1, 2, 3, 4].map((lineNo) => ({ transactionId: NEW_TX, lineNo })),
+    };
+    open();
+    const link = await screen.findByRole("link", { name: "1번 줄을 취소한 처리" });
+    expect(link).toHaveAttribute("href", `/stock/transactions/${NEW_TX}`);
+    expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
+  });
+
+  it("짝 줄은 함께 빠지고, 고른 줄과 사유를 보낸 뒤 새 취소 처리로 간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    const router = open();
+    const dialog = await openDialog(ui);
+    const lines = within(dialog).getByRole("group", { name: "취소할 줄" });
+
+    // 사유 없이 보내면 막는다.
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(within(dialog).getByText("취소 사유를 넣어 주세요")).toBeInTheDocument();
+
+    // 1번(짝)을 빼면 2번도 빠진다. 3·4번만 남는다.
+    await ui.click(within(lines).getByRole("checkbox", { name: /^1번 줄/ }));
+    expect(within(lines).getByRole("checkbox", { name: /^2번 줄/ })).not.toBeChecked();
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.body).toEqual({
+      reason: "잘못 옮김",
+      lineIds: [TRANSFER.lines[2]!.id, TRANSFER.lines[3]!.id],
+    });
+    expect(posts[0]!.key).toBeTruthy();
+    expect(await screen.findByText("사유: 잘못 옮김")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "원래 처리 보기" })).toHaveAttribute(
+      "href",
+      `/stock/transactions/${TX}`,
+    );
+  });
+
+  it("남은 줄을 다 고르면 lineIds를 비워 보내고, 출고는 줄을 고르지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = { ...TRANSFER, transactionType: "ISSUE" };
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    expect(within(dialog).queryByRole("group", { name: "취소할 줄" })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/출고는 묶음 전체만 취소합니다/)).toBeInTheDocument();
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "고객 주문 취소");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toEqual({ reason: "고객 주문 취소", lineIds: [] });
+  });
+
+  it("7일보다 지난 처리는 RECORD_CORRECT가 없으면 보낼 수 없다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = { ...TRANSFER, businessDate: daysBefore(today(), 10) };
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    expect(within(dialog).getByText(/기록 정정 권한이 있어야/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "처리 취소" })).toBeDisabled();
+  });
+
+  it("뒤 처리가 있으면 그 처리로 가는 링크를 보여 준다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    respond = () =>
+      fail(400, "REVERSAL_NOT_ALLOWED", {
+        details: {
+          reason: "LATER_TRANSACTIONS",
+          transactions: [
+            { id: LATER, transactionNo: "ST-20261202-000003", transactionType: "TRANSFER" },
+          ],
+        },
+      });
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText(/뒤 처리부터 취소해 주세요/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "ST-20261202-000003" })).toHaveAttribute(
+      "href",
+      `/stock/transactions/${LATER}`,
+    );
+  });
+
+  it("재고 부족은 공통 문구로 알리고, 다시 보낼 때는 새 키를 쓴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    respond = () => fail(400, "STOCK_INSUFFICIENT");
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText("재고가 부족합니다")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]!.key).not.toBe(posts[0]!.key);
+  });
+});
