@@ -1,0 +1,125 @@
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterEquipmentChange } from "../../api/invalidation";
+import type { Equipment } from "./equipment";
+
+/**
+ * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
+ * 시리얼을 바꾸면 사유가 필요하고, 누가 고치든 사후 확인 요청이 생긴다. 고객에게 납품한 적 있는 장비의
+ * 시리얼은 RECORD_CORRECT가 있어야 고친다(서버가 403, INV-61·77). 재고 수량은 바뀌지 않는다.
+ */
+export function EquipmentEditDialog({
+  open,
+  equipment,
+  onClose,
+}: {
+  open: boolean;
+  equipment: Equipment;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [serialNo, setSerialNo] = useState(equipment.serialNo ?? "");
+  const [note, setNote] = useState(equipment.note ?? "");
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+
+  const confirmed = equipment.serialStatus === "CONFIRMED";
+  const serialChanged = serialNo.trim() !== (equipment.serialNo ?? "");
+  const noteChanged = note.trim() !== (equipment.note ?? "");
+  const serialError = serialChanged && !serialNo.trim() && "시리얼을 비울 수 없습니다";
+  const reasonError =
+    confirmed && serialChanged && !reason.trim() && "시리얼을 바꾸는 사유를 넣어 주세요";
+
+  const save = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.PATCH("/api/v1/equipment/{id}", {
+          params: { path: { id: equipment.id! } },
+          body: {
+            serialNo: serialChanged ? serialNo.trim() : undefined,
+            // 메모를 지우면 빈 문자열을 보낸다(서버가 비운다).
+            note: noteChanged ? note.trim() : undefined,
+            reason: reason.trim() || undefined,
+            version: equipment.version ?? 0,
+          },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterEquipmentChange(queryClient, equipment.id!);
+      onClose();
+    },
+  });
+
+  function submit() {
+    setChecked(true);
+    if (!serialError && !reasonError) save.mutate();
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      aria-labelledby="equipment-edit-title"
+      maxWidth="sm"
+      fullWidth
+    >
+      <DialogTitle id="equipment-edit-title">시리얼·메모 수정</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          <TextField
+            label="시리얼"
+            value={serialNo}
+            onChange={(e) => setSerialNo(e.target.value)}
+            error={checked && !!serialError}
+            helperText={
+              checked && serialError
+                ? serialError
+                : confirmed
+                  ? "확인된 시리얼을 바꾸면 확인 요청이 생깁니다"
+                  : "미확인 시리얼입니다. 채우면 확인된 시리얼이 됩니다"
+            }
+          />
+          {confirmed && serialChanged && (
+            <TextField
+              label="바꾸는 사유"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              error={checked && !!reasonError}
+              helperText={checked && reasonError ? reasonError : undefined}
+            />
+          )}
+          <TextField
+            label="메모"
+            multiline
+            minRows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>취소</Button>
+        <Button
+          variant="contained"
+          disabled={(!serialChanged && !noteChanged) || save.isPending}
+          onClick={submit}
+        >
+          저장
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

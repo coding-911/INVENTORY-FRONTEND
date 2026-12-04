@@ -1,0 +1,500 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Autocomplete,
+  Box,
+  Button,
+  Checkbox,
+  CircularProgress,
+  FormControl,
+  FormControlLabel,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterReceipt, productKeys } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import { productLabel } from "../product/ProductPicker";
+import {
+  projectLabel,
+  TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
+  useTradeDocument,
+  useTradeDocumentList,
+  type TradeDocument,
+  type TradeLine,
+} from "../project/projects";
+import { LocationPicker } from "../warehouse/LocationPicker";
+import type { Location } from "../warehouse/warehouses";
+import { STOCK_CONDITIONS, STOCK_PATH, TRANSACTIONS_PATH } from "./inventory";
+
+// 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
+const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
+
+/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
+function serialsOf(text: string): string[] {
+  return text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const lineSchema = z
+  .object({
+    tradeLineId: z.string(),
+    lineNo: z.number(),
+    product: z.string(),
+    ordered: z.number(),
+    remaining: z.number(),
+    serialManaged: z.boolean(),
+    quantity: z.string(),
+    location: z.custom<Location | null>(),
+    stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
+    serials: z.string(),
+    closeRemaining: z.boolean(),
+    closeReason: z.string(),
+  })
+  .superRefine((line, ctx) => {
+    if (line.quantity.trim() === "") return; // 이번에 받지 않는 품목
+    if (!/^[1-9]\d*$/.test(line.quantity)) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+      return;
+    }
+    const quantity = Number(line.quantity);
+    if (quantity > line.remaining) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quantity"],
+        message: `잔량(${line.remaining})보다 많습니다`,
+      });
+    }
+    if (!line.location)
+      ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
+    if (line.serialManaged) {
+      const serials = serialsOf(line.serials);
+      if (serials.length > quantity) {
+        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
+      } else if (new Set(serials).size !== serials.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["serials"],
+          message: "같은 시리얼이 두 번 있습니다",
+        });
+      }
+    }
+    if (line.closeRemaining && quantity < line.remaining && !line.closeReason.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["closeReason"],
+        message: "잔량 마감 사유를 넣어 주세요",
+      });
+    }
+  });
+
+const receiptSchema = z
+  .object({
+    businessDate: z.string().min(1, "처리 날짜를 넣어 주세요"),
+    referenceNo: z.string().max(100, "100자까지 넣을 수 있습니다"),
+    note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
+    lines: z.array(lineSchema),
+  })
+  .refine((v) => v.lines.some((line) => line.quantity.trim() !== ""), {
+    path: ["lines"],
+    message: "받은 품목의 수량을 하나 이상 넣어 주세요",
+  });
+type ReceiptForm = z.infer<typeof receiptSchema>;
+
+/** 창고 경유이고 잔량이 남은 품목만 입고한다(현장 직납·끝난 품목은 서버가 막는다). */
+function receivable(line: TradeLine): boolean {
+  return line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0;
+}
+
+/**
+ * S-41 발주 입고. 확정된 발주서·선발주를 고르고(주소 ?documentId=), 받은 품목마다 수량·위치·상태를
+ * 넣는다. 부분 입고가 되고, 시리얼 제품은 한 대씩 시리얼을 넣는다(모르면 비워 미확인). 덜 온 잔량을
+ * 더 받지 않기로 했으면 CLOSING 권한자가 사유와 함께 마감한다(권한 매트릭스 4절). 끝나면 만든 처리
+ * 묶음(S-49)으로 간다.
+ */
+export function ReceiptScreen() {
+  const [search, setSearch] = useSearchParams();
+  const documentId = search.get("documentId") ?? "";
+
+  return (
+    <Box sx={{ maxWidth: 1200 }}>
+      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
+        ← 재고
+      </Button>
+      <Typography variant="h5" component="h1" gutterBottom>
+        발주 입고
+      </Typography>
+      <ReceiptDocumentPicker
+        onChange={(id) => setSearch(id ? { documentId: id } : {}, { replace: true })}
+      />
+      {documentId && <ReceiptForDocument key={documentId} documentId={documentId} />}
+    </Box>
+  );
+}
+
+const SEARCH_DELAY_MS = 300;
+
+/** 입고할 문서 고르기: 확정된 발주서·선발주 중 잔량이 남은 것을 문서번호로 찾는다. */
+function ReceiptDocumentPicker({ onChange }: { onChange: (id: string | null) => void }) {
+  const [input, setInput] = useState("");
+  const [documentNo, setDocumentNo] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDocumentNo(input.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const query = {
+    status: ["CONFIRMED" as const],
+    hasRemaining: true,
+    documentNo: documentNo || undefined,
+    size: 20,
+    sort: ["documentDate,desc"],
+  };
+  const purchases = useTradeDocumentList({ ...query, tradeType: "PURCHASE" });
+  const preOrders = useTradeDocumentList({ ...query, tradeType: "PRE_ORDER" });
+  const options = useMemo(
+    () => [...(purchases.data?.items ?? []), ...(preOrders.data?.items ?? [])],
+    [purchases.data, preOrders.data],
+  );
+
+  return (
+    <Autocomplete<TradeDocument>
+      onChange={(_, next) => onChange(next?.id ?? null)}
+      inputValue={input}
+      onInputChange={(_, next) => setInput(next)}
+      options={options}
+      filterOptions={(o) => o}
+      getOptionLabel={(d) =>
+        `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
+      }
+      isOptionEqualToValue={(option, selected) => option.id === selected.id}
+      loading={purchases.isFetching || preOrders.isFetching}
+      noOptionsText="잔량이 남은 확정 발주서·선발주가 없습니다"
+      loadingText="찾는 중…"
+      sx={{ maxWidth: 640, mb: 2 }}
+      renderInput={(params) => <TextField {...params} label="발주 문서 (문서번호로 찾기)" />}
+    />
+  );
+}
+
+function ReceiptForDocument({ documentId }: { documentId: string }) {
+  const document = useTradeDocument(documentId);
+  const lines = (document.data?.lines ?? []).filter(receivable);
+  // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
+  const products = useQueries({
+    queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
+      queryKey: productKeys.detail(id),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
+    })),
+  });
+
+  if (document.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
+  if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
+  const failed = products.find((p) => p.isError);
+  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
+
+  const doc = document.data;
+  const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
+  if (doc.tradeType === "SALES" || doc.status !== "CONFIRMED" || lines.length === 0) {
+    return (
+      <Alert severity="info">
+        {title}은(는) 입고할 품목이 없습니다. 확정된 발주서·선발주의 창고 경유 품목 중 잔량이 남은
+        것만 입고합니다.
+      </Alert>
+    );
+  }
+  const serialManaged = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  return (
+    <ReceiptEntry
+      document={doc}
+      title={title}
+      lines={lines}
+      serialManaged={(id) => serialManaged.get(id) ?? false}
+    />
+  );
+}
+
+function ReceiptEntry({
+  document,
+  title,
+  lines,
+  serialManaged,
+}: {
+  document: TradeDocument;
+  title: string;
+  lines: TradeLine[];
+  serialManaged: (productId: string | undefined) => boolean;
+}) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  const form = useForm<ReceiptForm>({
+    resolver: zodResolver(receiptSchema),
+    defaultValues: {
+      businessDate: today(),
+      referenceNo: "",
+      note: "",
+      lines: lines.map((line) => ({
+        tradeLineId: line.id ?? "",
+        lineNo: line.lineNo ?? 0,
+        product: productLabel(line.product),
+        ordered: line.quantity ?? 0,
+        remaining: line.remainingQuantity ?? 0,
+        serialManaged: serialManaged(line.product?.id),
+        quantity: "",
+        location: null,
+        stockCondition: "INSPECTION",
+        serials: "",
+        closeRemaining: false,
+        closeReason: "",
+      })),
+    },
+  });
+  const fields = useFieldArray({ control: form.control, name: "lines" });
+  const [allLocation, setAllLocation] = useState<Location | null>(null);
+
+  const receive = useMutation({
+    mutationFn: async (values: ReceiptForm) =>
+      unwrap(
+        await api.POST("/api/v1/delivery/receipt", {
+          params: { header: { "Idempotency-Key": idempotency.key } },
+          body: {
+            businessDate: values.businessDate,
+            tradeDocumentId: document.id!,
+            referenceNo: values.referenceNo.trim() || undefined,
+            note: values.note.trim() || undefined,
+            lines: values.lines
+              .filter((line) => line.quantity.trim() !== "")
+              .map((line) => {
+                const quantity = Number(line.quantity);
+                const serials = serialsOf(line.serials);
+                const close = line.closeRemaining && quantity < line.remaining;
+                return {
+                  tradeLineId: line.tradeLineId,
+                  locationId: line.location!.id!,
+                  stockCondition: line.stockCondition,
+                  quantity,
+                  // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
+                  serials: line.serialManaged
+                    ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+                    : undefined,
+                  closeRemaining: close || undefined,
+                  closeReason: close ? line.closeReason.trim() : undefined,
+                };
+              }),
+          },
+        }),
+      ),
+    onSuccess: async (transaction) => {
+      idempotency.renew();
+      await afterReceipt(queryClient, document.id!);
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+    },
+    onError: idempotency.afterError,
+  });
+
+  const linesError =
+    form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="발주 입고"
+      onSubmit={form.handleSubmit((values) => receive.mutate(values))}
+    >
+      <Typography>
+        <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> ·{" "}
+        {document.partner?.partnerName} · {projectLabel(document.project)}
+      </Typography>
+      {receive.isError && <ReceiptError error={receive.error} />}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <Controller
+          control={form.control}
+          name="businessDate"
+          render={({ field, fieldState }) => (
+            <BusinessDateField
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        <TextField
+          label="거래명세서 번호"
+          {...form.register("referenceNo")}
+          error={!!form.formState.errors.referenceNo}
+          helperText={form.formState.errors.referenceNo?.message}
+        />
+        <LocationPicker
+          label="모든 품목 위치"
+          types={["INTERNAL"]}
+          value={allLocation}
+          onChange={(next) => {
+            setAllLocation(next);
+            fields.fields.forEach((_, i) => form.setValue(`lines.${i}.location`, next));
+          }}
+        />
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        이번에 받은 품목만 수량을 넣습니다. 비워 둔 품목은 입고하지 않습니다. 다른 모델이 왔으면
+        문서 품목을 먼저 바꿉니다.
+      </Typography>
+      {linesError && <Alert severity="error">{linesError}</Alert>}
+      {fields.fields.map((item, index) => (
+        <ReceiptLineFields key={item.id} form={form} index={index} />
+      ))}
+      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <Box>
+        <Button type="submit" variant="contained" disabled={receive.isPending}>
+          입고
+        </Button>
+      </Box>
+    </Stack>
+  );
+}
+
+// 품목 정보는 폼 값에서 읽는다. 입고가 끝나면 문서를 다시 읽어 받을 품목이 줄어드는데, 처리 상세로
+// 가기 전까지 이 폼은 처음 품목 그대로 남아야 한다.
+function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; index: number }) {
+  const canClose = useCan("CLOSING");
+  const values = form.watch(`lines.${index}`);
+  const errors = form.formState.errors.lines?.[index];
+  const quantity = Number(values.quantity) || 0;
+  const name = `${values.lineNo}번 품목`;
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
+      <Typography sx={{ mb: 1 }}>
+        {values.lineNo}. {values.product} · 수량 {values.ordered} · 잔량 <b>{values.remaining}</b>
+        {values.serialManaged && " · 시리얼 관리"}
+      </Typography>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      >
+        <TextField
+          label="받은 수량"
+          type="number"
+          sx={{ width: 120 }}
+          slotProps={{ htmlInput: { min: 1, max: values.remaining } }}
+          {...form.register(`lines.${index}.quantity`)}
+          error={!!errors?.quantity}
+          helperText={errors?.quantity?.message}
+        />
+        <Controller
+          control={form.control}
+          name={`lines.${index}.location`}
+          render={({ field, fieldState }) => (
+            <LocationPicker
+              label="위치"
+              types={["INTERNAL"]}
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        <Controller
+          control={form.control}
+          name={`lines.${index}.stockCondition`}
+          render={({ field }) => (
+            <FormControl sx={{ minWidth: 130 }}>
+              <InputLabel id={`condition-${index}`}>상태</InputLabel>
+              <Select
+                labelId={`condition-${index}`}
+                label="상태"
+                value={field.value}
+                onChange={(e) => field.onChange(e.target.value)}
+              >
+                {CONDITIONS.map((c) => (
+                  <MenuItem key={c.value} value={c.value}>
+                    {c.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+        />
+        {values.serialManaged && (
+          <TextField
+            label="시리얼 (한 줄에 하나)"
+            multiline
+            minRows={2}
+            sx={{ minWidth: 240 }}
+            {...form.register(`lines.${index}.serials`)}
+            error={!!errors?.serials}
+            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          />
+        )}
+      </Stack>
+      {canClose && quantity > 0 && quantity < values.remaining && (
+        <Stack direction="row" spacing={2} sx={{ mt: 1, alignItems: "flex-start" }}>
+          <Controller
+            control={form.control}
+            name={`lines.${index}.closeRemaining`}
+            render={({ field }) => (
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={field.value}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                  />
+                }
+                label={`남은 ${values.remaining - quantity}개 더 받지 않음 (잔량 마감)`}
+              />
+            )}
+          />
+          {values.closeRemaining && (
+            <TextField
+              label="마감 사유"
+              sx={{ minWidth: 300 }}
+              {...form.register(`lines.${index}.closeReason`)}
+              error={!!errors?.closeReason}
+              helperText={errors?.closeReason?.message}
+            />
+          )}
+        </Stack>
+      )}
+    </Paper>
+  );
+}
+
+interface ExceedsDetails {
+  lineNo?: number;
+  remaining?: number;
+  requested?: number;
+}
+
+/** 잔량 초과는 어느 품목인지와 초과분 처리 방법을 함께 알린다(API "발주 입고"). */
+function ReceiptError({ error }: { error: unknown }) {
+  if (error instanceof ApiError && error.code === "RECEIPT_EXCEEDS_REMAINING") {
+    const d = (error.details ?? {}) as ExceedsDetails;
+    return (
+      <Alert severity="error">
+        {d.lineNo}번 품목: 잔량 {d.remaining}개인데 {d.requested}개를 넣었습니다. 초과분은 발주
+        수량을 늘리거나(문서 수정), 발주 없이 입고하거나, 공급사에 돌려보냅니다.
+      </Alert>
+    );
+  }
+  return <WorkError error={error} />;
+}

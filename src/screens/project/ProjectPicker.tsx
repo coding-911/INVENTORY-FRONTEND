@@ -12,17 +12,20 @@ const SEARCH_DELAY_MS = 300;
 
 /**
  * 프로젝트 고르기 (공통 부품 "고르기"). 이름·코드로 검색하고, 진행 중인 프로젝트만 20개까지 보여
- * 준다(진행 중이 아닌 프로젝트에는 문서를 넣을 수 없다). 스탁 프로젝트도 고를 수 있다.
+ * 준다(진행 중이 아닌 프로젝트에는 문서를 넣을 수 없다). 스탁 프로젝트도 고를 수 있다. 지난 일을
+ * 넣을 때(기준일 전 납품 장비)는 anyStatus로 끝난 프로젝트도 보여 준다.
  */
 export function ProjectPicker({
   label = "프로젝트",
   value,
   onChange,
   disabled,
+  anyStatus = false,
   error,
   helperText,
 }: {
   label?: string;
+  anyStatus?: boolean;
   value: ProjectChoice | null;
   onChange: (value: ProjectChoice | null) => void;
   disabled?: boolean;
@@ -38,7 +41,7 @@ export function ProjectPicker({
   const list = useProjectList(
     {
       keyword: keyword || undefined,
-      status: ["ACTIVE"],
+      status: anyStatus ? undefined : ["ACTIVE"],
       size: 20,
       sort: ["projectCode,asc"],
     },
@@ -58,7 +61,7 @@ export function ProjectPicker({
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}
       disabled={disabled}
-      noOptionsText="맞는 진행 중 프로젝트가 없습니다"
+      noOptionsText={anyStatus ? "맞는 프로젝트가 없습니다" : "맞는 진행 중 프로젝트가 없습니다"}
       loadingText="찾는 중…"
       sx={{ minWidth: 300 }}
       renderInput={(params) => (

@@ -4,14 +4,28 @@ import { unwrap } from "../../api/errors";
 import { equipmentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { pageOf } from "../common/lists";
+import { transactionTypeLabel } from "../inventory/inventory";
 
 export type Equipment = components["schemas"]["EquipmentResponse"];
 export type EquipmentEvent = components["schemas"]["EquipmentEventResponse"];
 export type EquipmentQuery = NonNullable<operations["equipmentList"]["parameters"]["query"]>;
 export type EquipmentStatus = NonNullable<Equipment["status"]>;
 
-/** S-45 장비 목록, S-46 장비 상세(/{id}). */
+/** S-45 장비 목록, S-46 장비 상세(/{id}), S-85 기준일 전 납품 장비 등록. */
 export const EQUIPMENT_PATH = "/equipment";
+export const PRE_CUTOVER_PATH = "/admin/pre-cutover-delivery";
+
+/** 처리(원장)가 아닌 장비 이력 유형. 처리 유형은 처리 이력의 이름을 쓴다. */
+const EVENT_LABELS: Record<string, string> = {
+  SERIAL_CONFIRMED: "시리얼 확인",
+  SERIAL_CORRECTED: "시리얼 수정",
+  NOTE_CHANGED: "메모 수정",
+  PRE_CUTOVER_DELIVERY: "기준일 전 납품 등록",
+};
+
+export function eventLabel(eventType: string | undefined): string {
+  return EVENT_LABELS[eventType ?? ""] ?? transactionTypeLabel(eventType);
+}
 
 /** 시리얼 검색어는 3자부터 (API "장비 목록", 시리얼 인덱스가 3글자 조각으로 찾는다). */
 export const MIN_SERIAL_SEARCH = 3;

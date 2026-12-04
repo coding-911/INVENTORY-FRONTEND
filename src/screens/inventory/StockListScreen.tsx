@@ -39,6 +39,8 @@ import {
   toStockQuery,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
+  INSPECTION_PATH,
+  RECEIPT_PATH,
   useStockList,
   type StockBalance,
   type StockGrouping,
@@ -139,8 +141,14 @@ export function StockListScreen() {
           처리 이력
         </Button>
         <Can need="STOCK_OPERATE">
-          <Button variant="contained" component={Link} to={TRANSFER_PATH}>
+          <Button variant="outlined" component={Link} to={INSPECTION_PATH}>
+            검수 판정
+          </Button>
+          <Button variant="outlined" component={Link} to={TRANSFER_PATH}>
             위치 옮기기
+          </Button>
+          <Button variant="contained" component={Link} to={RECEIPT_PATH}>
+            발주 입고
           </Button>
         </Can>
       </Stack>

@@ -143,7 +143,7 @@
 | `STOCK_ADJUST` | 기준일 전 납품 장비 등록 | `POST /api/v1/equipment/pre-cutover-delivery` | INV-56 |
 | `APPROVE` | 승인, 반려, 확인 | `POST /api/v1/admin/review/{id}/approve·reject·confirm` | INV-62·77 |
 | `CLOSING` | 월 마감 하기·해제 | `POST /api/v1/inventory/period-closing/{period}/close·reopen` | INV-46·78 |
-| `CLOSING` | 거래 품목 잔량 마감 | `POST /project/trade-document/{id}/line/{lineId}/close` | INV-28 |
+| `CLOSING` | 거래 품목 잔량 마감 (발주 입고 중 잔량 마감 포함) | `POST /project/trade-document/{id}/line/{lineId}/close`, `POST /api/v1/delivery/receipt`의 `closeRemaining` | INV-28 |
 | `STOCK_OPERATE` 그리고 `RECORD_CORRECT` | 정산 방식 바꾸기 | `POST /api/v1/loan/{id}/settlement-method` | INV-43 |
 | `AUDIT_VIEW` | 정합성 점검 결과 목록, 지금 실행 | `/api/v1/admin/integrity-check`, `/run` | INV-78 |
 | `AUDIT_VIEW` | 변경 이력 조회(통합), 제품 변경 이력 | `GET /api/v1/admin/change-history`, `GET /product/{id}/change` | INV-53·72 |
@@ -178,6 +178,7 @@ API를 호출할 수는 있지만 내용에 따라 추가 권한이 필요한 �
 | 업무 날짜가 있는 모든 업무 동작 | 오늘부터 7일 전까지만. `RECORD_CORRECT`가 있으면 마감되지 않은 달이면 된다. `STOCK_ADJUST` 동작(조정·초기 재고·기준일 이전 등록)은 원래 지난 날짜로 넣는 일이라 7일 제한이 없다. 미래 날짜는 모두 안 된다 | INV-15·16, `BUSINESS_DATE_TOO_OLD` |
 | 제품 수정 | 이력 있는 제품의 Item Code 변경은 `RECORD_CORRECT`, 사유 필수 | INV-72 |
 | 거래 문서 수정 | 다른 프로젝트·거래처로 옮기기는 `RECORD_CORRECT`. 기준일 이전 처리 수량 입력(첫 마감 전)은 `STOCK_ADJUST` | INV-55, #28·#49 |
+| 발주 입고 | 입고하면서 남은 잔량을 마감(`closeRemaining`)하려면 `CLOSING`, 사유(`closeReason`) 필수. 잔량이 더 오지 않는다는 것은 공급사와 합의하는 구매 쪽 결정이다 | INV-28, 8.1 |
 | 장비 시리얼·메모 수정 | 고객에게 납품한 적 있는 장비의 시리얼은 `RECORD_CORRECT`. 확인된 시리얼을 바꾸면 누가 고치든 같은 트랜잭션에서 사후 확인 요청이 생긴다 | INV-61·77, #59 |
 | 발주 없이 입고, 대차 기한 바꾸기 | `STOCK_OPERATE`로 하지만 사후 확인 요청(`APPROVE`가 처리)이 함께 생긴다 | INV-77, #9·#72 |
 | 폐기 요청, 대여 출고, 동급 모델 정산, 실사 제출(차이 있음) | `STOCK_OPERATE`로 요청하고 `APPROVE`로 승인해야 원장·장비가 바뀐다 | INV-41·62 |

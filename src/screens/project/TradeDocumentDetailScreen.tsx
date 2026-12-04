@@ -27,6 +27,7 @@ import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidat
 import { Can } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
 import { useIdempotencyKey, WorkError } from "../common/work";
+import { RECEIPT_PATH } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
 import {
   documentStatusLabel,
@@ -135,6 +136,23 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           </Stack>
         </Can>
       )}
+
+      {!deleted &&
+        document.status === "CONFIRMED" &&
+        document.tradeType !== "SALES" &&
+        lines.some((line) => line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0) && (
+          <Can need="STOCK_OPERATE">
+            <Button
+              variant="contained"
+              component={Link}
+              to={`${RECEIPT_PATH}?documentId=${document.id}`}
+              sx={{ mb: 3 }}
+              aria-label={`${title} 입고`}
+            >
+              입고
+            </Button>
+          </Can>
+        )}
 
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
         품목

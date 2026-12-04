@@ -145,12 +145,13 @@ export function useProject(id: string) {
   });
 }
 
-export function useTradeDocumentList(query: TradeDocumentListQuery) {
+export function useTradeDocumentList(query: TradeDocumentListQuery, enabled = true) {
   return useQuery({
     queryKey: tradeDocumentKeys.list(query),
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/project/trade-document", { params: { query } })),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -169,6 +169,35 @@ export function afterStockMove(queryClient: QueryClient, opening = false) {
   ]);
 }
 
+/**
+ * 발주 입고: 위치 옮기기와 같은 것(재고·처리 이력·장비)에 더해 그 거래 문서(처리 수량·잔량·상태), 거래 문서
+ * 목록(잔량 조건), 프로젝트 상세(문서 목록의 상태).
+ */
+export function afterReceipt(queryClient: QueryClient, documentId: string) {
+  return Promise.all([
+    afterStockMove(queryClient),
+    queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(documentId) }),
+    queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
+  ]);
+}
+
+/** 장비 시리얼·메모 수정: 장비 목록과 그 장비 상세(이력). 재고 수량은 바뀌지 않는다. */
+export function afterEquipmentChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["equipment", "list"] }),
+    queryClient.invalidateQueries({ queryKey: equipmentKeys.detail(id) }),
+  ]);
+}
+
+/** 기준일 전 납품 장비 등록: 장비 목록. 원장 없이 들어가므로 재고는 그대로다. 기준일이 잠긴다. */
+export function afterPreCutoverDelivery(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["equipment", "list"] }),
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }),
+  ]);
+}
+
 export const projectKeys = {
   lists: ["project", "list"] as const,
   list: (params: object) => ["project", "list", params] as const,
