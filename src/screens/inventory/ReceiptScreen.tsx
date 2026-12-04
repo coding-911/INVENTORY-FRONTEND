@@ -23,7 +23,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
-import { afterReceipt, productKeys } from "../../api/invalidation";
+import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { productLabel } from "../product/ProductPicker";
@@ -38,7 +38,19 @@ import {
 } from "../project/projects";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { STOCK_CONDITIONS, STOCK_PATH, TRANSACTIONS_PATH } from "./inventory";
+import {
+  CorrectionHeader,
+  tradeLinePrefill,
+  useCorrectionReason,
+  type TradeLinePrefill,
+} from "./correction";
+import {
+  STOCK_CONDITIONS,
+  STOCK_PATH,
+  TRANSACTIONS_PATH,
+  type StockCondition,
+  type StockTransaction,
+} from "./inventory";
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -116,21 +128,24 @@ const receiptSchema = z
   });
 type ReceiptForm = z.infer<typeof receiptSchema>;
 
-/** 창고 경유이고 잔량이 남은 품목만 입고한다(현장 직납·끝난 품목은 서버가 막는다). */
-function receivable(line: TradeLine): boolean {
-  return line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0;
-}
-
 /**
  * S-41 발주 입고. 확정된 발주서·선발주를 고르고(주소 ?documentId=), 받은 품목마다 수량·위치·상태를
  * 넣는다. 부분 입고가 되고, 시리얼 제품은 한 대씩 시리얼을 넣는다(모르면 비워 미확인). 덜 온 잔량을
  * 더 받지 않기로 했으면 CLOSING 권한자가 사유와 함께 마감한다(권한 매트릭스 4절). 끝나면 만든 처리
- * 묶음(S-49)으로 간다.
+ * 묶음(S-49)으로 간다. correcting이 있으면 그 입고의 정정이다(같은 문서, 원래 값으로 채운다).
  */
-export function ReceiptScreen() {
+export function ReceiptScreen({ correcting }: { correcting?: StockTransaction }) {
   const [search, setSearch] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
 
+  if (correcting) {
+    return (
+      <Box sx={{ maxWidth: 1200 }}>
+        <CorrectionHeader transaction={correcting} title="발주 입고" />
+        <ReceiptForDocument documentId={correcting.source?.id ?? ""} correcting={correcting} />
+      </Box>
+    );
+  }
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
@@ -191,9 +206,25 @@ function ReceiptDocumentPicker({ onChange }: { onChange: (id: string | null) => 
   );
 }
 
-function ReceiptForDocument({ documentId }: { documentId: string }) {
+function ReceiptForDocument({
+  documentId,
+  correcting,
+}: {
+  documentId: string;
+  correcting?: StockTransaction;
+}) {
   const document = useTradeDocument(documentId);
-  const lines = (document.data?.lines ?? []).filter(receivable);
+  // 창고 경유이고 잔량이 남은 품목만 입고한다(현장 직납·끝난 품목은 서버가 막는다).
+  // 정정은 원래 입고를 취소한 수량만큼 잔량이 돌아온 것으로 보고 받을 품목을 정한다(마감된 품목도).
+  const prefill = useMemo(
+    () => (correcting ? tradeLinePrefill(correcting) : new Map<string, TradeLinePrefill>()),
+    [correcting],
+  );
+  const lines = (document.data?.lines ?? []).filter(
+    (line) =>
+      line.route === "WAREHOUSE" &&
+      (line.remainingQuantity ?? 0) + (prefill.get(line.id ?? "")?.quantity ?? 0) > 0,
+  );
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
     queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
@@ -210,7 +241,8 @@ function ReceiptForDocument({ documentId }: { documentId: string }) {
 
   const doc = document.data;
   const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
-  if (doc.tradeType === "SALES" || doc.status !== "CONFIRMED" || lines.length === 0) {
+  const open = doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED");
+  if (doc.tradeType === "SALES" || !open || lines.length === 0) {
     return (
       <Alert severity="info">
         {title}은(는) 입고할 품목이 없습니다. 확정된 발주서·선발주의 창고 경유 품목 중 잔량이 남은
@@ -225,6 +257,8 @@ function ReceiptForDocument({ documentId }: { documentId: string }) {
       title={title}
       lines={lines}
       serialManaged={(id) => serialManaged.get(id) ?? false}
+      correcting={correcting}
+      prefill={prefill}
     />
   );
 }
@@ -234,75 +268,93 @@ function ReceiptEntry({
   title,
   lines,
   serialManaged,
+  correcting,
+  prefill,
 }: {
   document: TradeDocument;
   title: string;
   lines: TradeLine[];
   serialManaged: (productId: string | undefined) => boolean;
+  correcting?: StockTransaction;
+  prefill: Map<string, TradeLinePrefill>;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const correction = useCorrectionReason(correcting);
   const form = useForm<ReceiptForm>({
     resolver: zodResolver(receiptSchema),
     defaultValues: {
-      businessDate: today(),
-      referenceNo: "",
-      note: "",
-      lines: lines.map((line) => ({
-        tradeLineId: line.id ?? "",
-        lineNo: line.lineNo ?? 0,
-        product: productLabel(line.product),
-        ordered: line.quantity ?? 0,
-        remaining: line.remainingQuantity ?? 0,
-        serialManaged: serialManaged(line.product?.id),
-        quantity: "",
-        location: null,
-        stockCondition: "INSPECTION",
-        serials: "",
-        closeRemaining: false,
-        closeReason: "",
-      })),
+      businessDate: correcting?.businessDate ?? today(),
+      referenceNo: correcting?.referenceNo ?? "",
+      note: correcting?.note ?? "",
+      lines: lines.map((line) => {
+        const before = prefill.get(line.id ?? "");
+        return {
+          tradeLineId: line.id ?? "",
+          lineNo: line.lineNo ?? 0,
+          product: productLabel(line.product),
+          ordered: line.quantity ?? 0,
+          remaining: (line.remainingQuantity ?? 0) + (before?.quantity ?? 0),
+          serialManaged: serialManaged(line.product?.id),
+          quantity: before ? String(before.quantity) : "",
+          location: before?.location ?? null,
+          stockCondition: (before?.stockCondition ?? "INSPECTION") as Exclude<
+            StockCondition,
+            "IN_REPAIR"
+          >,
+          serials: before?.serials.join("\n") ?? "",
+          closeRemaining: false,
+          closeReason: "",
+        };
+      }),
     },
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const [allLocation, setAllLocation] = useState<Location | null>(null);
 
   const receive = useMutation({
-    mutationFn: async (values: ReceiptForm) =>
-      unwrap(
-        await api.POST("/api/v1/delivery/receipt", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: {
-            businessDate: values.businessDate,
-            tradeDocumentId: document.id!,
-            referenceNo: values.referenceNo.trim() || undefined,
-            note: values.note.trim() || undefined,
-            lines: values.lines
-              .filter((line) => line.quantity.trim() !== "")
-              .map((line) => {
-                const quantity = Number(line.quantity);
-                const serials = serialsOf(line.serials);
-                const close = line.closeRemaining && quantity < line.remaining;
-                return {
-                  tradeLineId: line.tradeLineId,
-                  locationId: line.location!.id!,
-                  stockCondition: line.stockCondition,
-                  quantity,
-                  // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
-                  serials: line.serialManaged
-                    ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
-                    : undefined,
-                  closeRemaining: close || undefined,
-                  closeReason: close ? line.closeReason.trim() : undefined,
-                };
-              }),
-          },
-        }),
-      ),
+    mutationFn: async (values: ReceiptForm) => {
+      const params = { header: { "Idempotency-Key": idempotency.key } };
+      const body = {
+        businessDate: values.businessDate,
+        tradeDocumentId: document.id!,
+        referenceNo: values.referenceNo.trim() || undefined,
+        note: values.note.trim() || undefined,
+        lines: values.lines
+          .filter((line) => line.quantity.trim() !== "")
+          .map((line) => {
+            const quantity = Number(line.quantity);
+            const serials = serialsOf(line.serials);
+            const close = line.closeRemaining && quantity < line.remaining;
+            return {
+              tradeLineId: line.tradeLineId,
+              locationId: line.location!.id!,
+              stockCondition: line.stockCondition,
+              quantity,
+              // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
+              serials: line.serialManaged
+                ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+                : undefined,
+              closeRemaining: close || undefined,
+              closeReason: close ? line.closeReason.trim() : undefined,
+            };
+          }),
+      };
+      if (correcting) {
+        const result = unwrap(
+          await api.POST("/api/v1/delivery/receipt/{transactionId}/correction", {
+            params: { ...params, path: { transactionId: correcting.id! } },
+            body: { ...body, reason: correction.reason },
+          }),
+        );
+        return result?.correction;
+      }
+      return unwrap(await api.POST("/api/v1/delivery/receipt", { params, body }));
+    },
     onSuccess: async (transaction) => {
       idempotency.renew();
-      await afterReceipt(queryClient, document.id!);
+      await (correcting ? afterReversal(queryClient) : afterReceipt(queryClient, document.id!));
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -316,14 +368,20 @@ function ReceiptEntry({
       component="form"
       noValidate
       spacing={2}
-      aria-label="발주 입고"
-      onSubmit={form.handleSubmit((values) => receive.mutate(values))}
+      aria-label={correcting ? "발주 입고 정정" : "발주 입고"}
+      onSubmit={(e) => {
+        const ok = correction.check();
+        void form.handleSubmit((values) => {
+          if (ok) receive.mutate(values);
+        })(e);
+      }}
     >
       <Typography>
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> ·{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
       {receive.isError && <ReceiptError error={receive.error} />}
+      {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
           control={form.control}
@@ -364,7 +422,7 @@ function ReceiptEntry({
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
         <Button type="submit" variant="contained" disabled={receive.isPending}>
-          입고
+          {correcting ? "정정" : "입고"}
         </Button>
       </Box>
     </Stack>

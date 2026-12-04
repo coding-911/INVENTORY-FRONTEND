@@ -29,6 +29,7 @@ import {
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
 import { StockListScreen } from "./screens/inventory/StockListScreen";
+import { CorrectionScreen } from "./screens/inventory/CorrectionScreen";
 import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
 import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
 import { TransferScreen } from "./screens/inventory/TransferScreen";
@@ -157,6 +158,12 @@ export const routes: RouteObject[] = [
       { id: "S-46", path: `${EQUIPMENT_PATH}/:id`, element: <EquipmentDetailScreen /> },
       { id: "S-48", path: TRANSACTIONS_PATH, element: <TransactionListScreen /> },
       { id: "S-49", path: `${TRANSACTIONS_PATH}/:id`, element: <TransactionDetailScreen /> },
+      // 정정 권한은 처리 유형마다 달라(초기 재고는 STOCK_ADJUST) 화면이 처리를 읽고 판단한다.
+      {
+        id: "S-49-correction",
+        path: `${TRANSACTIONS_PATH}/:id/correction`,
+        element: <CorrectionScreen />,
+      },
       {
         id: "S-84",
         path: OPENING_PATH,

@@ -1,0 +1,379 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+
+// S-49 처리 정정: 유형별 입력 화면을 원래 값으로 채워 열고, 정정 사유와 함께 정정 API로 보낸다.
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "park",
+  name: "박창고",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "R", name: "역할" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
+
+const UPS = {
+  id: "0195f0b2-0000-7000-8000-0000000000b1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+  serialManaged: true,
+  isActive: true,
+};
+const CABLE = {
+  id: "0195f0b2-0000-7000-8000-0000000000b2",
+  itemCode: "09990001",
+  productName: "전원 케이블",
+  serialManaged: false,
+  isActive: true,
+};
+const ref = (p: typeof UPS) => ({ id: p.id, itemCode: p.itemCode, productName: p.productName });
+const A01 = {
+  id: "0195f0b2-0000-7000-8000-0000000000c1",
+  locationCode: "A-01",
+  locationName: "1층 선반",
+  locationType: "INTERNAL",
+};
+const B01 = {
+  id: "0195f0b2-0000-7000-8000-0000000000c2",
+  locationCode: "B-01",
+  locationName: "2층 선반",
+  locationType: "INTERNAL",
+};
+const TX = "0195f0b2-0000-7000-8000-0000000000aa";
+const NEW_TX = "0195f0b2-0000-7000-8000-0000000000ab";
+const DOC_ID = "0195f0b2-0000-7000-8000-0000000003d1";
+const TRADE_LINE = "0195f0b2-0000-7000-8000-0000000003e1";
+const E1 = { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001" };
+const E2 = { id: "0195f0b2-0000-7000-8000-00000000e002", serialNo: null };
+
+let lineId = 0;
+const line = (product: typeof UPS, location: typeof A01, delta: number, extra: object = {}) => ({
+  id: `0195f0b2-0000-7000-8000-0000000001${String(++lineId).padStart(2, "0")}`,
+  lineNo: lineId,
+  product: ref(product),
+  itemCodeSnapshot: product.itemCode,
+  productNameSnapshot: product.productName,
+  location,
+  stockCondition: "AVAILABLE",
+  ownerType: "OWN",
+  quantityDelta: delta,
+  ...extra,
+});
+
+const tx = (transactionType: string, lines: object[], extra: object = {}) => ({
+  id: TX,
+  transactionNo: "ST-20261201-000001",
+  transactionType,
+  businessDate: "2026-12-01",
+  status: "POSTED",
+  createdBy: { id: ME.id, name: "박창고" },
+  createdAt: "2026-12-01T01:00:00Z",
+  reversedBy: [],
+  lines,
+  ...extra,
+});
+
+/** 케이블 3개를 A-01 → B-01, UPS SN-001을 A-01 → B-01로 옮긴 처리. */
+const TRANSFER = tx("TRANSFER", [
+  line(CABLE, A01, -3, { pairId: "p1" }),
+  line(CABLE, B01, 3, { pairId: "p1" }),
+  line(UPS, A01, -1, { pairId: "p2", equipment: E1 }),
+  line(UPS, B01, 1, { pairId: "p2", equipment: E1 }),
+]);
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+
+let me: Record<string, unknown> = ME;
+let detail: Record<string, unknown> = TRANSFER;
+let doc: Record<string, unknown> = {};
+let posts: { url: string; body: unknown }[] = [];
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/inventory/stock-transaction/:id", ({ params }) =>
+    ok(params.id === NEW_TX ? { ...detail, id: NEW_TX, relatedTransactionId: TX } : detail),
+  ),
+  http.get("*/api/v1/product/:id", ({ params }) =>
+    ok([UPS, CABLE].find((p) => p.id === params.id)),
+  ),
+  http.get("*/api/v1/product", () => page([UPS, CABLE])),
+  http.get("*/api/v1/warehouse/location", () => page([A01, B01])),
+  http.get("*/api/v1/equipment", () => page([])),
+  http.get("*/api/v1/project/trade-document/:id", () => ok(doc)),
+  http.post("*/api/v1/*/correction", async ({ request }) => {
+    posts.push({ url: new URL(request.url).pathname, body: await request.json() });
+    return ok({ reversal: { id: "r" }, correction: { id: NEW_TX } }, 201);
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  detail = TRANSFER;
+  doc = {};
+  posts = [];
+});
+afterAll(() => server.close());
+
+function open(path = `/stock/transactions/${TX}`) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("S-49 정정 버튼", () => {
+  it("STOCK_OPERATE가 없으면 없고, 있으면 정정 화면으로 간다", async () => {
+    open();
+    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
+  });
+
+  it("초기 재고는 STOCK_ADJUST가 있어야 버튼이 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("OPENING", [line(CABLE, A01, 2)]);
+    open();
+    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
+  });
+
+  it("취소 처리에는 버튼이 없다", async () => {
+    me = withPermissions("STOCK_OPERATE", "STOCK_ADJUST");
+    detail = tx("REVERSAL", [line(CABLE, A01, -2)]);
+    open();
+    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
+  });
+});
+
+describe("S-43 위치 옮기기 정정", () => {
+  it("원래 값으로 채우고, 사유 없이는 보내지 않고, 보내면 새 처리로 간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    const router = open();
+    await ui.click(await screen.findByRole("link", { name: "정정" }));
+
+    const form = await screen.findByRole("form", { name: "위치 옮기기 정정" });
+    const first = within(form).getByRole("group", { name: "1번 줄" });
+    expect(within(first).getByRole("combobox", { name: "제품" })).toHaveValue(
+      "09990001 전원 케이블",
+    );
+    expect(within(first).getByRole("combobox", { name: "출발 위치" })).toHaveValue("A-01 1층 선반");
+    expect(within(first).getByRole("combobox", { name: "도착 위치" })).toHaveValue("B-01 2층 선반");
+    expect(within(first).getByRole("spinbutton", { name: "수량" })).toHaveValue(3);
+    const second = within(form).getByRole("group", { name: "2번 줄" });
+    expect(within(second).getByText("SN-001")).toBeInTheDocument();
+
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+    expect(await within(form).findByText("정정 사유를 넣어 주세요")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "수량 잘못 넣음");
+    await ui.clear(within(first).getByRole("spinbutton", { name: "수량" }));
+    await ui.type(within(first).getByRole("spinbutton", { name: "수량" }), "2");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.url).toBe(`/api/v1/inventory/transfer/${TX}/correction`);
+    expect(posts[0]!.body).toMatchObject({
+      reason: "수량 잘못 넣음",
+      businessDate: "2026-12-01",
+      lines: [
+        {
+          productId: CABLE.id,
+          fromLocationId: A01.id,
+          toLocationId: B01.id,
+          stockCondition: "AVAILABLE",
+          quantity: 2,
+        },
+        { productId: UPS.id, quantity: 1, equipmentIds: [E1.id] },
+      ],
+    });
+  });
+});
+
+describe("S-84 초기 재고 정정", () => {
+  it("STOCK_ADJUST만 있으면 열리고 시리얼을 채운다(모르는 시리얼은 비운다)", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    detail = tx("OPENING", [
+      line(UPS, A01, 1, { equipment: E1 }),
+      line(UPS, A01, 1, { equipment: E2 }),
+    ]);
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+
+    const form = await screen.findByRole("form", { name: "초기 재고 정정" });
+    expect(within(form).getByRole("spinbutton", { name: "수량" })).toHaveValue(2);
+    expect(within(form).getByRole("textbox", { name: /시리얼/ })).toHaveValue("SN-001");
+    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "위치 잘못 넣음");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.url).toBe(`/api/v1/inventory/opening/${TX}/correction`);
+    expect(posts[0]!.body).toMatchObject({
+      reason: "위치 잘못 넣음",
+      businessDate: "2026-12-01",
+      lines: [{ productId: UPS.id, quantity: 2, serials: [{ serialNo: "SN-001" }, {}] }],
+    });
+  });
+
+  it("STOCK_OPERATE만 있으면 정정 화면을 열 수 없다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("OPENING", [line(CABLE, A01, 2)]);
+    open(`/stock/transactions/${TX}/correction`);
+    expect(await screen.findByText("이 처리를 정정할 권한이 없습니다.")).toBeInTheDocument();
+  });
+});
+
+describe("S-41 발주 입고 정정", () => {
+  it("마감·완료된 문서도 되돌린 수량까지 받을 수 있게 열고, 그 이상은 막는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("RECEIPT", [line(CABLE, A01, 3, { tradeLineId: TRADE_LINE })], {
+      source: { type: "TRADE_DOCUMENT", id: DOC_ID },
+      referenceNo: "TS-1",
+    });
+    doc = {
+      id: DOC_ID,
+      tradeType: "PURCHASE",
+      status: "COMPLETED",
+      documentNo: "PO-001",
+      lines: [
+        {
+          id: TRADE_LINE,
+          lineNo: 1,
+          product: ref(CABLE),
+          route: "WAREHOUSE",
+          quantity: 5,
+          remainingQuantity: 0,
+        },
+      ],
+    };
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+
+    const form = await screen.findByRole("form", { name: "발주 입고 정정" });
+    const item = within(form).getByRole("group", { name: "1번 품목" });
+    expect(within(item).getByText("3")).toBeInTheDocument(); // 잔량 = 되돌린 수량
+    const quantity = within(item).getByRole("spinbutton", { name: "받은 수량" });
+    expect(quantity).toHaveValue(3);
+    expect(within(form).getByRole("textbox", { name: "거래명세서 번호" })).toHaveValue("TS-1");
+
+    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "수량 잘못 넣음");
+    await ui.clear(quantity);
+    await ui.type(quantity, "4");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+    expect(await within(item).findByText("잔량(3)보다 많습니다")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.url).toBe(`/api/v1/delivery/receipt/${TX}/correction`);
+    expect(posts[0]!.body).toMatchObject({
+      reason: "수량 잘못 넣음",
+      tradeDocumentId: DOC_ID,
+      referenceNo: "TS-1",
+      lines: [{ tradeLineId: TRADE_LINE, locationId: A01.id, quantity: 2 }],
+    });
+  });
+});
+
+describe("S-60 창고 출고 정정", () => {
+  it("내보낸 장비를 채우고 정정 API로 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("ISSUE", [line(UPS, A01, -1, { tradeLineId: TRADE_LINE, equipment: E1 })], {
+      source: { type: "TRADE_DOCUMENT", id: DOC_ID },
+    });
+    doc = {
+      id: DOC_ID,
+      tradeType: "SALES",
+      status: "COMPLETED",
+      documentNo: "SO-001",
+      lines: [
+        {
+          id: TRADE_LINE,
+          lineNo: 1,
+          product: ref(UPS),
+          route: "WAREHOUSE",
+          quantity: 1,
+          remainingQuantity: 0,
+        },
+      ],
+    };
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+
+    const form = await screen.findByRole("form", { name: "창고 출고 정정" });
+    expect(within(form).getByText("SN-001")).toBeInTheDocument();
+    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "날짜 잘못 넣음");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.url).toBe(`/api/v1/delivery/issue/${TX}/correction`);
+    expect(posts[0]!.body).toMatchObject({
+      reason: "날짜 잘못 넣음",
+      tradeDocumentId: DOC_ID,
+      lines: [{ tradeLineId: TRADE_LINE, locationId: A01.id, quantity: 1, equipmentIds: [E1.id] }],
+    });
+  });
+});
+
+describe("S-44 검수 판정 정정", () => {
+  it("원래 판정으로 채운 대화상자를 열고 정정 API로 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("INSPECTION_RESULT", [
+      line(CABLE, A01, -4, { pairId: "p1", stockCondition: "INSPECTION" }),
+      line(CABLE, A01, 4, { pairId: "p1", stockCondition: "DEFECTIVE" }),
+    ]);
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/원래 판정: 검수 대기 → 불량 4개/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("spinbutton", { name: "수량" })).toHaveValue(4);
+    await ui.click(within(dialog).getByRole("combobox", { name: "판정" }));
+    await ui.click(await screen.findByRole("option", { name: "정상" }));
+    await ui.type(within(dialog).getByRole("textbox", { name: /정정 사유/ }), "판정 잘못 넣음");
+    await ui.click(within(dialog).getByRole("button", { name: "정정" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.url).toBe(`/api/v1/inventory/inspection-result/${TX}/correction`);
+    expect(posts[0]!.body).toMatchObject({
+      reason: "판정 잘못 넣음",
+      lines: [
+        {
+          productId: CABLE.id,
+          locationId: A01.id,
+          fromCondition: "INSPECTION",
+          toCondition: "AVAILABLE",
+          quantity: 4,
+        },
+      ],
+    });
+  });
+});
