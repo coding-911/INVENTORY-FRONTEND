@@ -46,6 +46,8 @@ const lineSchema = z
     stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
     quantity: z.string(),
     equipment: z.custom<Equipment[]>(),
+    /** 정정하는 옮기기의 원래 장비(고르기 목록에 항상 보인다). */
+    original: z.custom<Equipment[]>(),
   })
   .superRefine((line, ctx) => {
     if (!line.product)
@@ -81,6 +83,7 @@ const EMPTY_LINE: LineForm = {
   stockCondition: "AVAILABLE",
   quantity: "1",
   equipment: [],
+  original: [],
 };
 
 /** 정정이면 원래 처리의 남은 줄로 폼을 채운다. 제품 고르기 값은 제품 상세에서 받는다. */
@@ -99,6 +102,7 @@ function defaultsOf(
       stockCondition: line.stockCondition as Exclude<StockCondition, "IN_REPAIR">,
       quantity: String(line.quantity),
       equipment: line.equipment,
+      original: line.equipment,
     })),
   };
 }
@@ -244,8 +248,12 @@ function TransferLineFields({
   const product = form.watch(`lines.${index}.product`);
   const from = form.watch(`lines.${index}.from`);
   const condition = form.watch(`lines.${index}.stockCondition`);
-  // 제품·출발 위치·상태가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다.
-  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
+  const original = form.watch(`lines.${index}.original`);
+  // 제품·출발 위치·상태가 바뀌면 골라 둔 장비(원래 장비도)는 그 재고에 없으니 비운다.
+  const clearEquipment = () => {
+    form.setValue(`lines.${index}.equipment`, []);
+    form.setValue(`lines.${index}.original`, []);
+  };
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
@@ -332,6 +340,7 @@ function TransferLineFields({
               <Box>
                 <EquipmentPicker
                   label="옮길 장비"
+                  original={original}
                   productId={product.id}
                   locationId={from?.id}
                   stockCondition={condition}

@@ -311,6 +311,7 @@ export function InspectionDialog({
               <Box>
                 <EquipmentPicker
                   label="판정할 장비"
+                  original={prefill?.equipment}
                   productId={stock.product?.id}
                   locationId={stock.location?.id}
                   stockCondition={from}

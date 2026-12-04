@@ -8,7 +8,9 @@ type Line = { id: string };
 // 같은 시리얼 A는 원래 장비를 이어 쓰고, 빠진 B만 입고 취소된다. 재고 원장은 지울 수 없어 데이터가 남는다.
 test("S-49 발주 입고 정정", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
-  const [kept, dropped, added] = ["A", "B", "C"].map((s) => `E2E-CR${s}-${tag}`);
+  const kept = `E2E-CRA-${tag}`;
+  const dropped = `E2E-CRB-${tag}`;
+  const added = `E2E-CRC-${tag}`;
   const today = new Date().toISOString().slice(0, 10);
 
   await login(page);

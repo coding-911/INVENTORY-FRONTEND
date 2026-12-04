@@ -208,6 +208,24 @@ describe("S-43 위치 옮기기 정정", () => {
   });
 });
 
+describe("정정의 장비 고르기", () => {
+  it("원래 장비는 지금 그 자리에 없어도 목록에 있어 뺐다가 다시 고를 수 있다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    open(`/stock/transactions/${TX}/correction`);
+
+    const form = await screen.findByRole("form", { name: "위치 옮기기 정정" });
+    const second = within(form).getByRole("group", { name: "2번 줄" });
+    await ui.click(within(second).getByTestId("CancelIcon"));
+    expect(within(second).queryByText("SN-001")).not.toBeInTheDocument();
+
+    await ui.click(within(second).getByRole("combobox", { name: "옮길 장비" }));
+    await ui.click(await screen.findByRole("option", { name: "SN-001" }));
+    expect(within(second).getByText("SN-001")).toBeInTheDocument();
+    expect(within(second).getByText("1대")).toBeInTheDocument();
+  });
+});
+
 describe("S-84 초기 재고 정정", () => {
   it("STOCK_ADJUST만 있으면 열리고 시리얼을 채운다(모르는 시리얼은 비운다)", async () => {
     me = withPermissions("STOCK_ADJUST");

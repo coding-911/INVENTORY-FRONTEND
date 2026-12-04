@@ -64,6 +64,8 @@ const lineSchema = z
     quantity: z.string(),
     location: z.custom<Location | null>(),
     equipment: z.custom<Equipment[]>(),
+    /** 정정하는 출고의 원래 장비(고르기 목록에 항상 보인다). */
+    original: z.custom<Equipment[]>(),
   })
   .superRefine((line, ctx) => {
     // 시리얼 제품은 고른 장비 수가 수량이다.
@@ -316,6 +318,7 @@ function IssueEntry({
           quantity: before && !serial ? String(before.quantity) : "",
           location: before?.location ?? null,
           equipment: before?.equipment ?? [],
+          original: before?.equipment ?? [],
         };
       }),
     },
@@ -425,6 +428,7 @@ function IssueEntry({
             fields.fields.forEach((_, i) => {
               form.setValue(`lines.${i}.location`, next);
               form.setValue(`lines.${i}.equipment`, []);
+              form.setValue(`lines.${i}.original`, []);
             });
           }}
         />
@@ -474,8 +478,9 @@ function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; inde
               value={field.value}
               onChange={(next) => {
                 field.onChange(next);
-                // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다.
+                // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다(원래 장비도 그 위치 것이다).
                 form.setValue(`lines.${index}.equipment`, []);
+                form.setValue(`lines.${index}.original`, []);
               }}
               error={!!fieldState.error}
               helperText={fieldState.error?.message}
@@ -490,6 +495,7 @@ function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; inde
               <Box>
                 <EquipmentPicker
                   label="내보낼 장비"
+                  original={values.original}
                   productId={values.productId}
                   locationId={values.location?.id}
                   stockCondition="AVAILABLE"
