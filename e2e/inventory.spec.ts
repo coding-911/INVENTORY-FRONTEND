@@ -1,33 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { call, pick } from "./helpers";
 import { login } from "./login";
-
-/** 화면 밖 준비 데이터(품목군·제품·창고·위치)는 API로 만든다. 로그인한 세션과 CSRF 토큰을 쓴다. */
-async function post(page: Page, path: string, body: unknown): Promise<{ id: string }> {
-  return page.evaluate(
-    async ({ path, body }) => {
-      const token = decodeURIComponent(
-        document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "",
-      );
-      const res = await fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": token },
-        body: JSON.stringify(body),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(`${path} ${res.status} ${JSON.stringify(json)}`);
-      return json.data;
-    },
-    { path, body },
-  );
-}
-
-async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: string, text: string) {
-  await scope.getByRole("combobox", { name: label }).fill(text);
-  await page
-    .getByRole("option", { name: new RegExp(text) })
-    .first()
-    .click();
-}
 
 // S-84 → S-43 → S-48·S-49 → S-45·S-46 → S-40 스모크. 기준일이 없으면 정하고, 시리얼 제품 2대를
 // 초기 재고로 넣은 뒤 1대를 다른 위치로 옮긴다. 재고 원장은 지울 수 없어 만든 데이터가 남는다
@@ -38,22 +11,22 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   const serial = `E2E-SN-${tag}`;
 
   await login(page);
-  const category = await post(page, "/api/v1/product/category", {
+  const category = await call(page, "POST", "/api/v1/product/category", {
     code: `E2E${tag}`,
     name: `E2E 품목군 ${tag}`,
   });
-  await post(page, "/api/v1/product", {
+  await call(page, "POST", "/api/v1/product", {
     categoryId: category.id,
     itemCode,
     productName: `E2E UPS ${tag}`,
     serialManaged: true,
   });
-  const warehouse = await post(page, "/api/v1/warehouse", {
+  const warehouse = await call(page, "POST", "/api/v1/warehouse", {
     warehouseCode: `E2E-W${tag}`,
     warehouseName: `E2E 창고 ${tag}`,
   });
   for (const code of ["A", "B"]) {
-    await post(page, "/api/v1/warehouse/location", {
+    await call(page, "POST", "/api/v1/warehouse/location", {
       warehouseId: warehouse.id,
       locationCode: `E2E-${code}${tag}`,
       locationName: `E2E 선반 ${code}`,

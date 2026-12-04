@@ -40,6 +40,7 @@ import {
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
   INSPECTION_PATH,
+  ISSUE_PATH,
   RECEIPT_PATH,
   useStockList,
   type StockBalance,
@@ -149,6 +150,9 @@ export function StockListScreen() {
           </Button>
           <Button variant="contained" component={Link} to={RECEIPT_PATH}>
             발주 입고
+          </Button>
+          <Button variant="contained" component={Link} to={ISSUE_PATH}>
+            창고 출고
           </Button>
         </Can>
       </Stack>

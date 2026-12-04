@@ -24,6 +24,7 @@ export type StockGrouping = NonNullable<StockQuery["groupBy"]>;
  */
 export const STOCK_PATH = "/stock";
 export const RECEIPT_PATH = "/stock/receipt";
+export const ISSUE_PATH = "/stock/issue";
 export const TRANSFER_PATH = "/stock/transfer";
 export const INSPECTION_PATH = "/stock/inspection";
 export const TRANSACTIONS_PATH = "/stock/transactions";

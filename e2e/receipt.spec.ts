@@ -1,42 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { call, pick } from "./helpers";
 import { login } from "./login";
-
-/** 화면 밖 준비 데이터는 API로 만든다. 로그인한 세션과 CSRF 토큰을 쓴다. */
-async function call(
-  page: Page,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<Record<string, unknown> & { id: string }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const token = decodeURIComponent(
-        document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "",
-      );
-      const res = await fetch(path, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          "X-XSRF-TOKEN": token,
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(`${path} ${res.status} ${JSON.stringify(json)}`);
-      return json.data;
-    },
-    { method, path, body },
-  );
-}
-
-async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: string, text: string) {
-  await scope.getByRole("combobox", { name: label }).fill(text);
-  await page
-    .getByRole("option", { name: new RegExp(text) })
-    .first()
-    .click();
-}
 
 const dayBefore = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);

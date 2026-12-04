@@ -36,6 +36,22 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/delivery/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issueIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery/receipt": {
         parameters: {
             query?: never;
@@ -752,6 +768,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseIssueResponse: {
+            code?: string;
+            data?: components["schemas"]["IssueResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseListCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"][];
@@ -1077,6 +1101,38 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        DeliveryLineResponse: {
+            equipment?: components["schemas"]["EquipmentRef"];
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            returnedQuantity?: number;
+            salesLine?: components["schemas"]["SalesLineRef"];
+        };
+        DeliveryResponse: {
+            customer?: components["schemas"]["PartnerRef"];
+            /** Format: date */
+            deliveryDate?: string;
+            deliveryNo?: string;
+            /** Format: uuid */
+            id?: string;
+            lines?: components["schemas"]["DeliveryLineResponse"][];
+            note?: string;
+            place?: string;
+            project?: components["schemas"]["ProjectRef"];
+            /** @enum {string} */
+            route?: "WAREHOUSE" | "DIRECT";
+            salesDocument?: components["schemas"]["SalesDocumentRef"];
+            /** @enum {string} */
+            status?: "DRAFT" | "POSTED" | "CANCELLED";
+            /** Format: uuid */
+            transactionId?: string;
+        };
         EquipmentEventResponse: {
             /** Format: date */
             businessDate?: string;
@@ -1163,6 +1219,33 @@ export interface components {
             businessDate: string;
             lines: components["schemas"]["InspectionLine"][];
             note?: string;
+        };
+        IssueLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: int32 */
+            quantity: number;
+            /** Format: uuid */
+            tradeLineId: string;
+        };
+        IssueRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["IssueLine"][];
+            note?: string;
+            place?: string;
+            referenceNo?: string;
+            /** Format: uuid */
+            tradeDocumentId: string;
+        };
+        IssueResponse: {
+            delivery?: components["schemas"]["DeliveryResponse"];
+            transaction?: components["schemas"]["StockTransactionResponse"];
         };
         LedgerLineResponse: {
             equipment?: components["schemas"]["EquipmentRef"];
@@ -1662,6 +1745,17 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        SalesDocumentRef: {
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+        };
+        SalesLineRef: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+        };
         SourceRef: {
             /** Format: uuid */
             id?: string;
@@ -2024,6 +2118,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCurrencyResponse"];
+                };
+            };
+        };
+    };
+    issueIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseIssueResponse"];
                 };
             };
         };

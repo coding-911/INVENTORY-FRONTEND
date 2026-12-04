@@ -1,33 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { call, pick } from "./helpers";
 import { login } from "./login";
-
-/** 화면 밖 준비 데이터(품목군·제품·공급사)는 API로 만든다. 로그인한 세션과 CSRF 토큰을 쓴다. */
-async function post(page: Page, path: string, body: unknown): Promise<{ id: string }> {
-  return page.evaluate(
-    async ({ path, body }) => {
-      const token = decodeURIComponent(
-        document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? "",
-      );
-      const res = await fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": token },
-        body: JSON.stringify(body),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(`${path} ${res.status} ${JSON.stringify(json)}`);
-      return json.data;
-    },
-    { path, body },
-  );
-}
-
-async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: string, text: string) {
-  await scope.getByRole("combobox", { name: label }).fill(text);
-  await page
-    .getByRole("option", { name: new RegExp(text) })
-    .first()
-    .click();
-}
 
 // S-30 → S-31 → S-33 → S-34 → S-32 스모크: 프로젝트 만들기 → 발주서 등록(품목 함께) → 확정 →
 // 확정 문서 수량 늘리기 → 문서 삭제 → 프로젝트 취소. 지운 문서가 남아 프로젝트는 지울 수 없어 취소하고,
@@ -39,17 +12,17 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   const documentNo = `PO-${tag}`;
 
   await login(page);
-  const category = await post(page, "/api/v1/product/category", {
+  const category = await call(page, "POST", "/api/v1/product/category", {
     code: `E2P${tag}`,
     name: `E2E 품목군 ${tag}`,
   });
-  await post(page, "/api/v1/product", {
+  await call(page, "POST", "/api/v1/product", {
     categoryId: category.id,
     itemCode: `E2P${tag}`,
     productName: `E2E PDU ${tag}`,
     serialManaged: false,
   });
-  await post(page, "/api/v1/partner", { partnerName: supplierName, roles: ["SUPPLIER"] });
+  await call(page, "POST", "/api/v1/partner", { partnerName: supplierName, roles: ["SUPPLIER"] });
 
   await page.getByRole("link", { name: "프로젝트", exact: true }).click();
   await page.getByRole("button", { name: "프로젝트 만들기" }).click();
