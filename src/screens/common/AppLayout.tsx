@@ -6,7 +6,7 @@ import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
 import { CURRENCIES_PATH } from "../cost/currencies";
-import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
@@ -78,6 +78,9 @@ export function AppLayout() {
           <Can need="STOCK_ADJUST">
             <Button color="inherit" component={Link} to={OPENING_PATH}>
               초기 재고
+            </Button>
+            <Button color="inherit" component={Link} to={PRE_CUTOVER_PATH}>
+              기준일 전 납품 장비
             </Button>
           </Can>
           <Can need="USER_MANAGE">

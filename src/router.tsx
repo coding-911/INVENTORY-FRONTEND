@@ -12,15 +12,20 @@ import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
 import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
 import { PARTNER_NEW_PATH, PARTNERS_PATH } from "./screens/partner/partners";
 import { EquipmentDetailScreen } from "./screens/equipment/EquipmentDetailScreen";
-import { EQUIPMENT_PATH } from "./screens/equipment/equipment";
+import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "./screens/equipment/equipment";
 import { EquipmentListScreen } from "./screens/equipment/EquipmentListScreen";
+import { PreCutoverScreen } from "./screens/equipment/PreCutoverScreen";
+import { InspectionScreen } from "./screens/inventory/InspectionScreen";
 import {
+  INSPECTION_PATH,
   OPENING_PATH,
+  RECEIPT_PATH,
   STOCK_PATH,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
 } from "./screens/inventory/inventory";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
+import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
 import { StockListScreen } from "./screens/inventory/StockListScreen";
 import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
 import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
@@ -111,11 +116,29 @@ export const routes: RouteObject[] = [
       { id: "S-34", path: `${TRADE_DOCUMENTS_PATH}/:id`, element: <TradeDocumentDetailScreen /> },
       { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
       {
+        id: "S-41",
+        path: RECEIPT_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <ReceiptScreen />
+          </Can>
+        ),
+      },
+      {
         id: "S-43",
         path: TRANSFER_PATH,
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <TransferScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-44",
+        path: INSPECTION_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <InspectionScreen />
           </Can>
         ),
       },
@@ -129,6 +152,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_ADJUST" otherwise={noPermission}>
             <OpeningScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-85",
+        path: PRE_CUTOVER_PATH,
+        element: (
+          <Can need="STOCK_ADJUST" otherwise={noPermission}>
+            <PreCutoverScreen />
           </Can>
         ),
       },

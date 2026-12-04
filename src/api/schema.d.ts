@@ -36,6 +36,22 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/delivery/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receiptReceive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/equipment": {
         parameters: {
             query?: never;
@@ -46,6 +62,22 @@ export interface paths {
         get: operations["equipmentList"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment/pre-cutover-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["equipmentRegisterPreCutover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -65,7 +97,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["equipmentUpdate"];
         trace?: never;
     };
     "/api/v1/inventory/cutover": {
@@ -82,6 +114,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["cutoverSet"];
+        trace?: never;
+    };
+    "/api/v1/inventory/inspection-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockInspectionResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/inventory/opening": {
@@ -720,6 +768,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseListEquipmentResponse: {
+            code?: string;
+            data?: components["schemas"]["EquipmentResponse"][];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseListPermissionResponse: {
             code?: string;
             data?: components["schemas"]["PermissionResponse"][];
@@ -1056,6 +1112,7 @@ export interface components {
             id?: string;
             /** Format: date */
             lastEventDate?: string;
+            note?: string;
             /** @enum {string} */
             originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY";
             ownerPartner?: components["schemas"]["PartnerRef"];
@@ -1075,6 +1132,37 @@ export interface components {
             /** Format: int32 */
             version?: number;
             warranty?: components["schemas"]["WarrantySummary"];
+        };
+        EquipmentUpdateRequest: {
+            note?: string;
+            reason?: string;
+            serialNo?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        InspectionLine: {
+            equipmentIds?: string[];
+            /** @enum {string} */
+            fromCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            reason?: string;
+            /** @enum {string} */
+            toCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
+        InspectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["InspectionLine"][];
+            note?: string;
         };
         LedgerLineResponse: {
             equipment?: components["schemas"]["EquipmentRef"];
@@ -1365,6 +1453,23 @@ export interface components {
             description?: string;
             name?: string;
         };
+        PreCutoverDeliveryItem: {
+            /** Format: date */
+            deliveredDate: string;
+            /** Format: uuid */
+            deliveredPartnerId: string;
+            note?: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            salesDocumentId?: string;
+            serialNo?: string;
+        };
+        PreCutoverDeliveryRequest: {
+            items: components["schemas"]["PreCutoverDeliveryItem"][];
+        };
         ProductChangeResponse: {
             /** Format: date-time */
             changedAt?: string;
@@ -1488,6 +1593,31 @@ export interface components {
             status?: "ACTIVE" | "COMPLETED" | "CANCELLED";
             /** Format: int32 */
             version: number;
+        };
+        ReceiptLine: {
+            closeReason?: string;
+            closeRemaining?: boolean;
+            /** Format: uuid */
+            locationId: string;
+            /** Format: int32 */
+            quantity: number;
+            serials?: components["schemas"]["ReceiptSerial"][];
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            tradeLineId: string;
+        };
+        ReceiptRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["ReceiptLine"][];
+            note?: string;
+            referenceNo?: string;
+            /** Format: uuid */
+            tradeDocumentId: string;
+        };
+        ReceiptSerial: {
+            serialNo?: string;
         };
         ReversedBy: {
             /** Format: int32 */
@@ -1898,6 +2028,32 @@ export interface operations {
             };
         };
     };
+    receiptReceive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
     equipmentList: {
         parameters: {
             query?: {
@@ -1933,6 +2089,32 @@ export interface operations {
             };
         };
     };
+    equipmentRegisterPreCutover: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreCutoverDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListEquipmentResponse"];
+                };
+            };
+        };
+    };
     equipmentGet: {
         parameters: {
             query?: never;
@@ -1943,6 +2125,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEquipmentResponse"];
+                };
+            };
+        };
+    };
+    equipmentUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipmentUpdateRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -1995,6 +2203,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCutoverResponse"];
+                };
+            };
+        };
+    };
+    stockInspectionResult: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };

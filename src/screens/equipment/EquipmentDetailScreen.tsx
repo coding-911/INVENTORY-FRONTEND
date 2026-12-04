@@ -12,20 +12,30 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { errorMessage } from "../../api/errors";
+import { Can } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
-import { ownerLabel, TRANSACTIONS_PATH, transactionTypeLabel } from "../inventory/inventory";
-import { EQUIPMENT_PATH, equipmentStatusLabel, serialLabel, useEquipment } from "./equipment";
+import { ownerLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { EquipmentEditDialog } from "./EquipmentEditDialog";
+import {
+  EQUIPMENT_PATH,
+  equipmentStatusLabel,
+  eventLabel,
+  serialLabel,
+  useEquipment,
+} from "./equipment";
 
 /**
- * S-46 장비 상세. 장비 한 대의 위치·상태·소유와 이력을 본다. 이력은 처리 날짜순이다. 시리얼·메모
- * 수정, 현장 수리, 보증은 뒤 묶음에서 더한다.
+ * S-46 장비 상세. 장비 한 대의 위치·상태·소유·메모와 이력을 보고, 시리얼·메모를 고친다. 이력은 처리
+ * 날짜순이다. 현장 수리, 보증은 뒤 묶음에서 더한다.
  */
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
   const equipment = useEquipment(id);
   const e = equipment.data;
+  const [editing, setEditing] = useState(false);
 
   return (
     <Box>
@@ -43,6 +53,11 @@ export function EquipmentDetailScreen() {
             <Button component={Link} to={`${TRANSACTIONS_PATH}?view=line&equipmentId=${e.id}`}>
               처리 이력 보기
             </Button>
+            <Can need="STOCK_OPERATE">
+              <Button variant="outlined" onClick={() => setEditing(true)}>
+                시리얼·메모 수정
+              </Button>
+            </Can>
           </Stack>
           <Stack direction="row" spacing={4} sx={{ mb: 3, flexWrap: "wrap" }}>
             <Typography>
@@ -62,6 +77,13 @@ export function EquipmentDetailScreen() {
             {e.project && <Typography>프로젝트: {e.project.projectName}</Typography>}
             <Typography>마지막 처리일: {e.lastEventDate}</Typography>
           </Stack>
+          {e.note && <Typography sx={{ mb: 3, whiteSpace: "pre-wrap" }}>메모: {e.note}</Typography>}
+          <EquipmentEditDialog
+            key={e.version}
+            open={editing}
+            equipment={e}
+            onClose={() => setEditing(false)}
+          />
 
           <Typography variant="h6" component="h2" gutterBottom>
             이력
@@ -74,6 +96,7 @@ export function EquipmentDetailScreen() {
                   <TableCell>내용</TableCell>
                   <TableCell>상태</TableCell>
                   <TableCell>위치</TableCell>
+                  <TableCell>바뀐 값</TableCell>
                   <TableCell>메모</TableCell>
                   <TableCell>처리한 사람</TableCell>
                   <TableCell>처리한 때</TableCell>
@@ -83,7 +106,7 @@ export function EquipmentDetailScreen() {
                 {e.events?.map((event) => (
                   <TableRow key={event.id}>
                     <TableCell>{event.businessDate}</TableCell>
-                    <TableCell>{transactionTypeLabel(event.eventType)}</TableCell>
+                    <TableCell>{eventLabel(event.eventType)}</TableCell>
                     <TableCell>
                       {event.fromStatus && `${equipmentStatusLabel(event.fromStatus)} → `}
                       {equipmentStatusLabel(event.toStatus)}
@@ -91,6 +114,10 @@ export function EquipmentDetailScreen() {
                     <TableCell>
                       {event.fromLocation && `${event.fromLocation.locationCode} → `}
                       {event.toLocation?.locationCode}
+                    </TableCell>
+                    <TableCell>
+                      {(event.oldValue || event.newValue) &&
+                        `${event.oldValue ?? "(없음)"} → ${event.newValue ?? "(없음)"}`}
                     </TableCell>
                     <TableCell>{event.note ?? ""}</TableCell>
                     <TableCell>{event.createdBy?.name}</TableCell>

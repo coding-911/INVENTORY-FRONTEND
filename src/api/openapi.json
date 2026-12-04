@@ -97,6 +97,43 @@
         "tags" : [ "currency-controller" ]
       }
     },
+    "/api/v1/delivery/receipt" : {
+      "post" : {
+        "operationId" : "receiptReceive",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReceiptRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "receipt-controller" ]
+      }
+    },
     "/api/v1/equipment" : {
       "get" : {
         "operationId" : "equipmentList",
@@ -213,6 +250,43 @@
         "tags" : [ "equipment-controller" ]
       }
     },
+    "/api/v1/equipment/pre-cutover-delivery" : {
+      "post" : {
+        "operationId" : "equipmentRegisterPreCutover",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreCutoverDeliveryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListEquipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "equipment-controller" ]
+      }
+    },
     "/api/v1/equipment/{id}" : {
       "get" : {
         "operationId" : "equipmentGet",
@@ -225,6 +299,41 @@
             "format" : "uuid"
           }
         } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEquipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "equipment-controller" ]
+      },
+      "patch" : {
+        "operationId" : "equipmentUpdate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EquipmentUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -282,6 +391,43 @@
           }
         },
         "tags" : [ "cutover-controller" ]
+      }
+    },
+    "/api/v1/inventory/inspection-result" : {
+      "post" : {
+        "operationId" : "stockInspectionResult",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InspectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-controller" ]
       }
     },
     "/api/v1/inventory/opening" : {
@@ -3111,6 +3257,33 @@
           }
         }
       },
+      "ApiResponseListEquipmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EquipmentResponse"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseListPermissionResponse" : {
         "type" : "object",
         "properties" : {
@@ -4109,6 +4282,9 @@
             "type" : "string",
             "format" : "date"
           },
+          "note" : {
+            "type" : "string"
+          },
           "originType" : {
             "type" : "string",
             "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY" ]
@@ -4153,6 +4329,92 @@
             "$ref" : "#/components/schemas/WarrantySummary"
           }
         }
+      },
+      "EquipmentUpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "InspectionLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "toCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        },
+        "required" : [ "fromCondition", "locationId", "productId", "quantity", "toCondition" ]
+      },
+      "InspectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InspectionLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "businessDate", "lines" ]
       },
       "LedgerLineResponse" : {
         "type" : "object",
@@ -4964,6 +5226,53 @@
           }
         }
       },
+      "PreCutoverDeliveryItem" : {
+        "type" : "object",
+        "properties" : {
+          "deliveredDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "deliveredPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "salesDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "deliveredDate", "deliveredPartnerId", "productId", "projectId" ]
+      },
+      "PreCutoverDeliveryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PreCutoverDeliveryItem"
+            },
+            "minItems" : 1
+          }
+        },
+        "required" : [ "items" ]
+      },
       "ProductChangeResponse" : {
         "type" : "object",
         "properties" : {
@@ -5314,6 +5623,80 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "ReceiptLine" : {
+        "type" : "object",
+        "properties" : {
+          "closeReason" : {
+            "type" : "string"
+          },
+          "closeRemaining" : {
+            "type" : "boolean"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptSerial"
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "locationId", "quantity", "tradeLineId" ]
+      },
+      "ReceiptRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "referenceNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "tradeDocumentId" ]
+      },
+      "ReceiptSerial" : {
+        "type" : "object",
+        "properties" : {
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        }
       },
       "ReversedBy" : {
         "type" : "object",

@@ -1,0 +1,285 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+
+// S-46 장비 시리얼·메모 수정, S-85 기준일 전 납품 장비 등록.
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김조회",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "VIEWER", name: "조회" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
+
+const UPS = {
+  id: "0195f0b2-0000-7000-8000-0000000000b1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+  serialManaged: true,
+  isActive: true,
+};
+const CABLE = {
+  ...UPS,
+  id: "0195f0b2-0000-7000-8000-0000000000b2",
+  itemCode: "0999",
+  productName: "케이블",
+  serialManaged: false,
+};
+// 단종돼 사용 중지된 모델. 지난 납품이라 S-85에서는 고를 수 있다.
+const OLD_UPS = {
+  ...UPS,
+  id: "0195f0b2-0000-7000-8000-0000000000b3",
+  itemCode: "GXT5-3K",
+  productName: "단종 UPS",
+  isActive: false,
+};
+const CUSTOMER = {
+  id: "0195f0b2-0000-7000-8000-0000000000d1",
+  partnerName: "서울병원",
+  roles: ["CUSTOMER"],
+  isActive: true,
+};
+const PROJECT = {
+  id: "0195f0b2-0000-7000-8000-0000000000e9",
+  projectCode: "P-1",
+  projectName: "서울 병원",
+  status: "COMPLETED",
+};
+const SALES = {
+  id: "0195f0b2-0000-7000-8000-0000000003d9",
+  tradeType: "SALES",
+  documentNo: "SO-7",
+  documentDate: "2025-10-01",
+};
+const EQUIPMENT = {
+  id: "0195f0b2-0000-7000-8000-00000000e001",
+  serialNo: "SN-001",
+  serialStatus: "CONFIRMED",
+  product: { id: UPS.id, itemCode: UPS.itemCode, productName: UPS.productName },
+  status: "IN_STOCK",
+  ownerType: "OWN",
+  lastEventDate: "2026-12-01",
+  note: "외관 긁힘",
+  version: 3,
+  events: [
+    {
+      id: "0195f0b2-0000-7000-8000-0000000002a1",
+      eventType: "SERIAL_CORRECTED",
+      businessDate: "2026-12-02",
+      oldValue: "SN-000",
+      newValue: "SN-001",
+      note: "오타",
+      createdBy: { id: ME.id, name: "박창고" },
+      createdAt: "2026-12-02T01:00:00Z",
+    },
+  ],
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+  HttpResponse.json({ status, code, message, data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+
+let me: Record<string, unknown> = ME;
+let equipment: Record<string, unknown> = EQUIPMENT;
+let cutover: Record<string, unknown> = { cutoverDate: "2026-01-01", locked: false, version: 1 };
+let requests: { body: unknown; key: string | null }[] = [];
+let urls: URL[] = [];
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/equipment/:id", () => ok(equipment)),
+  http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
+  http.get("*/api/v1/product", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([UPS, CABLE, OLD_UPS]);
+  }),
+  http.get("*/api/v1/partner", () => page([CUSTOMER])),
+  http.get("*/api/v1/project", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([PROJECT]);
+  }),
+  http.get("*/api/v1/project/trade-document", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([SALES]);
+  }),
+);
+
+function capture(method: "post" | "patch", path: string, respond: () => Response) {
+  server.use(
+    http[method](path, async ({ request }) => {
+      requests.push({ body: await request.json(), key: request.headers.get("Idempotency-Key") });
+      return respond();
+    }),
+  );
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  equipment = EQUIPMENT;
+  cutover = { cutoverDate: "2026-01-01", locked: false, version: 1 };
+  requests = [];
+  urls = [];
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+async function pick(
+  ui: ReturnType<typeof userEvent.setup>,
+  box: HTMLElement,
+  label: string,
+  option: RegExp,
+) {
+  await ui.click(within(box).getByRole("combobox", { name: label }));
+  await ui.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("S-46 장비 시리얼·메모 수정", () => {
+  it("메모와 바뀐 값 이력을 보이고, STOCK_OPERATE가 없으면 수정 버튼이 없다", async () => {
+    open(`/equipment/${EQUIPMENT.id}`);
+    expect(await screen.findByText("메모: 외관 긁힘")).toBeInTheDocument();
+    const history = screen.getByRole("table", { name: "장비 이력" });
+    expect(within(history).getByText("시리얼 수정")).toBeInTheDocument();
+    expect(within(history).getByText("SN-000 → SN-001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "시리얼·메모 수정" })).not.toBeInTheDocument();
+  });
+
+  it("확인된 시리얼을 바꾸려면 사유가 필요하고 version과 함께 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("patch", "*/api/v1/equipment/:id", () => ok(equipment));
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("확인된 시리얼을 바꾸면 확인 요청이 생깁니다"),
+    ).toBeInTheDocument();
+    const serial = within(dialog).getByLabelText("시리얼");
+    await ui.clear(serial);
+    await ui.type(serial, "SN-002");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText("시리얼을 바꾸는 사유를 넣어 주세요"),
+    ).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+
+    await ui.type(within(dialog).getByLabelText("바꾸는 사유"), "라벨 오기");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]!.body).toEqual({ serialNo: "SN-002", reason: "라벨 오기", version: 3 });
+  });
+
+  it("미확인 시리얼은 사유 없이 채우고, 메모만 지울 수도 있다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    equipment = { ...EQUIPMENT, serialNo: null, serialStatus: "UNKNOWN" };
+    capture("patch", "*/api/v1/equipment/:id", () => ok(equipment));
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("시리얼"), "SN-NEW");
+    await ui.clear(within(dialog).getByLabelText("메모"));
+    expect(within(dialog).queryByLabelText("바꾸는 사유")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]!.body).toEqual({ serialNo: "SN-NEW", note: "", version: 3 });
+  });
+
+  it("납품한 장비라 막히면 서버 문구를 보여 준다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("patch", "*/api/v1/equipment/:id", () =>
+      fail(403, "FORBIDDEN", "기록 정정 권한(RECORD_CORRECT)이 있어야 고칠 수 있습니다"),
+    );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("메모"), " 추가");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("S-85 기준일 전 납품 장비 등록", () => {
+  it("STOCK_ADJUST가 없으면 화면을 보여 주지 않는다", async () => {
+    open("/admin/pre-cutover-delivery");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("기준일이 없으면 먼저 정하라고 안내한다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { locked: false, version: 0 };
+    open("/admin/pre-cutover-delivery");
+    expect(await screen.findByText(/기준일을 먼저 정해 주세요/)).toBeInTheDocument();
+  });
+
+  it("시리얼 제품·기준일 전 납품일만 받고, 끝난 프로젝트의 매출 문서도 연결해 등록한다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
+      ok([{ id: "0195f0b2-0000-7000-8000-00000000e009", serialNo: "OLD-1" }], 201),
+    );
+    open("/admin/pre-cutover-delivery");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /케이블/);
+    const date = within(line).getByLabelText("납품일");
+    await ui.type(date, "2026-02-01");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
+    expect(await within(line).findByText("시리얼 관리 제품만 장비로 넣습니다")).toBeInTheDocument();
+    expect(
+      within(line).getByText("기준일(2026-01-01)보다 앞선 날이어야 합니다"),
+    ).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+
+    expect(urls.find((u) => u.pathname === "/api/v1/product")!.searchParams.has("isActive")).toBe(
+      false,
+    );
+    await pick(ui, line, "제품", /단종 UPS \(사용 중지\)/);
+    await ui.type(within(line).getByLabelText("시리얼"), "OLD-1");
+    await pick(ui, line, "납품처", /서울병원/);
+    await pick(ui, line, "프로젝트", /서울 병원/);
+    expect(urls.find((u) => u.pathname === "/api/v1/project")!.searchParams.has("status")).toBe(
+      false,
+    );
+    await pick(ui, line, "매출 문서 (선택)", /SO-7/);
+    await ui.clear(date);
+    await ui.type(date, "2025-10-02");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
+
+    expect(await screen.findByRole("link", { name: "OLD-1" })).toBeInTheDocument();
+    expect(requests[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requests[0]!.body).toEqual({
+      items: [
+        {
+          productId: OLD_UPS.id,
+          serialNo: "OLD-1",
+          deliveredPartnerId: CUSTOMER.id,
+          projectId: PROJECT.id,
+          deliveredDate: "2025-10-02",
+          salesDocumentId: SALES.id,
+        },
+      ],
+    });
+  });
+});

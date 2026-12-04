@@ -18,9 +18,14 @@ export type StockCondition = NonNullable<StockBalance["stockCondition"]>;
 export type TransactionType = NonNullable<StockTransaction["transactionType"]>;
 export type StockGrouping = NonNullable<StockQuery["groupBy"]>;
 
-/** S-40 재고 목록, S-43 위치 옮기기, S-48 처리 이력(상세는 /{id}), S-84 초기 재고 넣기. */
+/**
+ * S-40 재고 목록, S-41 발주 입고(?documentId=), S-43 위치 옮기기, S-44 검수 판정, S-48 처리 이력(상세는
+ * /{id}), S-84 초기 재고 넣기.
+ */
 export const STOCK_PATH = "/stock";
+export const RECEIPT_PATH = "/stock/receipt";
 export const TRANSFER_PATH = "/stock/transfer";
+export const INSPECTION_PATH = "/stock/inspection";
 export const TRANSACTIONS_PATH = "/stock/transactions";
 export const OPENING_PATH = "/admin/opening";
 

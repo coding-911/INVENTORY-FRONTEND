@@ -64,6 +64,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   TRADE_LINE_REDUCE_BLOCKED: "처리된 수량보다 적게 줄일 수 없습니다",
   TRADE_DOCUMENT_HAS_PROCESSING:
     "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다",
+  RECEIPT_EXCEEDS_REMAINING: "발주 잔량보다 많이 입고할 수 없습니다",
+  TRADE_LINE_MISMATCH: "문서 품목과 맞지 않습니다",
+  TRADE_LINE_CLOSED: "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다",
+  INSPECTION_NOT_ALLOWED: "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다",
   // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
