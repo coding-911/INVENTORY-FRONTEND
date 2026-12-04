@@ -24,12 +24,13 @@ import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
-import { afterCutoverChange, afterStockMove } from "../../api/invalidation";
+import { afterCutoverChange, afterReversal, afterStockMove } from "../../api/invalidation";
 import { formatDateTime } from "../common/lists";
 import { today, useIdempotencyKey, WorkError } from "../common/work";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
+import { CorrectionHeader, openingPrefill, useCorrectionReason } from "./correction";
 import {
   STOCK_CONDITIONS,
   STOCK_PATH,
@@ -37,6 +38,7 @@ import {
   useCutover,
   type Cutover,
   type StockCondition,
+  type StockTransaction,
 } from "./inventory";
 
 /** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
@@ -203,44 +205,100 @@ function CutoverDialog({
   );
 }
 
-function OpeningEntry({ businessDate }: { businessDate: string }) {
+/**
+ * 초기 재고 정정. 날짜는 원래 처리 날짜(기준일)이고, 원래 값으로 채운 입력 칸을 연다. 같은 시리얼은 원래
+ * 장비를 이어 쓴다(재고 원장 처리 규칙 10절).
+ */
+export function OpeningCorrection({
+  correcting,
+  product,
+}: {
+  correcting: StockTransaction;
+  product: (id: string) => ProductChoice | null;
+}) {
+  return (
+    <Box sx={{ maxWidth: 1100 }}>
+      <CorrectionHeader transaction={correcting} title="초기 재고" />
+      <OpeningEntry
+        businessDate={correcting.businessDate ?? ""}
+        correcting={correcting}
+        product={product}
+      />
+    </Box>
+  );
+}
+
+function defaultsOf(
+  correcting: StockTransaction | undefined,
+  product: (id: string) => ProductChoice | null,
+): OpeningForm {
+  if (!correcting) return { note: "", lines: [EMPTY_LINE] };
+  return {
+    note: correcting.note ?? "",
+    lines: openingPrefill(correcting).map((line) => ({
+      product: product(line.productId),
+      location: line.location,
+      stockCondition: line.stockCondition,
+      quantity: String(line.quantity),
+      serials: line.serials.join("\n"),
+    })),
+  };
+}
+
+function OpeningEntry({
+  businessDate,
+  correcting,
+  product = () => null,
+}: {
+  businessDate: string;
+  correcting?: StockTransaction;
+  product?: (id: string) => ProductChoice | null;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const correction = useCorrectionReason(correcting);
   const form = useForm<OpeningForm>({
     resolver: zodResolver(openingSchema),
-    defaultValues: { note: "", lines: [EMPTY_LINE] },
+    defaultValues: defaultsOf(correcting, product),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
 
   const open = useMutation({
-    mutationFn: async (values: OpeningForm) =>
-      unwrap(
-        await api.POST("/api/v1/inventory/opening", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: {
-            businessDate,
-            note: values.note.trim() || undefined,
-            lines: values.lines.map((line) => {
-              const quantity = Number(line.quantity);
-              const serials = serialsOf(line.serials);
-              return {
-                productId: line.product!.id!,
-                locationId: line.location!.id!,
-                stockCondition: line.stockCondition,
-                quantity,
-                // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
-                serials: line.product?.serialManaged
-                  ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
-                  : undefined,
-              };
-            }),
-          },
+    mutationFn: async (values: OpeningForm) => {
+      const params = { header: { "Idempotency-Key": idempotency.key } };
+      const body = {
+        businessDate,
+        note: values.note.trim() || undefined,
+        lines: values.lines.map((line) => {
+          const quantity = Number(line.quantity);
+          const serials = serialsOf(line.serials);
+          return {
+            productId: line.product!.id!,
+            locationId: line.location!.id!,
+            stockCondition: line.stockCondition,
+            quantity,
+            // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
+            serials: line.product?.serialManaged
+              ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+              : undefined,
+          };
         }),
-      ),
+      };
+      if (correcting) {
+        const result = unwrap(
+          await api.POST("/api/v1/inventory/opening/{transactionId}/correction", {
+            params: { ...params, path: { transactionId: correcting.id! } },
+            body: { ...body, reason: correction.reason },
+          }),
+        );
+        return result?.correction;
+      }
+      return unwrap(await api.POST("/api/v1/inventory/opening", { params, body }));
+    },
     onSuccess: async (transaction) => {
       idempotency.renew();
-      await afterStockMove(queryClient, true);
+      await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient, true));
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -251,10 +309,16 @@ function OpeningEntry({ businessDate }: { businessDate: string }) {
       component="form"
       noValidate
       spacing={2}
-      aria-label="초기 재고 넣기"
-      onSubmit={form.handleSubmit((values) => open.mutate(values))}
+      aria-label={correcting ? "초기 재고 정정" : "초기 재고 넣기"}
+      onSubmit={(e) => {
+        const ok = correction.check();
+        void form.handleSubmit((values) => {
+          if (ok) open.mutate(values);
+        })(e);
+      }}
     >
       {open.isError && <WorkError error={open.error} />}
+      {correction.field}
       <Typography>처리 날짜: {businessDate} (기준일)</Typography>
       {lines.fields.map((item, index) => (
         <OpeningLineFields
@@ -270,7 +334,7 @@ function OpeningEntry({ businessDate }: { businessDate: string }) {
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
         <Button type="submit" variant="contained" disabled={open.isPending}>
-          초기 재고 넣기
+          {correcting ? "정정" : "초기 재고 넣기"}
         </Button>
       </Box>
     </Stack>

@@ -10,7 +10,9 @@ function optionLabel(e: Equipment): string {
 
 /**
  * 옮길 장비 고르기. 그 제품·위치·상태 재고에 있는 장비를 시리얼 순으로 200대까지 보여 주고 여러 대를
- * 고른다. 제품·위치를 고르기 전에는 비어 있다.
+ * 고른다. 제품·위치를 고르기 전에는 비어 있다. original은 정정하는 처리의 원래 장비다. 지금은 다른
+ * 곳에 있어(옮겨짐·납품됨·판정됨) 목록에 나오지 않으므로 항상 앞에 더한다(서버가 원래 처리를 취소한 뒤
+ * 검사한다).
  */
 export function EquipmentPicker({
   label,
@@ -21,6 +23,7 @@ export function EquipmentPicker({
   onChange,
   error,
   helperText,
+  original = [],
 }: {
   label: string;
   productId?: string;
@@ -30,6 +33,7 @@ export function EquipmentPicker({
   onChange: (value: Equipment[]) => void;
   error?: boolean;
   helperText?: string;
+  original?: Equipment[];
 }) {
   const ready = Boolean(productId && locationId);
   const status = STATUS_OF_CONDITION[stockCondition];
@@ -49,7 +53,14 @@ export function EquipmentPicker({
       multiple
       value={value}
       onChange={(_, next) => onChange(next)}
-      options={ready ? (list.data?.items ?? []) : []}
+      options={
+        ready
+          ? [
+              ...original,
+              ...(list.data?.items ?? []).filter((e) => !original.some((o) => o.id === e.id)),
+            ]
+          : []
+      }
       getOptionLabel={optionLabel}
       getOptionKey={(option) => option.id ?? ""}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}

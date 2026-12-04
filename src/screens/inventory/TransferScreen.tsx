@@ -19,14 +19,21 @@ import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterStockMove } from "../../api/invalidation";
+import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { STOCK_CONDITIONS, STOCK_PATH, TRANSACTIONS_PATH } from "./inventory";
+import { CorrectionHeader, transferPrefill, useCorrectionReason } from "./correction";
+import {
+  STOCK_CONDITIONS,
+  STOCK_PATH,
+  TRANSACTIONS_PATH,
+  type StockCondition,
+  type StockTransaction,
+} from "./inventory";
 
 // 자사 창고 위치끼리 옮기므로 수리 중(수리처 위치) 상태는 없다.
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -39,6 +46,8 @@ const lineSchema = z
     stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
     quantity: z.string(),
     equipment: z.custom<Equipment[]>(),
+    /** 정정하는 옮기기의 원래 장비(고르기 목록에 항상 보인다). */
+    original: z.custom<Equipment[]>(),
   })
   .superRefine((line, ctx) => {
     if (!line.product)
@@ -74,47 +83,88 @@ const EMPTY_LINE: LineForm = {
   stockCondition: "AVAILABLE",
   quantity: "1",
   equipment: [],
+  original: [],
 };
+
+/** 정정이면 원래 처리의 남은 줄로 폼을 채운다. 제품 고르기 값은 제품 상세에서 받는다. */
+function defaultsOf(
+  correcting: StockTransaction | undefined,
+  product: (id: string) => ProductChoice | null,
+): TransferForm {
+  if (!correcting) return { businessDate: today(), note: "", lines: [EMPTY_LINE] };
+  return {
+    businessDate: correcting.businessDate ?? today(),
+    note: correcting.note ?? "",
+    lines: transferPrefill(correcting).map((line) => ({
+      product: product(line.productId),
+      from: line.from,
+      to: line.to,
+      stockCondition: line.stockCondition as Exclude<StockCondition, "IN_REPAIR">,
+      quantity: String(line.quantity),
+      equipment: line.equipment,
+      original: line.equipment,
+    })),
+  };
+}
+
+function bodyOf(values: TransferForm) {
+  return {
+    businessDate: values.businessDate,
+    note: values.note.trim() || undefined,
+    lines: values.lines.map((line) => {
+      const serial = line.product?.serialManaged === true;
+      return {
+        productId: line.product!.id!,
+        fromLocationId: line.from!.id!,
+        toLocationId: line.to!.id!,
+        stockCondition: line.stockCondition,
+        quantity: serial ? line.equipment.length : Number(line.quantity),
+        equipmentIds: serial ? line.equipment.map((e) => e.id!) : undefined,
+      };
+    }),
+  };
+}
 
 /**
  * S-43 위치 옮기기. 자사 창고 위치끼리 옮긴다(수리처·대여처·고객사 현장은 따로 정한 처리). 시리얼
- * 제품은 옮길 장비를 고르고 수량은 고른 대수다. 끝나면 만든 처리 묶음(S-49)으로 간다.
+ * 제품은 옮길 장비를 고르고 수량은 고른 대수다. 끝나면 만든 처리 묶음(S-49)으로 간다. correcting이
+ * 있으면 그 옮기기의 정정이다(원래 값으로 채우고 정정 사유를 받는다).
  */
-export function TransferScreen() {
+export function TransferScreen({
+  correcting,
+  product = () => null,
+}: {
+  correcting?: StockTransaction;
+  product?: (id: string) => ProductChoice | null;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const correction = useCorrectionReason(correcting);
   const form = useForm<TransferForm>({
     resolver: zodResolver(transferSchema),
-    defaultValues: { businessDate: today(), note: "", lines: [EMPTY_LINE] },
+    defaultValues: defaultsOf(correcting, product),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const back = correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH;
 
   const transfer = useMutation({
-    mutationFn: async (values: TransferForm) =>
-      unwrap(
-        await api.POST("/api/v1/inventory/transfer", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: {
-            businessDate: values.businessDate,
-            note: values.note.trim() || undefined,
-            lines: values.lines.map((line) => {
-              const serial = line.product?.serialManaged === true;
-              return {
-                productId: line.product!.id!,
-                fromLocationId: line.from!.id!,
-                toLocationId: line.to!.id!,
-                stockCondition: line.stockCondition,
-                quantity: serial ? line.equipment.length : Number(line.quantity),
-                equipmentIds: serial ? line.equipment.map((e) => e.id!) : undefined,
-              };
-            }),
-          },
-        }),
-      ),
+    mutationFn: async (values: TransferForm) => {
+      const params = { header: { "Idempotency-Key": idempotency.key } };
+      if (correcting) {
+        const result = unwrap(
+          await api.POST("/api/v1/inventory/transfer/{transactionId}/correction", {
+            params: { ...params, path: { transactionId: correcting.id! } },
+            body: { ...bodyOf(values), reason: correction.reason },
+          }),
+        );
+        return result?.correction;
+      }
+      return unwrap(await api.POST("/api/v1/inventory/transfer", { params, body: bodyOf(values) }));
+    },
     onSuccess: async (transaction) => {
       idempotency.renew();
-      await afterStockMove(queryClient);
+      await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient));
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -122,20 +172,32 @@ export function TransferScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        위치 옮기기
-      </Typography>
+      {correcting ? (
+        <CorrectionHeader transaction={correcting} title="위치 옮기기" />
+      ) : (
+        <>
+          <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
+            ← 재고
+          </Button>
+          <Typography variant="h5" component="h1" gutterBottom>
+            위치 옮기기
+          </Typography>
+        </>
+      )}
       <Stack
         component="form"
         noValidate
         spacing={2}
-        aria-label="위치 옮기기"
-        onSubmit={form.handleSubmit((values) => transfer.mutate(values))}
+        aria-label={correcting ? "위치 옮기기 정정" : "위치 옮기기"}
+        onSubmit={(e) => {
+          const ok = correction.check();
+          void form.handleSubmit((values) => {
+            if (ok) transfer.mutate(values);
+          })(e);
+        }}
       >
         {transfer.isError && <WorkError error={transfer.error} />}
+        {correction.field}
         <Controller
           control={form.control}
           name="businessDate"
@@ -162,9 +224,9 @@ export function TransferScreen() {
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
           <Button type="submit" variant="contained" disabled={transfer.isPending}>
-            옮기기
+            {correcting ? "정정" : "옮기기"}
           </Button>
-          <Button component={Link} to={STOCK_PATH}>
+          <Button component={Link} to={back}>
             취소
           </Button>
         </Stack>
@@ -186,8 +248,12 @@ function TransferLineFields({
   const product = form.watch(`lines.${index}.product`);
   const from = form.watch(`lines.${index}.from`);
   const condition = form.watch(`lines.${index}.stockCondition`);
-  // 제품·출발 위치·상태가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다.
-  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
+  const original = form.watch(`lines.${index}.original`);
+  // 제품·출발 위치·상태가 바뀌면 골라 둔 장비(원래 장비도)는 그 재고에 없으니 비운다.
+  const clearEquipment = () => {
+    form.setValue(`lines.${index}.equipment`, []);
+    form.setValue(`lines.${index}.original`, []);
+  };
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
@@ -274,6 +340,7 @@ function TransferLineFields({
               <Box>
                 <EquipmentPicker
                   label="옮길 장비"
+                  original={original}
                   productId={product.id}
                   locationId={from?.id}
                   stockCondition={condition}

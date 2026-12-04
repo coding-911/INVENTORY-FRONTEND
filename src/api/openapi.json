@@ -134,6 +134,51 @@
         "tags" : [ "issue-controller" ]
       }
     },
+    "/api/v1/delivery/issue/{transactionId}/correction" : {
+      "post" : {
+        "operationId" : "issueCorrect",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IssueCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseIssueCorrectionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "issue-controller" ]
+      }
+    },
     "/api/v1/delivery/receipt" : {
       "post" : {
         "operationId" : "receiptReceive",
@@ -162,6 +207,51 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "receipt-controller" ]
+      }
+    },
+    "/api/v1/delivery/receipt/{transactionId}/correction" : {
+      "post" : {
+        "operationId" : "receiptCorrect",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReceiptCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCorrectionResponse"
                 }
               }
             },
@@ -467,6 +557,51 @@
         "tags" : [ "stock-controller" ]
       }
     },
+    "/api/v1/inventory/inspection-result/{transactionId}/correction" : {
+      "post" : {
+        "operationId" : "stockCorrectInspection",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InspectionCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCorrectionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-controller" ]
+      }
+    },
     "/api/v1/inventory/opening" : {
       "post" : {
         "operationId" : "stockOpening",
@@ -495,6 +630,51 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-controller" ]
+      }
+    },
+    "/api/v1/inventory/opening/{transactionId}/correction" : {
+      "post" : {
+        "operationId" : "stockCorrectOpening",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpeningCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCorrectionResponse"
                 }
               }
             },
@@ -971,6 +1151,51 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-controller" ]
+      }
+    },
+    "/api/v1/inventory/transfer/{transactionId}/correction" : {
+      "post" : {
+        "operationId" : "stockCorrectTransfer",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferCorrectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCorrectionResponse"
                 }
               }
             },
@@ -3213,6 +3438,30 @@
           }
         }
       },
+      "ApiResponseCorrectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/CorrectionResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseCurrencyResponse" : {
         "type" : "object",
         "properties" : {
@@ -3269,6 +3518,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/EquipmentResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseIssueCorrectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IssueCorrectionResponse"
           },
           "message" : {
             "type" : "string"
@@ -4207,6 +4480,17 @@
         },
         "required" : [ "version" ]
       },
+      "CorrectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "correction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          },
+          "reversal" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          }
+        }
+      },
       "CurrencyCreateRequest" : {
         "type" : "object",
         "properties" : {
@@ -4536,6 +4820,30 @@
         },
         "required" : [ "version" ]
       },
+      "InspectionCorrectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InspectionLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason" ]
+      },
       "InspectionLine" : {
         "type" : "object",
         "properties" : {
@@ -4600,6 +4908,58 @@
           }
         },
         "required" : [ "businessDate", "lines" ]
+      },
+      "IssueCorrectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IssueLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string",
+            "maxLength" : 300,
+            "minLength" : 0
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "referenceNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason", "tradeDocumentId" ]
+      },
+      "IssueCorrectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "correction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          },
+          "delivery" : {
+            "$ref" : "#/components/schemas/DeliveryResponse"
+          },
+          "reversal" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          }
+        }
       },
       "IssueLine" : {
         "type" : "object",
@@ -4952,6 +5312,30 @@
             "$ref" : "#/components/schemas/Role"
           }
         }
+      },
+      "OpeningCorrectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason" ]
       },
       "OpeningLine" : {
         "type" : "object",
@@ -5888,6 +6272,39 @@
         },
         "required" : [ "version" ]
       },
+      "ReceiptCorrectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReceiptLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "referenceNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason", "tradeDocumentId" ]
+      },
       "ReceiptLine" : {
         "type" : "object",
         "properties" : {
@@ -6529,6 +6946,30 @@
             "enum" : [ "OPENING", "RECEIPT", "UNPLANNED_RECEIPT", "ISSUE", "TRANSFER", "ADJUSTMENT", "CUSTOMER_RETURN", "INSPECTION_RESULT", "SUPPLIER_RETURN", "REPAIR_OUT", "REPAIR_IN", "EXCHANGE", "DISPOSAL", "LOAN_IN_RECEIPT", "LOAN_IN_REPAY", "LOAN_IN_RETURN", "TEMP_INSTALL", "LOAN_OUT_ISSUE", "LOAN_OUT_RETURN", "LOAN_OUT_SETTLE", "OWNERSHIP_TRANSFER", "REVERSAL" ]
           }
         }
+      },
+      "TransferCorrectionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TransferLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason" ]
       },
       "TransferLine" : {
         "type" : "object",

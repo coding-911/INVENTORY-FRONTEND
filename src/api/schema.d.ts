@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery/issue/{transactionId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issueCorrect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery/receipt": {
         parameters: {
             query?: never;
@@ -62,6 +78,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["receiptReceive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/receipt/{transactionId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receiptCorrect"];
         delete?: never;
         options?: never;
         head?: never;
@@ -148,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/inspection-result/{transactionId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCorrectInspection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/opening": {
         parameters: {
             query?: never;
@@ -158,6 +206,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stockOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/opening/{transactionId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCorrectOpening"];
         delete?: never;
         options?: never;
         head?: never;
@@ -254,6 +318,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stockTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/transfer/{transactionId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCorrectTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -760,6 +840,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseCorrectionResponse: {
+            code?: string;
+            data?: components["schemas"]["CorrectionResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseCurrencyResponse: {
             code?: string;
             data?: components["schemas"]["CurrencyResponse"];
@@ -779,6 +867,14 @@ export interface components {
         ApiResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["EquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseIssueCorrectionResponse: {
+            code?: string;
+            data?: components["schemas"]["IssueCorrectionResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1083,6 +1179,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        CorrectionResponse: {
+            correction?: components["schemas"]["StockTransactionResponse"];
+            reversal?: components["schemas"]["StockTransactionResponse"];
+        };
         CurrencyCreateRequest: {
             code: string;
             isActive?: boolean;
@@ -1212,6 +1312,13 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        InspectionCorrectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["InspectionLine"][];
+            note?: string;
+            reason: string;
+        };
         InspectionLine: {
             equipmentIds?: string[];
             /** @enum {string} */
@@ -1235,6 +1342,22 @@ export interface components {
             businessDate: string;
             lines: components["schemas"]["InspectionLine"][];
             note?: string;
+        };
+        IssueCorrectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["IssueLine"][];
+            note?: string;
+            place?: string;
+            reason: string;
+            referenceNo?: string;
+            /** Format: uuid */
+            tradeDocumentId: string;
+        };
+        IssueCorrectionResponse: {
+            correction?: components["schemas"]["StockTransactionResponse"];
+            delivery?: components["schemas"]["DeliveryResponse"];
+            reversal?: components["schemas"]["StockTransactionResponse"];
         };
         IssueLine: {
             equipmentIds?: string[];
@@ -1360,6 +1483,13 @@ export interface components {
             name?: string;
             permissions?: string[];
             role?: components["schemas"]["Role"];
+        };
+        OpeningCorrectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["OpeningLine"][];
+            note?: string;
+            reason: string;
         };
         OpeningLine: {
             /** Format: uuid */
@@ -1693,6 +1823,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ReceiptCorrectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["ReceiptLine"][];
+            note?: string;
+            reason: string;
+            referenceNo?: string;
+            /** Format: uuid */
+            tradeDocumentId: string;
+        };
         ReceiptLine: {
             closeReason?: string;
             closeRemaining?: boolean;
@@ -1936,6 +2076,13 @@ export interface components {
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
         };
+        TransferCorrectionRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["TransferLine"][];
+            note?: string;
+            reason: string;
+        };
         TransferLine: {
             equipmentIds?: string[];
             /** Format: uuid */
@@ -2168,6 +2315,34 @@ export interface operations {
             };
         };
     };
+    issueCorrect: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseIssueCorrectionResponse"];
+                };
+            };
+        };
+    };
     receiptReceive: {
         parameters: {
             query?: never;
@@ -2190,6 +2365,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    receiptCorrect: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
                 };
             };
         };
@@ -2373,6 +2576,34 @@ export interface operations {
             };
         };
     };
+    stockCorrectInspection: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
+                };
+            };
+        };
+    };
     stockOpening: {
         parameters: {
             query?: never;
@@ -2395,6 +2626,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockCorrectOpening: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
                 };
             };
         };
@@ -2578,6 +2837,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockCorrectTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
                 };
             };
         };

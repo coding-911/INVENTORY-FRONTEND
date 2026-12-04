@@ -12,13 +12,13 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
-import { afterIssue, productKeys } from "../../api/invalidation";
+import { afterIssue, afterReversal, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
@@ -35,9 +35,22 @@ import {
 } from "../project/projects";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { STOCK_PATH, TRANSACTIONS_PATH } from "./inventory";
+import {
+  CorrectionHeader,
+  tradeLinePrefill,
+  useCorrectionReason,
+  type TradeLinePrefill,
+} from "./correction";
+import { STOCK_PATH, TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
 
 type IssueResult = components["schemas"]["IssueResponse"];
+
+/** 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다). 정정은 원래 출고를
+ * 취소한 수량만큼 잔량이 돌아온 것으로 본다. */
+function issuable(line: TradeLine, prefill: Map<string, TradeLinePrefill>): boolean {
+  const back = prefill.get(line.id ?? "")?.quantity ?? 0;
+  return line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) + back > 0;
+}
 
 const lineSchema = z
   .object({
@@ -51,6 +64,8 @@ const lineSchema = z
     quantity: z.string(),
     location: z.custom<Location | null>(),
     equipment: z.custom<Equipment[]>(),
+    /** 정정하는 출고의 원래 장비(고르기 목록에 항상 보인다). */
+    original: z.custom<Equipment[]>(),
   })
   .superRefine((line, ctx) => {
     // 시리얼 제품은 고른 장비 수가 수량이다.
@@ -99,21 +114,28 @@ const issueSchema = z
   });
 type IssueForm = z.infer<typeof issueSchema>;
 
-/** 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다). */
-function issuable(line: TradeLine): boolean {
-  return line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0;
-}
-
 /**
  * S-60 창고 출고. 확정된 매출 문서를 고르고(주소 ?documentId=), 내보낼 품목마다 자사 창고 위치와 수량을
  * 넣는다. 그 위치의 정상 재고에서 나가고, 시리얼 제품은 장비를 고른다(고른 장비가 납품 완료가 된다).
  * 부분 출고가 된다. 끝나면 만든 납품 번호와 처리 묶음(S-49)을 보여 준다.
  */
-export function IssueScreen() {
+export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   const [search, setSearch] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
   const [result, setResult] = useState<IssueResult | null>(null);
 
+  if (correcting) {
+    return (
+      <Box sx={{ maxWidth: 1200 }}>
+        <CorrectionHeader transaction={correcting} title="창고 출고" />
+        <IssueForDocument
+          documentId={correcting.source?.id ?? ""}
+          correcting={correcting}
+          onDone={() => undefined}
+        />
+      </Box>
+    );
+  }
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
@@ -202,13 +224,19 @@ function IssueDocumentPicker({ onChange }: { onChange: (id: string | null) => vo
 
 function IssueForDocument({
   documentId,
+  correcting,
   onDone,
 }: {
   documentId: string;
+  correcting?: StockTransaction;
   onDone: (result: IssueResult) => void;
 }) {
   const document = useTradeDocument(documentId);
-  const lines = (document.data?.lines ?? []).filter(issuable);
+  const prefill = useMemo(
+    () => (correcting ? tradeLinePrefill(correcting) : new Map<string, TradeLinePrefill>()),
+    [correcting],
+  );
+  const lines = (document.data?.lines ?? []).filter((line) => issuable(line, prefill));
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
     queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
@@ -225,7 +253,8 @@ function IssueForDocument({
 
   const doc = document.data;
   const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
-  if (doc.tradeType !== "SALES" || doc.status !== "CONFIRMED" || lines.length === 0) {
+  const open = doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED");
+  if (doc.tradeType !== "SALES" || !open || lines.length === 0) {
     return (
       <Alert severity="info">
         {title}은(는) 출고할 품목이 없습니다. 확정된 매출 문서의 창고 경유 품목 중 잔량이 남은 것만
@@ -241,6 +270,8 @@ function IssueForDocument({
       lines={lines}
       serialManaged={(id) => serialManaged.get(id) ?? false}
       onDone={onDone}
+      correcting={correcting}
+      prefill={prefill}
     />
   );
 }
@@ -251,61 +282,85 @@ function IssueEntry({
   lines,
   serialManaged,
   onDone,
+  correcting,
+  prefill,
 }: {
   document: TradeDocument;
   title: string;
   lines: TradeLine[];
   serialManaged: (productId: string | undefined) => boolean;
   onDone: (result: IssueResult) => void;
+  correcting?: StockTransaction;
+  prefill: Map<string, TradeLinePrefill>;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const correction = useCorrectionReason(correcting);
   const form = useForm<IssueForm>({
     resolver: zodResolver(issueSchema),
     defaultValues: {
-      businessDate: today(),
+      businessDate: correcting?.businessDate ?? today(),
       place: "",
-      referenceNo: "",
-      note: "",
-      lines: lines.map((line) => ({
-        tradeLineId: line.id ?? "",
-        lineNo: line.lineNo ?? 0,
-        productId: line.product?.id ?? "",
-        product: productLabel(line.product),
-        ordered: line.quantity ?? 0,
-        remaining: line.remainingQuantity ?? 0,
-        serialManaged: serialManaged(line.product?.id),
-        quantity: "",
-        location: null,
-        equipment: [],
-      })),
+      referenceNo: correcting?.referenceNo ?? "",
+      note: correcting?.note ?? "",
+      lines: lines.map((line) => {
+        const before = prefill.get(line.id ?? "");
+        const serial = serialManaged(line.product?.id);
+        return {
+          tradeLineId: line.id ?? "",
+          lineNo: line.lineNo ?? 0,
+          productId: line.product?.id ?? "",
+          product: productLabel(line.product),
+          ordered: line.quantity ?? 0,
+          remaining: (line.remainingQuantity ?? 0) + (before?.quantity ?? 0),
+          serialManaged: serial,
+          quantity: before && !serial ? String(before.quantity) : "",
+          location: before?.location ?? null,
+          equipment: before?.equipment ?? [],
+          original: before?.equipment ?? [],
+        };
+      }),
     },
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const [allLocation, setAllLocation] = useState<Location | null>(null);
 
   const issue = useMutation({
-    mutationFn: async (values: IssueForm) =>
-      unwrap(
-        await api.POST("/api/v1/delivery/issue", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: {
-            businessDate: values.businessDate,
-            tradeDocumentId: document.id!,
-            place: values.place.trim() || undefined,
-            referenceNo: values.referenceNo.trim() || undefined,
-            note: values.note.trim() || undefined,
-            lines: values.lines.filter(isIssued).map((line) => ({
-              tradeLineId: line.tradeLineId,
-              locationId: line.location!.id!,
-              quantity: line.serialManaged ? line.equipment.length : Number(line.quantity),
-              equipmentIds: line.serialManaged ? line.equipment.map((e) => e.id!) : undefined,
-            })),
-          },
-        }),
-      ),
+    mutationFn: async (values: IssueForm) => {
+      const params = { header: { "Idempotency-Key": idempotency.key } };
+      const body = {
+        businessDate: values.businessDate,
+        tradeDocumentId: document.id!,
+        place: values.place.trim() || undefined,
+        referenceNo: values.referenceNo.trim() || undefined,
+        note: values.note.trim() || undefined,
+        lines: values.lines.filter(isIssued).map((line) => ({
+          tradeLineId: line.tradeLineId,
+          locationId: line.location!.id!,
+          quantity: line.serialManaged ? line.equipment.length : Number(line.quantity),
+          equipmentIds: line.serialManaged ? line.equipment.map((e) => e.id!) : undefined,
+        })),
+      };
+      if (correcting) {
+        const result = unwrap(
+          await api.POST("/api/v1/delivery/issue/{transactionId}/correction", {
+            params: { ...params, path: { transactionId: correcting.id! } },
+            body: { ...body, reason: correction.reason },
+          }),
+        );
+        // 정정은 새 출고 처리 상세로 간다(새 납품 회차는 그 처리에 딸린다).
+        return { delivery: result?.delivery, transaction: result?.correction } as IssueResult;
+      }
+      return unwrap(await api.POST("/api/v1/delivery/issue", { params, body }));
+    },
     onSuccess: async (result) => {
       idempotency.renew();
+      if (correcting) {
+        await afterReversal(queryClient);
+        void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
+        return;
+      }
       await afterIssue(queryClient, document.id!);
       onDone(result!);
     },
@@ -320,14 +375,20 @@ function IssueEntry({
       component="form"
       noValidate
       spacing={2}
-      aria-label="창고 출고"
-      onSubmit={form.handleSubmit((values) => issue.mutate(values))}
+      aria-label={correcting ? "창고 출고 정정" : "창고 출고"}
+      onSubmit={(e) => {
+        const ok = correction.check();
+        void form.handleSubmit((values) => {
+          if (ok) issue.mutate(values);
+        })(e);
+      }}
     >
       <Typography>
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
       {issue.isError && <IssueError error={issue.error} />}
+      {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
           control={form.control}
@@ -347,7 +408,10 @@ function IssueEntry({
           sx={{ minWidth: 280 }}
           {...form.register("place")}
           error={!!form.formState.errors.place}
-          helperText={form.formState.errors.place?.message}
+          helperText={
+            form.formState.errors.place?.message ??
+            (correcting ? "정정하면 납품 회차가 새로 생깁니다. 장소를 다시 넣어 주세요" : undefined)
+          }
         />
         <TextField
           label="거래명세서 번호"
@@ -364,6 +428,7 @@ function IssueEntry({
             fields.fields.forEach((_, i) => {
               form.setValue(`lines.${i}.location`, next);
               form.setValue(`lines.${i}.equipment`, []);
+              form.setValue(`lines.${i}.original`, []);
             });
           }}
         />
@@ -379,7 +444,7 @@ function IssueEntry({
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
         <Button type="submit" variant="contained" disabled={issue.isPending}>
-          출고
+          {correcting ? "정정" : "출고"}
         </Button>
       </Box>
     </Stack>
@@ -413,8 +478,9 @@ function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; inde
               value={field.value}
               onChange={(next) => {
                 field.onChange(next);
-                // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다.
+                // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다(원래 장비도 그 위치 것이다).
                 form.setValue(`lines.${index}.equipment`, []);
+                form.setValue(`lines.${index}.original`, []);
               }}
               error={!!fieldState.error}
               helperText={fieldState.error?.message}
@@ -429,6 +495,7 @@ function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; inde
               <Box>
                 <EquipmentPicker
                   label="내보낼 장비"
+                  original={values.original}
                   productId={values.productId}
                   locationId={values.location?.id}
                   stockCondition="AVAILABLE"

@@ -31,7 +31,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
-import { afterStockMove } from "../../api/invalidation";
+import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES, pageOf } from "../common/lists";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
@@ -39,6 +39,7 @@ import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
+import { inspectionPrefill, useCorrectionReason } from "./correction";
 import {
   conditionLabel,
   ownerLabel,
@@ -47,6 +48,7 @@ import {
   useStockList,
   type StockBalance,
   type StockCondition,
+  type StockTransaction,
 } from "./inventory";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
@@ -173,29 +175,37 @@ export function InspectionScreen() {
   );
 }
 
-function InspectionDialog({
+/**
+ * 판정 대화상자. 재고 줄(stock)의 from 상태를 판정한다. correcting이 있으면 그 검수 판정의 정정이다(원래
+ * 판정 값으로 채우고 정정 사유를 받는다. 재고 수량 검사는 서버가 원래 판정을 되돌린 뒤 한다).
+ */
+export function InspectionDialog({
   open,
-  from,
-  stock,
+  correcting,
   onClose,
   onDone,
+  ...target
 }: {
   open: boolean;
-  from: From;
-  stock: StockBalance;
   onClose: () => void;
   onDone: (transactionId: string) => void;
-}) {
+} & (
+  { from: From; stock: StockBalance; correcting?: undefined } | { correcting: StockTransaction }
+)) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const prefill = correcting ? inspectionPrefill(correcting) : null;
+  const from = (prefill?.from ?? ("from" in target ? target.from : "INSPECTION")) as From;
+  const stock = prefill?.stock ?? ("stock" in target ? target.stock : ({} as StockBalance));
+  const correction = useCorrectionReason(correcting);
   // 시리얼 관리 여부는 재고 줄에 없어 제품 상세에서 읽는다.
   const product = useProduct(stock.product?.id ?? "");
   const serial = product.data?.serialManaged === true;
-  const [businessDate, setBusinessDate] = useState(today());
-  const [to, setTo] = useState<StockCondition>(TARGETS[from][0]!);
-  const [quantity, setQuantity] = useState("1");
-  const [equipment, setEquipment] = useState<Equipment[]>([]);
-  const [reason, setReason] = useState("");
+  const [businessDate, setBusinessDate] = useState(correcting?.businessDate ?? today());
+  const [to, setTo] = useState<StockCondition>(prefill?.to ?? TARGETS[from][0]!);
+  const [quantity, setQuantity] = useState(String(prefill?.quantity ?? 1));
+  const [equipment, setEquipment] = useState<Equipment[]>(prefill?.equipment ?? []);
+  const [reason, setReason] = useState(prefill?.reason ?? "");
   const [checked, setChecked] = useState(false);
 
   const count = serial ? equipment.length : Number(quantity);
@@ -203,36 +213,45 @@ function InspectionDialog({
     ? equipment.length === 0 && "판정할 장비를 골라 주세요"
     : !/^[1-9]\d*$/.test(quantity)
       ? "1 이상의 수량을 넣어 주세요"
-      : count > (stock.quantity ?? 0) && `재고(${stock.quantity})보다 많습니다`;
+      : stock.quantity !== undefined &&
+        count > stock.quantity &&
+        `재고(${stock.quantity})보다 많습니다`;
   const reasonError =
     from === "AVAILABLE" && !reason.trim() && "불량으로 바꾸는 사유를 넣어 주세요";
 
   const judge = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.POST("/api/v1/inventory/inspection-result", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: {
-            businessDate,
-            lines: [
-              {
-                productId: stock.product!.id!,
-                locationId: stock.location!.id!,
-                ownerType: stock.ownerType,
-                ownerPartnerId: stock.ownerPartner?.id,
-                fromCondition: from,
-                toCondition: to,
-                quantity: count,
-                equipmentIds: serial ? equipment.map((e) => e.id!) : undefined,
-                reason: reason.trim() || undefined,
-              },
-            ],
+    mutationFn: async () => {
+      const params = { header: { "Idempotency-Key": idempotency.key } };
+      const body = {
+        businessDate,
+        lines: [
+          {
+            productId: stock.product!.id!,
+            locationId: stock.location!.id!,
+            ownerType: stock.ownerType,
+            ownerPartnerId: stock.ownerPartner?.id,
+            fromCondition: from,
+            toCondition: to,
+            quantity: count,
+            equipmentIds: serial ? equipment.map((e) => e.id!) : undefined,
+            reason: reason.trim() || undefined,
           },
-        }),
-      ),
+        ],
+      };
+      if (correcting) {
+        const result = unwrap(
+          await api.POST("/api/v1/inventory/inspection-result/{transactionId}/correction", {
+            params: { ...params, path: { transactionId: correcting.id! } },
+            body: { ...body, reason: correction.reason },
+          }),
+        );
+        return result?.correction;
+      }
+      return unwrap(await api.POST("/api/v1/inventory/inspection-result", { params, body }));
+    },
     onSuccess: async (transaction) => {
       idempotency.renew();
-      await afterStockMove(queryClient);
+      await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient));
       onDone(transaction?.id ?? "");
     },
     onError: idempotency.afterError,
@@ -240,7 +259,8 @@ function InspectionDialog({
 
   function submit() {
     setChecked(true);
-    if (!quantityError && !reasonError) judge.mutate();
+    const ok = correction.check();
+    if (ok && !quantityError && !reasonError) judge.mutate();
   }
 
   return (
@@ -260,9 +280,17 @@ function InspectionDialog({
         {product.data && (
           <Stack spacing={2} sx={{ pt: 1 }}>
             {judge.isError && <WorkError error={judge.error} />}
-            <Typography>
-              {conditionLabel(from)} {stock.quantity}개
-            </Typography>
+            {correcting ? (
+              <Typography>
+                원래 판정: {conditionLabel(from)} → {conditionLabel(prefill?.to)}{" "}
+                {prefill?.quantity}개
+              </Typography>
+            ) : (
+              <Typography>
+                {conditionLabel(from)} {stock.quantity}개
+              </Typography>
+            )}
+            {correction.field}
             <BusinessDateField value={businessDate} onChange={setBusinessDate} />
             <FormControl>
               <InputLabel id="to-condition">판정</InputLabel>
@@ -283,6 +311,7 @@ function InspectionDialog({
               <Box>
                 <EquipmentPicker
                   label="판정할 장비"
+                  original={prefill?.equipment}
                   productId={stock.product?.id}
                   locationId={stock.location?.id}
                   stockCondition={from}
@@ -317,7 +346,7 @@ function InspectionDialog({
       <DialogActions>
         <Button onClick={onClose}>취소</Button>
         <Button variant="contained" disabled={!product.data || judge.isPending} onClick={submit}>
-          판정
+          {correcting ? "정정" : "판정"}
         </Button>
       </DialogActions>
     </Dialog>
