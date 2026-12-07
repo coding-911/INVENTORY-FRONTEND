@@ -208,14 +208,16 @@ export function afterCutoverChange(queryClient: QueryClient) {
 }
 
 /**
- * 초기 재고 넣기·위치 옮기기: 재고 목록, 처리 이력(묶음·줄), 장비 목록·상세(새 장비, 옮긴 장비의 위치·이력).
- * 초기 재고를 넣으면 기준일이 잠기므로 기준일도.
+ * 초기 재고 넣기·위치 옮기기: 재고 목록, 처리 이력(묶음·줄), 장비 목록·상세(새 장비, 옮긴 장비의 위치·이력),
+ * 배정(재고가 바뀌면 배정 가능 수량·장비가, 출고·처리 취소는 배정 소진도 바뀐다). 초기 재고를 넣으면 기준일이
+ * 잠기므로 기준일도.
  */
 export function afterStockMove(queryClient: QueryClient, opening = false) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
     queryClient.invalidateQueries({ queryKey: inventoryKeys.transactions }),
     queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
+    queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
     opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
   ]);
 }
@@ -279,6 +281,24 @@ export function afterPreCutoverDelivery(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["equipment", "list"] }),
     queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }),
+  ]);
+}
+
+export const allocationKeys = {
+  all: ["allocation"] as const,
+  list: (params: object) => ["allocation", "list", params] as const,
+  detail: (id: string) => ["allocation", "detail", id] as const,
+  available: (productId: string) => ["allocation", "available", productId] as const,
+};
+
+/**
+ * 배정하기·수량 바꾸기·옮기기·해제: 배정 목록·상세·배정 가능 수량(프로젝트 상세의 배정도 이 목록이다), 재고
+ * 목록(배정·배정 가능 수량). 장부는 바뀌지 않는다.
+ */
+export function afterAllocationChange(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
   ]);
 }
 

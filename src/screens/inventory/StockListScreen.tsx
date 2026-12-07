@@ -28,6 +28,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
+import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES } from "../common/lists";
 import { useCategories } from "../product/categories";
 import { PRODUCTS_PATH } from "../product/products";
@@ -79,7 +80,15 @@ const COLUMNS: Record<StockGrouping, Column[]> = {
     { label: "제품명", sort: "productName", cell: (r) => r.product?.productName },
     ...conditionCells,
     { label: "합계", sort: "quantity", cell: (r) => r.quantity },
-    { label: "배정", cell: (r) => r.allocatedQuantity },
+    {
+      label: "배정",
+      cell: (r) =>
+        r.allocatedQuantity ? (
+          <Link to={`${ALLOCATIONS_PATH}?productId=${r.product?.id}`}>{r.allocatedQuantity}</Link>
+        ) : (
+          r.allocatedQuantity
+        ),
+    },
     { label: "배정 가능", cell: (r) => r.allocatableQuantity },
   ],
   LOCATION: [

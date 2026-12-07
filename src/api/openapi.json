@@ -437,6 +437,338 @@
         "tags" : [ "review-controller" ]
       }
     },
+    "/api/v1/allocation" : {
+      "get" : {
+        "operationId" : "allocationList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "projectId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceType",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "STOCK", "RECEIVED", "PLANNED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "ACTIVE", "RELEASED", "CONSUMED" ]
+            }
+          }
+        }, {
+          "in" : "query",
+          "name" : "equipmentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "default" : [ "createdAt,DESC" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      },
+      "post" : {
+        "operationId" : "allocationAllocate",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AllocationCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
+    "/api/v1/allocation/available" : {
+      "get" : {
+        "operationId" : "allocationAvailable",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownerType",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownerPartnerId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAvailableAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
+    "/api/v1/allocation/{id}" : {
+      "get" : {
+        "operationId" : "allocationGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      },
+      "patch" : {
+        "operationId" : "allocationChange",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AllocationChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
+    "/api/v1/allocation/{id}/move" : {
+      "post" : {
+        "operationId" : "allocationMove",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AllocationMoveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationMoveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
+    "/api/v1/allocation/{id}/release" : {
+      "post" : {
+        "operationId" : "allocationRelease",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AllocationReleaseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
     "/api/v1/cost/currency" : {
       "get" : {
         "operationId" : "currencyList",
@@ -4719,6 +5051,283 @@
         },
         "required" : [ "businessDate", "lines", "reason", "sourceTransactionId" ]
       },
+      "AllocationChangeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "AllocationCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "productId", "projectId" ]
+      },
+      "AllocationEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "actedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "actedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "action" : {
+            "type" : "string",
+            "enum" : [ "ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AllocationMoveRequest" : {
+        "type" : "object",
+        "properties" : {
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "projectId", "version" ]
+      },
+      "AllocationMoveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "$ref" : "#/components/schemas/AllocationResponse"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/AllocationResponse"
+          }
+        }
+      },
+      "AllocationReleaseRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "AllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "consumedQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "equipment" : {
+            "$ref" : "#/components/schemas/EquipmentRef"
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AllocationEventResponse"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "ownerPartner" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remainingQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "STOCK", "RECEIVED", "PLANNED" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "RELEASED", "CONSUMED" ]
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/AllocationTargetRef"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "AllocationTargetRef" : {
+        "type" : "object",
+        "properties" : {
+          "project" : {
+            "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PROJECT", "LOAN_REPAY" ]
+          }
+        }
+      },
+      "ApiResponseAllocationMoveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AllocationMoveResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseAllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AllocationResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseAvailableAllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AvailableAllocationResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -5177,6 +5786,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/NotificationReadResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponsePageResponseAllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseAllocationResponse"
           },
           "message" : {
             "type" : "string"
@@ -5932,6 +6565,73 @@
             "items" : {
               "$ref" : "#/components/schemas/Warning"
             }
+          }
+        }
+      },
+      "AvailableAllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "availableQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "equipment" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailableEquipmentResponse"
+            }
+          },
+          "owners" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailableOwnerResponse"
+            }
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AvailableEquipmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "equipment" : {
+            "$ref" : "#/components/schemas/EquipmentRef"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/LocationRef"
+          },
+          "ownerPartner" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          }
+        }
+      },
+      "AvailableOwnerResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allocatedQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "availableQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ownerPartner" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "stockQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -7459,6 +8159,29 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          }
+        }
+      },
+      "PageResponseAllocationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AllocationResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

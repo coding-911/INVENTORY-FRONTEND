@@ -44,12 +44,13 @@ export function useProductList(query: ProductListQuery) {
   });
 }
 
-export function useProduct(id: string) {
+export function useProduct(id: string, enabled = true) {
   return useQuery({
     queryKey: productKeys.detail(id),
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
     retry: false,
+    enabled: enabled && !!id,
   });
 }
 

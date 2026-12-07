@@ -6,6 +6,14 @@ import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
 import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
 import { ReviewListScreen } from "./screens/admin/ReviewListScreen";
 import { REVIEWS_PATH } from "./screens/admin/reviews";
+import { AllocateScreen } from "./screens/allocation/AllocateScreen";
+import { AllocationDetailScreen } from "./screens/allocation/AllocationDetailScreen";
+import { AllocationListScreen } from "./screens/allocation/AllocationListScreen";
+import {
+  ALLOCATION_NEW_PATH,
+  ALLOCATIONS_PATH,
+  allocationPath,
+} from "./screens/allocation/allocations";
 import { AppLayout } from "./screens/common/AppLayout";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
@@ -138,6 +146,18 @@ export const routes: RouteObject[] = [
       { id: "S-35", path: comparisonPath(":id"), element: <PurchaseSalesComparisonScreen /> },
       // 모두 들어온다. 되살리기는 DOCUMENT_MANAGE가 있을 때만 보인다.
       { id: "S-96", path: DELETED_DOCUMENTS_PATH, element: <DeletedDocumentsScreen /> },
+      { id: "S-50", path: ALLOCATIONS_PATH, element: <AllocationListScreen /> },
+      {
+        id: "S-51",
+        path: ALLOCATION_NEW_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <AllocateScreen />
+          </Can>
+        ),
+      },
+      // 모두 들어온다. 수량 바꾸기·옮기기·해제는 STOCK_OPERATE가 있을 때만 보인다.
+      { id: "S-50-detail", path: allocationPath(":id"), element: <AllocationDetailScreen /> },
       { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
       {
         id: "S-41",

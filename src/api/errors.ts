@@ -83,6 +83,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INSPECTION_NOT_ALLOWED: "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다",
   REVIEW_ALREADY_DECIDED: "이미 처리된 승인·확인 요청입니다",
   REVIEW_KIND_MISMATCH: "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다",
+  // ALLOCATION_EXCEEDS_AVAILABLE는 details.availableQuantity(지금 배정 가능 수량)를 뒤에 붙인다(withDetails).
+  ALLOCATION_EXCEEDS_AVAILABLE: "배정 가능 수량을 넘습니다",
+  ALLOCATION_STATE_INVALID: "활성 배정만 바꾸거나 옮기거나 해제할 수 있습니다",
+  EQUIPMENT_ALREADY_ALLOCATED: "이미 배정된 장비입니다",
+  ALLOCATED_TO_OTHER_PROJECT: "다른 프로젝트에 배정된 재고·장비입니다",
+  // ALLOCATION_SHORTAGE는 넣지 않는다. 서버가 이유(수량이 모자람·배정된 장비)를 문구로 준다.
   // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
@@ -168,6 +174,10 @@ function withDetails(code: string | undefined, message: string, details: unknown
       return typeof d.period === "string" ? `${message} (먼저 ${d.period})` : message;
     case "PERIOD_INTEGRITY_OPEN":
       return typeof d.openCount === "number" ? `${message} (${d.openCount}건)` : message;
+    case "ALLOCATION_EXCEEDS_AVAILABLE":
+      return typeof d.availableQuantity === "number"
+        ? `${message} (지금 배정 가능 ${d.availableQuantity})`
+        : message;
     case "PERIOD_STATE_INVALID": {
       const reason = PERIOD_REASONS[String(d.reason)];
       return reason ? `${message}: ${reason}` : message;

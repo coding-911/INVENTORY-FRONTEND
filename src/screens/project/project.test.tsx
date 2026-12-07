@@ -138,6 +138,8 @@ const server = setupServer(
     return page(role ? all.filter((p) => p.roles.includes(role)) : all);
   }),
   http.get("*/api/v1/product", () => page([UPS, PDU])),
+  // S-31의 배정 칸(배정 화면 테스트는 allocation.test.tsx).
+  http.get("*/api/v1/allocation", () => page([])),
 );
 
 /** 바꾸는 요청을 받아 둔다. respond가 없으면 지금 문서·프로젝트로 답한다. */

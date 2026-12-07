@@ -8,6 +8,7 @@ import { signedOut, useMe } from "../../auth/me";
 import { INTEGRITY_PATH } from "../admin/integrity";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { REVIEWS_PATH } from "../admin/reviews";
+import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { CLOSING_PATH } from "../inventory/closing";
@@ -61,6 +62,9 @@ export function AppLayout() {
           </Button>
           <Button color="inherit" component={Link} to={TRADE_DOCUMENTS_PATH}>
             거래 문서
+          </Button>
+          <Button color="inherit" component={Link} to={ALLOCATIONS_PATH}>
+            배정
           </Button>
           <Button color="inherit" component={Link} to={STOCK_PATH}>
             재고
