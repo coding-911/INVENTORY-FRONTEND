@@ -1,4 +1,5 @@
 import {
+  alpha,
   Alert,
   Box,
   Button,
@@ -53,6 +54,10 @@ import {
 } from "./projects";
 
 type Side = "PURCHASE" | "SALES";
+
+/** B6: 차이 있는 줄은 하늘색 배경, 매입과 매출은 글자 색을 달리한다. */
+const PURCHASE_COLOR = "primary.dark";
+const SALES_COLOR = "success.dark";
 type ProjectDocument = NonNullable<Project["documents"]>[number];
 
 /** 고른 품목. 제품마다 하나만 고를 수 있다(서버가 같은 제품 두 줄을 막는다). */
@@ -194,19 +199,30 @@ export function PurchaseSalesComparisonScreen() {
           </TableHead>
           <TableBody>
             {items.map((item) => (
-              <TableRow key={item.product?.id}>
+              <TableRow
+                key={item.product?.id}
+                sx={
+                  item.result === "MATCH"
+                    ? undefined
+                    : { bgcolor: (theme) => alpha(theme.palette.info.light, 0.12) }
+                }
+              >
                 <TableCell>{productLabel(item.product)}</TableCell>
-                <TableCell align="right">{item.purchaseQuantity}</TableCell>
-                <TableCell align="right">{item.salesQuantity}</TableCell>
+                <TableCell align="right" sx={{ color: PURCHASE_COLOR }}>
+                  {item.purchaseQuantity}
+                </TableCell>
+                <TableCell align="right" sx={{ color: SALES_COLOR }}>
+                  {item.salesQuantity}
+                </TableCell>
                 <TableCell>{differenceOf(item)}</TableCell>
                 <TableCell>
                   <Chip
                     size="small"
                     label={comparisonResultLabel(item.result)}
-                    color={item.result === "MATCH" ? "default" : "warning"}
+                    color={item.result === "MATCH" ? "default" : "info"}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell sx={{ color: PURCHASE_COLOR }}>
                   <LineList
                     item={item}
                     lines={item.purchaseLines ?? []}
@@ -216,7 +232,7 @@ export function PurchaseSalesComparisonScreen() {
                     onToggle={toggle}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell sx={{ color: SALES_COLOR }}>
                   <LineList
                     item={item}
                     lines={item.salesLines ?? []}
@@ -419,8 +435,8 @@ function CopyLineDialog({
           </Box>
         )}
         <DialogContentText sx={{ mb: 2 }}>
-          {picked.lines.map((p) => `${p.label} ${p.line.quantity}개`).join(", ")}을(를) 고른 문서에
-          새 품목으로 더합니다.
+          고른 문서에 새 품목으로 더합니다:{" "}
+          {picked.lines.map((p) => `${p.label} ${p.line.quantity}개`).join(", ")}
         </DialogContentText>
         {targets.length === 0 ? (
           <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel} 문서가 없습니다.</Alert>
@@ -445,6 +461,7 @@ function CopyLineDialog({
             </Select>
           </FormControl>
         )}
+        {target.isFetching && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
         {target.isError && (
           <Alert severity="error" sx={{ mt: 2 }}>
             {errorMessage(target.error)}

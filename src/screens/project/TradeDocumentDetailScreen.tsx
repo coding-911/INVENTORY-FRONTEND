@@ -84,6 +84,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
   const canClose = useCan(["CLOSING"]) && !deleted && document.status === "CONFIRMED";
   const copied = document.copiedFromDocument;
+  // 매출로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
+  const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -160,7 +162,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
             {document.status === "CONFIRMED" && !processing && (
               <CancelButton document={document} title={title} />
             )}
-            {document.tradeType !== "SALES" && document.status !== "CANCELLED" && (
+            {document.tradeType !== "SALES" && document.status !== "CANCELLED" && copyable && (
               <CopyToSalesButton document={document} title={title} />
             )}
             {(document.status === "DRAFT" || document.status === "CONFIRMED") && !processing && (
