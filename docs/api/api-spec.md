@@ -244,7 +244,7 @@
 | `OPENING_NOT_ALLOWED` | 기준일을 정하지 않음, 기준일과 다른 날짜, 첫 마감 뒤, 대차 문서 없는 타사·대여처 재고 | INV-58·60 |
 | `CUTOVER_LOCKED` | 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없음 | INV-58 |
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
-| `STOCK_COUNT_STATE_INVALID` | 실사 단계에 맞지 않는 요청 (예: 준비 안 끝낸 실사에 수량 입력) | 12.1 |
+| `STOCK_COUNT_STATE_INVALID` | 실사 단계에 맞지 않는 요청 (예: 시작 전 수량 입력, 기준일이 아닌 날 시작, 세지 않은 품목이 있는데 제출). `details.status`, 제출이면 `details.uncountedLineIds` | 12.1 |
 | `PERIOD_INTEGRITY_OPEN` / `PERIOD_ORDER` | 해결 안 된 점검 결과 / 앞 달이 열려 있는데 뒷달 마감(해제는 반대) | INV-78 |
 | `REVIEW_ALREADY_DECIDED` / `REVIEW_KIND_MISMATCH` | 이미 처리된 승인·확인 요청 / 확인 요청을 승인·반려하거나 승인 요청을 확인 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
@@ -345,7 +345,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `StockTransactionLine` | transaction{id, transactionNo, transactionType, businessDate, status}, line(`LedgerLine`), reversedByTransactionId 또는 null |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, note, warranty{status, startDate, endDate} 또는 null, version |
 | `EquipmentEvent` | id, eventType, businessDate, fromStatus, toStatus, fromLocation, toLocation, oldValue, newValue, source{type, id}, ledgerEntryId, note, createdBy{id, name}, createdAt |
-| `StockCount` | id, countNo, scopeType(`LOCATION`·`PRODUCT`), scopes[{locationId, productId}], baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy, approvedAt, adjustmentTransactionId, note, lines[{id, product, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity, difference, recounted, serials[{serialNo, equipmentId, result}]}] (상세 조회에서만), version |
+| `StockCount` | id, countNo(`SC-기준일-번호`), scopes[{warehouse{id, warehouseCode, warehouseName}, location{id, locationCode, locationName, locationType}, category{id, code, name}, product{id, itemCode, productName}}](창고와 위치, 품목군과 제품은 하나만 있고 다른 칸은 null. 위치 쪽·제품 쪽이 다 null이면 그쪽 전체. 창고·품목군은 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다), baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy{id, name}(차이 없이 끝났으면 null), approvedAt, adjustmentTransactionId, note, createdBy{id, name}, createdAt, lines[{id, product, serialManaged, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity(안 셌으면 null), difference(실물 − 장부, 안 셌으면 null), recounted, note, serials[{serialNo(미확인·읽지 못함이면 null), equipmentId(실물에만 있으면 null), result(`MATCHED`·`MISSING`·`UNEXPECTED`)}]}] (상세 조회에서만), version. 제출 응답은 {stockCount, reviewRequestId(차이가 없으면 null)} |
 | `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion, events[{action, reason, actedBy, actedAt}] (상세 조회에서만) |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status, summary, requestedBy{id, name}, requestedAt, reviewer{id, name}(요청할 때 고른 승인자, V21 전 요청은 null), decidedBy, decidedAt, decisionReason, version |
 | `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt. 내 알림 목록의 `data`는 페이지 목록에 unreadCount를 더한다 |

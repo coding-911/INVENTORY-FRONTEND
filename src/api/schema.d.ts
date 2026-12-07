@@ -356,6 +356,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockCountList"];
+        put?: never;
+        post: operations["stockCountPrepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-count/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockCountGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-count/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCountCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-count/{id}/line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["stockCountEnter"];
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-count/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCountStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-count/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stockCountSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-transaction": {
         parameters: {
             query?: never;
@@ -868,6 +964,22 @@ export interface paths {
         patch: operations["roleUpdate"];
         trace?: never;
     };
+    "/api/v1/user/stock-operator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockOperatorList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/{id}": {
         parameters: {
             query?: never;
@@ -1032,14 +1144,6 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
-        ApiResponseListApproverResponse: {
-            code?: string;
-            data?: components["schemas"]["ApproverResponse"][];
-            message?: string;
-            /** Format: int32 */
-            status?: number;
-            warnings?: components["schemas"]["Warning"][];
-        };
         ApiResponseListCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"][];
@@ -1075,6 +1179,14 @@ export interface components {
         ApiResponseListRoleResponse: {
             code?: string;
             data?: components["schemas"]["RoleResponse"][];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseListUserOptionResponse: {
+            code?: string;
+            data?: components["schemas"]["UserOptionResponse"][];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1176,6 +1288,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseStockCountResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseStockCountResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseStockTransactionLineResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseStockTransactionLineResponse"];
@@ -1256,6 +1376,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseStockCountResponse: {
+            code?: string;
+            data?: components["schemas"]["StockCountResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseStockCountSubmitResponse: {
+            code?: string;
+            data?: components["schemas"]["StockCountSubmitResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseStockTransactionResponse: {
             code?: string;
             data?: components["schemas"]["StockTransactionResponse"];
@@ -1304,11 +1440,6 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
-        ApproverResponse: {
-            /** Format: uuid */
-            id?: string;
-            name?: string;
-        };
         Category: {
             code?: string;
             /** Format: uuid */
@@ -1320,6 +1451,12 @@ export interface components {
             name: string;
             /** Format: int32 */
             sortOrder?: number;
+        };
+        CategoryRef: {
+            code?: string;
+            /** Format: uuid */
+            id?: string;
+            name?: string;
         };
         CategoryResponse: {
             code?: string;
@@ -1610,6 +1747,46 @@ export interface components {
             /** Format: uuid */
             tradeLineId?: string;
         };
+        Line: {
+            /** Format: int32 */
+            countedQuantity: number;
+            /** Format: uuid */
+            lineId?: string;
+            /** Format: uuid */
+            locationId?: string;
+            note?: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId?: string;
+            recounted?: boolean;
+            serials?: string[];
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
+        LineView: {
+            /** Format: int32 */
+            bookQuantity?: number;
+            /** Format: int32 */
+            countedQuantity?: number;
+            /** Format: int32 */
+            difference?: number;
+            /** Format: uuid */
+            id?: string;
+            location?: components["schemas"]["LocationRef"];
+            note?: string;
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            product?: components["schemas"]["ProductRef"];
+            recounted?: boolean;
+            serialManaged?: boolean;
+            serials?: components["schemas"]["SerialView"][];
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
         LocationCreateRequest: {
             locationCode: string;
             locationName: string;
@@ -1813,6 +1990,15 @@ export interface components {
         };
         PageResponseStockBalanceResponse: {
             items?: components["schemas"]["StockBalanceResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseStockCountResponse: {
+            items?: components["schemas"]["StockCountResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -2191,6 +2377,29 @@ export interface components {
             /** Format: int32 */
             lineNo?: number;
         };
+        Scope: {
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            locationId?: string;
+            /** Format: uuid */
+            productId?: string;
+            /** Format: uuid */
+            warehouseId?: string;
+        };
+        ScopeView: {
+            category?: components["schemas"]["CategoryRef"];
+            location?: components["schemas"]["LocationRef"];
+            product?: components["schemas"]["ProductRef"];
+            warehouse?: components["schemas"]["WarehouseRef"];
+        };
+        SerialView: {
+            /** Format: uuid */
+            equipmentId?: string;
+            /** @enum {string} */
+            result?: "MATCHED" | "MISSING" | "UNEXPECTED";
+            serialNo?: string;
+        };
         SourceRef: {
             /** Format: uuid */
             id?: string;
@@ -2214,6 +2423,64 @@ export interface components {
             /** @enum {string} */
             stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
             warehouse?: components["schemas"]["WarehouseRef"];
+        };
+        StockCountCancelRequest: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
+        StockCountLinesRequest: {
+            lines: components["schemas"]["Line"][];
+            /** Format: int32 */
+            version: number;
+        };
+        StockCountPrepareRequest: {
+            /** Format: uuid */
+            assigneeId: string;
+            /** Format: date */
+            baseDate: string;
+            note?: string;
+            scopes: components["schemas"]["Scope"][];
+        };
+        StockCountResponse: {
+            /** Format: uuid */
+            adjustmentTransactionId?: string;
+            /** Format: date-time */
+            approvedAt?: string;
+            approvedBy?: components["schemas"]["UserRef"];
+            assignee?: components["schemas"]["UserRef"];
+            /** Format: date */
+            baseDate?: string;
+            countNo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            /** Format: uuid */
+            id?: string;
+            lines?: components["schemas"]["LineView"][];
+            note?: string;
+            scopes?: components["schemas"]["ScopeView"][];
+            /** Format: date-time */
+            startedAt?: string;
+            /** @enum {string} */
+            status?: "PREPARED" | "IN_PROGRESS" | "REVIEW" | "APPROVED" | "CANCELLED";
+            /** Format: int32 */
+            version?: number;
+        };
+        StockCountSubmitRequest: {
+            /** Format: uuid */
+            reviewerId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        StockCountSubmitResponse: {
+            /** Format: uuid */
+            reviewRequestId?: string;
+            stockCount?: components["schemas"]["StockCountResponse"];
+        };
+        StockCountVersionRequest: {
+            /** Format: int32 */
+            version: number;
         };
         StockTransactionLineResponse: {
             line?: components["schemas"]["LedgerLineResponse"];
@@ -2427,6 +2694,11 @@ export interface components {
         UserDeleteRequest: {
             /** Format: int32 */
             version: number;
+        };
+        UserOptionResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
         };
         UserRef: {
             /** Format: uuid */
@@ -3190,6 +3462,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePageResponseStockBalanceResponse"];
+                };
+            };
+        };
+    };
+    stockCountList: {
+        parameters: {
+            query?: {
+                status?: ("PREPARED" | "IN_PROGRESS" | "REVIEW" | "APPROVED" | "CANCELLED")[];
+                assigneeId?: string;
+                baseDateFrom?: string;
+                baseDateTo?: string;
+                warehouseId?: string;
+                locationId?: string;
+                categoryId?: string;
+                productId?: string;
+                countNo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountPrepare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountEnter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountLinesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountStart: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountResponse"];
+                };
+            };
+        };
+    };
+    stockCountSubmit: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockCountSubmitResponse"];
                 };
             };
         };
@@ -4265,7 +4727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseListApproverResponse"];
+                    "application/json": components["schemas"]["ApiResponseListUserOptionResponse"];
                 };
             };
         };
@@ -4516,6 +4978,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseRoleResponse"];
+                };
+            };
+        };
+    };
+    stockOperatorList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListUserOptionResponse"];
                 };
             };
         };

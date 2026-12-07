@@ -1,0 +1,338 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  FormHelperText,
+  IconButton,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { useNavigate } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, unwrap } from "../../api/errors";
+import { afterStockCountPrepare } from "../../api/invalidation";
+import { useMe } from "../../auth/me";
+import { today, WorkError } from "../common/work";
+import { useCategories } from "../product/categories";
+import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { StockOperatorPicker, type StockOperator } from "../user/StockOperatorPicker";
+import { LocationPicker } from "../warehouse/LocationPicker";
+import { useWarehouseOptions, type Location } from "../warehouse/warehouses";
+import { STOCK_COUNTS_PATH } from "./stockCounts";
+
+type PlaceKind = "ALL" | "WAREHOUSE" | "LOCATION";
+type ItemKind = "ALL" | "CATEGORY" | "PRODUCT";
+
+const scopeSchema = z
+  .object({
+    place: z.custom<PlaceKind>(),
+    warehouseId: z.string(),
+    location: z.custom<Location | null>(),
+    item: z.custom<ItemKind>(),
+    categoryId: z.string(),
+    product: z.custom<ProductChoice | null>(),
+  })
+  .superRefine((s, ctx) => {
+    if (s.place === "ALL" && s.item === "ALL")
+      ctx.addIssue({
+        code: "custom",
+        path: ["place"],
+        message: "위치 쪽이나 제품 쪽 중 하나는 골라 주세요",
+      });
+    if (s.place === "WAREHOUSE" && !s.warehouseId)
+      ctx.addIssue({ code: "custom", path: ["warehouseId"], message: "창고를 골라 주세요" });
+    if (s.place === "LOCATION" && !s.location)
+      ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
+    if (s.item === "CATEGORY" && !s.categoryId)
+      ctx.addIssue({ code: "custom", path: ["categoryId"], message: "품목군을 골라 주세요" });
+    if (s.item === "PRODUCT" && !s.product)
+      ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
+  });
+
+const schema = z
+  .object({
+    scopes: z.array(scopeSchema).min(1),
+    baseDate: z.string().min(1, "기준일을 골라 주세요"),
+    assignee: z.custom<StockOperator | null>(),
+    note: z.string(),
+  })
+  .superRefine((form, ctx) => {
+    if (form.baseDate && form.baseDate < today())
+      ctx.addIssue({ code: "custom", path: ["baseDate"], message: "오늘이나 그 뒤로 골라 주세요" });
+    if (!form.assignee)
+      ctx.addIssue({ code: "custom", path: ["assignee"], message: "담당자를 골라 주세요" });
+  });
+type Form = z.infer<typeof schema>;
+type ScopeForm = Form["scopes"][number];
+
+const EMPTY_SCOPE: ScopeForm = {
+  place: "LOCATION",
+  warehouseId: "",
+  location: null,
+  item: "ALL",
+  categoryId: "",
+  product: null,
+};
+
+/** 서버 칸 이름 → 사람이 읽는 이름. scopes[1].locationId → "범위 2번 줄". */
+function fieldLabel(field: string): string {
+  const scope = /^scopes\[(\d+)]/.exec(field);
+  if (scope) return `범위 ${Number(scope[1]) + 1}번 줄`;
+  if (field === "baseDate") return "기준일";
+  if (field === "assigneeId") return "담당자";
+  return field;
+}
+
+/**
+ * S-80 실사 준비 (재고 원장 처리 규칙 12.1). 범위는 줄마다 (창고·위치·전체) × (품목군·제품·전체)다. 창고·품목군은
+ * 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다. 기준일 당일에 시작하면 범위가 잠긴다(INV-48). 만들면 상세로
+ * 간다.
+ */
+export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const me = useMe();
+  const form = useForm<Form>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      scopes: [EMPTY_SCOPE],
+      baseDate: today(),
+      // 준비하는 사람은 STOCK_OPERATE가 있어 담당자가 될 수 있다.
+      assignee: me.data ? { id: me.data.id, name: me.data.name } : null,
+      note: "",
+    },
+  });
+  const scopes = useFieldArray({ control: form.control, name: "scopes" });
+  const errors = form.formState.errors;
+
+  const prepare = useMutation({
+    mutationFn: async (values: Form) =>
+      unwrap(
+        await api.POST("/api/v1/inventory/stock-count", {
+          body: {
+            scopes: values.scopes.map((s) => ({
+              warehouseId: s.place === "WAREHOUSE" ? s.warehouseId : undefined,
+              locationId: s.place === "LOCATION" ? s.location?.id : undefined,
+              categoryId: s.item === "CATEGORY" ? s.categoryId : undefined,
+              productId: s.item === "PRODUCT" ? s.product?.id : undefined,
+            })),
+            baseDate: values.baseDate,
+            assigneeId: values.assignee!.id!,
+            note: values.note.trim() || undefined,
+          },
+        }),
+      ),
+    onSuccess: async (count) => {
+      await afterStockCountPrepare(queryClient);
+      onClose();
+      void navigate(`${STOCK_COUNTS_PATH}/${count.id}`);
+    },
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return;
+      for (const f of error.fieldErrors) {
+        if (f.field === "baseDate") form.setError("baseDate", { message: f.message });
+        if (f.field === "assigneeId") form.setError("assignee", { message: f.message });
+      }
+    },
+  });
+
+  return (
+    <Dialog open={open} onClose={onClose} aria-labelledby="prepare-title" fullWidth maxWidth="md">
+      <DialogTitle id="prepare-title">실사 준비</DialogTitle>
+      <DialogContent>
+        <Stack
+          spacing={2}
+          sx={{ pt: 1 }}
+          component="form"
+          id="prepare-form"
+          noValidate
+          onSubmit={form.handleSubmit((values) => prepare.mutate(values))}
+        >
+          {prepare.isError && <WorkError error={prepare.error} fieldLabel={fieldLabel} />}
+          <Typography variant="subtitle2">범위 (줄마다 위치 쪽 × 제품 쪽, 비우면 전체)</Typography>
+          {scopes.fields.map((field, index) => (
+            <ScopeRow
+              key={field.id}
+              form={form}
+              index={index}
+              onRemove={scopes.fields.length > 1 ? () => scopes.remove(index) : undefined}
+            />
+          ))}
+          <Button sx={{ alignSelf: "flex-start" }} onClick={() => scopes.append(EMPTY_SCOPE)}>
+            범위 줄 더하기
+          </Button>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+            <TextField
+              type="date"
+              label="기준일"
+              required
+              {...form.register("baseDate")}
+              error={!!errors.baseDate}
+              helperText={errors.baseDate?.message ?? "이날 시작하고, 차이는 이 날짜로 조정합니다"}
+              sx={{ width: 220 }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today() } }}
+            />
+            <Controller
+              control={form.control}
+              name="assignee"
+              render={({ field }) => (
+                <StockOperatorPicker
+                  value={field.value}
+                  onChange={field.onChange}
+                  required
+                  error={!!errors.assignee}
+                  helperText={errors.assignee?.message ?? "차이가 반려되면 알림을 받습니다"}
+                />
+              )}
+            />
+          </Stack>
+          <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>닫기</Button>
+        <Button type="submit" form="prepare-form" variant="contained" disabled={prepare.isPending}>
+          준비
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function ScopeRow({
+  form,
+  index,
+  onRemove,
+}: {
+  form: UseFormReturn<Form>;
+  index: number;
+  onRemove?: () => void;
+}) {
+  const warehouses = useWarehouseOptions(true);
+  const categories = useCategories(true);
+  const place = form.watch(`scopes.${index}.place`);
+  const item = form.watch(`scopes.${index}.item`);
+  const errors = form.formState.errors.scopes?.[index];
+  const n = index + 1;
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} aria-label={`범위 ${n}번 줄`} role="group">
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2, alignItems: "start" }}>
+        <FormControl sx={{ minWidth: 130 }} error={!!errors?.place}>
+          <InputLabel id={`scope-place-${index}`}>위치 쪽</InputLabel>
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.place`}
+            render={({ field }) => (
+              <Select labelId={`scope-place-${index}`} label="위치 쪽" {...field}>
+                <MenuItem value="ALL">모든 위치</MenuItem>
+                <MenuItem value="WAREHOUSE">창고</MenuItem>
+                <MenuItem value="LOCATION">위치</MenuItem>
+              </Select>
+            )}
+          />
+          {errors?.place && <FormHelperText>{errors.place.message}</FormHelperText>}
+        </FormControl>
+        {place === "WAREHOUSE" && (
+          <FormControl sx={{ minWidth: 200 }} error={!!errors?.warehouseId}>
+            <InputLabel id={`scope-warehouse-${index}`}>창고</InputLabel>
+            <Controller
+              control={form.control}
+              name={`scopes.${index}.warehouseId`}
+              render={({ field }) => (
+                <Select labelId={`scope-warehouse-${index}`} label="창고" {...field}>
+                  {(warehouses.data ?? []).map((w) => (
+                    <MenuItem key={w.id} value={w.id}>
+                      {w.warehouseName}
+                    </MenuItem>
+                  ))}
+                </Select>
+              )}
+            />
+            {errors?.warehouseId && <FormHelperText>{errors.warehouseId.message}</FormHelperText>}
+          </FormControl>
+        )}
+        {place === "LOCATION" && (
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.location`}
+            render={({ field }) => (
+              <LocationPicker
+                label="위치"
+                types={["INTERNAL"]}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!errors?.location}
+                helperText={errors?.location?.message}
+              />
+            )}
+          />
+        )}
+        <FormControl sx={{ minWidth: 130 }}>
+          <InputLabel id={`scope-item-${index}`}>제품 쪽</InputLabel>
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.item`}
+            render={({ field }) => (
+              <Select labelId={`scope-item-${index}`} label="제품 쪽" {...field}>
+                <MenuItem value="ALL">모든 제품</MenuItem>
+                <MenuItem value="CATEGORY">품목군</MenuItem>
+                <MenuItem value="PRODUCT">제품</MenuItem>
+              </Select>
+            )}
+          />
+        </FormControl>
+        {item === "CATEGORY" && (
+          <FormControl sx={{ minWidth: 200 }} error={!!errors?.categoryId}>
+            <InputLabel id={`scope-category-${index}`}>품목군</InputLabel>
+            <Controller
+              control={form.control}
+              name={`scopes.${index}.categoryId`}
+              render={({ field }) => (
+                <Select labelId={`scope-category-${index}`} label="품목군" {...field}>
+                  {(categories.data ?? []).map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              )}
+            />
+            {errors?.categoryId && <FormHelperText>{errors.categoryId.message}</FormHelperText>}
+          </FormControl>
+        )}
+        {item === "PRODUCT" && (
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.product`}
+            render={({ field }) => (
+              <ProductPicker
+                value={field.value}
+                onChange={field.onChange}
+                error={!!errors?.product}
+                helperText={errors?.product?.message}
+              />
+            )}
+          />
+        )}
+        {onRemove && (
+          <IconButton aria-label={`범위 ${n}번 줄 빼기`} onClick={onRemove}>
+            ✕
+          </IconButton>
+        )}
+      </Stack>
+    </Paper>
+  );
+}

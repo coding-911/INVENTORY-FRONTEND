@@ -32,6 +32,9 @@ import {
 } from "./screens/inventory/inventory";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
+import { StockCountDetailScreen } from "./screens/inventory/StockCountDetailScreen";
+import { StockCountListScreen } from "./screens/inventory/StockCountListScreen";
+import { STOCK_COUNTS_PATH } from "./screens/inventory/stockCounts";
 import { StockListScreen } from "./screens/inventory/StockListScreen";
 import { CorrectionScreen } from "./screens/inventory/CorrectionScreen";
 import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
@@ -178,6 +181,9 @@ export const routes: RouteObject[] = [
         path: `${TRANSACTIONS_PATH}/:id/correction`,
         element: <CorrectionScreen />,
       },
+      // 모두 들어온다. 준비·시작·입력·제출·취소 버튼은 STOCK_OPERATE가 있을 때만 보인다.
+      { id: "S-80", path: STOCK_COUNTS_PATH, element: <StockCountListScreen /> },
+      { id: "S-81", path: `${STOCK_COUNTS_PATH}/:id`, element: <StockCountDetailScreen /> },
       {
         id: "S-84",
         path: OPENING_PATH,

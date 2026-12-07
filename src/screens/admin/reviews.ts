@@ -6,6 +6,7 @@ import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
+import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 
 export type ReviewRequest = components["schemas"]["ReviewRequestResponse"];
 export type ReviewQuery = NonNullable<operations["reviewList"]["parameters"]["query"]>;
@@ -59,6 +60,7 @@ export function targetPath(target: TargetRef | undefined): string | undefined {
   if (target.type === "STOCK_TRANSACTION") return `${TRANSACTIONS_PATH}/${target.id}`;
   if (target.type === "EQUIPMENT") return `${EQUIPMENT_PATH}/${target.id}`;
   if (target.type === "REVIEW_REQUEST") return `${REVIEWS_PATH}/${target.id}`;
+  if (target.type === "STOCK_COUNT") return `${STOCK_COUNTS_PATH}/${target.id}`;
   return undefined;
 }
 

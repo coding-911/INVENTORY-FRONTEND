@@ -161,8 +161,11 @@ describe("S-90 승인·확인 대기함", () => {
     open(`/admin/review/${APPROVAL_ID}`);
     const ui = userEvent.setup();
     expect(await screen.findByRole("button", { name: "승인" })).toBeInTheDocument();
-    // 화면이 없는 대상(실사)은 링크를 두지 않는다.
-    expect(screen.queryByRole("link", { name: "대상 보기" })).not.toBeInTheDocument();
+    // 실사 차이는 실사 상세(S-81)로 간다.
+    expect(screen.getByRole("link", { name: "대상 보기" })).toHaveAttribute(
+      "href",
+      "/stock/count/0195f0b2-0000-7000-8000-0000000009c1",
+    );
     await ui.click(screen.getByRole("button", { name: "반려" }));
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "반려" }));
