@@ -2925,6 +2925,14 @@
           }
         }, {
           "in" : "query",
+          "name" : "partnerId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
           "name" : "tradeType",
           "required" : false,
           "schema" : {
@@ -3100,6 +3108,14 @@
             "type" : "boolean"
           }
         }, {
+          "in" : "query",
+          "name" : "deleted",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -3270,6 +3286,51 @@
         "tags" : [ "trade-document-controller" ]
       }
     },
+    "/api/v1/project/trade-document/{id}/cancel" : {
+      "post" : {
+        "operationId" : "tradeDocumentCancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-document-controller" ]
+      }
+    },
     "/api/v1/project/trade-document/{id}/confirm" : {
       "post" : {
         "operationId" : "tradeDocumentConfirm",
@@ -3284,6 +3345,133 @@
         }, {
           "in" : "header",
           "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-document-controller" ]
+      }
+    },
+    "/api/v1/project/trade-document/{id}/copy-to-sales" : {
+      "post" : {
+        "operationId" : "tradeDocumentCopyToSales",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CopyToSalesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "trade-document-controller" ]
+      }
+    },
+    "/api/v1/project/trade-document/{id}/line/{lineId}/close" : {
+      "post" : {
+        "operationId" : "tradeDocumentCloseLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trade-document-controller" ]
+      }
+    },
+    "/api/v1/project/trade-document/{id}/restore" : {
+      "post" : {
+        "operationId" : "tradeDocumentRestore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -3410,6 +3598,94 @@
           }
         },
         "tags" : [ "project-controller" ]
+      }
+    },
+    "/api/v1/project/{id}/purchase-sales-comparison" : {
+      "get" : {
+        "operationId" : "purchaseSalesComparisonCompare",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "diffOnly",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "query",
+          "name" : "purchaseDocumentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "salesDocumentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePurchaseSalesComparisonResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "purchase-sales-comparison-controller" ]
+      }
+    },
+    "/api/v1/project/{id}/purchase-sales-comparison/copy-line" : {
+      "post" : {
+        "operationId" : "purchaseSalesComparisonCopyLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CopyLineRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePurchaseSalesComparisonResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "purchase-sales-comparison-controller" ]
       }
     },
     "/api/v1/user" : {
@@ -5397,6 +5673,30 @@
           }
         }
       },
+      "ApiResponsePurchaseSalesComparisonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PurchaseSalesComparisonResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseReviewRequestResponse" : {
         "type" : "object",
         "properties" : {
@@ -5775,6 +6075,66 @@
           }
         }
       },
+      "ComparisonItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "purchaseLines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ComparisonLineResponse"
+            }
+          },
+          "purchaseQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "result" : {
+            "type" : "string",
+            "enum" : [ "MATCH", "QUANTITY_DIFF", "PURCHASE_ONLY", "SALES_ONLY" ]
+          },
+          "salesLines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ComparisonLineResponse"
+            }
+          },
+          "salesQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "shortQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unsoldQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ComparisonLineResponse" : {
+        "type" : "object",
+        "properties" : {
+          "document" : {
+            "$ref" : "#/components/schemas/TradeDocumentRef"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "ContactCreateRequest" : {
         "type" : "object",
         "properties" : {
@@ -5880,6 +6240,47 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "CopyLineRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sourceLineIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "minItems" : 1
+          },
+          "targetDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "targetVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "sourceLineIds", "targetDocumentId", "targetVersion" ]
+      },
+      "CopyToSalesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "documentDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "documentNo" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "partnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "partnerId" ]
       },
       "CorrectionResponse" : {
         "type" : "object",
@@ -8060,6 +8461,31 @@
         },
         "required" : [ "version" ]
       },
+      "PurchaseSalesComparisonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ComparisonItemResponse"
+            }
+          }
+        }
+      },
+      "ReasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "reason", "version" ]
+      },
       "ReceiptCorrectionRequest" : {
         "type" : "object",
         "properties" : {
@@ -8829,9 +9255,32 @@
         },
         "required" : [ "documentDate", "lines", "partnerId", "projectId", "tradeType" ]
       },
+      "TradeDocumentRef" : {
+        "type" : "object",
+        "properties" : {
+          "documentNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "CONFIRMED", "COMPLETED", "CANCELLED" ]
+          },
+          "tradeType" : {
+            "type" : "string",
+            "enum" : [ "PURCHASE", "SALES", "PRE_ORDER" ]
+          }
+        }
+      },
       "TradeDocumentResponse" : {
         "type" : "object",
         "properties" : {
+          "copiedFromDocument" : {
+            "$ref" : "#/components/schemas/TradeDocumentRef"
+          },
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -8951,6 +9400,9 @@
           "closedQuantity" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "closedReason" : {
+            "type" : "string"
           },
           "fulfilledQuantity" : {
             "type" : "integer",

@@ -8,10 +8,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
+import { today } from "../common/work";
 
 const PJ = "0195f0b2-0000-7000-8000-0000000000b1";
 const STOCK = "0195f0b2-0000-7000-8000-0000000000b2";
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
+const DOC2 = "0195f0b2-0000-7000-8000-0000000000d2";
 const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
 const L2 = "0195f0b2-0000-7000-8000-0000000000c2";
 const CUSTOMER = { id: "0195f0b2-0000-7000-8000-0000000000e1", partnerName: "한빛전자" };
@@ -220,6 +222,17 @@ describe("S-30 프로젝트 목록", () => {
     await ui.click(screen.getByRole("button", { name: "만들기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${PJ}`));
     expect(sent[0]!.body).toEqual({ projectName: "부산 센터", customerId: CUSTOMER.id });
+  });
+});
+
+describe("S-27 거래처로 프로젝트 찾기", () => {
+  it("거래처 조건을 주소에서 서버로 보내고 뺄 수 있다", async () => {
+    const ui = userEvent.setup();
+    open(`/projects?partnerId=${SUPPLIER.id}`);
+    await screen.findByText(/한 거래처와 연결된 프로젝트/);
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBe(SUPPLIER.id));
+    await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBeNull());
   });
 });
 
@@ -484,5 +497,268 @@ describe("S-34 거래 문서 상세", () => {
     open(`/trade-documents/${DOC}`);
     expect(await screen.findByText(/김관리이\(가\) 지운 문서입니다/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "발주서 PO-1 수정" })).not.toBeInTheDocument();
+  });
+
+  it("처리 없는 확정 문서를 사유·중복 요청 키와 함께 취소한다. 사유가 없으면 보내지 않는다", async () => {
+    me = MANAGER;
+    currentDocument = document({ lines: [line(L2, 1, PDU)] });
+    capture("post", "*/api/v1/project/trade-document/:id/cancel");
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}`);
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 취소" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
+    expect(within(dialog).getByText("사유를 적어 주세요")).toBeInTheDocument();
+    await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "고객 취소");
+    await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ reason: "고객 취소", version: 5 });
+    expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("처리가 있으면 취소 버튼이 없고, 잔량 마감은 CLOSING만 한다", async () => {
+    me = MANAGER;
+    open(`/trade-documents/${DOC}`);
+    await screen.findByRole("link", { name: "발주서 PO-1 수정" });
+    expect(screen.queryByRole("button", { name: "발주서 PO-1 취소" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /잔량 마감$/ })).not.toBeInTheDocument();
+  });
+
+  it("CLOSING은 잔량이 있는 품목을 사유와 함께 마감한다", async () => {
+    me = { ...ME, permissions: ["CLOSING"] };
+    currentDocument = document({
+      lines: [
+        line(L1, 1, UPS, { fulfilledQuantity: 4, remainingQuantity: 6 }),
+        line(L2, 2, PDU, { closedQuantity: 10, remainingQuantity: 0, closedReason: "단종" }),
+      ],
+    });
+    capture("post", "*/api/v1/project/trade-document/:id/line/:lineId/close");
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}`);
+    const lines = await screen.findByRole("table", { name: "품목" });
+    expect(within(lines).getByText("단종")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "발주서 PO-1 2번 품목 잔량 마감" }),
+    ).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "발주서 PO-1 1번 품목 잔량 마감" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/잔량 6개를 마감합니다/)).toBeInTheDocument();
+    await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "더 받지 않음");
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/line/${L1}/close`);
+    expect(sent[0]!.body).toEqual({ reason: "더 받지 않음", version: 5 });
+    expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("발주서를 프로젝트 고객사로 매출 복사하고 새 문서로 간다", async () => {
+    me = MANAGER;
+    capture("post", "*/api/v1/project/trade-document/:id/copy-to-sales", () =>
+      ok(document({ id: DOC2, tradeType: "SALES", status: "DRAFT" }), 201),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/trade-documents/${DOC}`);
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출로 복사" }));
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
+    );
+    await ui.type(within(dialog).getByRole("textbox", { name: "문서번호" }), "SO-9");
+    await ui.click(within(dialog).getByRole("button", { name: "복사" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC2}`));
+    expect(sent[0]!.body).toEqual({
+      partnerId: CUSTOMER.id,
+      documentNo: "SO-9",
+      documentDate: today(),
+    });
+  });
+
+  it("매출 문서에는 매출로 복사가 없고, 복사 원본을 보여 준다", async () => {
+    me = MANAGER;
+    currentDocument = document({
+      tradeType: "SALES",
+      partner: CUSTOMER,
+      documentNo: "SO-1",
+      copiedFromDocument: {
+        id: DOC2,
+        documentNo: "PO-7",
+        tradeType: "PURCHASE",
+        status: "CONFIRMED",
+      },
+    });
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("link", { name: "발주서 PO-7" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC2}`,
+    );
+    expect(screen.queryByRole("button", { name: /매출로 복사$/ })).not.toBeInTheDocument();
+  });
+
+  it("삭제된 문서를 되살린다", async () => {
+    me = MANAGER;
+    currentDocument = document({
+      deletedAt: "2026-12-02T01:00:00Z",
+      deletedBy: { id: ME.id, name: "김관리" },
+    });
+    capture("post", "*/api/v1/project/trade-document/:id/restore");
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}`);
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 되살리기" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ version: 5 });
+  });
+});
+
+describe("S-35 매입·매출 비교", () => {
+  const PO_LINE = {
+    id: L1,
+    lineNo: 1,
+    document: { id: DOC, documentNo: "PO-1", tradeType: "PURCHASE", status: "CONFIRMED" },
+    quantity: 6,
+  };
+  const COMPARISON = {
+    items: [
+      {
+        product: UPS,
+        purchaseQuantity: 6,
+        salesQuantity: 0,
+        unsoldQuantity: 6,
+        shortQuantity: 0,
+        result: "PURCHASE_ONLY",
+        purchaseLines: [PO_LINE],
+        salesLines: [],
+      },
+      {
+        product: PDU,
+        purchaseQuantity: 10,
+        salesQuantity: 10,
+        unsoldQuantity: 0,
+        shortQuantity: 0,
+        result: "MATCH",
+        purchaseLines: [],
+        salesLines: [],
+      },
+    ],
+  };
+  const withSales = () =>
+    project({
+      documents: [
+        ...(project().documents as object[]),
+        {
+          id: DOC2,
+          tradeType: "SALES",
+          partner: CUSTOMER,
+          documentNo: "SO-1",
+          documentDate: "2026-12-02",
+          status: "DRAFT",
+        },
+      ],
+    });
+
+  function comparisonHandler() {
+    server.use(
+      http.get("*/api/v1/project/:id/purchase-sales-comparison", ({ request }) => {
+        urls.push(new URL(request.url));
+        return ok(COMPARISON);
+      }),
+    );
+  }
+
+  it("권한이 없으면 비교만 보고, 다른 것만 보기를 주소에 담아 보낸다", async () => {
+    comparisonHandler();
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}/comparison`);
+    const table = await screen.findByRole("table", { name: "매입·매출 비교" });
+    expect(await within(table).findByText("미판매 6")).toBeInTheDocument();
+    expect(within(table).getByText("매입에만")).toBeInTheDocument();
+    expect(within(table).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "고른 품목 반대쪽으로 복사" }),
+    ).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("checkbox", { name: "다른 것만" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("diffOnly")).toBe("true"));
+  });
+
+  it("한쪽에만 있는 품목을 골라 반대쪽 문서의 version과 함께 복사한다", async () => {
+    me = MANAGER;
+    currentProject = withSales();
+    comparisonHandler();
+    capture("post", "*/api/v1/project/:id/purchase-sales-comparison/copy-line", () =>
+      ok(COMPARISON),
+    );
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}/comparison`);
+    await ui.click(
+      await screen.findByRole("checkbox", { name: "0123 UPS 발주서 PO-1 1번 고르기" }),
+    );
+    await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "복사할 문서" }));
+    await ui.click(await screen.findByRole("option", { name: /매출 SO-1/ }));
+    const button = within(dialog).getByRole("button", { name: "복사" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await ui.click(button);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      sourceLineIds: [L1],
+      targetDocumentId: DOC2,
+      targetVersion: 5,
+    });
+  });
+
+  it("서버가 막은 품목을 제품 이름과 함께 보여 준다", async () => {
+    me = MANAGER;
+    currentProject = withSales();
+    comparisonHandler();
+    capture("post", "*/api/v1/project/:id/purchase-sales-comparison/copy-line", () =>
+      fail(400, "VALIDATION_FAILED", "입력 오류", {
+        errors: [
+          { field: "sourceLineIds[0]", code: "NO_QUANTITY", message: "복사할 수량이 없습니다" },
+        ],
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}/comparison`);
+    await ui.click(
+      await screen.findByRole("checkbox", { name: "0123 UPS 발주서 PO-1 1번 고르기" }),
+    );
+    await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "복사할 문서" }));
+    await ui.click(await screen.findByRole("option", { name: /매출 SO-1/ }));
+    const button = within(dialog).getByRole("button", { name: "복사" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await ui.click(button);
+    expect(await within(dialog).findByText(/0123 UPS: 복사할 수량이 없습니다/)).toBeInTheDocument();
+  });
+});
+
+describe("S-96 삭제된 문서", () => {
+  const deleted = () =>
+    document({ deletedAt: "2026-12-02T01:00:00Z", deletedBy: { id: ME.id, name: "김관리" } });
+
+  it("지운 문서를 최근 것부터 보고, 권한이 없으면 되살리기가 없다", async () => {
+    currentDocument = deleted();
+    open("/deleted-documents");
+    const table = await screen.findByRole("table", { name: "삭제된 거래 문서" });
+    expect(await within(table).findByText("김관리")).toBeInTheDocument();
+    const url = urls.at(-1)!;
+    expect(url.searchParams.get("deleted")).toBe("true");
+    expect(url.searchParams.get("sort")).toBe("deletedAt,desc");
+    expect(screen.queryByRole("button", { name: /되살리기$/ })).not.toBeInTheDocument();
+  });
+
+  it("DOCUMENT_MANAGE는 되살린다", async () => {
+    me = MANAGER;
+    currentDocument = deleted();
+    capture("post", "*/api/v1/project/trade-document/:id/restore");
+    const ui = userEvent.setup();
+    open("/deleted-documents");
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 되살리기" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/restore`);
+    expect(sent[0]!.body).toEqual({ version: 5 });
   });
 });

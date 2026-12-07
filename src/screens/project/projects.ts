@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { projectKeys, tradeDocumentKeys } from "../../api/invalidation";
+import { comparisonKeys, projectKeys, tradeDocumentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
 
@@ -16,12 +16,23 @@ export type TradeRoute = NonNullable<TradeLine["route"]>;
 export type TradeDocumentListQuery = NonNullable<
   operations["tradeDocumentList"]["parameters"]["query"]
 >;
+export type Comparison = components["schemas"]["PurchaseSalesComparisonResponse"];
+export type ComparisonItem = components["schemas"]["ComparisonItemResponse"];
+export type ComparisonLine = components["schemas"]["ComparisonLineResponse"];
+export type ComparisonResult = NonNullable<ComparisonItem["result"]>;
+export type ComparisonQuery = NonNullable<
+  operations["purchaseSalesComparisonCompare"]["parameters"]["query"]
+>;
 
-/** S-30 프로젝트 목록 주소. 상세는 PROJECTS_PATH/{id}. */
+/** S-30 프로젝트 목록 주소. 상세는 PROJECTS_PATH/{id}, 매입·매출 비교(S-35)는 comparisonPath. */
 export const PROJECTS_PATH = "/projects";
 /** S-32 거래 문서 목록 주소. 등록은 TRADE_DOCUMENT_NEW_PATH, 상세는 /{id}, 수정은 /{id}/edit. */
 export const TRADE_DOCUMENTS_PATH = "/trade-documents";
 export const TRADE_DOCUMENT_NEW_PATH = `${TRADE_DOCUMENTS_PATH}/new`;
+/** S-96 삭제된 문서 주소. 대차 문서는 대차 묶음에서 더한다. */
+export const DELETED_DOCUMENTS_PATH = "/deleted-documents";
+
+export const comparisonPath = (projectId: string) => `${PROJECTS_PATH}/${projectId}/comparison`;
 
 export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
   { value: "ACTIVE", label: "진행 중" },
@@ -51,7 +62,20 @@ function labelOf<T extends string>(list: { value: T; label: string }[], value: T
   return list.find((x) => x.value === value)?.label ?? value ?? "";
 }
 
+/** 비교 결과 구분 (#101). 차이 수량은 미판매(매입 > 매출)·부족(매출 > 매입)으로 따로 보여 준다. */
+export const COMPARISON_RESULTS: { value: ComparisonResult; label: string }[] = [
+  { value: "MATCH", label: "일치" },
+  { value: "QUANTITY_DIFF", label: "수량 차이" },
+  { value: "PURCHASE_ONLY", label: "매입에만" },
+  { value: "SALES_ONLY", label: "매출에만" },
+];
+
 export const projectStatusLabel = (v: ProjectStatus | undefined) => labelOf(PROJECT_STATUSES, v);
+export const comparisonResultLabel = (v: ComparisonResult | undefined) =>
+  labelOf(COMPARISON_RESULTS, v);
+
+/** 매입 쪽(발주서·선발주)인지. 비교·비교 복사는 매입 쪽과 매출을 맞댄다. */
+export const isPurchaseSide = (tradeType: TradeType | undefined) => tradeType !== "SALES";
 export const tradeTypeLabel = (v: TradeType | undefined) => labelOf(TRADE_TYPES, v);
 export const documentStatusLabel = (v: TradeDocumentStatus | undefined) =>
   labelOf(DOCUMENT_STATUSES, v);
@@ -100,6 +124,7 @@ export function toProjectQuery(search: URLSearchParams): ProjectListQuery {
   return {
     keyword: search.get("keyword") || undefined,
     customerId: search.get("customerId") || undefined,
+    partnerId: search.get("partnerId") || undefined,
     tradeType: oneOf(TRADE_TYPES, search.get("tradeType")),
     status: manyOf(PROJECT_STATUSES, search.getAll("status")),
     includeStock: booleanOf(search.get("includeStock")),
@@ -156,11 +181,26 @@ export function useTradeDocumentList(query: TradeDocumentListQuery, enabled = tr
 }
 
 /** 품목·잔량이 함께 온다. 삭제된 문서도 온다(deletedAt). */
-export function useTradeDocument(id: string) {
+export function useTradeDocument(id: string, enabled = true) {
   return useQuery({
     queryKey: tradeDocumentKeys.detail(id),
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/project/trade-document/{id}", { params: { path: { id } } })),
     retry: false,
+    enabled: enabled && !!id,
+  });
+}
+
+/** S-35 매입·매출 비교. 수량은 잔량 마감한 수량을 뺀 값이다. */
+export function useComparison(projectId: string, query: ComparisonQuery) {
+  return useQuery({
+    queryKey: comparisonKeys.detail(projectId, query),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/project/{id}/purchase-sales-comparison", {
+          params: { path: { id: projectId }, query },
+        }),
+      ),
+    placeholderData: keepPreviousData,
   });
 }

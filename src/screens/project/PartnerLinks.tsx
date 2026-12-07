@@ -24,11 +24,11 @@ import {
 const PREVIEW_SIZE = 10;
 
 /**
- * S-27 거래처 상세 안의 "거래처로 프로젝트 찾기"(B7). 이 거래처가 고객사인 프로젝트와, 이 거래처가 거래처인
- * 거래 문서(공급사 쪽)를 최근 것부터 10개씩 보여 주고 전체는 목록 화면으로 넘긴다.
+ * S-27 거래처 상세 안의 "거래처로 프로젝트 찾기"(B7). 이 거래처가 고객사이거나 거래 문서의 거래처인
+ * 프로젝트(공급사도 찾힘)와 이 거래처의 거래 문서를 최근 것부터 10개씩 보여 주고 전체는 목록 화면으로 넘긴다.
  */
 export function PartnerLinks({ partnerId }: { partnerId: string }) {
-  const projects = useProjectList({ customerId: partnerId, size: PREVIEW_SIZE });
+  const projects = useProjectList({ partnerId, size: PREVIEW_SIZE });
   const documents = useTradeDocumentList({ partnerId, size: PREVIEW_SIZE });
   const projectCount = projects.data?.totalCount ?? 0;
   const documentCount = documents.data?.totalCount ?? 0;
@@ -38,16 +38,16 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
       <Stack spacing={1}>
         <Stack direction="row" sx={{ alignItems: "center" }}>
           <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-            고객사인 프로젝트
+            연결된 프로젝트
           </Typography>
           {projectCount > PREVIEW_SIZE && (
-            <Button component={Link} to={`${PROJECTS_PATH}?customerId=${partnerId}`}>
+            <Button component={Link} to={`${PROJECTS_PATH}?partnerId=${partnerId}`}>
               모두 보기 ({projectCount})
             </Button>
           )}
         </Stack>
         <TableContainer>
-          <Table size="small" aria-label="고객사인 프로젝트" sx={{ whiteSpace: "nowrap" }}>
+          <Table size="small" aria-label="연결된 프로젝트" sx={{ whiteSpace: "nowrap" }}>
             <TableHead>
               <TableRow>
                 <TableCell>프로젝트</TableCell>
@@ -65,7 +65,7 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
               ))}
               {projects.data?.items?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={2}>이 거래처가 고객사인 프로젝트가 없습니다.</TableCell>
+                  <TableCell colSpan={2}>이 거래처와 연결된 프로젝트가 없습니다.</TableCell>
                 </TableRow>
               )}
             </TableBody>
