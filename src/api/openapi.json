@@ -6343,7 +6343,16 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "summary" : {
+            "type" : "string"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/TargetRef"
+          },
           "targetKey" : {
+            "type" : "string"
+          },
+          "targetLabel" : {
             "type" : "string"
           },
           "targetType" : {

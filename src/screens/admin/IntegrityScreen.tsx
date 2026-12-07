@@ -19,19 +19,28 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
 import { WorkError } from "../common/work";
 import {
   CHECK_CODES,
+  type IntegrityResult,
   runSummary,
   toIntegrityQuery,
   useIntegrityResults,
   useIntegrityRun,
 } from "./integrity";
+import { targetPath } from "./reviews";
 
 const COLUMNS = ["점검", "대상", "내용", "처음 발견", "마지막 발견", "해결"];
+
+/** 대상 이름. 열 화면이 있으면 링크. */
+function TargetCell({ result }: { result: IntegrityResult }) {
+  const path = targetPath(result.target);
+  const label = result.targetLabel ?? `${result.targetType} ${result.targetKey}`;
+  return path ? <Link to={path}>{label}</Link> : label;
+}
 
 /**
  * S-95 정합성 점검 (AUDIT_VIEW, 불변 조건 목록 10절). 매일 04:00에 C1~C16을 돌린 결과를 본다. 기본은 해결
@@ -113,11 +122,9 @@ export function IntegrityScreen() {
                   {r.checkCode} {r.checkName}
                 </TableCell>
                 <TableCell>
-                  {r.targetType} {r.targetKey}
+                  <TargetCell result={r} />
                 </TableCell>
-                <TableCell sx={{ fontFamily: "monospace", fontSize: 12, wordBreak: "break-all" }}>
-                  {r.detail ? JSON.stringify(r.detail) : ""}
-                </TableCell>
+                <TableCell>{r.summary}</TableCell>
                 <TableCell sx={{ whiteSpace: "nowrap" }}>
                   {formatDateTime(r.firstFoundAt)}
                 </TableCell>

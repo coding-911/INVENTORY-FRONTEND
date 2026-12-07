@@ -85,9 +85,20 @@ export const UNPLANNED_REASONS: { value: UnplannedReason; label: string }[] = [
   { value: "OTHER", label: "그 밖" },
 ];
 
-/** 처리 묶음의 사유 코드. 지금은 발주 없이 입고만 쓴다. */
+/** 재고 조정 사유 (테이블 정의서 stock_transactions.reason_code). */
+const ADJUSTMENT_REASONS: Record<string, string> = {
+  COUNT_DIFF: "실사 차이",
+  ERROR_CORRECTION: "오류 수정",
+};
+
+/** 처리 묶음의 사유 코드: 발주 없이 입고 사유와 재고 조정 사유. */
 export function reasonCodeLabel(value: string | undefined): string {
-  return UNPLANNED_REASONS.find((r) => r.value === value)?.label ?? value ?? "";
+  return (
+    UNPLANNED_REASONS.find((r) => r.value === value)?.label ??
+    ADJUSTMENT_REASONS[value ?? ""] ??
+    value ??
+    ""
+  );
 }
 
 export function transactionTypeLabel(value: string | undefined): string {
