@@ -1,7 +1,10 @@
 import {
   Alert,
   Box,
+  Button,
   LinearProgress,
+  Stack,
+  TextField,
   Table,
   TableBody,
   TableCell,
@@ -11,6 +14,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
@@ -26,20 +30,52 @@ import { RestoreButton } from "./TradeDocumentActions";
 
 /**
  * S-96 삭제된 문서. 지운 거래 문서를 최근에 지운 것부터 보여 주고 DOCUMENT_MANAGE는 되살린다(진행 중인
- * 프로젝트의 문서만). 대차 문서는 대차 묶음에서 더한다. 페이지는 주소에 담는다.
+ * 프로젝트의 문서만). 대차 문서는 대차 묶음에서 더한다. 문서번호 검색·페이지는 주소에 담는다. S-32 목록과
+ * 메뉴에서 들어온다(B9).
  */
 export function DeletedDocumentsScreen() {
   const [search, setSearch] = useSearchParams();
   const { page, size } = pageOf(search);
-  const list = useTradeDocumentList({ deleted: true, page, size, sort: ["deletedAt,desc"] });
+  const documentNo = search.get("documentNo") || undefined;
+  const list = useTradeDocumentList({
+    deleted: true,
+    documentNo,
+    page,
+    size,
+    sort: ["deletedAt,desc"],
+  });
   const canRestore = useCan("DOCUMENT_MANAGE");
   const columns = 7 + (canRestore ? 1 : 0);
+  const [keyword, setKeyword] = useState(documentNo ?? "");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setSearch(nextSearch(search, { documentNo: keyword.trim() || undefined }));
+  }
 
   return (
     <Box>
       <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
         삭제된 문서
       </Typography>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ mb: 2, alignItems: "center" }}
+        component="form"
+        role="search"
+        onSubmit={submit}
+      >
+        <TextField
+          size="small"
+          label="문서번호"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <Button type="submit" variant="outlined">
+          검색
+        </Button>
+      </Stack>
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
       <TableContainer>

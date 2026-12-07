@@ -28,6 +28,7 @@ import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES } from "../common/lists";
 import {
+  DELETED_DOCUMENTS_PATH,
   DOCUMENT_STATUSES,
   documentStatusLabel,
   PROJECTS_PATH,
@@ -83,6 +84,9 @@ export function TradeDocumentListScreen() {
         <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
           거래 문서
         </Typography>
+        <Button component={Link} to={DELETED_DOCUMENTS_PATH} sx={{ mr: 1 }}>
+          삭제된 문서
+        </Button>
         <Can need="DOCUMENT_MANAGE">
           <Button variant="contained" component={Link} to={TRADE_DOCUMENT_NEW_PATH}>
             거래 문서 등록

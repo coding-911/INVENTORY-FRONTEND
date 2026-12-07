@@ -295,6 +295,12 @@ describe("S-32 거래 문서 목록", () => {
     expect(screen.queryByRole("link", { name: "거래 문서 등록" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("projectId")).toBeNull());
+    // 삭제된 문서는 목록에서 들어간다 (B9).
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("link", { name: "삭제된 문서" })).toHaveAttribute(
+      "href",
+      "/deleted-documents",
+    );
   });
 });
 
@@ -594,6 +600,17 @@ describe("S-34 거래 문서 상세", () => {
     expect(screen.queryByRole("button", { name: /매출로 복사$/ })).not.toBeInTheDocument();
   });
 
+  it("모든 품목을 마감해 복사할 수량이 없으면 매출로 복사가 없다", async () => {
+    me = MANAGER;
+    currentDocument = document({
+      status: "COMPLETED",
+      lines: [line(L1, 1, UPS, { closedQuantity: 10, remainingQuantity: 0 })],
+    });
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("link", { name: "발주서 PO-1 수정" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /매출로 복사$/ })).not.toBeInTheDocument();
+  });
+
   it("삭제된 문서를 되살린다", async () => {
     me = MANAGER;
     currentDocument = document({
@@ -747,6 +764,16 @@ describe("S-96 삭제된 문서", () => {
     expect(url.searchParams.get("deleted")).toBe("true");
     expect(url.searchParams.get("sort")).toBe("deletedAt,desc");
     expect(screen.queryByRole("button", { name: /되살리기$/ })).not.toBeInTheDocument();
+  });
+
+  it("문서번호로 찾는다", async () => {
+    const ui = userEvent.setup();
+    open("/deleted-documents");
+    await screen.findByRole("table", { name: "삭제된 거래 문서" });
+    await ui.type(screen.getByRole("textbox", { name: "문서번호" }), "PO-1");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("documentNo")).toBe("PO-1"));
+    expect(urls.at(-1)!.searchParams.get("deleted")).toBe("true");
   });
 
   it("DOCUMENT_MANAGE는 되살린다", async () => {
