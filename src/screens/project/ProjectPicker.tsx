@@ -13,7 +13,8 @@ const SEARCH_DELAY_MS = 300;
 /**
  * 프로젝트 고르기 (공통 부품 "고르기"). 이름·코드로 검색하고, 진행 중인 프로젝트만 20개까지 보여
  * 준다(진행 중이 아닌 프로젝트에는 문서를 넣을 수 없다). 스탁 프로젝트도 고를 수 있다. 지난 일을
- * 넣을 때(기준일 전 납품 장비)는 anyStatus로 끝난 프로젝트도 보여 준다.
+ * 넣을 때(기준일 전 납품 장비)는 anyStatus로 끝난 프로젝트도 보여 준다. 배정처럼 스탁 프로젝트가 대상이 아니면
+ * noStock으로 뺀다.
  */
 export function ProjectPicker({
   label = "프로젝트",
@@ -21,11 +22,13 @@ export function ProjectPicker({
   onChange,
   disabled,
   anyStatus = false,
+  noStock = false,
   error,
   helperText,
 }: {
   label?: string;
   anyStatus?: boolean;
+  noStock?: boolean;
   value: ProjectChoice | null;
   onChange: (value: ProjectChoice | null) => void;
   disabled?: boolean;
@@ -42,6 +45,7 @@ export function ProjectPicker({
     {
       keyword: keyword || undefined,
       status: anyStatus ? undefined : ["ACTIVE"],
+      includeStock: noStock ? false : undefined,
       size: 20,
       sort: ["projectCode,asc"],
     },

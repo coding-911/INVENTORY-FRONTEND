@@ -31,6 +31,7 @@ import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
+import { ProjectAllocations } from "../allocation/ProjectAllocations";
 import { formatDateTime } from "../common/lists";
 import {
   ProjectFields,
@@ -55,8 +56,8 @@ import {
 type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
 /**
- * S-31 프로젝트 상세. 누구나 보고, DOCUMENT_MANAGE는 이름·고객사·메모·상태를 고치고 지운다. 배정·납품
- * 진행과 금액·마진은 그 묶음에서 더한다.
+ * S-31 프로젝트 상세. 누구나 보고, DOCUMENT_MANAGE는 이름·고객사·메모·상태를 고치고 지운다. 스탁이 아니면
+ * 활성 배정을 보여 준다. 납품 진행과 금액·마진은 그 묶음에서 더한다.
  */
 export function ProjectDetailScreen() {
   const { id = "" } = useParams();
@@ -108,6 +109,12 @@ function ProjectDetail({ project }: { project: Project }) {
       </Box>
       <Divider sx={{ my: 4 }} />
       <DocumentsSection project={project} />
+      {!project.isStock && (
+        <>
+          <Divider sx={{ my: 4 }} />
+          <ProjectAllocations project={project} />
+        </>
+      )}
       <Can need="DOCUMENT_MANAGE">
         {!project.isStock && (
           <>

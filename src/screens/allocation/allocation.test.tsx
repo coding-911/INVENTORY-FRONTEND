@@ -1,0 +1,434 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김조회",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "VIEWER", name: "조회" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+
+const P1 = {
+  id: "0195f0b2-0000-7000-8000-0000000000d1",
+  projectCode: "P-2026-000001",
+  projectName: "서울 데이터센터",
+  status: "ACTIVE",
+  isStock: false,
+  documents: [],
+  version: 0,
+};
+const P2 = {
+  ...P1,
+  id: "0195f0b2-0000-7000-8000-0000000000d2",
+  projectCode: "P-2026-000002",
+  projectName: "부산 센터",
+};
+const UPS = {
+  id: "0195f0b2-0000-7000-8000-0000000000b1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+  serialManaged: false,
+  isActive: true,
+};
+const RACK = {
+  id: "0195f0b2-0000-7000-8000-0000000000b2",
+  itemCode: "02000001",
+  productName: "랙 PDU",
+  serialManaged: true,
+  isActive: true,
+};
+const PARTNER = { id: "0195f0b2-0000-7000-8000-0000000000f1", partnerName: "한빛전자" };
+const USER = { id: ME.id, name: "박창고" };
+
+const A1 = {
+  id: "0195f0b2-0000-7000-8000-00000000a001",
+  target: {
+    type: "PROJECT",
+    project: { id: P1.id, projectCode: P1.projectCode, projectName: P1.projectName },
+  },
+  product: { id: UPS.id, itemCode: UPS.itemCode, productName: UPS.productName },
+  sourceType: "STOCK",
+  ownerType: "OWN",
+  quantity: 5,
+  consumedQuantity: 2,
+  remainingQuantity: 3,
+  status: "ACTIVE",
+  createdBy: USER,
+  createdAt: "2026-12-01T01:00:00Z",
+  version: 0,
+};
+const A1_DETAIL = {
+  ...A1,
+  events: [
+    {
+      action: "ALLOCATE",
+      quantity: 5,
+      reason: "초도 배정",
+      actedBy: USER,
+      actedAt: "2026-12-01T01:00:00Z",
+    },
+    { action: "CONSUME", quantity: 2, actedBy: USER, actedAt: "2026-12-02T01:00:00Z" },
+  ],
+};
+const A2_ID = "0195f0b2-0000-7000-8000-00000000a002";
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+const fail = (code: string, details?: unknown) =>
+  HttpResponse.json(
+    { status: 400, code, message: "서버 문구", data: details ? { details } : null },
+    { status: 400 },
+  );
+
+let urls: URL[] = [];
+let availableCalls = 0;
+let sent: { path: string; body: unknown; key: string | null }[] = [];
+
+const server = setupServer(
+  ...layoutHandlers,
+  http.get("*/api/v1/user/me", () => ok(ME)),
+  http.get("*/api/v1/allocation", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([A1]);
+  }),
+  http.get("*/api/v1/allocation/available", ({ request }) => {
+    availableCalls++;
+    const productId = new URL(request.url).searchParams.get("productId");
+    return productId === RACK.id
+      ? ok({
+          productId,
+          availableQuantity: 1,
+          owners: [
+            { ownerType: "OWN", stockQuantity: 1, allocatedQuantity: 0, availableQuantity: 1 },
+          ],
+          equipment: [
+            {
+              equipment: { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001" },
+              ownerType: "OWN",
+              location: { id: "0195f0b2-0000-7000-8000-0000000000c1", locationCode: "A-01" },
+            },
+          ],
+        })
+      : ok({
+          productId,
+          availableQuantity: 3,
+          owners: [
+            { ownerType: "OWN", stockQuantity: 8, allocatedQuantity: 5, availableQuantity: 3 },
+            {
+              ownerType: "THIRD_PARTY",
+              ownerPartner: PARTNER,
+              stockQuantity: 2,
+              allocatedQuantity: 2,
+              availableQuantity: 0,
+            },
+          ],
+          equipment: [],
+        });
+  }),
+  http.get("*/api/v1/allocation/:id", () => ok(A1_DETAIL)),
+  http.get("*/api/v1/project", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([P1, P2]);
+  }),
+  http.get("*/api/v1/project/:id", ({ params }) => ok(params.id === P2.id ? P2 : P1)),
+  http.get("*/api/v1/product", () => page([UPS, RACK])),
+  http.get("*/api/v1/product/:id", () => ok(UPS)),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  urls = [];
+  sent = [];
+  availableCalls = 0;
+});
+afterAll(() => server.close());
+
+function loginWith(...permissions: string[]) {
+  server.use(http.get("*/api/v1/user/me", () => ok({ ...ME, permissions })));
+}
+
+/** 바꾸는 요청을 받아 둔다. */
+function capture(method: "post" | "patch", path: string, respond: () => Response) {
+  server.use(
+    http[method](path, async ({ request }) => {
+      sent.push({
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+        key: request.headers.get("Idempotency-Key"),
+      });
+      return respond();
+    }),
+  );
+}
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const allocationUrls = () => urls.filter((u) => u.pathname === "/api/v1/allocation");
+
+describe("S-50 배정 현황", () => {
+  it("권한이 없어도 보고, 상태를 고르지 않으면 활성만 부른다. 배정하기는 보이지 않는다", async () => {
+    open("/allocations");
+    const table = await screen.findByRole("table", { name: "배정 목록" });
+    expect(
+      await within(table).findByRole("link", { name: "P-2026-000001 서울 데이터센터" }),
+    ).toHaveAttribute("href", `/projects/${P1.id}`);
+    expect(within(table).getByText("보유 재고")).toBeInTheDocument();
+    expect(table.querySelector(`a[href="/allocations/${A1.id}"]`)).not.toBeNull();
+    expect(allocationUrls()[0]!.searchParams.getAll("status")).toEqual(["ACTIVE"]);
+    expect(screen.queryByRole("link", { name: "배정하기" })).not.toBeInTheDocument();
+  });
+
+  it("주소의 프로젝트로 찾고 고르기 칸에 이름을 보인다. 배정하기는 그 프로젝트로 연다", async () => {
+    loginWith("STOCK_OPERATE");
+    open(`/allocations?projectId=${P1.id}`);
+    await screen.findByRole("table", { name: "배정 목록" });
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    expect(allocationUrls()[0]!.searchParams.get("projectId")).toBe(P1.id);
+    expect(screen.getByRole("link", { name: "배정하기" })).toHaveAttribute(
+      "href",
+      `/allocations/new?projectId=${P1.id}`,
+    );
+  });
+});
+
+describe("S-50 배정 상세", () => {
+  it("권한이 없으면 정보와 이력만 보고 바꾸는 버튼은 없다", async () => {
+    open(`/allocations/${A1.id}`);
+    expect(await screen.findByRole("heading", { name: "01230850 UPS 3kVA" })).toBeInTheDocument();
+    const history = screen.getByRole("table", { name: "배정 이력" });
+    expect(within(history).getByText("초도 배정")).toBeInTheDocument();
+    expect(within(history).getByText("출고 소진")).toBeInTheDocument();
+    expect(screen.getByText("남은 수량 3")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /배정 해제/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /배정 옮기기/ })).not.toBeInTheDocument();
+  });
+
+  it("수량은 소진된 수량보다 적게 줄이지 못하고, 바꾸면 version·사유·중복 요청 키를 보낸다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("patch", "*/api/v1/allocation/:id", () =>
+      ok({ ...A1_DETAIL, quantity: 4, version: 1 }),
+    );
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 수량 바꾸기/ }));
+    const dialog = await screen.findByRole("dialog");
+    const quantity = within(dialog).getByLabelText("배정 수량");
+    await ui.clear(quantity);
+    await ui.type(quantity, "1");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      within(dialog).getByText("소진된 수량(2)보다 적게 줄일 수 없습니다"),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await ui.clear(quantity);
+    await ui.type(quantity, "4");
+    await ui.type(within(dialog).getByLabelText("사유"), "일부 취소");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toBe(`/api/v1/allocation/${A1.id}`);
+    expect(sent[0]!.body).toEqual({ quantity: 4, reason: "일부 취소", version: 0 });
+    expect(sent[0]!.key).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("다른 프로젝트로 옮기면 옮긴 배정으로 가는 링크를 보인다. 같은 프로젝트는 막는다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation/:id/move", () =>
+      ok(
+        {
+          from: { ...A1, quantity: 3, remainingQuantity: 1, version: 1 },
+          to: { ...A1, id: A2_ID, target: { type: "PROJECT", project: P2 }, quantity: 2 },
+        },
+        201,
+      ),
+    );
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 옮기기/ }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "옮길 프로젝트" }));
+    await ui.click(await screen.findByRole("option", { name: /서울 데이터센터/ }));
+    await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+    expect(within(dialog).getByText("지금 배정된 프로젝트입니다")).toBeInTheDocument();
+    expect(
+      urls.find((u) => u.pathname === "/api/v1/project")!.searchParams.get("includeStock"),
+    ).toBe("false");
+
+    await ui.click(within(dialog).getByRole("combobox", { name: "옮길 프로젝트" }));
+    await ui.click(await screen.findByRole("option", { name: /부산 센터/ }));
+    await ui.type(within(dialog).getByLabelText("옮길 수량"), "2");
+    await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toBe(`/api/v1/allocation/${A1.id}/move`);
+    expect(sent[0]!.body).toEqual({ projectId: P2.id, quantity: 2, version: 0 });
+    expect(await screen.findByText(/부산 센터에 2개를 옮겼습니다/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "옮긴 배정 보기" })).toHaveAttribute(
+      "href",
+      `/allocations/${A2_ID}`,
+    );
+  });
+
+  it("해제는 version을 보내고, 다른 사람이 먼저 고쳤으면 다시 불러오기를 보인다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation/:id/release", () =>
+      HttpResponse.json(
+        { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+        { status: 409 },
+      ),
+    );
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 해제/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/남은 3개를 풀어/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "해제" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ version: 0 });
+    expect(
+      await within(dialog).findByText("다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "최신 내용 다시 보기" })).toBeInTheDocument();
+  });
+});
+
+describe("S-51 배정하기", () => {
+  it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
+    open("/allocations/new");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("소유별 배정 가능 수량을 보이고, 하나뿐인 소유를 골라 수량으로 배정한 뒤 상세로 간다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation", () => ok({ ...A1_DETAIL, id: A2_ID }, 201));
+    const router = open(`/allocations/new?projectId=${P1.id}`);
+    const ui = userEvent.setup();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    await ui.click(screen.getByRole("combobox", { name: "제품" }));
+    await ui.click(await screen.findByRole("option", { name: /UPS 3kVA/ }));
+    const owners = await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    expect(within(owners).getByLabelText("자사 고르기")).toBeChecked();
+    expect(within(owners).getByLabelText("타사(한빛전자) 고르기")).toBeDisabled();
+
+    const quantity = screen.getByLabelText("수량");
+    await ui.type(quantity, "4");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    expect(screen.getByText("배정 가능 수량(3)보다 많습니다")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      projectId: P1.id,
+      productId: UPS.id,
+      ownerType: "OWN",
+      quantity: 3,
+    });
+    expect(sent[0]!.key).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/allocations/${A2_ID}`));
+  });
+
+  it("그 사이 배정 가능 수량이 줄었으면 지금 수량을 알리고 다시 불러온다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation", () =>
+      fail("ALLOCATION_EXCEEDS_AVAILABLE", { availableQuantity: 1, requested: 3 }),
+    );
+    open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
+    const ui = userEvent.setup();
+    const owners = await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    expect(within(owners).getByLabelText("자사 고르기")).toBeChecked();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    await ui.type(screen.getByLabelText("수량"), "3");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    expect(
+      await screen.findByText("배정 가능 수량을 넘습니다 (지금 배정 가능 1)"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(availableCalls).toBe(2));
+  });
+
+  it("시리얼 제품은 장비 한 대를 골라 배정한다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation", () => ok({ ...A1_DETAIL, id: A2_ID }, 201));
+    open(`/allocations/new?projectId=${P1.id}`);
+    const ui = userEvent.setup();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    await ui.click(screen.getByRole("combobox", { name: "제품" }));
+    await ui.click(await screen.findByRole("option", { name: /랙 PDU/ }));
+    await ui.click(await screen.findByRole("radio", { name: "장비로" }));
+    await ui.click(screen.getByRole("combobox", { name: "장비" }));
+    await ui.click(await screen.findByRole("option", { name: "SN-001 (A-01 · 자사)" }));
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      projectId: P1.id,
+      productId: RACK.id,
+      equipmentId: "0195f0b2-0000-7000-8000-00000000e001",
+    });
+  });
+});
+
+describe("S-31 프로젝트 상세의 배정", () => {
+  it("그 프로젝트의 활성 배정을 보이고, STOCK_OPERATE면 배정하기로 간다", async () => {
+    loginWith("STOCK_OPERATE");
+    open(`/projects/${P1.id}`);
+    const table = await screen.findByRole("table", { name: "활성 배정" });
+    expect(await within(table).findByRole("link", { name: "01230850" })).toHaveAttribute(
+      "href",
+      `/allocations/${A1.id}`,
+    );
+    const query = allocationUrls()[0]!.searchParams;
+    expect(query.get("projectId")).toBe(P1.id);
+    expect(query.getAll("status")).toEqual(["ACTIVE"]);
+    expect(screen.getByRole("link", { name: "서울 데이터센터 배정하기" })).toHaveAttribute(
+      "href",
+      `/allocations/new?projectId=${P1.id}`,
+    );
+  });
+
+  it("스탁 프로젝트는 배정을 부르지 않는다", async () => {
+    server.use(http.get("*/api/v1/project/:id", () => ok({ ...P1, isStock: true })));
+    open(`/projects/${P1.id}`);
+    expect(await screen.findByRole("heading", { name: "서울 데이터센터" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "활성 배정" })).not.toBeInTheDocument();
+    expect(allocationUrls()).toHaveLength(0);
+  });
+});

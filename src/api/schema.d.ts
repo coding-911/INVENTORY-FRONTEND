@@ -148,6 +148,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["allocationList"];
+        put?: never;
+        post: operations["allocationAllocate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/allocation/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["allocationAvailable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/allocation/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["allocationGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["allocationChange"];
+        trace?: never;
+    };
+    "/api/v1/allocation/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["allocationMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/allocation/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["allocationRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/currency": {
         parameters: {
             query?: never;
@@ -1299,6 +1379,115 @@ export interface components {
             /** Format: uuid */
             sourceTransactionId: string;
         };
+        AllocationChangeRequest: {
+            note?: string;
+            /** Format: int32 */
+            quantity?: number;
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        AllocationCreateRequest: {
+            /** Format: uuid */
+            equipmentId?: string;
+            note?: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        AllocationEventResponse: {
+            /** Format: date-time */
+            actedAt?: string;
+            actedBy?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            action?: "ALLOCATE" | "CHANGE" | "RELEASE" | "CONSUME" | "CONVERT";
+            /** Format: int32 */
+            quantity?: number;
+            reason?: string;
+        };
+        AllocationMoveRequest: {
+            /** Format: uuid */
+            projectId: string;
+            /** Format: int32 */
+            quantity?: number;
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        AllocationMoveResponse: {
+            from?: components["schemas"]["AllocationResponse"];
+            to?: components["schemas"]["AllocationResponse"];
+        };
+        AllocationReleaseRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        AllocationResponse: {
+            /** Format: int32 */
+            consumedQuantity?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            equipment?: components["schemas"]["EquipmentRef"];
+            events?: components["schemas"]["AllocationEventResponse"][];
+            /** Format: uuid */
+            id?: string;
+            note?: string;
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            remainingQuantity?: number;
+            /** @enum {string} */
+            sourceType?: "STOCK" | "RECEIVED" | "PLANNED";
+            /** @enum {string} */
+            status?: "ACTIVE" | "RELEASED" | "CONSUMED";
+            target?: components["schemas"]["AllocationTargetRef"];
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        AllocationTargetRef: {
+            project?: components["schemas"]["ProjectRef"];
+            /** @enum {string} */
+            type?: "PROJECT" | "LOAN_REPAY";
+        };
+        ApiResponseAllocationMoveResponse: {
+            code?: string;
+            data?: components["schemas"]["AllocationMoveResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseAllocationResponse: {
+            code?: string;
+            data?: components["schemas"]["AllocationResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseAvailableAllocationResponse: {
+            code?: string;
+            data?: components["schemas"]["AvailableAllocationResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"];
@@ -1446,6 +1635,14 @@ export interface components {
         ApiResponseNotificationReadResponse: {
             code?: string;
             data?: components["schemas"]["NotificationReadResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseAllocationResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseAllocationResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1698,6 +1895,32 @@ export interface components {
             /** Format: int32 */
             status?: number;
             warnings?: components["schemas"]["Warning"][];
+        };
+        AvailableAllocationResponse: {
+            /** Format: int64 */
+            availableQuantity?: number;
+            equipment?: components["schemas"]["AvailableEquipmentResponse"][];
+            owners?: components["schemas"]["AvailableOwnerResponse"][];
+            /** Format: uuid */
+            productId?: string;
+        };
+        AvailableEquipmentResponse: {
+            equipment?: components["schemas"]["EquipmentRef"];
+            location?: components["schemas"]["LocationRef"];
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+        };
+        AvailableOwnerResponse: {
+            /** Format: int64 */
+            allocatedQuantity?: number;
+            /** Format: int64 */
+            availableQuantity?: number;
+            ownerPartner?: components["schemas"]["PartnerRef"];
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: int64 */
+            stockQuantity?: number;
         };
         Category: {
             code?: string;
@@ -2256,6 +2479,15 @@ export interface components {
         OpeningSerial: {
             note?: string;
             serialNo?: string;
+        };
+        PageResponseAllocationResponse: {
+            items?: components["schemas"]["AllocationResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PageResponseEquipmentResponse: {
             items?: components["schemas"]["EquipmentResponse"][];
@@ -3417,6 +3649,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    allocationList: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                productId?: string;
+                sourceType?: "STOCK" | "RECEIVED" | "PLANNED";
+                status?: ("ACTIVE" | "RELEASED" | "CONSUMED")[];
+                equipmentId?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationAllocate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationAvailable: {
+        parameters: {
+            query: {
+                productId: string;
+                ownerType?: "OWN" | "THIRD_PARTY";
+                ownerPartnerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAvailableAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationChange: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationMove: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationMoveResponse"];
+                };
+            };
+        };
+    };
+    allocationRelease: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationResponse"];
                 };
             };
         };

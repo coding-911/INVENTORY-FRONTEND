@@ -1,0 +1,114 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { allocationKeys } from "../../api/invalidation";
+import type { components, operations } from "../../api/schema";
+import { pageOf } from "../common/lists";
+
+export type Allocation = components["schemas"]["AllocationResponse"];
+export type AllocationEvent = components["schemas"]["AllocationEventResponse"];
+export type AvailableAllocation = components["schemas"]["AvailableAllocationResponse"];
+export type AvailableOwner = components["schemas"]["AvailableOwnerResponse"];
+export type AvailableEquipment = components["schemas"]["AvailableEquipmentResponse"];
+export type AllocationListQuery = NonNullable<operations["allocationList"]["parameters"]["query"]>;
+export type AllocationStatus = NonNullable<Allocation["status"]>;
+export type AllocationSource = NonNullable<Allocation["sourceType"]>;
+type EventAction = NonNullable<AllocationEvent["action"]>;
+
+export const ALLOCATIONS_PATH = "/allocations";
+export const ALLOCATION_NEW_PATH = "/allocations/new";
+
+export const ALLOCATION_STATUSES: { value: AllocationStatus; label: string }[] = [
+  { value: "ACTIVE", label: "활성" },
+  { value: "CONSUMED", label: "소진" },
+  { value: "RELEASED", label: "해제" },
+];
+
+/** 보유 재고 배정, 검수 대기로 받은 예정 배정, 아직 받지 않은 발주 예정 배정 (규칙 #88). */
+export const ALLOCATION_SOURCES: { value: AllocationSource; label: string }[] = [
+  { value: "STOCK", label: "보유 재고" },
+  { value: "RECEIVED", label: "검수 대기" },
+  { value: "PLANNED", label: "발주 예정" },
+];
+
+const EVENT_ACTIONS: Record<EventAction, string> = {
+  ALLOCATE: "배정",
+  CHANGE: "수량 바꿈",
+  RELEASE: "해제",
+  CONSUME: "출고 소진",
+  CONVERT: "전환",
+};
+
+function labelOf<T extends string>(list: { value: T; label: string }[], value?: string): string {
+  return list.find((x) => x.value === value)?.label ?? value ?? "";
+}
+
+export const allocationStatusLabel = (v?: string) => labelOf(ALLOCATION_STATUSES, v);
+export const allocationSourceLabel = (v?: string) => labelOf(ALLOCATION_SOURCES, v);
+export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAction]) ?? v ?? "";
+
+/** 정렬할 수 있는 항목 (API "배정 목록"). 기본은 createdAt 내림차순. */
+export const ALLOCATION_SORTABLE = ["createdAt", "itemCode", "projectCode"] as const;
+
+/** 상태 조건이 없으면 서버가 활성만 준다. 화면도 활성을 고른 것으로 보여 준다. */
+export const DEFAULT_STATUSES: AllocationStatus[] = ["ACTIVE"];
+
+/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */
+export function toAllocationQuery(search: URLSearchParams): AllocationListQuery {
+  const sort = search.get("sort");
+  const status = search
+    .getAll("status")
+    .filter((v): v is AllocationStatus => ALLOCATION_STATUSES.some((s) => s.value === v));
+  const source = search.get("sourceType");
+  return {
+    projectId: search.get("projectId") || undefined,
+    productId: search.get("productId") || undefined,
+    sourceType: ALLOCATION_SOURCES.find((s) => s.value === source)?.value,
+    status: status.length ? status : DEFAULT_STATUSES,
+    ...pageOf(search),
+    sort: sort ? [sort] : undefined,
+  };
+}
+
+export function allocationPath(id: string): string {
+  return `${ALLOCATIONS_PATH}/${id}`;
+}
+
+export function useAllocationList(query: AllocationListQuery, enabled = true) {
+  return useQuery({
+    queryKey: allocationKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/allocation", { params: { query } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** 이력(events)이 함께 온다. */
+export function useAllocation(id: string) {
+  return useQuery({
+    queryKey: allocationKeys.detail(id),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/allocation/{id}", { params: { path: { id } } })),
+    retry: false,
+    enabled: !!id,
+  });
+}
+
+/** 제품의 소유별 배정 가능 수량과 배정할 수 있는 장비(자사 창고 정상 재고, 활성 배정 없음). */
+export function useAvailable(productId: string | undefined) {
+  return useQuery({
+    queryKey: allocationKeys.available(productId ?? ""),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/allocation/available", {
+          params: { query: { productId: productId! } },
+        }),
+      ),
+    enabled: !!productId,
+  });
+}
+
+/** 소유 하나를 가리키는 값. 자사는 "OWN:", 타사는 "THIRD_PARTY:거래처 id". */
+export function ownerKey(owner: { ownerType?: string; ownerPartner?: { id?: string } }): string {
+  return `${owner.ownerType ?? ""}:${owner.ownerPartner?.id ?? ""}`;
+}
