@@ -40,7 +40,8 @@ const DECISIONS: Record<Decision, { title: string; field: string; required: bool
 
 /**
  * S-90 승인·확인 요청 상세. 대상(처리 묶음·장비)은 그 상세 화면에서 본다. 대기 중이면 APPROVE 권한자가
- * 승인 종류는 승인·반려, 확인 종류는 확인한다. 반려하면 요청자에게 알림이 간다.
+ * 승인 종류는 승인·반려, 확인 종류는 확인한다. 고른 승인자가 아니어도 APPROVE 권한자면 처리한다.
+ * 반려하면 요청자에게 알림이 간다.
  */
 export function ReviewDetailScreen() {
   const { id = "" } = useParams();
@@ -90,6 +91,7 @@ export function ReviewDetailScreen() {
             <Typography>
               요청한 사람: {r.requestedBy?.name} ({formatDateTime(r.requestedAt)})
             </Typography>
+            {r.reviewer && <Typography>승인자: {r.reviewer.name}</Typography>}
             {target && (
               <Typography>
                 <Link to={target}>대상 보기</Link>

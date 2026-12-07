@@ -139,6 +139,13 @@
             "type" : "boolean"
           }
         }, {
+          "in" : "query",
+          "name" : "assignedToMe",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -2941,6 +2948,24 @@
         "tags" : [ "user-controller" ]
       }
     },
+    "/api/v1/user/approver" : {
+      "get" : {
+        "operationId" : "approverList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApproverResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "approver-controller" ]
+      }
+    },
     "/api/v1/user/login" : {
       "post" : {
         "operationId" : "authLogin",
@@ -3950,6 +3975,33 @@
           }
         }
       },
+      "ApiResponseListApproverResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApproverResponse"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseListCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -4755,6 +4807,18 @@
           }
         }
       },
+      "ApproverResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
       "Category" : {
         "type" : "object",
         "properties" : {
@@ -5295,6 +5359,10 @@
           },
           "reason" : {
             "type" : "string"
+          },
+          "reviewerId" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "serialNo" : {
             "type" : "string",
@@ -7071,6 +7139,9 @@
           "requestedBy" : {
             "$ref" : "#/components/schemas/UserRef"
           },
+          "reviewer" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "APPROVED", "REJECTED", "CONFIRMED" ]
@@ -7783,6 +7854,10 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          },
+          "reviewerId" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "tradeDocumentId" : {
             "type" : "string",

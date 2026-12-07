@@ -70,6 +70,7 @@ export function toReviewQuery(search: URLSearchParams): ReviewQuery {
     kind: (search.get("kind") as ReviewKind | null) || undefined,
     requestType: search.get("requestType") || undefined,
     mine: booleanOf(search.get("mine")),
+    assignedToMe: booleanOf(search.get("assignedToMe")),
     ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };

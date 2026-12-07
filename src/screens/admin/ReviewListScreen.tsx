@@ -42,6 +42,7 @@ const COLUMNS = [
   { label: "요청 유형" },
   { label: "내용" },
   { label: "요청한 사람" },
+  { label: "승인자" },
   { label: "상태" },
   { label: "처리한 사람" },
   { label: "처리 시각", sort: "decidedAt" },
@@ -49,7 +50,8 @@ const COLUMNS = [
 
 /**
  * S-90 승인·확인 대기함 목록 (기능별 가이드 O1). 기본은 대기 중인 요청, 최근 요청이 위. APPROVE가 없으면
- * 서버가 자기가 낸 요청만 준다.
+ * 서버가 자기가 낸 요청만 준다. "나에게 온 요청만"은 요청자가 나를 승인자로 고른 것이다(처리는 APPROVE
+ * 권한자 누구나 한다).
  */
 export function ReviewListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -136,6 +138,17 @@ export function ReviewListScreen() {
         </FormControl>
         {canApprove && (
           <FormControlLabel
+            label="나에게 온 요청만"
+            control={
+              <Checkbox
+                checked={query.assignedToMe === true}
+                onChange={(e) => update({ assignedToMe: e.target.checked ? "true" : undefined })}
+              />
+            }
+          />
+        )}
+        {canApprove && (
+          <FormControlLabel
             label="내가 낸 요청만"
             control={
               <Checkbox
@@ -179,6 +192,7 @@ export function ReviewListScreen() {
                   <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
                 </TableCell>
                 <TableCell>{r.requestedBy?.name}</TableCell>
+                <TableCell>{r.reviewer?.name ?? ""}</TableCell>
                 <TableCell>{reviewStatusLabel(r.status)}</TableCell>
                 <TableCell>{r.decidedBy?.name ?? ""}</TableCell>
                 <TableCell>{r.decidedAt ? formatDateTime(r.decidedAt) : ""}</TableCell>

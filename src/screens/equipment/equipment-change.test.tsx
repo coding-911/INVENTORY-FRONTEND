@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -99,6 +99,7 @@ let urls: URL[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),
   http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
@@ -167,7 +168,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(screen.queryByRole("button", { name: "시리얼·메모 수정" })).not.toBeInTheDocument();
   });
 
-  it("확인된 시리얼을 바꾸려면 사유가 필요하고 version과 함께 보낸다", async () => {
+  it("확인된 시리얼을 바꾸려면 사유와 승인자가 필요하고 version과 함께 보낸다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("patch", "*/api/v1/equipment/:id", () => ok(equipment));
     open(`/equipment/${EQUIPMENT.id}`);
@@ -184,12 +185,22 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(
       await within(dialog).findByText("시리얼을 바꾸는 사유를 넣어 주세요"),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText("승인자를 골라 주세요")).toBeInTheDocument();
     expect(requests).toHaveLength(0);
 
     await ui.type(within(dialog).getByLabelText("바꾸는 사유"), "라벨 오기");
+    // 본인도 고를 수 있다.
+    await ui.click(within(dialog).getByRole("combobox", { name: "승인자" }));
+    expect(await screen.findByRole("option", { name: "김조회 (나)" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("option", { name: "박승인" }));
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(requests).toHaveLength(1));
-    expect(requests[0]!.body).toEqual({ serialNo: "SN-002", reason: "라벨 오기", version: 3 });
+    expect(requests[0]!.body).toEqual({
+      serialNo: "SN-002",
+      reason: "라벨 오기",
+      reviewerId: APPROVERS[1]!.id,
+      version: 3,
+    });
   });
 
   it("미확인 시리얼은 사유 없이 채우고, 메모만 지울 수도 있다", async () => {
@@ -203,6 +214,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     await ui.type(within(dialog).getByLabelText("시리얼"), "SN-NEW");
     await ui.clear(within(dialog).getByLabelText("메모"));
     expect(within(dialog).queryByLabelText("바꾸는 사유")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox", { name: "승인자" })).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]!.body).toEqual({ serialNo: "SN-NEW", note: "", version: 3 });

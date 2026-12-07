@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
 import { today } from "../common/work";
 
 // S-42 발주 없이 입고, S-49 처리 상세의 거래처·관련 발주·사유 구분.
@@ -77,6 +77,7 @@ let posts: { body: unknown; key: string | null }[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/partner", () => page([VERTIV])),
   http.get("*/api/v1/product", () => page([UPS])),
@@ -134,7 +135,7 @@ describe("S-42 발주 없이 입고", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("거래처·사유 구분·사유가 없으면 보내지 않는다", async () => {
+  it("거래처·사유 구분·사유·승인자가 없으면 보내지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     open("/stock/unplanned-receipt");
     const ui = userEvent.setup();
@@ -143,6 +144,7 @@ describe("S-42 발주 없이 입고", () => {
     expect(screen.getByText("사유 구분을 골라 주세요")).toBeInTheDocument();
     expect(screen.getByText("사유를 넣어 주세요")).toBeInTheDocument();
     expect(screen.getByText("제품을 골라 주세요")).toBeInTheDocument();
+    expect(screen.getByText("승인자를 골라 주세요")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
   });
 
@@ -165,6 +167,7 @@ describe("S-42 발주 없이 입고", () => {
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.type(within(line).getByLabelText("시리얼 (한 줄에 하나)"), "SN-9");
+    await pick(ui, form, "승인자", /박승인/);
     await ui.click(screen.getByRole("button", { name: "입고" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
@@ -176,6 +179,7 @@ describe("S-42 발주 없이 입고", () => {
       referenceNo: "TS-9",
       reasonCode: "MIS_SHIPMENT",
       reason: "다른 모델 도착",
+      reviewerId: APPROVERS[1]!.id,
       lines: [{ productId: UPS.id, locationId: A01.id, quantity: 2, serials: ["SN-9", ""] }],
     });
     // 관련 발주는 상태·잔량 조건 없이 찾는다.

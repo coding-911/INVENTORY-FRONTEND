@@ -33,6 +33,7 @@ const CONFIRM_REQUEST = {
   summary: "발주 없이 입고 ST-20261201-000001",
   requestedBy: { id: "0195f0b2-0000-7000-8000-000000000002", name: "이입고" },
   requestedAt: "2026-12-01T10:00:00+09:00",
+  reviewer: { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" },
   version: 0,
 };
 const APPROVAL_REQUEST = {
@@ -109,12 +110,15 @@ describe("S-90 승인·확인 대기함", () => {
     const router = open("/admin/review");
     const link = await screen.findByRole("link", { name: CONFIRM_REQUEST.summary });
     expect(screen.queryByLabelText("내가 낸 요청만")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("나에게 온 요청만")).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "승인·확인 요청 목록" })).toHaveTextContent("박승인");
     // 상태를 고르지 않으면 서버 기본값(대기)을 쓴다.
     expect(urls[0]!.searchParams.has("status")).toBe(false);
 
     await userEvent.setup().click(link);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/review/${CONFIRM_ID}`));
-    expect(await screen.findByRole("link", { name: "대상 보기" })).toHaveAttribute(
+    expect(await screen.findByText("승인자: 박승인")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "대상 보기" })).toHaveAttribute(
       "href",
       `/stock/transactions/${TX}`,
     );
@@ -123,13 +127,15 @@ describe("S-90 승인·확인 대기함", () => {
 
   it("필터는 주소에 담아 보낸다", async () => {
     me = withPermissions("APPROVE");
-    open("/admin/review?status=PENDING&status=CONFIRMED&kind=CONFIRM&mine=true");
+    open("/admin/review?status=PENDING&status=CONFIRMED&kind=CONFIRM&mine=true&assignedToMe=true");
     await screen.findByRole("table", { name: "승인·확인 요청 목록" });
     await waitFor(() => expect(urls).toHaveLength(1));
     expect(urls[0]!.searchParams.getAll("status")).toEqual(["PENDING", "CONFIRMED"]);
     expect(urls[0]!.searchParams.get("kind")).toBe("CONFIRM");
     expect(urls[0]!.searchParams.get("mine")).toBe("true");
+    expect(urls[0]!.searchParams.get("assignedToMe")).toBe("true");
     expect(screen.getByLabelText("내가 낸 요청만")).toBeChecked();
+    expect(screen.getByLabelText("나에게 온 요청만")).toBeChecked();
   });
 
   it("확인 요청은 확인으로 처리한다(중복 요청 키 없음)", async () => {

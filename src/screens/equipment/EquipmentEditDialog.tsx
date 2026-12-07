@@ -13,11 +13,12 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterEquipmentChange } from "../../api/invalidation";
+import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import type { Equipment } from "./equipment";
 
 /**
  * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
- * 시리얼을 바꾸면 사유가 필요하고, 누가 고치든 사후 확인 요청이 생긴다. 고객에게 납품한 적 있는 장비의
+ * 시리얼을 바꾸면 사유와 승인자가 필요하고, 누가 고치든 사후 확인 요청이 생겨 고른 승인자에게 알림이 간다. 고객에게 납품한 적 있는 장비의
  * 시리얼은 RECORD_CORRECT가 있어야 고친다(서버가 403, INV-61·77). 재고 수량은 바뀌지 않는다.
  */
 export function EquipmentEditDialog({
@@ -33,6 +34,7 @@ export function EquipmentEditDialog({
   const [serialNo, setSerialNo] = useState(equipment.serialNo ?? "");
   const [note, setNote] = useState(equipment.note ?? "");
   const [reason, setReason] = useState("");
+  const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [checked, setChecked] = useState(false);
 
   const confirmed = equipment.serialStatus === "CONFIRMED";
@@ -41,6 +43,7 @@ export function EquipmentEditDialog({
   const serialError = serialChanged && !serialNo.trim() && "시리얼을 비울 수 없습니다";
   const reasonError =
     confirmed && serialChanged && !reason.trim() && "시리얼을 바꾸는 사유를 넣어 주세요";
+  const reviewerError = confirmed && serialChanged && !reviewer && "승인자를 골라 주세요";
 
   const save = useMutation({
     mutationFn: async () =>
@@ -52,6 +55,8 @@ export function EquipmentEditDialog({
             // 메모를 지우면 빈 문자열을 보낸다(서버가 비운다).
             note: noteChanged ? note.trim() : undefined,
             reason: reason.trim() || undefined,
+            // 확인된 시리얼을 바꿀 때만 확인 요청이 생겨 승인자를 보낸다.
+            reviewerId: confirmed && serialChanged ? reviewer?.id : undefined,
             version: equipment.version ?? 0,
           },
         }),
@@ -64,7 +69,7 @@ export function EquipmentEditDialog({
 
   function submit() {
     setChecked(true);
-    if (!serialError && !reasonError) save.mutate();
+    if (!serialError && !reasonError && !reviewerError) save.mutate();
   }
 
   return (
@@ -93,13 +98,21 @@ export function EquipmentEditDialog({
             }
           />
           {confirmed && serialChanged && (
-            <TextField
-              label="바꾸는 사유"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              error={checked && !!reasonError}
-              helperText={checked && reasonError ? reasonError : undefined}
-            />
+            <>
+              <TextField
+                label="바꾸는 사유"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                error={checked && !!reasonError}
+                helperText={checked && reasonError ? reasonError : undefined}
+              />
+              <ApproverPicker
+                value={reviewer}
+                onChange={setReviewer}
+                error={checked && !!reviewerError}
+                helperText={checked && reviewerError ? reviewerError : undefined}
+              />
+            </>
           )}
           <TextField
             label="메모"
