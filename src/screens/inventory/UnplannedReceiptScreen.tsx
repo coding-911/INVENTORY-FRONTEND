@@ -26,6 +26,7 @@ import { afterUnplannedReceipt } from "../../api/invalidation";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import {
   projectLabel,
   tradeTypeLabel,
@@ -90,6 +91,7 @@ const schema = z
     reasonCode: z.custom<UnplannedReason | "">(),
     reason: z.string(),
     note: z.string(),
+    reviewer: z.custom<Approver | null>(),
     lines: z.array(lineSchema).min(1),
   })
   .superRefine((form, ctx) => {
@@ -99,6 +101,8 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["reasonCode"], message: "사유 구분을 골라 주세요" });
     if (!form.reason.trim())
       ctx.addIssue({ code: "custom", path: ["reason"], message: "사유를 넣어 주세요" });
+    if (!form.reviewer)
+      ctx.addIssue({ code: "custom", path: ["reviewer"], message: "승인자를 골라 주세요" });
   });
 type Form = z.infer<typeof schema>;
 type LineForm = Form["lines"][number];
@@ -107,8 +111,8 @@ const EMPTY_LINE: LineForm = { product: null, location: null, quantity: "1", ser
 
 /**
  * S-42 발주 없이 입고 (기능별 가이드 C4, 재고 원장 처리 규칙 #9). 발주 없는 물건·다른 물건·샘플 등을
- * 자사 창고 위치에 검수 대기로 넣는다. 저장하면 사후 확인 요청이 같이 생겨 APPROVE 권한자가 S-90에서
- * 확인한다(INV-77). 관련 발주를 고르면 출처로만 남고 발주 잔량은 바뀌지 않는다(#82).
+ * 자사 창고 위치에 검수 대기로 넣는다. 저장하면 사후 확인 요청이 같이 생기고 고른 승인자에게 알림이
+ * 가며, APPROVE 권한자가 S-90에서 확인한다(INV-77). 관련 발주를 고르면 출처로만 남고 발주 잔량은 바뀌지 않는다(#82).
  */
 export function UnplannedReceiptScreen() {
   const queryClient = useQueryClient();
@@ -124,6 +128,7 @@ export function UnplannedReceiptScreen() {
       reasonCode: "",
       reason: "",
       note: "",
+      reviewer: null,
       lines: [EMPTY_LINE],
     },
   });
@@ -143,6 +148,7 @@ export function UnplannedReceiptScreen() {
             reasonCode: values.reasonCode as UnplannedReason,
             reason: values.reason.trim(),
             note: values.note.trim() || undefined,
+            reviewerId: values.reviewer!.id!,
             lines: values.lines.map((line) => {
               const quantity = Number(line.quantity);
               const serials = serialsOf(line.serials);
@@ -176,7 +182,7 @@ export function UnplannedReceiptScreen() {
         발주 없이 입고
       </Typography>
       <Alert severity="info" sx={{ mb: 2 }}>
-        검수 대기로 들어가고, 승인 권한자가 승인·확인 대기함에서 확인합니다. 관련 발주를 골라도 발주
+        검수 대기로 들어가고, 고른 승인자에게 확인 요청 알림이 갑니다. 관련 발주를 골라도 발주
         잔량은 바뀌지 않습니다.
       </Alert>
 
@@ -285,6 +291,18 @@ export function UnplannedReceiptScreen() {
           {...form.register("note")}
           error={!!errors.note}
           helperText={errors.note?.message}
+        />
+        <Controller
+          control={form.control}
+          name="reviewer"
+          render={({ field, fieldState }) => (
+            <ApproverPicker
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
         />
         <Box>
           <Button type="submit" variant="contained" disabled={receive.isPending}>

@@ -11,3 +11,12 @@ export const layoutHandlers = [
     }),
   ),
 ];
+
+/** 승인자 목록(승인자 고르기). 첫 사람은 화면 테스트의 로그인 사용자(ME)와 같은 id다. */
+export const APPROVERS = [
+  { id: "0195f0b2-0000-7000-8000-000000000001", name: "김조회" },
+  { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" },
+];
+export const approverHandler = http.get("*/api/v1/user/approver", () =>
+  HttpResponse.json({ status: 200, code: "OK", message: "", data: APPROVERS }),
+);

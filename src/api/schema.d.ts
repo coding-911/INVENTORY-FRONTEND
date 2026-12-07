@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/approver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["approverList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/login": {
         parameters: {
             query?: never;
@@ -1016,6 +1032,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseListApproverResponse: {
+            code?: string;
+            data?: components["schemas"]["ApproverResponse"][];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseListCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"][];
@@ -1280,6 +1304,11 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApproverResponse: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
         Category: {
             code?: string;
             /** Format: uuid */
@@ -1476,6 +1505,8 @@ export interface components {
         EquipmentUpdateRequest: {
             note?: string;
             reason?: string;
+            /** Format: uuid */
+            reviewerId?: string;
             serialNo?: string;
             /** Format: int32 */
             version: number;
@@ -2104,6 +2135,7 @@ export interface components {
             /** Format: date-time */
             requestedAt?: string;
             requestedBy?: components["schemas"]["UserRef"];
+            reviewer?: components["schemas"]["UserRef"];
             /** @enum {string} */
             status?: "PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED";
             summary?: string;
@@ -2375,6 +2407,8 @@ export interface components {
             reasonCode: "OVER_RECEIPT" | "MIS_SHIPMENT" | "FREE_REPLACEMENT" | "SAMPLE" | "PRE_CUTOVER_RETURN" | "OTHER";
             referenceNo?: string;
             /** Format: uuid */
+            reviewerId?: string;
+            /** Format: uuid */
             tradeDocumentId?: string;
         };
         UnplannedReceiptResponse: {
@@ -2553,6 +2587,7 @@ export interface operations {
                 requestType?: string;
                 requestedBy?: string;
                 mine?: boolean;
+                assignedToMe?: boolean;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -4211,6 +4246,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseUserResponse"];
+                };
+            };
+        };
+    };
+    approverList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListApproverResponse"];
                 };
             };
         };

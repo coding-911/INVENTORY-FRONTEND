@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 164개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (49개)
@@ -60,7 +60,7 @@ API 164개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | warehouse | 창고 수정 | PATCH | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) |
 | warehouse | 창고 삭제 | DELETE | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) |
 
-## 2단계 (53개)
+## 2단계 (54개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -117,6 +117,7 @@ API 164개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 프로젝트 상세 | GET | `/api/v1/project/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5818e891dca89ac6c50c6) |
 | project | 프로젝트 수정 (이름·고객사·상태) | PATCH | `/api/v1/project/{id}` | `DOCUMENT_MANAGE` |  |  | INV-65, INV-66 | [열기](https://app.notion.com/p/421b82ca31e58165a80ff7cd0803bb4e) |
 | project | 프로젝트 삭제 | DELETE | `/api/v1/project/{id}` | `DOCUMENT_MANAGE` |  |  | INV-65, INV-66 | [열기](https://app.notion.com/p/421b82ca31e58133810ecafeadf970e7) |
+| user | 승인자 목록 | GET | `/api/v1/user/approver` | 모두 |  |  |  | [열기](https://app.notion.com/p/42cb82ca31e58154bd3ef3fb25c94a2a) |
 
 ## 3단계 (43개)
 

@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { call, pick } from "./helpers";
 import { login } from "./login";
 
-// ⑪ 스모크: S-40 → S-42 발주 없이 입고 → S-49 처리 상세 → S-90 대기함에서 확인 → S-03 알림 열기.
+// ⑪ 스모크: S-40 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
+// 확인.
 // 재고 원장은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다). 반려 알림은 승인 종류(⑫ 실사
 // 차이 등)가 생긴 뒤 더한다.
 test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) => {
@@ -69,6 +70,9 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await pick(page, line, "제품", itemCode);
   await pick(page, line, "위치", location);
   await line.getByLabel("수량").fill("2");
+  // 승인자는 본인도 고를 수 있다(admin은 APPROVE가 있다).
+  await form.getByRole("combobox", { name: "승인자" }).click();
+  await page.getByRole("option", { name: /\(나\)$/ }).click();
   await form.getByRole("button", { name: "입고" }).click();
 
   // S-49: 검수 대기로 들어가고 관련 발주로 이어진다.
@@ -81,8 +85,22 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   );
   await expect(page.getByRole("table", { name: "원장 줄" })).toContainText("검수 대기");
 
-  // S-90: 대기함에서 찾아 확인한다.
-  await page.getByRole("link", { name: "승인·확인" }).click();
+  // S-03: 고른 승인자(나)에게 요청 알림이 오고, 누르면 요청 상세로 간다.
+  await page.getByRole("button", { name: /^알림/ }).click();
+  const notes = page.getByRole("region", { name: "알림 목록" });
+  await notes
+    .getByText(/확인 요청이 왔습니다/)
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("승인자: ")).toBeVisible();
+
+  // S-90: "나에게 온 요청만"으로 찾아 확인한다.
+  await page.getByRole("link", { name: "승인·확인", exact: true }).click();
+  // 체크 상태는 주소에서 오므로 check() 대신 누르고 기다린다.
+  await page.getByLabel("나에게 온 요청만").click();
+  await expect(page.getByLabel("나에게 온 요청만")).toBeChecked();
+  await expect(page).toHaveURL(/assignedToMe=true/);
   await page.getByRole("link", { name: new RegExp(reason) }).click();
   await expect(page.getByText("상태: 대기")).toBeVisible();
   await page.getByRole("button", { name: "확인" }).click();
@@ -93,8 +111,4 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await expect(page.getByText("처리 사유·메모: E2E 실물 확인")).toBeVisible();
   await page.getByRole("link", { name: "대상 보기" }).click();
   await expect(page.getByText("유형: 발주 외 입고")).toBeVisible();
-
-  // S-03: 알림 목록을 연다.
-  await page.getByRole("button", { name: /^알림/ }).click();
-  await expect(page.getByRole("region", { name: "알림 목록" })).toBeVisible();
 });
