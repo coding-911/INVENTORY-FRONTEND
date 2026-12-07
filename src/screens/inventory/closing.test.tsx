@@ -135,9 +135,12 @@ const server = setupServer(
           id: "0195f0b2-0000-7000-8000-0000000000f1",
           checkCode: "C1",
           checkName: "현재 재고 = 원장 합계",
-          targetType: "STOCK",
-          targetKey: "01230850/A-01",
-          detail: { balance: 3, ledger: 2 },
+          targetType: "STOCK_KEY",
+          targetKey: `${PRODUCT.id}|${LOC.id}|AVAILABLE|OWN|`,
+          targetLabel: "01230850 UPS 3kVA · A-01 1층 선반 · 정상 · 자사",
+          target: { type: "PRODUCT", id: PRODUCT.id },
+          summary: "현재 재고 3 · 원장 합계 2",
+          detail: { balanceQuantity: 3, ledgerQuantity: 2 },
           firstFoundAt: "2026-12-01T19:00:00Z",
           lastFoundAt: "2026-12-06T19:00:00Z",
         },
@@ -156,6 +159,10 @@ const server = setupServer(
             transactionNo: "ST-20261207-000009",
             transactionType: "ADJUSTMENT",
             businessDate: "2026-12-07",
+            reasonCode: "ERROR_CORRECTION",
+            reason: "수량 착오",
+            referenceNo: RECEIPT.transactionNo,
+            source: { type: "STOCK_TRANSACTION", id: TX },
           }
         : RECEIPT,
     ),
@@ -285,7 +292,10 @@ describe("S-95 정합성 점검", () => {
     const router = open("/admin/integrity");
     const table = await screen.findByRole("table", { name: "정합성 점검 결과" });
     expect(await within(table).findByText("C1 현재 재고 = 원장 합계")).toBeInTheDocument();
-    expect(within(table).getByText('{"balance":3,"ledger":2}')).toBeInTheDocument();
+    expect(within(table).getByText("현재 재고 3 · 원장 합계 2")).toBeInTheDocument();
+    expect(
+      within(table).getByRole("link", { name: /01230850 UPS 3kVA · A-01 1층 선반 · 정상 · 자사/ }),
+    ).toHaveAttribute("href", `/products/${PRODUCT.id}`);
     expect(integrityQueries[0]!.get("openOnly")).toBe("true");
 
     await ui.click(screen.getByRole("checkbox", { name: "해결 안 된 것만" }));
@@ -294,6 +304,37 @@ describe("S-95 정합성 점검", () => {
 
     await ui.click(screen.getByRole("button", { name: "지금 실행" }));
     expect(await screen.findByText(/점검을 마쳤습니다/)).toBeInTheDocument();
+  });
+});
+
+describe("점검 알림", () => {
+  it("누르면 S-95로 간다", async () => {
+    me = withPermissions("AUDIT_VIEW");
+    server.use(
+      http.get("*/api/v1/admin/notification", () =>
+        ok({
+          items: [
+            {
+              id: "0195f0b2-0000-7000-8000-0000000000f9",
+              notificationType: "INTEGRITY_ALERT",
+              title: "정합성 점검에서 어긋난 것이 나왔습니다",
+              message: "새로 걸린 것 1건, 해결되지 않은 것 1건",
+              createdAt: "2026-12-07T04:00:00+09:00",
+            },
+          ],
+          page: 1,
+          size: 20,
+          totalCount: 1,
+          unreadCount: 1,
+        }),
+      ),
+      http.post("*/api/v1/admin/notification/read", () => ok({ updatedCount: 1 })),
+    );
+    const ui = userEvent.setup();
+    const router = open("/admin/closing");
+    await ui.click(await screen.findByRole("button", { name: "알림 1개 읽지 않음" }));
+    await ui.click(await screen.findByText(/정합성 점검에서 어긋난 것이 나왔습니다/));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/integrity"));
   });
 });
 
@@ -313,6 +354,15 @@ describe("S-83 재고 조정", () => {
     );
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "재고 조정" })).not.toBeInTheDocument();
+  });
+
+  it("조정 처리는 사유 이름과 원래 처리 링크를 보인다", async () => {
+    open(`/stock/transactions/${NEW_TX}`);
+    expect(
+      await screen.findByRole("link", { name: `원래 처리 ${RECEIPT.transactionNo} 보기` }),
+    ).toHaveAttribute("href", `/stock/transactions/${TX}`);
+    expect(screen.getByText(/오류 수정 — 수량 착오/)).toBeInTheDocument();
+    expect(screen.queryByText(/거래명세서 번호/)).not.toBeInTheDocument();
   });
 
   it("STOCK_ADJUST가 없으면 조정 화면에 들어오지 못한다", async () => {

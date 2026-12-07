@@ -7,6 +7,9 @@ import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
+import { PRODUCTS_PATH } from "../product/products";
+import { TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { INTEGRITY_PATH } from "./integrity";
 
 export type ReviewRequest = components["schemas"]["ReviewRequestResponse"];
 export type ReviewQuery = NonNullable<operations["reviewList"]["parameters"]["query"]>;
@@ -54,13 +57,21 @@ export const REQUEST_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) =>
 }));
 export const requestTypeLabel = (v: string | undefined) => TYPE_LABELS[v ?? ""] ?? v ?? "";
 
-/** 요청 대상의 상세 화면 주소. 화면이 없는 대상은 undefined. */
+/** 알림을 눌렀을 때 갈 화면. 대상이 없는 점검 알림은 S-95(해결 안 된 결과)로 간다. */
+export function notificationPath(n: Notification): string | undefined {
+  if (n.notificationType === "INTEGRITY_ALERT") return INTEGRITY_PATH;
+  return targetPath(n.target);
+}
+
+/** 요청·알림·점검 결과 대상의 상세 화면 주소. 화면이 없는 대상은 undefined. */
 export function targetPath(target: TargetRef | undefined): string | undefined {
   if (!target?.id) return undefined;
   if (target.type === "STOCK_TRANSACTION") return `${TRANSACTIONS_PATH}/${target.id}`;
   if (target.type === "EQUIPMENT") return `${EQUIPMENT_PATH}/${target.id}`;
   if (target.type === "REVIEW_REQUEST") return `${REVIEWS_PATH}/${target.id}`;
   if (target.type === "STOCK_COUNT") return `${STOCK_COUNTS_PATH}/${target.id}`;
+  if (target.type === "PRODUCT") return `${PRODUCTS_PATH}/${target.id}`;
+  if (target.type === "TRADE_DOCUMENT") return `${TRADE_DOCUMENTS_PATH}/${target.id}`;
   return undefined;
 }
 

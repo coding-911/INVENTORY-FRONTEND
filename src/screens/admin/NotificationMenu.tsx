@@ -17,7 +17,7 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterNotificationRead } from "../../api/invalidation";
 import { formatDateTime } from "../common/lists";
-import { targetPath, useNotifications, type Notification } from "./reviews";
+import { notificationPath, useNotifications, type Notification } from "./reviews";
 
 /**
  * S-03 알림. 상단 공통 영역에서 읽지 않은 알림 수를 보여 주고, 누르면 최근 알림을 연다. 알림을 누르면
@@ -38,7 +38,7 @@ export function NotificationMenu() {
 
   function openItem(n: Notification) {
     if (!n.readAt && n.id) markRead.mutate({ ids: [n.id] });
-    const path = targetPath(n.target);
+    const path = notificationPath(n);
     if (path) {
       setAnchor(null);
       void navigate(path);

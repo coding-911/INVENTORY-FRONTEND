@@ -1855,7 +1855,10 @@ export interface components {
             lastFoundAt?: string;
             /** Format: date-time */
             resolvedAt?: string;
+            summary?: string;
+            target?: components["schemas"]["TargetRef"];
             targetKey?: string;
+            targetLabel?: string;
             targetType?: string;
         };
         IntegrityRunResponse: {

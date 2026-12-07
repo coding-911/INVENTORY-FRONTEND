@@ -352,7 +352,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion(마지막 스냅샷 버전, 없으면 0), closable(마감할 차례), reopenable(해제할 차례), unfinishedCountNos[기준일이 이 달인 끝나지 않은 실사 번호], events[{action(`CLOSE`·`REOPEN`), reason, actedBy{id, name}, actedAt}](오래된 것부터). 목록 응답은 {cutoverDate, openIntegrityCount, periods[`PeriodClosing`](기준일이 속한 달부터 이번 달까지, 최근 달부터)} |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status, summary, requestedBy{id, name}, requestedAt, reviewer{id, name}(요청할 때 고른 승인자, V21 전 요청은 null), decidedBy, decidedAt, decisionReason, version |
 | `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt. 내 알림 목록의 `data`는 페이지 목록에 unreadCount를 더한다 |
-| `IntegrityResult` | id, checkCode(`C1`~`C16`), checkName, targetType, targetKey, detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt(다음 점검에서 더 걸리지 않으면 채워짐). 실행 응답은 {openCount, newCount, resolvedCount} |
+| `IntegrityResult` | id, checkCode(`C1`~`C16`), checkName, targetType, targetKey, targetLabel(사람이 읽는 대상: 재고 키는 "제품 · 위치 · 상태 · 소유", 장비는 "제품 · 시리얼", 처리는 처리 번호, 거래 품목은 "문서 번호 · 제품". 못 찾으면 "종류 키"), target{type, id}(열 화면: `STOCK_TRANSACTION`·`EQUIPMENT`·`PRODUCT`·`TRADE_DOCUMENT`, 없으면 null), summary(detail의 수량 등을 읽는 문장, 예: "현재 재고 17 · 원장 합계 12"), detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt(다음 점검에서 더 걸리지 않으면 채워짐). 실행 응답은 {openCount, newCount, resolvedCount} |
 
 **3단계 객체** (2026-11-23)
 

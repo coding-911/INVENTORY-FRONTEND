@@ -19,11 +19,13 @@ import { useCan } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
   conditionLabel,
   ownerLabel,
   reasonCodeLabel,
   signed,
+  type StockTransaction,
   TRANSACTIONS_PATH,
   transactionStatusLabel,
   transactionTypeLabel,
@@ -33,6 +35,30 @@ import { adjustmentPath } from "./AdjustmentScreen";
 import { isClosedMonth, usePeriodClosings } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
+
+/**
+ * 처리 묶음의 출처. 거래 문서면 거래명세서 번호와 문서 링크, 오류 조정이면 원래 처리, 실사 조정이면 그
+ * 실사로 간다(referenceNo는 그 번호).
+ */
+function SourceInfo({ transaction: t }: { transaction: StockTransaction }) {
+  const id = t.source?.id;
+  if (t.source?.type === "STOCK_TRANSACTION" && id) {
+    return <Link to={`${TRANSACTIONS_PATH}/${id}`}>원래 처리 {t.referenceNo} 보기</Link>;
+  }
+  if (t.source?.type === "STOCK_COUNT" && id) {
+    return <Link to={`${STOCK_COUNTS_PATH}/${id}`}>실사 {t.referenceNo} 보기</Link>;
+  }
+  return (
+    <>
+      {t.referenceNo && <Typography>거래명세서 번호: {t.referenceNo}</Typography>}
+      {t.source?.type === "TRADE_DOCUMENT" && id && (
+        <Link to={`${TRADE_DOCUMENTS_PATH}/${id}`}>
+          {t.transactionType === "UNPLANNED_RECEIPT" ? "관련 발주 보기" : "거래 문서 보기"}
+        </Link>
+      )}
+    </>
+  );
+}
 
 /**
  * S-49 처리 상세. 처리 묶음 하나와 원장 줄을 본다. 옮기기는 나가는 줄(−)과 들어오는 줄(+)이 짝으로
@@ -100,17 +126,12 @@ export function TransactionDetailScreen() {
               <Link to={`${TRANSACTIONS_PATH}/${t.relatedTransactionId}`}>원래 처리 보기</Link>
             </Typography>
           )}
-          {(t.counterpartyPartner || t.referenceNo || t.source?.type === "TRADE_DOCUMENT") && (
+          {(t.counterpartyPartner || t.referenceNo || t.source) && (
             <Stack direction="row" spacing={4} sx={{ mb: 1, flexWrap: "wrap" }}>
               {t.counterpartyPartner && (
                 <Typography>거래처: {t.counterpartyPartner.partnerName}</Typography>
               )}
-              {t.referenceNo && <Typography>거래명세서 번호: {t.referenceNo}</Typography>}
-              {t.source?.type === "TRADE_DOCUMENT" && (
-                <Link to={`${TRADE_DOCUMENTS_PATH}/${t.source.id}`}>
-                  {t.transactionType === "UNPLANNED_RECEIPT" ? "관련 발주 보기" : "거래 문서 보기"}
-                </Link>
-              )}
+              <SourceInfo transaction={t} />
             </Stack>
           )}
           {t.reason && (
