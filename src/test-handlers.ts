@@ -29,3 +29,13 @@ export const STOCK_OPERATORS = [
 export const stockOperatorHandler = http.get("*/api/v1/user/stock-operator", () =>
   HttpResponse.json({ status: 200, code: "OK", message: "", data: STOCK_OPERATORS }),
 );
+
+/** 월 마감 목록. 처리 상세(S-49)가 마감된 달인지 보려고 부른다. 기본은 마감된 달이 없다. */
+export const periodClosingHandler = http.get("*/api/v1/inventory/period-closing", () =>
+  HttpResponse.json({
+    status: 200,
+    code: "OK",
+    message: "",
+    data: { cutoverDate: "2026-01-01", openIntegrityCount: 0, periods: [] },
+  }),
+);

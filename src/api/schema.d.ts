@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/v1/admin/integrity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["integrityCheckList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrity-check/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["integrityCheckRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/notification": {
         parameters: {
             query?: never;
@@ -260,6 +292,22 @@ export interface paths {
         patch: operations["equipmentUpdate"];
         trace?: never;
     };
+    "/api/v1/inventory/adjustment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adjustmentAdjust"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/cutover": {
         parameters: {
             query?: never;
@@ -334,6 +382,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stockCorrectOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/period-closing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["periodClosingList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/period-closing/{period}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodClosingClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/period-closing/{period}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["periodClosingReopen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1080,6 +1176,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdjustmentLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantityDelta: number;
+            serials?: string[];
+            /** @enum {string} */
+            stockCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            tradeLineId?: string;
+        };
+        AdjustmentRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["AdjustmentLine"][];
+            note?: string;
+            reason: string;
+            /** Format: uuid */
+            sourceTransactionId: string;
+        };
         ApiResponseCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"];
@@ -1123,6 +1246,14 @@ export interface components {
         ApiResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["EquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseIntegrityRunResponse: {
+            code?: string;
+            data?: components["schemas"]["IntegrityRunResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1227,6 +1358,14 @@ export interface components {
         ApiResponsePageResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseEquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseIntegrityResultResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseIntegrityResultResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1339,6 +1478,22 @@ export interface components {
         ApiResponsePartnerResponse: {
             code?: string;
             data?: components["schemas"]["PartnerResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePeriodClosingListResponse: {
+            code?: string;
+            data?: components["schemas"]["PeriodClosingListResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePeriodClosingResponse: {
+            code?: string;
+            data?: components["schemas"]["PeriodClosingResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1482,6 +1637,13 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name?: string;
+        };
+        ClosingEvent: {
+            /** Format: date-time */
+            actedAt?: string;
+            actedBy?: components["schemas"]["UserRef"];
+            action?: string;
+            reason?: string;
         };
         ContactCreateRequest: {
             department?: string;
@@ -1678,6 +1840,31 @@ export interface components {
             businessDate: string;
             lines: components["schemas"]["InspectionLine"][];
             note?: string;
+        };
+        IntegrityResultResponse: {
+            checkCode?: string;
+            checkName?: string;
+            detail?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            firstFoundAt?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            lastFoundAt?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            targetKey?: string;
+            targetType?: string;
+        };
+        IntegrityRunResponse: {
+            /** Format: int64 */
+            newCount?: number;
+            /** Format: int64 */
+            openCount?: number;
+            /** Format: int64 */
+            resolvedCount?: number;
         };
         IssueCorrectionRequest: {
             /** Format: date */
@@ -1934,6 +2121,15 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        PageResponseIntegrityResultResponse: {
+            items?: components["schemas"]["IntegrityResultResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseLocationResponse: {
             items?: components["schemas"]["LocationResponse"][];
             /** Format: int32 */
@@ -2101,6 +2297,29 @@ export interface components {
         };
         PasswordResetRequest: {
             newPassword: string;
+        };
+        PeriodClosingListResponse: {
+            /** Format: date */
+            cutoverDate?: string;
+            /** Format: int64 */
+            openIntegrityCount?: number;
+            periods?: components["schemas"]["PeriodClosingResponse"][];
+        };
+        PeriodClosingResponse: {
+            closable?: boolean;
+            /** Format: date-time */
+            closedAt?: string;
+            closedBy?: components["schemas"]["UserRef"];
+            events?: components["schemas"]["ClosingEvent"][];
+            period?: string;
+            reopenable?: boolean;
+            /** Format: int32 */
+            snapshotVersion?: number;
+            status?: string;
+            unfinishedCountNos?: string[];
+        };
+        PeriodReopenRequest: {
+            reason: string;
         };
         PermissionResponse: {
             code?: string;
@@ -2799,6 +3018,56 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    integrityCheckList: {
+        parameters: {
+            query?: {
+                openOnly?: boolean;
+                checkCode?: "C1" | "C2" | "C3" | "C4" | "C5" | "C6" | "C7" | "C8" | "C9" | "C10" | "C11" | "C12" | "C13" | "C14" | "C15" | "C16";
+                targetType?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseIntegrityResultResponse"];
+                };
+            };
+        };
+    };
+    integrityCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseIntegrityRunResponse"];
+                };
+            };
+        };
+    };
     notificationList: {
         parameters: {
             query?: {
@@ -3277,6 +3546,32 @@ export interface operations {
             };
         };
     };
+    adjustmentAdjust: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
     cutoverGet: {
         parameters: {
             query?: never;
@@ -3425,6 +3720,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
+                };
+            };
+        };
+    };
+    periodClosingList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePeriodClosingListResponse"];
+                };
+            };
+        };
+    };
+    periodClosingClose: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePeriodClosingResponse"];
+                };
+            };
+        };
+    };
+    periodClosingReopen: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodReopenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePeriodClosingResponse"];
                 };
             };
         };

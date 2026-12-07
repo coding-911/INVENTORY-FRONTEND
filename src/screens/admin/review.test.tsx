@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 
 // S-90 승인·확인 대기함, S-03 알림.
 
@@ -59,6 +59,7 @@ let posts: { path: string; body: unknown; key: string | null }[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/admin/review", ({ request }) => {
     urls.push(new URL(request.url));

@@ -1,0 +1,406 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김마감",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "R", name: "역할" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
+
+const TX = "0195f0b2-0000-7000-8000-0000000000aa";
+const NEW_TX = "0195f0b2-0000-7000-8000-0000000000ab";
+const PRODUCT = {
+  id: "0195f0b2-0000-7000-8000-0000000000d1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+};
+const SERIAL_PRODUCT = {
+  id: "0195f0b2-0000-7000-8000-0000000000d2",
+  itemCode: "02000001",
+  productName: "배터리",
+};
+const LOC = {
+  id: "0195f0b2-0000-7000-8000-0000000000c1",
+  locationCode: "A-01",
+  locationName: "선반",
+};
+const TRADE_LINE = "0195f0b2-0000-7000-8000-0000000000e1";
+
+const line = (n: number, delta: number, extra: object = {}) => ({
+  id: `0195f0b2-0000-7000-8000-0000000001a${n}`,
+  lineNo: n,
+  itemCodeSnapshot: PRODUCT.itemCode,
+  productNameSnapshot: PRODUCT.productName,
+  product: PRODUCT,
+  location: LOC,
+  stockCondition: "AVAILABLE",
+  ownerType: "OWN",
+  quantityDelta: delta,
+  ...extra,
+});
+
+/** 11월 입고: 발주 품목 3대(시리얼 없음) + 시리얼 제품 2대. */
+const RECEIPT = {
+  id: TX,
+  transactionNo: "ST-20261120-000001",
+  transactionType: "RECEIPT",
+  businessDate: "2026-11-20",
+  status: "POSTED",
+  createdBy: { id: ME.id, name: "김마감" },
+  createdAt: "2026-11-20T01:00:00Z",
+  reversedBy: [],
+  lines: [
+    line(1, 3, { tradeLineId: TRADE_LINE }),
+    line(2, 1, { product: SERIAL_PRODUCT, equipment: { id: "e1", serialNo: "B-1" } }),
+    line(3, 1, { product: SERIAL_PRODUCT, equipment: { id: "e2", serialNo: "B-2" } }),
+  ],
+};
+
+const period = (p: string, status: string, extra: object = {}) => ({
+  period: p,
+  status,
+  snapshotVersion: status === "CLOSED" ? 1 : 0,
+  closable: false,
+  reopenable: false,
+  unfinishedCountNos: [],
+  events: [],
+  ...extra,
+});
+const PERIODS = {
+  cutoverDate: "2026-10-01",
+  openIntegrityCount: 2,
+  periods: [
+    period("2026-12", "OPEN"),
+    period("2026-11", "OPEN", { closable: true, unfinishedCountNos: ["SC-20261130-001"] }),
+    period("2026-10", "CLOSED", {
+      reopenable: true,
+      closedBy: { id: ME.id, name: "김마감" },
+      closedAt: "2026-11-02T01:00:00Z",
+      events: [
+        {
+          action: "CLOSE",
+          actedBy: { id: ME.id, name: "김마감" },
+          actedAt: "2026-11-02T01:00:00Z",
+        },
+      ],
+    }),
+  ],
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, data: unknown = null) =>
+  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+
+let me: Record<string, unknown> = ME;
+let periods: Record<string, unknown> = PERIODS;
+let posts: { url: string; body: unknown; key: string | null }[] = [];
+let respond: (url: string) => Response = () => ok(period("2026-11", "CLOSED"));
+let integrityQueries: URLSearchParams[] = [];
+
+const server = setupServer(
+  ...layoutHandlers,
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/inventory/period-closing", () => ok(periods)),
+  http.post("*/api/v1/inventory/period-closing/:period/:action", async ({ request }) => {
+    const text = await request.text();
+    posts.push({
+      url: request.url,
+      body: text ? JSON.parse(text) : null,
+      key: request.headers.get("Idempotency-Key"),
+    });
+    return respond(request.url);
+  }),
+  http.post("*/api/v1/admin/integrity-check/run", ({ request }) => {
+    posts.push({ url: request.url, body: null, key: request.headers.get("Idempotency-Key") });
+    return ok({ openCount: 1, newCount: 1, resolvedCount: 2 });
+  }),
+  http.get("*/api/v1/admin/integrity-check", ({ request }) => {
+    integrityQueries.push(new URL(request.url).searchParams);
+    return ok({
+      items: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000000f1",
+          checkCode: "C1",
+          checkName: "현재 재고 = 원장 합계",
+          targetType: "STOCK",
+          targetKey: "01230850/A-01",
+          detail: { balance: 3, ledger: 2 },
+          firstFoundAt: "2026-12-01T19:00:00Z",
+          lastFoundAt: "2026-12-06T19:00:00Z",
+        },
+      ],
+      page: 1,
+      size: 20,
+      totalCount: 1,
+    });
+  }),
+  http.get("*/api/v1/inventory/stock-transaction/:id", ({ params }) =>
+    ok(
+      params.id === NEW_TX
+        ? {
+            ...RECEIPT,
+            id: NEW_TX,
+            transactionNo: "ST-20261207-000009",
+            transactionType: "ADJUSTMENT",
+            businessDate: "2026-12-07",
+          }
+        : RECEIPT,
+    ),
+  ),
+  http.post("*/api/v1/inventory/adjustment", async ({ request }) => {
+    posts.push({
+      url: request.url,
+      body: await request.json(),
+      key: request.headers.get("Idempotency-Key"),
+    });
+    return respond(request.url);
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  periods = PERIODS;
+  posts = [];
+  integrityQueries = [];
+  respond = () => ok(period("2026-11", "CLOSED"));
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("S-82 월 마감", () => {
+  it("모두 볼 수 있다. CLOSING이 없으면 마감·해제, AUDIT_VIEW가 없으면 점검 실행이 없다", async () => {
+    open("/admin/closing");
+    const table = await screen.findByRole("table", { name: "월 마감 목록" });
+    expect(await within(table).findByText("2026-10")).toBeInTheDocument();
+    expect(screen.getByText(/해결 안 된 정합성 점검 결과: 2건/)).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "SC-20261130-001" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-11 마감" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-10 마감 해제" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "정합성 점검 지금 실행" })).not.toBeInTheDocument();
+  });
+
+  it("CLOSING: 마감할 차례인 달만 마감한다", async () => {
+    me = withPermissions("CLOSING");
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    expect(await screen.findByRole("button", { name: "2026-11 마감" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-12 마감" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "2026-11 마감" }));
+    const dialog = await screen.findByRole("dialog", { name: "2026-11 마감" });
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.url).toMatch(/period-closing\/2026-11\/close$/);
+    expect(posts[0]!.key).toBeTruthy();
+  });
+
+  it("마감을 막은 실사·점검을 알려 준다", async () => {
+    me = withPermissions("CLOSING");
+    respond = () =>
+      fail(409, "PERIOD_STOCK_COUNT_OPEN", { details: { countNos: ["SC-20261130-001"] } });
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    await ui.click(await screen.findByRole("button", { name: "2026-11 마감" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    expect(
+      await within(dialog).findByText(
+        "끝나지 않은 실사가 있어 마감할 수 없습니다 (SC-20261130-001)",
+      ),
+    ).toBeInTheDocument();
+
+    respond = () => fail(409, "PERIOD_INTEGRITY_OPEN", { details: { openCount: 3 } });
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    expect(
+      await within(dialog).findByText(
+        "해결되지 않은 정합성 점검 결과가 있어 마감할 수 없습니다 (3건)",
+      ),
+    ).toBeInTheDocument();
+    expect(posts[0]!.key).not.toBe(posts[1]!.key);
+  });
+
+  it("해제는 사유가 필요하다", async () => {
+    me = withPermissions("CLOSING");
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    await ui.click(await screen.findByRole("button", { name: "2026-10 마감 해제" }));
+    const dialog = await screen.findByRole("dialog", { name: "2026-10 마감 해제" });
+    await ui.click(within(dialog).getByRole("button", { name: "해제" }));
+    expect(within(dialog).getByText("해제 사유를 넣어 주세요")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    await ui.type(within(dialog).getByRole("textbox", { name: "해제 사유" }), "입고 누락");
+    await ui.click(within(dialog).getByRole("button", { name: "해제" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.url).toMatch(/2026-10\/reopen$/);
+    expect(posts[0]!.body).toEqual({ reason: "입고 누락" });
+  });
+
+  it("AUDIT_VIEW: 점검을 지금 돌리고 결과 수를 보여 준다", async () => {
+    me = withPermissions("AUDIT_VIEW");
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    await ui.click(await screen.findByRole("button", { name: "정합성 점검 지금 실행" }));
+    expect(
+      await screen.findByText("점검을 마쳤습니다. 해결 안 된 결과 1건 (새로 1건, 해결 2건)"),
+    ).toBeInTheDocument();
+    expect(posts[0]!.key).toBeNull();
+  });
+});
+
+describe("S-95 정합성 점검", () => {
+  it("AUDIT_VIEW가 없으면 들어오지 못하고 메뉴도 없다", async () => {
+    open("/admin/integrity");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "정합성 점검" })).not.toBeInTheDocument();
+    expect(integrityQueries).toHaveLength(0);
+  });
+
+  it("해결 안 된 결과가 기본이고, 필터는 주소에 남는다", async () => {
+    me = withPermissions("AUDIT_VIEW");
+    const ui = userEvent.setup();
+    const router = open("/admin/integrity");
+    const table = await screen.findByRole("table", { name: "정합성 점검 결과" });
+    expect(await within(table).findByText("C1 현재 재고 = 원장 합계")).toBeInTheDocument();
+    expect(within(table).getByText('{"balance":3,"ledger":2}')).toBeInTheDocument();
+    expect(integrityQueries[0]!.get("openOnly")).toBe("true");
+
+    await ui.click(screen.getByRole("checkbox", { name: "해결 안 된 것만" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?openOnly=false"));
+    await waitFor(() => expect(integrityQueries.at(-1)!.get("openOnly")).toBe("false"));
+
+    await ui.click(screen.getByRole("button", { name: "지금 실행" }));
+    expect(await screen.findByText(/점검을 마쳤습니다/)).toBeInTheDocument();
+  });
+});
+
+describe("S-83 재고 조정", () => {
+  const closedNov = {
+    ...PERIODS,
+    periods: [period("2026-12", "OPEN"), period("2026-11", "CLOSED", { reopenable: true })],
+  };
+
+  it("마감된 달의 처리는 취소·정정 대신 재고 조정을 보인다(STOCK_ADJUST만)", async () => {
+    periods = closedNov;
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/transactions/${TX}`);
+    expect(await screen.findByRole("heading", { name: RECEIPT.transactionNo })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "재고 조정" })).not.toBeInTheDocument();
+  });
+
+  it("STOCK_ADJUST가 없으면 조정 화면에 들어오지 못한다", async () => {
+    periods = closedNov;
+    open(`/stock/transactions/${TX}/adjustment`);
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("열린 달의 처리는 조정하지 않는다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    open(`/stock/transactions/${TX}/adjustment`);
+    expect(await screen.findByText(/마감된 달의 확정된 처리만/)).toBeInTheDocument();
+  });
+
+  it("원래 처리의 줄로 채우고, 바꾼 행만 보낸다. 발주 품목은 처리 수량도 고친다", async () => {
+    periods = closedNov;
+    me = withPermissions("STOCK_ADJUST");
+    respond = () => ok({ ...RECEIPT, id: NEW_TX }, 201);
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}`);
+    await ui.click(await screen.findByRole("link", { name: "재고 조정" }));
+    expect(await screen.findByRole("heading", { name: /재고 조정/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("group")).toHaveLength(2);
+    expect(screen.getByText("원래 +3")).toBeInTheDocument();
+    expect(screen.getByText("원래 +2")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "발주 처리 수량도 고치기" })).toBeChecked();
+
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+    expect(screen.getByText("고칠 행에 수량을 넣어 주세요")).toBeInTheDocument();
+    expect(screen.getByText("조정 사유를 넣어 주세요")).toBeInTheDocument();
+
+    await ui.type(screen.getByRole("textbox", { name: "1번 행 늘리기·줄이기 수량" }), "-1");
+    await ui.type(screen.getByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }), "+2");
+    await ui.type(screen.getByRole("textbox", { name: "새 시리얼" }), "B-9");
+    await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "입고 수량 착오");
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
+    );
+    expect(posts[0]!.key).toBeTruthy();
+    expect(posts[0]!.body).toMatchObject({
+      sourceTransactionId: TX,
+      reason: "입고 수량 착오",
+      lines: [
+        {
+          productId: PRODUCT.id,
+          locationId: LOC.id,
+          ownerType: "OWN",
+          quantityDelta: -1,
+          tradeLineId: TRADE_LINE,
+          equipmentIds: [],
+          serials: [],
+        },
+        { productId: SERIAL_PRODUCT.id, quantityDelta: 2, serials: ["B-9", ""], equipmentIds: [] },
+      ],
+    });
+  });
+
+  it("시리얼 제품을 줄이면 뺄 장비를 골라야 하고, 서버의 줄 오류는 행 번호로 보인다", async () => {
+    periods = closedNov;
+    me = withPermissions("STOCK_ADJUST");
+    respond = () =>
+      fail(400, "VALIDATION_FAILED", {
+        errors: [
+          {
+            field: "lines[0].tradeLineId",
+            code: "NOT_OWN",
+            message: "발주 품목은 자사 재고로만 고칩니다",
+          },
+        ],
+      });
+    server.use(
+      http.get("*/api/v1/equipment", () => ok({ items: [], page: 1, size: 200, totalCount: 0 })),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/transactions/${TX}/adjustment`);
+    await ui.type(await screen.findByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }), "-1");
+    await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "분실");
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+    expect(screen.getByText("뺄 장비를 1대 골라 주세요")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    await ui.clear(screen.getByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }));
+    await ui.type(screen.getByRole("textbox", { name: "1번 행 늘리기·줄이기 수량" }), "+1");
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+    expect(
+      await screen.findByText(/1번 행: 발주 품목은 자사 재고로만 고칩니다/),
+    ).toBeInTheDocument();
+  });
+});

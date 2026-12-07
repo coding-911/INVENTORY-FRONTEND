@@ -357,6 +357,42 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
   ]);
 }
 
+export const periodClosingKeys = {
+  all: ["inventory", "period-closing"] as const,
+};
+
+export const integrityKeys = {
+  all: ["admin", "integrity"] as const,
+  list: (params: object) => ["admin", "integrity", params] as const,
+};
+
+/**
+ * 정합성 점검 실행: 점검 결과 목록, 월 마감 목록(열린 결과 수), 알림(새로 걸린 것이 있으면 AUDIT_VIEW
+ * 권한자에게 알림이 생긴다).
+ */
+export function afterIntegrityRun(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: integrityKeys.all }),
+    queryClient.invalidateQueries({ queryKey: periodClosingKeys.all }),
+    queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  ]);
+}
+
+/**
+ * 월 마감·해제: 월 마감 목록. 마감은 직전에 점검을 다시 돌리므로(실패해도 결과는 남는다) 점검 결과와 알림도.
+ * 처리 상세의 "재고 조정" 버튼도 마감 목록을 본다.
+ */
+export function afterPeriodChange(queryClient: QueryClient) {
+  return afterIntegrityRun(queryClient);
+}
+
+/**
+ * 재고 조정: 처리 취소와 같다(재고·처리 이력·장비, 발주 처리 수량을 고치면 거래 문서·프로젝트 상세).
+ */
+export function afterAdjustment(queryClient: QueryClient) {
+  return afterReversal(queryClient);
+}
+
 /** 알림 읽음 표시: 알림 목록과 읽지 않은 수. */
 export function afterNotificationRead(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: notificationKeys.all });

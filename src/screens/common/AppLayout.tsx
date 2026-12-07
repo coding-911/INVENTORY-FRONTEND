@@ -5,10 +5,12 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
+import { INTEGRITY_PATH } from "../admin/integrity";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
+import { CLOSING_PATH } from "../inventory/closing";
 import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { CATEGORIES_PATH } from "../product/categories";
@@ -81,6 +83,14 @@ export function AppLayout() {
           <Button color="inherit" component={Link} to={WAREHOUSES_PATH}>
             창고·위치
           </Button>
+          <Button color="inherit" component={Link} to={CLOSING_PATH}>
+            월 마감
+          </Button>
+          <Can need="AUDIT_VIEW">
+            <Button color="inherit" component={Link} to={INTEGRITY_PATH}>
+              정합성 점검
+            </Button>
+          </Can>
           <Can need="STOCK_ADJUST">
             <Button color="inherit" component={Link} to={OPENING_PATH}>
               초기 재고

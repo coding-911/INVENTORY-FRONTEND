@@ -46,6 +46,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
   BUSINESS_DATE_FUTURE: "미래 날짜로는 처리할 수 없습니다",
   BUSINESS_DATE_TOO_OLD: "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다",
   PERIOD_CLOSED: "마감된 기간입니다",
+  // 아래 넷은 details(사유·먼저 할 달·막는 실사·열린 점검 수)를 뒤에 붙인다(withDetails).
+  PERIOD_STATE_INVALID: "마감·해제할 수 없는 달입니다",
+  PERIOD_ORDER: "마감은 앞 달부터, 해제는 뒤 달부터 합니다",
+  PERIOD_STOCK_COUNT_OPEN: "끝나지 않은 실사가 있어 마감할 수 없습니다",
+  PERIOD_INTEGRITY_OPEN: "해결되지 않은 정합성 점검 결과가 있어 마감할 수 없습니다",
   // STOCK_COUNT_LOCKED는 details.countNos(막은 실사 번호)가 있으면 뒤에 붙인다(withDetails).
   STOCK_COUNT_LOCKED: "실사 중인 위치·제품입니다",
   STOCK_COUNT_STATE_INVALID: "실사 단계에 맞지 않는 요청입니다. 다시 불러와 주세요",
@@ -132,13 +137,39 @@ export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; respon
   );
 }
 
-/** 오류마다 하나뿐인 추가 정보를 문구에 붙인다. 실사 잠금은 어느 실사가 막는지 보여 준다(INV-48). */
+/** 마감할 수 없는 달의 사유 (PERIOD_STATE_INVALID의 details.reason). */
+const PERIOD_REASONS: Record<string, string> = {
+  CUTOVER_NOT_SET: "기준일이 정해지지 않았습니다",
+  BEFORE_CUTOVER: "기준일 앞의 달입니다",
+  NOT_ENDED: "아직 끝나지 않은 달입니다",
+  ALREADY_CLOSED: "이미 마감된 달입니다",
+  NOT_CLOSED: "마감되지 않은 달입니다",
+};
+
+/**
+ * 오류마다 하나뿐인 추가 정보를 문구에 붙인다. 실사 잠금·마감은 어느 실사가 막는지(INV-48·49), 마감 순서는
+ * 먼저 마감할 달, 점검은 열린 결과 수, 마감 상태는 사유.
+ */
 function withDetails(code: string | undefined, message: string, details: unknown): string {
-  if (code === "STOCK_COUNT_LOCKED") {
-    const countNos = (details as { countNos?: unknown } | undefined)?.countNos;
-    if (Array.isArray(countNos) && countNos.length) return `${message} (${countNos.join(", ")})`;
+  const d = (details ?? {}) as Record<string, unknown>;
+  switch (code) {
+    case "STOCK_COUNT_LOCKED":
+    case "PERIOD_STOCK_COUNT_OPEN":
+      if (Array.isArray(d.countNos) && d.countNos.length) {
+        return `${message} (${d.countNos.join(", ")})`;
+      }
+      return message;
+    case "PERIOD_ORDER":
+      return typeof d.period === "string" ? `${message} (먼저 ${d.period})` : message;
+    case "PERIOD_INTEGRITY_OPEN":
+      return typeof d.openCount === "number" ? `${message} (${d.openCount}건)` : message;
+    case "PERIOD_STATE_INVALID": {
+      const reason = PERIOD_REASONS[String(d.reason)];
+      return reason ? `${message}: ${reason}` : message;
+    }
+    default:
+      return message;
   }
-  return message;
 }
 
 /** 화면에 보여 줄 문구. */
