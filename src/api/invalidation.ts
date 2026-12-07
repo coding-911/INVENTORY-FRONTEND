@@ -314,9 +314,17 @@ export function afterProjectDelete(queryClient: QueryClient, id: string) {
   return queryClient.invalidateQueries({ queryKey: projectKeys.lists });
 }
 
+/** 프로젝트의 매입·매출 비교(S-35). 조건(문서 고르기·다른 것만)마다 따로 둔다. */
+export const comparisonKeys = {
+  all: ["project", "comparison"] as const,
+  detail: (projectId: string, params: object) =>
+    ["project", "comparison", projectId, params] as const,
+};
+
 /**
- * 거래 문서 등록·수정·확정·삭제: 거래 문서 목록과 그 상세, 프로젝트 목록(문서 구분 조건)과 상세(문서
- * 목록). 프로젝트를 옮기면 두 프로젝트가 바뀌므로 프로젝트 상세는 모두.
+ * 거래 문서 등록·수정·확정·삭제·취소·잔량 마감·매출로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
+ * 목록(문서 구분·거래처 조건)과 상세(문서 목록), 매입·매출 비교. 프로젝트를 옮기면 두 프로젝트가
+ * 바뀌므로 프로젝트 상세·비교는 모두.
  */
 export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) {
   return Promise.all([
@@ -324,6 +332,7 @@ export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) 
     id ? queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(id) }) : undefined,
     queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
     queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
+    queryClient.invalidateQueries({ queryKey: comparisonKeys.all }),
   ]);
 }
 

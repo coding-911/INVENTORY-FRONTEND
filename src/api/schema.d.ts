@@ -884,6 +884,22 @@ export interface paths {
         patch: operations["tradeDocumentUpdate"];
         trace?: never;
     };
+    "/api/v1/project/trade-document/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tradeDocumentCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/project/trade-document/{id}/confirm": {
         parameters: {
             query?: never;
@@ -894,6 +910,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["tradeDocumentConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/{id}/copy-to-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tradeDocumentCopyToSales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/{id}/line/{lineId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tradeDocumentCloseLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tradeDocumentRestore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -914,6 +978,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["projectUpdate"];
+        trace?: never;
+    };
+    "/api/v1/project/{id}/purchase-sales-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["purchaseSalesComparisonCompare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/{id}/purchase-sales-comparison/copy-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["purchaseSalesComparisonCopyLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/user": {
@@ -1515,6 +1611,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePurchaseSalesComparisonResponse: {
+            code?: string;
+            data?: components["schemas"]["PurchaseSalesComparisonResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseReviewRequestResponse: {
             code?: string;
             data?: components["schemas"]["ReviewRequestResponse"];
@@ -1645,6 +1749,30 @@ export interface components {
             action?: string;
             reason?: string;
         };
+        ComparisonItemResponse: {
+            product?: components["schemas"]["ProductRef"];
+            purchaseLines?: components["schemas"]["ComparisonLineResponse"][];
+            /** Format: int32 */
+            purchaseQuantity?: number;
+            /** @enum {string} */
+            result?: "MATCH" | "QUANTITY_DIFF" | "PURCHASE_ONLY" | "SALES_ONLY";
+            salesLines?: components["schemas"]["ComparisonLineResponse"][];
+            /** Format: int32 */
+            salesQuantity?: number;
+            /** Format: int32 */
+            shortQuantity?: number;
+            /** Format: int32 */
+            unsoldQuantity?: number;
+        };
+        ComparisonLineResponse: {
+            document?: components["schemas"]["TradeDocumentRef"];
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            /** Format: int32 */
+            quantity?: number;
+        };
         ContactCreateRequest: {
             department?: string;
             email?: string;
@@ -1674,6 +1802,20 @@ export interface components {
             position?: string;
             /** Format: int32 */
             version: number;
+        };
+        CopyLineRequest: {
+            sourceLineIds: string[];
+            /** Format: uuid */
+            targetDocumentId: string;
+            /** Format: int32 */
+            targetVersion: number;
+        };
+        CopyToSalesRequest: {
+            /** Format: date */
+            documentDate?: string;
+            documentNo?: string;
+            /** Format: uuid */
+            partnerId: string;
         };
         CorrectionResponse: {
             correction?: components["schemas"]["StockTransactionResponse"];
@@ -2470,6 +2612,14 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        PurchaseSalesComparisonResponse: {
+            items?: components["schemas"]["ComparisonItemResponse"][];
+        };
+        ReasonRequest: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
         ReceiptCorrectionRequest: {
             /** Format: date */
             businessDate: string;
@@ -2754,7 +2904,17 @@ export interface components {
             /** @enum {string} */
             tradeType: "PURCHASE" | "SALES" | "PRE_ORDER";
         };
+        TradeDocumentRef: {
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+            /** @enum {string} */
+            tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+        };
         TradeDocumentResponse: {
+            copiedFromDocument?: components["schemas"]["TradeDocumentRef"];
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -2803,6 +2963,7 @@ export interface components {
         TradeLineResponse: {
             /** Format: int32 */
             closedQuantity?: number;
+            closedReason?: string;
             /** Format: int32 */
             fulfilledQuantity?: number;
             /** Format: uuid */
@@ -4741,6 +4902,7 @@ export interface operations {
             query?: {
                 keyword?: string;
                 customerId?: string;
+                partnerId?: string;
                 tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
                 status?: ("ACTIVE" | "COMPLETED" | "CANCELLED")[];
                 includeStock?: boolean;
@@ -4804,6 +4966,7 @@ export interface operations {
                 documentDateTo?: string;
                 productId?: string;
                 hasRemaining?: boolean;
+                deleted?: boolean;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -4926,12 +5089,121 @@ export interface operations {
             };
         };
     };
+    tradeDocumentCancel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
     tradeDocumentConfirm: {
         parameters: {
             query?: never;
             header: {
                 "Idempotency-Key": string;
             };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentCopyToSales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyToSalesRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentCloseLine: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
             path: {
                 id: string;
             };
@@ -5024,6 +5296,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseProjectResponse"];
+                };
+            };
+        };
+    };
+    purchaseSalesComparisonCompare: {
+        parameters: {
+            query?: {
+                diffOnly?: boolean;
+                purchaseDocumentId?: string;
+                salesDocumentId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePurchaseSalesComparisonResponse"];
+                };
+            };
+        };
+    };
+    purchaseSalesComparisonCopyLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyLineRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePurchaseSalesComparisonResponse"];
                 };
             };
         };

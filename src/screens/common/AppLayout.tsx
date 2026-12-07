@@ -16,7 +16,7 @@ import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
-import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { DELETED_DOCUMENTS_PATH, PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { ROLES_PATH } from "../user/roles";
 import { USERS_PATH } from "../user/users";
 import { WAREHOUSES_PATH } from "../warehouse/warehouses";
@@ -115,6 +115,9 @@ export function AppLayout() {
               통화 관리
             </Button>
           </Can>
+          <Button color="inherit" component={Link} to={DELETED_DOCUMENTS_PATH}>
+            삭제된 문서
+          </Button>
           <Button color="inherit" component={Link} to={REVIEWS_PATH}>
             승인·확인
           </Button>

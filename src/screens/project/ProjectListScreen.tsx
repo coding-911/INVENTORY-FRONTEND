@@ -100,6 +100,19 @@ export function ProjectListScreen() {
           한 고객사의 프로젝트만 보고 있습니다.
         </Alert>
       )}
+      {query.partnerId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => update({ partnerId: undefined })}>
+              조건 빼기
+            </Button>
+          }
+        >
+          한 거래처와 연결된 프로젝트(고객사이거나 거래 문서의 거래처)만 보고 있습니다.
+        </Alert>
+      )}
 
       <Stack
         direction="row"

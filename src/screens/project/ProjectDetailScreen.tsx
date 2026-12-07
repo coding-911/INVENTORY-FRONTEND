@@ -39,6 +39,7 @@ import {
   type ProjectForm,
 } from "./ProjectCreateDialog";
 import {
+  comparisonPath,
   documentStatusLabel,
   PROJECT_STATUSES,
   projectStatusLabel,
@@ -212,6 +213,13 @@ function DocumentsSection({ project }: { project: Project }) {
         <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
           거래 문서
         </Typography>
+        <Button
+          component={Link}
+          to={comparisonPath(project.id!)}
+          aria-label={`${project.projectName} 매입·매출 비교`}
+        >
+          매입·매출 비교
+        </Button>
         <Can need="DOCUMENT_MANAGE">
           {project.status === "ACTIVE" && (
             <Button

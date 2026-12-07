@@ -251,8 +251,8 @@
 | `PERIOD_INTEGRITY_OPEN` | 마감 직전 다시 돌린 정합성 점검에 해결 안 된 결과. `details.openCount` | INV-78 |
 | `REVIEW_ALREADY_DECIDED` / `REVIEW_KIND_MISMATCH` | 이미 처리된 승인·확인 요청 / 확인 요청을 승인·반려하거나 승인 요청을 확인 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
-| `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제 | 11.1 |
-| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리(·배정, 3단계)보다 작게 수량을 줄임. `details`에 줄 번호·처리된 수량 / 처리가 있는 문서의 취소·거래처·프로젝트 변경 | 11.2 |
+| `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제·취소·잔량 마감·복사, 진행 중이 아닌 프로젝트의 문서 복구 | 11.1, INV-66 |
+| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리(·배정, 3단계)보다 작게 수량을 줄임. `details`에 줄 번호·처리된 수량 / 처리(잔량 마감 포함)·배정이 있는 문서의 취소, 처리가 있는 문서의 거래처·프로젝트 변경 | 11.2 |
 
 ### 1.11 3단계 오류 코드 (2026-11-23)
 
@@ -266,7 +266,7 @@
 | `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
 | `BUNDLE_COMPONENT_DUPLICATE` | 한 묶음에 같은 구성품 두 줄 | A4 |
-| `TRADE_LINE_DUPLICATE_PRODUCT` | 비교 화면 복사 대상 문서에 같은 제품 줄이 이미 있음. `details`에 기존 줄 | B6, #99 |
+| `TRADE_LINE_DUPLICATE_PRODUCT` | 비교 화면 복사 대상 문서에 같은 제품 줄이 이미 있음. `details`에 기존 줄(lineId·lineNo·productId) | B6, #99 |
 
 자동 처리(오류 아님): 검수 불량·잔량 마감으로 배정이 풀리면 응답 `data.releasedAllocations[]`와 알림 `ALLOCATION_RELEASED`로 알린다(#88).
 
@@ -339,8 +339,9 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, documents[{id, tradeType, partner, documentNo, documentDate, status}](상세·만들기·수정만, 삭제되지 않은 문서), createdAt, updatedAt, version |
-| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
-| `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), route(`WAREHOUSE`·`DIRECT`), note, version |
+| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, copiedFromDocument{id, documentNo, tradeType, status}(매입·선발주를 복사한 매출 문서만), attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
+| `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), closedReason(잔량 마감한 품목만), route(`WAREHOUSE`·`DIRECT`), note, version |
+| `PurchaseSalesComparison` | items[{product, purchaseQuantity, salesQuantity, unsoldQuantity, shortQuantity, result(`MATCH`·`QUANTITY_DIFF`·`PURCHASE_ONLY`·`SALES_ONLY`), purchaseLines[]·salesLines[]{id, lineNo, document{id, documentNo, tradeType, status}, quantity}}]. 매입 쪽은 매입·선발주, 취소·삭제된 문서는 빼고, 수량은 잔량 마감한 수량을 뺀 값. Item Code 순 |
 | `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseCode, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity, conditionQuantities{상태: 수량}, allocatedQuantity, allocatableQuantity. `groupBy=PRODUCT`면 location·warehouse·stockCondition·ownerType·ownerPartner가 null이고 allocatableQuantity = AVAILABLE 수량 − allocatedQuantity. `groupBy=LOCATION`이면 product·stockCondition·ownerType·ownerPartner가 null이고 allocatedQuantity·allocatableQuantity가 null. 묶지 않으면 conditionQuantities·allocatedQuantity·allocatableQuantity가 null |
 | `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}] |

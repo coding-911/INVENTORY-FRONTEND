@@ -24,12 +24,13 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
-import { Can } from "../../auth/can";
+import { Can, useCan } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { ISSUE_PATH, RECEIPT_PATH } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
 import {
+  comparisonPath,
   documentStatusLabel,
   processedOf,
   PROJECTS_PATH,
@@ -40,11 +41,17 @@ import {
   useTradeDocument,
   type TradeDocument,
 } from "./projects";
+import {
+  CancelButton,
+  CloseLineButton,
+  CopyToSalesButton,
+  RestoreButton,
+} from "./TradeDocumentActions";
 
 /**
- * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정하고 지운다. 취소·잔량
- * 마감·매출로 복사는 처리 묶음에서, 단가는 cost 묶음에서, 증빙 첨부는 5단계에서 더한다. 삭제된 문서도
- * 보여 준다(복구는 S-96).
+ * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출로
+ * 복사하고, CLOSING은 품목 잔량을 마감한다. 단가는 cost 묶음에서, 증빙 첨부는 5단계에서 더한다. 삭제된
+ * 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
  */
 export function TradeDocumentDetailScreen() {
   const { id = "" } = useParams();
@@ -75,6 +82,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const lines = document.lines ?? [];
   const processing = lines.some((line) => processedOf(line) > 0);
   const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
+  const canClose = useCan(["CLOSING"]) && !deleted && document.status === "CONFIRMED";
+  const copied = document.copiedFromDocument;
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -96,7 +105,15 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
         </Typography>
       </Stack>
       {deleted && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Can need="DOCUMENT_MANAGE">
+              <RestoreButton id={document.id!} version={document.version!} title={title} />
+            </Can>
+          }
+        >
           {formatDateTime(document.deletedAt)}에 {document.deletedBy?.name ?? ""}이(가) 지운
           문서입니다.
         </Alert>
@@ -108,17 +125,27 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
             <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
               {projectLabel(document.project)}
             </Link>
+            {" · "}
+            <Link to={comparisonPath(document.project?.id ?? "")}>매입·매출 비교</Link>
           </InfoRow>
           <InfoRow label="거래처">{document.partner?.partnerName}</InfoRow>
           <InfoRow label="문서번호">{document.documentNo ?? ""}</InfoRow>
           <InfoRow label="문서일">{document.documentDate}</InfoRow>
+          {copied && (
+            <InfoRow label="복사 원본">
+              <Link to={`${TRADE_DOCUMENTS_PATH}/${copied.id}`}>
+                {tradeTypeLabel(copied.tradeType)} {copied.documentNo ?? "(번호 없음)"}
+              </Link>{" "}
+              ({documentStatusLabel(copied.status)})
+            </InfoRow>
+          )}
           <InfoRow label="메모">{document.note ?? ""}</InfoRow>
         </TableBody>
       </Table>
 
       {!deleted && (
         <Can need="DOCUMENT_MANAGE">
-          <Stack direction="row" spacing={1} sx={{ mb: 3 }}>
+          <Stack direction="row" spacing={1} sx={{ mb: 3, flexWrap: "wrap" }}>
             {document.status !== "CANCELLED" && (
               <Button
                 variant="outlined"
@@ -130,6 +157,12 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
               </Button>
             )}
             {document.status === "DRAFT" && <ConfirmButton document={document} title={title} />}
+            {document.status === "CONFIRMED" && !processing && (
+              <CancelButton document={document} title={title} />
+            )}
+            {document.tradeType !== "SALES" && document.status !== "CANCELLED" && (
+              <CopyToSalesButton document={document} title={title} />
+            )}
             {(document.status === "DRAFT" || document.status === "CONFIRMED") && !processing && (
               <DeleteButton document={document} title={title} />
             )}
@@ -180,7 +213,9 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
               <TableCell align="right">처리</TableCell>
               <TableCell align="right">마감</TableCell>
               <TableCell align="right">잔량</TableCell>
+              <TableCell>마감 사유</TableCell>
               <TableCell>메모</TableCell>
+              {canClose && <TableCell />}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -194,12 +229,20 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                 <TableCell align="right">{line.fulfilledQuantity}</TableCell>
                 <TableCell align="right">{line.closedQuantity}</TableCell>
                 <TableCell align="right">{line.remainingQuantity}</TableCell>
+                <TableCell>{line.closedReason ?? ""}</TableCell>
                 <TableCell>{line.note ?? ""}</TableCell>
+                {canClose && (
+                  <TableCell>
+                    {(line.remainingQuantity ?? 0) > 0 && (
+                      <CloseLineButton document={document} line={line} title={title} />
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
             {lines.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9}>품목이 없습니다.</TableCell>
+                <TableCell colSpan={canClose ? 11 : 10}>품목이 없습니다.</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -293,7 +336,7 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
   );
 }
 
-/** 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 되살리기(S-96)는 3단계. */
+/** 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 지운 문서는 S-96에서 되살린다. */
 function DeleteButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();

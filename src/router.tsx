@@ -49,11 +49,15 @@ import { UnplannedReceiptScreen } from "./screens/inventory/UnplannedReceiptScre
 import { CATEGORIES_PATH } from "./screens/product/categories";
 import { ProjectDetailScreen } from "./screens/project/ProjectDetailScreen";
 import { ProjectListScreen } from "./screens/project/ProjectListScreen";
+import { DeletedDocumentsScreen } from "./screens/project/DeletedDocumentsScreen";
 import {
+  comparisonPath,
+  DELETED_DOCUMENTS_PATH,
   PROJECTS_PATH,
   TRADE_DOCUMENT_NEW_PATH,
   TRADE_DOCUMENTS_PATH,
 } from "./screens/project/projects";
+import { PurchaseSalesComparisonScreen } from "./screens/project/PurchaseSalesComparisonScreen";
 import { TradeDocumentDetailScreen } from "./screens/project/TradeDocumentDetailScreen";
 import {
   TradeDocumentCreateScreen,
@@ -130,6 +134,10 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-34", path: `${TRADE_DOCUMENTS_PATH}/:id`, element: <TradeDocumentDetailScreen /> },
+      // 모두 들어온다. 복사는 DOCUMENT_MANAGE가 있을 때만 보인다.
+      { id: "S-35", path: comparisonPath(":id"), element: <PurchaseSalesComparisonScreen /> },
+      // 모두 들어온다. 되살리기는 DOCUMENT_MANAGE가 있을 때만 보인다.
+      { id: "S-96", path: DELETED_DOCUMENTS_PATH, element: <DeletedDocumentsScreen /> },
       { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
       {
         id: "S-41",

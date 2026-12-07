@@ -75,6 +75,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   DELIVERY_EXCEEDS_REMAINING: "매출 잔량보다 많이 납품할 수 없습니다",
   TRADE_LINE_MISMATCH: "문서 품목과 맞지 않습니다",
   TRADE_LINE_CLOSED: "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다",
+  // TRADE_LINE_DUPLICATE_PRODUCT는 details.lineNo(겹치는 대상 품목)를 뒤에 붙인다(withDetails).
+  TRADE_LINE_DUPLICATE_PRODUCT:
+    "복사할 문서에 같은 제품의 품목이 이미 있습니다. 그 품목의 수량을 고쳐 주세요",
   // REVERSAL_NOT_ALLOWED는 details.reason별 안내를 처리 취소 대화상자가 더한다.
   REVERSAL_NOT_ALLOWED: "취소할 수 없는 처리입니다",
   INSPECTION_NOT_ALLOWED: "검수 대기 → 정상·불량, 정상 → 불량으로만 판정할 수 있습니다",
@@ -159,6 +162,8 @@ function withDetails(code: string | undefined, message: string, details: unknown
         return `${message} (${d.countNos.join(", ")})`;
       }
       return message;
+    case "TRADE_LINE_DUPLICATE_PRODUCT":
+      return typeof d.lineNo === "number" ? `${message} (${d.lineNo}번 품목)` : message;
     case "PERIOD_ORDER":
       return typeof d.period === "string" ? `${message} (먼저 ${d.period})` : message;
     case "PERIOD_INTEGRITY_OPEN":
