@@ -1155,6 +1155,348 @@
         "tags" : [ "stock-controller" ]
       }
     },
+    "/api/v1/inventory/stock-count" : {
+      "get" : {
+        "operationId" : "stockCountList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PREPARED", "IN_PROGRESS", "REVIEW", "APPROVED", "CANCELLED" ]
+            }
+          }
+        }, {
+          "in" : "query",
+          "name" : "assigneeId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "baseDateFrom",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "baseDateTo",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "warehouseId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "locationId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "categoryId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "countNo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "default" : [ "baseDate,DESC" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      },
+      "post" : {
+        "operationId" : "stockCountPrepare",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockCountPrepareRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
+    "/api/v1/inventory/stock-count/{id}" : {
+      "get" : {
+        "operationId" : "stockCountGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
+    "/api/v1/inventory/stock-count/{id}/cancel" : {
+      "post" : {
+        "operationId" : "stockCountCancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockCountCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
+    "/api/v1/inventory/stock-count/{id}/line" : {
+      "patch" : {
+        "operationId" : "stockCountEnter",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockCountLinesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
+    "/api/v1/inventory/stock-count/{id}/start" : {
+      "post" : {
+        "operationId" : "stockCountStart",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockCountVersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
+    "/api/v1/inventory/stock-count/{id}/submit" : {
+      "post" : {
+        "operationId" : "stockCountSubmit",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockCountSubmitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockCountSubmitResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-count-controller" ]
+      }
+    },
     "/api/v1/inventory/stock-transaction" : {
       "get" : {
         "operationId" : "stockTransactionList",
@@ -2956,7 +3298,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponseListApproverResponse"
+                  "$ref" : "#/components/schemas/ApiResponseListUserOptionResponse"
                 }
               }
             },
@@ -3241,6 +3583,24 @@
           }
         },
         "tags" : [ "role-controller" ]
+      }
+    },
+    "/api/v1/user/stock-operator" : {
+      "get" : {
+        "operationId" : "stockOperatorList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListUserOptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-operator-controller" ]
       }
     },
     "/api/v1/user/{id}" : {
@@ -3975,33 +4335,6 @@
           }
         }
       },
-      "ApiResponseListApproverResponse" : {
-        "type" : "object",
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ApproverResponse"
-            }
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "warnings" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Warning"
-            }
-          }
-        }
-      },
       "ApiResponseListCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -4120,6 +4453,33 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/RoleResponse"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseListUserOptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UserOptionResponse"
             }
           },
           "message" : {
@@ -4425,6 +4785,30 @@
           }
         }
       },
+      "ApiResponsePageResponseStockCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseStockCountResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponsePageResponseStockTransactionLineResponse" : {
         "type" : "object",
         "properties" : {
@@ -4665,6 +5049,54 @@
           }
         }
       },
+      "ApiResponseStockCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StockCountResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseStockCountSubmitResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StockCountSubmitResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseStockTransactionResponse" : {
         "type" : "object",
         "properties" : {
@@ -4807,18 +5239,6 @@
           }
         }
       },
-      "ApproverResponse" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        }
-      },
       "Category" : {
         "type" : "object",
         "properties" : {
@@ -4853,6 +5273,21 @@
           }
         },
         "required" : [ "code", "name" ]
+      },
+      "CategoryRef" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
       },
       "CategoryResponse" : {
         "type" : "object",
@@ -5654,6 +6089,108 @@
           }
         }
       },
+      "Line" : {
+        "type" : "object",
+        "properties" : {
+          "countedQuantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "recounted" : {
+            "type" : "boolean"
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 100,
+              "minLength" : 0
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        },
+        "required" : [ "countedQuantity" ]
+      },
+      "LineView" : {
+        "type" : "object",
+        "properties" : {
+          "bookQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "countedQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "difference" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/LocationRef"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "ownerPartner" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "recounted" : {
+            "type" : "boolean"
+          },
+          "serialManaged" : {
+            "type" : "boolean"
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SerialView"
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        }
+      },
       "LocationCreateRequest" : {
         "type" : "object",
         "properties" : {
@@ -6215,6 +6752,29 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/StockBalanceResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PageResponseStockCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StockCountResponse"
             }
           },
           "page" : {
@@ -7301,6 +7861,60 @@
           }
         }
       },
+      "Scope" : {
+        "type" : "object",
+        "properties" : {
+          "categoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "ScopeView" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "$ref" : "#/components/schemas/CategoryRef"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/LocationRef"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "warehouse" : {
+            "$ref" : "#/components/schemas/WarehouseRef"
+          }
+        }
+      },
+      "SerialView" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "result" : {
+            "type" : "string",
+            "enum" : [ "MATCHED", "MISSING", "UNEXPECTED" ]
+          },
+          "serialNo" : {
+            "type" : "string"
+          }
+        }
+      },
       "SourceRef" : {
         "type" : "object",
         "properties" : {
@@ -7356,6 +7970,161 @@
             "$ref" : "#/components/schemas/WarehouseRef"
           }
         }
+      },
+      "StockCountCancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "reason", "version" ]
+      },
+      "StockCountLinesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Line"
+            },
+            "minItems" : 1
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "lines", "version" ]
+      },
+      "StockCountPrepareRequest" : {
+        "type" : "object",
+        "properties" : {
+          "assigneeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "baseDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Scope"
+            },
+            "minItems" : 1
+          }
+        },
+        "required" : [ "assigneeId", "baseDate", "scopes" ]
+      },
+      "StockCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adjustmentTransactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "approvedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "assignee" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "baseDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "countNo" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LineView"
+            }
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScopeView"
+            }
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PREPARED", "IN_PROGRESS", "REVIEW", "APPROVED", "CANCELLED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "StockCountSubmitRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reviewerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "StockCountSubmitResponse" : {
+        "type" : "object",
+        "properties" : {
+          "reviewRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "stockCount" : {
+            "$ref" : "#/components/schemas/StockCountResponse"
+          }
+        }
+      },
+      "StockCountVersionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
       },
       "StockTransactionLineResponse" : {
         "type" : "object",
@@ -7917,6 +8686,18 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "UserOptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
       },
       "UserRef" : {
         "type" : "object",

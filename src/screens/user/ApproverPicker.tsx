@@ -6,7 +6,7 @@ import { userKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useMe } from "../../auth/me";
 
-export type Approver = components["schemas"]["ApproverResponse"];
+export type Approver = components["schemas"]["UserOptionResponse"];
 
 /** 승인자 목록: APPROVE 권한이 있는 사용 중인 계정, 이름순. 많지 않아 한 번에 받고 화면에서 찾는다. */
 function useApprovers() {
@@ -17,7 +17,7 @@ function useApprovers() {
 }
 
 /**
- * 승인자 고르기. 승인·확인 요청이 생기는 처리(S-42, S-46 확인된 시리얼 수정)에서 고르고, 고른 사람에게
+ * 승인자 고르기. 승인·확인 요청이 생기는 처리(S-42, S-46 확인된 시리얼 수정, S-81 실사 제출)에서 고르고, 고른 사람에게
  * 요청 알림이 간다. 처리는 APPROVE 권한자 누구나 한다. 본인도 고를 수 있다.
  */
 export function ApproverPicker({

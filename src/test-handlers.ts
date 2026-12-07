@@ -20,3 +20,12 @@ export const APPROVERS = [
 export const approverHandler = http.get("*/api/v1/user/approver", () =>
   HttpResponse.json({ status: 200, code: "OK", message: "", data: APPROVERS }),
 );
+
+/** 재고 담당자 목록(실사 담당자 고르기). 첫 사람은 화면 테스트의 로그인 사용자(ME)와 같은 id다. */
+export const STOCK_OPERATORS = [
+  { id: "0195f0b2-0000-7000-8000-000000000001", name: "김조회" },
+  { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" },
+];
+export const stockOperatorHandler = http.get("*/api/v1/user/stock-operator", () =>
+  HttpResponse.json({ status: 200, code: "OK", message: "", data: STOCK_OPERATORS }),
+);

@@ -46,7 +46,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   BUSINESS_DATE_FUTURE: "미래 날짜로는 처리할 수 없습니다",
   BUSINESS_DATE_TOO_OLD: "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다",
   PERIOD_CLOSED: "마감된 기간입니다",
+  // STOCK_COUNT_LOCKED는 details.countNos(막은 실사 번호)가 있으면 뒤에 붙인다(withDetails).
   STOCK_COUNT_LOCKED: "실사 중인 위치·제품입니다",
+  STOCK_COUNT_STATE_INVALID: "실사 단계에 맞지 않는 요청입니다. 다시 불러와 주세요",
   STOCK_INSUFFICIENT: "재고가 부족합니다",
   STOCK_NEGATIVE_ON_PAST_DATE: "지난 날짜 재고가 음수가 됩니다",
   EQUIPMENT_STATE_INVALID: "장비 상태가 맞지 않아 처리할 수 없습니다",
@@ -116,7 +118,11 @@ export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; respon
   }
   const body = (result.error ?? {}) as ErrorBody;
   const code = body.code;
-  const message = (code && ERROR_MESSAGES[code]) || body.message || UNKNOWN_MESSAGE;
+  const message = withDetails(
+    code,
+    (code && ERROR_MESSAGES[code]) || body.message || UNKNOWN_MESSAGE,
+    body.data?.details,
+  );
   throw new ApiError(
     result.response.status,
     code,
@@ -124,6 +130,15 @@ export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; respon
     body.data?.errors ?? [],
     body.data?.details,
   );
+}
+
+/** 오류마다 하나뿐인 추가 정보를 문구에 붙인다. 실사 잠금은 어느 실사가 막는지 보여 준다(INV-48). */
+function withDetails(code: string | undefined, message: string, details: unknown): string {
+  if (code === "STOCK_COUNT_LOCKED") {
+    const countNos = (details as { countNos?: unknown } | undefined)?.countNos;
+    if (Array.isArray(countNos) && countNos.length) return `${message} (${countNos.join(", ")})`;
+  }
+  return message;
 }
 
 /** 화면에 보여 줄 문구. */

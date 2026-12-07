@@ -10,6 +10,7 @@ import { REVIEWS_PATH } from "../admin/reviews";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { CATEGORIES_PATH } from "../product/categories";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
@@ -64,6 +65,9 @@ export function AppLayout() {
           </Button>
           <Button color="inherit" component={Link} to={TRANSACTIONS_PATH}>
             처리 이력
+          </Button>
+          <Button color="inherit" component={Link} to={STOCK_COUNTS_PATH}>
+            실사
           </Button>
           <Button color="inherit" component={Link} to={EQUIPMENT_PATH}>
             장비

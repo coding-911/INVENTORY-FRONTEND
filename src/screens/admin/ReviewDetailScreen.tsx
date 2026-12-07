@@ -163,9 +163,9 @@ function DecisionDialog({
         }),
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (decided) => {
       idempotency.renew();
-      await afterReviewDecision(queryClient, id);
+      await afterReviewDecision(queryClient, id, decided?.requestType);
       onClose();
     },
     onError: idempotency.afterError,

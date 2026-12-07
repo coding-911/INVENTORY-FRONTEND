@@ -12,6 +12,8 @@ export const userKeys = {
   permissions: ["user", "permission"] as const,
   /** 승인자 목록: 역할의 권한·계정 사용 여부·삭제에 따라 바뀐다. */
   approvers: ["user", "approver"] as const,
+  /** 재고 담당자 목록: 역할의 권한·계정 사용 여부·삭제에 따라 바뀐다. */
+  stockOperators: ["user", "stock-operator"] as const,
 };
 
 /**
@@ -23,34 +25,38 @@ export function afterRoleChange(queryClient: QueryClient, mine: boolean) {
     queryClient.invalidateQueries({ queryKey: userKeys.roles }),
     queryClient.invalidateQueries({ queryKey: userKeys.lists }),
     queryClient.invalidateQueries({ queryKey: userKeys.approvers }),
+    queryClient.invalidateQueries({ queryKey: userKeys.stockOperators }),
     mine ? queryClient.invalidateQueries({ queryKey: ME_KEY }) : undefined,
   ]);
 }
 
-/** 계정 만들기: 사용자 목록, 승인자 목록. */
+/** 계정 만들기: 사용자 목록, 승인자·재고 담당자 목록. */
 export function afterUserCreate(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: userKeys.lists }),
     queryClient.invalidateQueries({ queryKey: userKeys.approvers }),
+    queryClient.invalidateQueries({ queryKey: userKeys.stockOperators }),
   ]);
 }
 
-/** 계정 수정·비밀번호 초기화: 사용자 목록과 그 계정 상세, 승인자 목록. 내 계정이면 내 정보(이름)도. */
+/** 계정 수정·비밀번호 초기화: 사용자 목록과 그 계정 상세, 승인자·재고 담당자 목록. 내 계정이면 내 정보(이름)도. */
 export function afterUserChange(queryClient: QueryClient, id: string, myId: string | undefined) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: userKeys.lists }),
     queryClient.invalidateQueries({ queryKey: userKeys.approvers }),
+    queryClient.invalidateQueries({ queryKey: userKeys.stockOperators }),
     queryClient.invalidateQueries({ queryKey: userKeys.detail(id) }),
     id === myId ? queryClient.invalidateQueries({ queryKey: ME_KEY }) : undefined,
   ]);
 }
 
-/** 계정 삭제: 사용자 목록, 승인자 목록. 지운 계정의 상세는 버린다. */
+/** 계정 삭제: 사용자 목록, 승인자·재고 담당자 목록. 지운 계정의 상세는 버린다. */
 export function afterUserDelete(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: userKeys.detail(id) });
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: userKeys.lists }),
     queryClient.invalidateQueries({ queryKey: userKeys.approvers }),
+    queryClient.invalidateQueries({ queryKey: userKeys.stockOperators }),
   ]);
 }
 
@@ -154,6 +160,41 @@ export const inventoryKeys = {
   transaction: (id: string) => ["inventory", "transaction", "detail", id] as const,
   cutover: ["inventory", "cutover"] as const,
 };
+
+export const stockCountKeys = {
+  all: ["inventory", "stock-count"] as const,
+  lists: ["inventory", "stock-count", "list"] as const,
+  list: (params: object) => ["inventory", "stock-count", "list", params] as const,
+  detail: (id: string) => ["inventory", "stock-count", "detail", id] as const,
+};
+
+/** 실사 준비: 실사 목록. 잠금은 시작할 때 걸려 다른 화면은 그대로다. */
+export function afterStockCountPrepare(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: stockCountKeys.lists });
+}
+
+/**
+ * 실사 시작·수량 입력: 실사 목록(상태)과 그 실사 상세. 시작은 잠금만 걸고 장부는 바꾸지 않는다. 받은 응답으로
+ * 상세를 바로 바꾸고 나머지를 다시 부른다.
+ */
+export function afterStockCountChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: stockCountKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: stockCountKeys.detail(id) }),
+  ]);
+}
+
+/**
+ * 실사 제출·취소: 실사 목록과 상세, 승인·확인 대기함(제출하면 승인 요청이 생기고, 승인 대기 중 취소하면 요청이
+ * 닫힌다)과 알림(승인자로 나를 고르면 내 알림이 생긴다). 차이 없이 끝나도 장부는 바뀌지 않는다.
+ */
+export function afterStockCountSubmit(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    afterStockCountChange(queryClient, id),
+    queryClient.invalidateQueries({ queryKey: ["admin", "review"] }),
+    queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  ]);
+}
 
 export const equipmentKeys = {
   all: ["equipment"] as const,
@@ -298,14 +339,21 @@ export const notificationKeys = {
 };
 
 /**
- * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자에게 알림이 생긴다. 자기 요청일 수
- * 있다). 승인을 받아 처리하는 모듈(실사 차이 등)이 생기면 그 대상도 여기에 더한다.
+ * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자·실사 담당자에게 알림이 생긴다. 자기
+ * 요청일 수 있다). 실사 차이를 승인하면 실사 조정이 기록되므로 실사와 재고·처리 이력·장비도, 반려하면 실사가
+ * 진행 중으로 돌아가므로 실사도.
  */
-export function afterReviewDecision(queryClient: QueryClient, id: string) {
+export function afterReviewDecision(queryClient: QueryClient, id: string, requestType?: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
     queryClient.invalidateQueries({ queryKey: reviewKeys.detail(id) }),
     queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+    requestType === "COUNT_DIFFERENCE"
+      ? Promise.all([
+          queryClient.invalidateQueries({ queryKey: stockCountKeys.all }),
+          afterStockMove(queryClient),
+        ])
+      : undefined,
   ]);
 }
 

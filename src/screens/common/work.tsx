@@ -80,8 +80,17 @@ function lineLabel(field: string): string {
   return match ? `${Number(match[1]) + 1}번 줄` : field;
 }
 
-/** 업무 동작이 실패했을 때의 안내. 서버가 칸별 오류를 주면 줄 번호와 함께 나열한다. */
-export function WorkError({ error }: { error: unknown }) {
+/**
+ * 업무 동작이 실패했을 때의 안내. 서버가 칸별 오류를 주면 줄 번호와 함께 나열한다. 보낸 줄이 화면의 줄과
+ * 다르거나(실사처럼 고친 줄만 보냄) 줄이 아닌 칸이 있으면 fieldLabel로 칸 이름을 준다.
+ */
+export function WorkError({
+  error,
+  fieldLabel = lineLabel,
+}: {
+  error: unknown;
+  fieldLabel?: (field: string) => string;
+}) {
   const fields = error instanceof ApiError ? error.fieldErrors : [];
   return (
     <Alert severity="error">
@@ -90,7 +99,7 @@ export function WorkError({ error }: { error: unknown }) {
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           {fields.map((f) => (
             <li key={`${f.field}-${f.code}`}>
-              {lineLabel(f.field)}: {f.message}
+              {fieldLabel(f.field)}: {f.message}
             </li>
           ))}
         </ul>
