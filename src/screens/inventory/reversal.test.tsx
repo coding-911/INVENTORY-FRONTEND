@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -67,6 +67,7 @@ let respond: () => Response = () => ok({ ...TRANSFER, id: NEW_TX }, 201);
 
 const server = setupServer(
   ...layoutHandlers,
+  periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/inventory/stock-transaction/:id", ({ params }) =>
     ok(

@@ -7,7 +7,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
+import {
+  approverHandler,
+  APPROVERS,
+  layoutHandlers,
+  periodClosingHandler,
+} from "../../test-handlers";
 import { today } from "../common/work";
 
 // S-42 발주 없이 입고, S-49 처리 상세의 거래처·관련 발주·사유 구분.
@@ -77,6 +82,7 @@ let posts: { body: unknown; key: string | null }[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  periodClosingHandler,
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/partner", () => page([VERTIV])),

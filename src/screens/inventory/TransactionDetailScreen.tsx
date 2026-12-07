@@ -29,6 +29,8 @@ import {
   transactionTypeLabel,
   useTransaction,
 } from "./inventory";
+import { adjustmentPath } from "./AdjustmentScreen";
+import { isClosedMonth, usePeriodClosings } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
@@ -36,7 +38,7 @@ import { ReversalDialog, reversibleLines } from "./ReversalDialog";
  * S-49 처리 상세. 처리 묶음 하나와 원장 줄을 본다. 옮기기는 나가는 줄(−)과 들어오는 줄(+)이 짝으로
  * 보인다. 취소된 줄은 취소한 처리로, 취소 처리는 원래 처리로 이어진다. 처리 취소는 STOCK_OPERATE(초기
  * 재고는 STOCK_ADJUST도). 정정은 유형별 입력 화면을 원래 값으로 채워 연다(STOCK_OPERATE, 초기 재고는
- * STOCK_ADJUST).
+ * STOCK_ADJUST). 마감된 달의 처리는 취소·정정 대신 재고 조정(S-83, STOCK_ADJUST)으로 이번 달에 바로잡는다.
  */
 export function TransactionDetailScreen() {
   const { id = "" } = useParams();
@@ -45,6 +47,10 @@ export function TransactionDetailScreen() {
   const isOpening = t?.transactionType === "OPENING";
   const canReverse = useCan(isOpening ? ["STOCK_OPERATE", "STOCK_ADJUST"] : "STOCK_OPERATE");
   const canCorrect = useCanCorrect(t);
+  const canAdjust = useCan("STOCK_ADJUST");
+  // 마감된 달의 처리는 취소·정정이 막히므로(PERIOD_CLOSED) 그 버튼 대신 재고 조정을 보인다.
+  const closings = usePeriodClosings();
+  const closed = isClosedMonth(closings.data?.periods, t?.businessDate);
   const [reversal, setReversal] = useState({ open: false, key: 0 });
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
 
@@ -61,7 +67,7 @@ export function TransactionDetailScreen() {
             <Typography variant="h5" component="h1">
               {t.transactionNo}
             </Typography>
-            {canReverse && reversibleLines(t).length > 0 && (
+            {!closed && canReverse && reversibleLines(t).length > 0 && (
               <Button
                 variant="outlined"
                 color="error"
@@ -70,9 +76,14 @@ export function TransactionDetailScreen() {
                 처리 취소
               </Button>
             )}
-            {canCorrect && correctable(t) && (
+            {!closed && canCorrect && correctable(t) && (
               <Button variant="outlined" component={Link} to={correctionPath(t.id!)}>
                 정정
+              </Button>
+            )}
+            {closed && canAdjust && t.status === "POSTED" && (
+              <Button variant="outlined" component={Link} to={adjustmentPath(t.id!)}>
+                재고 조정
               </Button>
             )}
           </Stack>

@@ -1,6 +1,8 @@
 import { Typography } from "@mui/material";
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { Can } from "./auth/can";
+import { INTEGRITY_PATH } from "./screens/admin/integrity";
+import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
 import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
 import { ReviewListScreen } from "./screens/admin/ReviewListScreen";
 import { REVIEWS_PATH } from "./screens/admin/reviews";
@@ -30,6 +32,9 @@ import {
   TRANSFER_PATH,
   UNPLANNED_RECEIPT_PATH,
 } from "./screens/inventory/inventory";
+import { AdjustmentScreen, adjustmentPath } from "./screens/inventory/AdjustmentScreen";
+import { CLOSING_PATH } from "./screens/inventory/closing";
+import { ClosingScreen } from "./screens/inventory/ClosingScreen";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
 import { StockCountDetailScreen } from "./screens/inventory/StockCountDetailScreen";
@@ -181,9 +186,20 @@ export const routes: RouteObject[] = [
         path: `${TRANSACTIONS_PATH}/:id/correction`,
         element: <CorrectionScreen />,
       },
+      {
+        id: "S-83",
+        path: adjustmentPath(":id"),
+        element: (
+          <Can need="STOCK_ADJUST" otherwise={noPermission}>
+            <AdjustmentScreen />
+          </Can>
+        ),
+      },
       // 모두 들어온다. 준비·시작·입력·제출·취소 버튼은 STOCK_OPERATE가 있을 때만 보인다.
       { id: "S-80", path: STOCK_COUNTS_PATH, element: <StockCountListScreen /> },
       { id: "S-81", path: `${STOCK_COUNTS_PATH}/:id`, element: <StockCountDetailScreen /> },
+      // 모두 들어온다. 마감·해제는 CLOSING, 점검 실행은 AUDIT_VIEW가 있을 때만 보인다.
+      { id: "S-82", path: CLOSING_PATH, element: <ClosingScreen /> },
       {
         id: "S-84",
         path: OPENING_PATH,
@@ -220,6 +236,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="USER_MANAGE" otherwise={noPermission}>
             <UserDetailScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-95",
+        path: INTEGRITY_PATH,
+        element: (
+          <Can need="AUDIT_VIEW" otherwise={noPermission}>
+            <IntegrityScreen />
           </Can>
         ),
       },

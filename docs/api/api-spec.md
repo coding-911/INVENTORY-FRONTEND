@@ -245,7 +245,10 @@
 | `CUTOVER_LOCKED` | 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없음 | INV-58 |
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
 | `STOCK_COUNT_STATE_INVALID` | 실사 단계에 맞지 않는 요청 (예: 시작 전 수량 입력, 기준일이 아닌 날 시작, 세지 않은 품목이 있는데 제출). `details.status`, 제출이면 `details.uncountedLineIds` | 12.1 |
-| `PERIOD_INTEGRITY_OPEN` / `PERIOD_ORDER` | 해결 안 된 점검 결과 / 앞 달이 열려 있는데 뒷달 마감(해제는 반대) | INV-78 |
+| `PERIOD_STATE_INVALID` | 마감할 수 없는 달(`details.reason`: `CUTOVER_NOT_SET`·`BEFORE_CUTOVER`·`NOT_ENDED`·`ALREADY_CLOSED`) / 마감되지 않은 달의 해제(`NOT_CLOSED`) | 9.3 |
+| `PERIOD_ORDER` | 앞 달이 열려 있는데 마감 / 뒤 달이 마감돼 있는데 해제. `details.period`(마감이면 먼저 마감할 달) | 9.3 |
+| `PERIOD_STOCK_COUNT_OPEN` | 그달 말일까지가 기준일인 실사가 끝나지 않음. `details.countNos` | INV-49 |
+| `PERIOD_INTEGRITY_OPEN` | 마감 직전 다시 돌린 정합성 점검에 해결 안 된 결과. `details.openCount` | INV-78 |
 | `REVIEW_ALREADY_DECIDED` / `REVIEW_KIND_MISMATCH` | 이미 처리된 승인·확인 요청 / 확인 요청을 승인·반려하거나 승인 요청을 확인 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
 | `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제 | 11.1 |
@@ -346,10 +349,10 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, note, warranty{status, startDate, endDate} 또는 null, version |
 | `EquipmentEvent` | id, eventType, businessDate, fromStatus, toStatus, fromLocation, toLocation, oldValue, newValue, source{type, id}, ledgerEntryId, note, createdBy{id, name}, createdAt |
 | `StockCount` | id, countNo(`SC-기준일-번호`), scopes[{warehouse{id, warehouseCode, warehouseName}, location{id, locationCode, locationName, locationType}, category{id, code, name}, product{id, itemCode, productName}}](창고와 위치, 품목군과 제품은 하나만 있고 다른 칸은 null. 위치 쪽·제품 쪽이 다 null이면 그쪽 전체. 창고·품목군은 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다), baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy{id, name}(차이 없이 끝났으면 null), approvedAt, adjustmentTransactionId, note, createdBy{id, name}, createdAt, lines[{id, product, serialManaged, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity(안 셌으면 null), difference(실물 − 장부, 안 셌으면 null), recounted, note, serials[{serialNo(미확인·읽지 못함이면 null), equipmentId(실물에만 있으면 null), result(`MATCHED`·`MISSING`·`UNEXPECTED`)}]}] (상세 조회에서만), version. 제출 응답은 {stockCount, reviewRequestId(차이가 없으면 null)} |
-| `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion, events[{action, reason, actedBy, actedAt}] (상세 조회에서만) |
+| `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion(마지막 스냅샷 버전, 없으면 0), closable(마감할 차례), reopenable(해제할 차례), unfinishedCountNos[기준일이 이 달인 끝나지 않은 실사 번호], events[{action(`CLOSE`·`REOPEN`), reason, actedBy{id, name}, actedAt}](오래된 것부터). 목록 응답은 {cutoverDate, openIntegrityCount, periods[`PeriodClosing`](기준일이 속한 달부터 이번 달까지, 최근 달부터)} |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status, summary, requestedBy{id, name}, requestedAt, reviewer{id, name}(요청할 때 고른 승인자, V21 전 요청은 null), decidedBy, decidedAt, decisionReason, version |
 | `Notification` | id, notificationType, title, message, target{type, id}, createdAt, readAt. 내 알림 목록의 `data`는 페이지 목록에 unreadCount를 더한다 |
-| `IntegrityResult` | id, checkCode, targetType, targetKey, detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt |
+| `IntegrityResult` | id, checkCode(`C1`~`C16`), checkName, targetType, targetKey, detail(점검마다 모양이 다른 JSON), firstFoundAt, lastFoundAt, resolvedAt(다음 점검에서 더 걸리지 않으면 채워짐). 실행 응답은 {openCount, newCount, resolvedCount} |
 
 **3단계 객체** (2026-11-23)
 

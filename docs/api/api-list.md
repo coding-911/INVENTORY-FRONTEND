@@ -81,7 +81,7 @@ API 166개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | equipment | 기준일 전 납품 장비 등록 | POST | `/api/v1/equipment/pre-cutover-delivery` | `STOCK_ADJUST` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581149965e7f715074ffc) |
 | equipment | 장비 상세 (이력 포함) | GET | `/api/v1/equipment/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811bb99ce89ed8cf52fa) |
 | equipment | 장비 시리얼·메모 수정 | PATCH | `/api/v1/equipment/{id}` | `STOCK_OPERATE` |  |  | INV-17 | [열기](https://app.notion.com/p/421b82ca31e581a8a69af8cfea884055) |
-| inventory | 재고 조정 (이번 달 조정) | POST | `/api/v1/inventory/adjustment` | `STOCK_ADJUST` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581bb999cf3743045cb49) |
+| inventory | 재고 조정 (이번 달 조정) | POST | `/api/v1/inventory/adjustment` | `STOCK_ADJUST` |  | ✓ | INV-63, INV-64 | [열기](https://app.notion.com/p/421b82ca31e581bb999cf3743045cb49) |
 | inventory | 검수 판정 | POST | `/api/v1/inventory/inspection-result` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581d1a8e4f44cb6f2ff12) |
 | inventory | 검수 판정 정정 | POST | `/api/v1/inventory/inspection-result/{transactionId}/correction` | `STOCK_OPERATE` |  | ✓ | INV-10, INV-11 | [열기](https://app.notion.com/p/42cb82ca31e581dfa515fc94b6b5a6f3) |
 | inventory | 기준일 조회 | GET | `/api/v1/inventory/cutover` | 모두 |  |  | INV-58 | [열기](https://app.notion.com/p/42bb82ca31e581aebe9fef102d8f731f) |
@@ -89,7 +89,7 @@ API 166개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | inventory | 초기 재고 넣기 | POST | `/api/v1/inventory/opening` | `STOCK_ADJUST` |  | ✓ | INV-58, INV-60 | [열기](https://app.notion.com/p/421b82ca31e58137aedee31705e33b4b) |
 | inventory | 초기 재고 정정 | POST | `/api/v1/inventory/opening/{transactionId}/correction` | `STOCK_ADJUST` |  | ✓ | INV-10, INV-11, INV-58 | [열기](https://app.notion.com/p/42cb82ca31e58139b709c41c9cf2b6ea) |
 | inventory | 월 마감 목록 | GET | `/api/v1/inventory/period-closing` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) |
-| inventory | 월 마감 하기 | POST | `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` |  | ✓ | INV-46, INV-78 | [열기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) |
+| inventory | 월 마감 하기 | POST | `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` |  | ✓ | INV-46, INV-47, INV-49, INV-78 | [열기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) |
 | inventory | 월 마감 해제 | POST | `/api/v1/inventory/period-closing/{period}/reopen` | `CLOSING` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) |
 | inventory | 재고 목록 | GET | `/api/v1/inventory/stock` | 모두 |  |  | INV-01, INV-02 | [열기](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) |
 | inventory | 실사 목록 | GET | `/api/v1/inventory/stock-count` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) |

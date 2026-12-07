@@ -9,6 +9,96 @@
     "url" : "/"
   } ],
   "paths" : {
+    "/api/v1/admin/integrity-check" : {
+      "get" : {
+        "operationId" : "integrityCheckList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "openOnly",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "checkCode",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12", "C13", "C14", "C15", "C16" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "targetType",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseIntegrityResultResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "integrity-check-controller" ]
+      }
+    },
+    "/api/v1/admin/integrity-check/run" : {
+      "post" : {
+        "operationId" : "integrityCheckRun",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseIntegrityRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "integrity-check-controller" ]
+      }
+    },
     "/api/v1/admin/notification" : {
       "get" : {
         "operationId" : "notificationList",
@@ -814,6 +904,43 @@
         "tags" : [ "equipment-controller" ]
       }
     },
+    "/api/v1/inventory/adjustment" : {
+      "post" : {
+        "operationId" : "adjustmentAdjust",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "adjustment-controller" ]
+      }
+    },
     "/api/v1/inventory/cutover" : {
       "get" : {
         "operationId" : "cutoverGet",
@@ -1020,6 +1147,102 @@
           }
         },
         "tags" : [ "stock-controller" ]
+      }
+    },
+    "/api/v1/inventory/period-closing" : {
+      "get" : {
+        "operationId" : "periodClosingList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePeriodClosingListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "period-closing-controller" ]
+      }
+    },
+    "/api/v1/inventory/period-closing/{period}/close" : {
+      "post" : {
+        "operationId" : "periodClosingClose",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePeriodClosingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "period-closing-controller" ]
+      }
+    },
+    "/api/v1/inventory/period-closing/{period}/reopen" : {
+      "post" : {
+        "operationId" : "periodClosingReopen",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PeriodReopenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePeriodClosingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "period-closing-controller" ]
       }
     },
     "/api/v1/inventory/stock" : {
@@ -4143,6 +4366,83 @@
   },
   "components" : {
     "schemas" : {
+      "AdjustmentLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantityDelta" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 100,
+              "minLength" : 0
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "locationId", "ownerType", "productId", "quantityDelta", "stockCondition" ]
+      },
+      "AdjustmentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdjustmentLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sourceTransactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason", "sourceTransactionId" ]
+      },
       "ApiResponseCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -4271,6 +4571,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/EquipmentResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseIntegrityRunResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/IntegrityRunResponse"
           },
           "message" : {
             "type" : "string"
@@ -4617,6 +4941,30 @@
           }
         }
       },
+      "ApiResponsePageResponseIntegrityResultResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseIntegrityResultResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponsePageResponseLocationResponse" : {
         "type" : "object",
         "properties" : {
@@ -4937,6 +5285,54 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/PartnerResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponsePeriodClosingListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PeriodClosingListResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponsePeriodClosingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PeriodClosingResponse"
           },
           "message" : {
             "type" : "string"
@@ -5357,6 +5753,24 @@
             "format" : "uuid"
           },
           "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ClosingEvent" : {
+        "type" : "object",
+        "properties" : {
+          "actedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "actedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "action" : {
+            "type" : "string"
+          },
+          "reason" : {
             "type" : "string"
           }
         }
@@ -5899,6 +6313,60 @@
           }
         },
         "required" : [ "businessDate", "lines" ]
+      },
+      "IntegrityResultResponse" : {
+        "type" : "object",
+        "properties" : {
+          "checkCode" : {
+            "type" : "string"
+          },
+          "checkName" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "firstFoundAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastFoundAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "resolvedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "targetKey" : {
+            "type" : "string"
+          },
+          "targetType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "IntegrityRunResponse" : {
+        "type" : "object",
+        "properties" : {
+          "newCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "openCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "resolvedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "IssueCorrectionRequest" : {
         "type" : "object",
@@ -6607,6 +7075,29 @@
           }
         }
       },
+      "PageResponseIntegrityResultResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IntegrityResultResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "PageResponseLocationResponse" : {
         "type" : "object",
         "properties" : {
@@ -7078,6 +7569,75 @@
           }
         },
         "required" : [ "newPassword" ]
+      },
+      "PeriodClosingListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cutoverDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "openIntegrityCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "periods" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PeriodClosingResponse"
+            }
+          }
+        }
+      },
+      "PeriodClosingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closable" : {
+            "type" : "boolean"
+          },
+          "closedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "closedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ClosingEvent"
+            }
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "reopenable" : {
+            "type" : "boolean"
+          },
+          "snapshotVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "unfinishedCountNos" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PeriodReopenRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "reason" ]
       },
       "PermissionResponse" : {
         "type" : "object",
