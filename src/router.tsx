@@ -1,6 +1,9 @@
 import { Typography } from "@mui/material";
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { Can } from "./auth/can";
+import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
+import { ReviewListScreen } from "./screens/admin/ReviewListScreen";
+import { REVIEWS_PATH } from "./screens/admin/reviews";
 import { AppLayout } from "./screens/common/AppLayout";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
@@ -25,6 +28,7 @@ import {
   STOCK_PATH,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
+  UNPLANNED_RECEIPT_PATH,
 } from "./screens/inventory/inventory";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
@@ -33,6 +37,7 @@ import { CorrectionScreen } from "./screens/inventory/CorrectionScreen";
 import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
 import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
 import { TransferScreen } from "./screens/inventory/TransferScreen";
+import { UnplannedReceiptScreen } from "./screens/inventory/UnplannedReceiptScreen";
 import { CATEGORIES_PATH } from "./screens/product/categories";
 import { ProjectDetailScreen } from "./screens/project/ProjectDetailScreen";
 import { ProjectListScreen } from "./screens/project/ProjectListScreen";
@@ -128,6 +133,15 @@ export const routes: RouteObject[] = [
         ),
       },
       {
+        id: "S-42",
+        path: UNPLANNED_RECEIPT_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <UnplannedReceiptScreen />
+          </Can>
+        ),
+      },
+      {
         id: "S-43",
         path: TRANSFER_PATH,
         element: (
@@ -182,6 +196,9 @@ export const routes: RouteObject[] = [
           </Can>
         ),
       },
+      // 모두 들어온다. APPROVE가 없으면 서버가 자기가 낸 요청만 준다.
+      { id: "S-90", path: REVIEWS_PATH, element: <ReviewListScreen /> },
+      { id: "S-90-detail", path: `${REVIEWS_PATH}/:id`, element: <ReviewDetailScreen /> },
       {
         id: "S-91",
         path: USERS_PATH,
