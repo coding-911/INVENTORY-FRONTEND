@@ -621,9 +621,22 @@ describe("S-34 거래 문서 상세", () => {
       product: { id: UPS.id, itemCode: "0123", productName: "UPS" },
       quantity: 2,
     };
-    capture("post", "*/api/v1/project/trade-document/:id/line/:lineId/close", () =>
-      ok({ ...currentDocument, releasedAllocations: [released] }),
-    );
+    capture("post", "*/api/v1/project/trade-document/:id/line/:lineId/close", () => {
+      // 마감하면 잔량이 0이 되고 문서가 완료되어 마감 버튼이 사라진다.
+      currentDocument = document({
+        status: "COMPLETED",
+        lines: [
+          line(L1, 1, UPS, {
+            fulfilledQuantity: 4,
+            closedQuantity: 6,
+            remainingQuantity: 0,
+            closedReason: "더 받지 않음",
+          }),
+          line(L2, 2, PDU, { closedQuantity: 10, remainingQuantity: 0, closedReason: "단종" }),
+        ],
+      });
+      return ok({ ...currentDocument, releasedAllocations: [released] });
+    });
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     const lines = await screen.findByRole("table", { name: "품목" });

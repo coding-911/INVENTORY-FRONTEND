@@ -20,7 +20,7 @@ import {
   afterTradeDocumentChange,
   tradeDocumentKeys,
 } from "../../api/invalidation";
-import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
+import type { ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
@@ -126,23 +126,23 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
 
 /**
  * 품목 잔량 마감 (CLOSING). 남은 수량을 더 받지·보내지 않기로 하고 닫는다. 문서의 version을 보낸다.
- * 잔량이 0이면 서버가 TRADE_LINE_CLOSED로 막는다. 화면은 잔량이 있을 때만 버튼을 보여 준다.
+ * 잔량이 0이면 서버가 TRADE_LINE_CLOSED로 막는다. 화면은 잔량이 있을 때만 버튼을 보여 준다. 마감하면 잔량이
+ * 0이 되어 이 버튼이 사라지므로, 풀린 예정 배정(#88)은 onReleased로 문서 화면에 넘겨 거기서 보여 준다.
  */
 export function CloseLineButton({
   document,
   line,
   title,
+  onReleased,
 }: {
   document: TradeDocument;
   line: TradeLine;
   title: string;
+  onReleased: (lineLabel: string, released: ReleasedAllocation[]) => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
-  // 풀린 배정은 닫히는 동안에도 보이게 열림 상태와 따로 둔다.
-  const [released, setReleased] = useState<ReleasedAllocation[]>([]);
-  const [releasedOpen, setReleasedOpen] = useState(false);
   const close = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -158,11 +158,8 @@ export function CloseLineButton({
       idempotency.renew();
       const released = closed?.releasedAllocations ?? [];
       await afterLineClose(queryClient, document.id!, released.length > 0);
-      if (released.length) {
-        setReleased(released);
-        setReleasedOpen(true);
-      }
       setOpen(false);
+      if (released.length) onReleased(label, released);
     },
     onError: idempotency.afterError,
   });
@@ -190,12 +187,6 @@ export function CloseLineButton({
         onSubmit={(reason) => close.mutate(reason)}
         pending={close.isPending}
         error={close.error}
-      />
-      <ReleasedAllocationsDialog
-        open={releasedOpen}
-        released={released}
-        text={`${label}을 마감해 아래 예정 배정이 풀렸습니다. 배정한 사람에게 알림이 갔습니다.`}
-        onClose={() => setReleasedOpen(false)}
       />
     </>
   );
