@@ -22,7 +22,6 @@ import { useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import type { Permission } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { AccountIcon, ExpandLessIcon, ExpandMoreIcon, MenuIcon } from "./icons";
@@ -134,7 +133,8 @@ export function AppLayout() {
   );
 }
 
-function allowed(permissions: string[], need: Permission | Permission[] | undefined): boolean {
+function allowed(permissions: string[], { need, anyOf }: MenuItem): boolean {
+  if (anyOf && !anyOf.some((p) => permissions.includes(p))) return false;
   if (!need) return true;
   return (Array.isArray(need) ? need : [need]).every((p) => permissions.includes(p));
 }
@@ -189,9 +189,9 @@ function SideMenu({
 
   return (
     <List dense sx={{ overflowY: "auto" }}>
-      {TOP_ITEMS.filter((it) => allowed(permissions, it.need)).map((it) => item(it, false))}
+      {TOP_ITEMS.filter((it) => allowed(permissions, it)).map((it) => item(it, false))}
       {MENU_GROUPS.map((group) => {
-        const items = group.items.filter((it) => allowed(permissions, it.need));
+        const items = group.items.filter((it) => allowed(permissions, it));
         if (items.length === 0) return null;
         const holdsActive = !!active && items.includes(active);
         const open = holdsActive || !collapsed.includes(group.label);

@@ -34,6 +34,8 @@ export interface MenuItem {
   to: string;
   paths?: string[];
   need?: Permission | Permission[];
+  /** 이 중 하나라도 있으면 보인다. 화면은 모두 열 수 있고 메뉴만 일할 사람에게 보일 때 쓴다(월 마감). */
+  anyOf?: Permission[];
 }
 
 export interface MenuGroup {
@@ -89,7 +91,7 @@ export const MENU_GROUPS: MenuGroup[] = [
   {
     label: "관리",
     items: [
-      { label: "월 마감", to: CLOSING_PATH },
+      { label: "월 마감", to: CLOSING_PATH, anyOf: ["CLOSING", "STOCK_ADJUST"] },
       { label: "정합성 점검", to: INTEGRITY_PATH, need: "AUDIT_VIEW" },
     ],
   },
