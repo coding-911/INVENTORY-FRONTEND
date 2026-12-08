@@ -9,6 +9,7 @@ import {
   List,
   ListItemButton,
   ListItemText,
+  ListSubheader,
   Menu,
   MenuItem as MuiMenuItem,
   Toolbar,
@@ -24,7 +25,7 @@ import { unwrap } from "../../api/errors";
 import type { Permission } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
-import { ExpandLessIcon, ExpandMoreIcon, MenuIcon } from "./icons";
+import { AccountIcon, ExpandLessIcon, ExpandMoreIcon, MenuIcon } from "./icons";
 import { activeItem, MENU_GROUPS, TOP_ITEMS, type MenuItem } from "./menu";
 import { PASSWORD_PATH } from "./paths";
 
@@ -99,7 +100,7 @@ export function AppLayout() {
             재고관리
           </Typography>
           <NotificationMenu />
-          <UserMenu name={me.data.name ?? ""} />
+          <UserMenu name={me.data.name ?? ""} loginId={me.data.loginId ?? ""} />
         </Toolbar>
       </AppBar>
       <Box component="nav" aria-label="주 메뉴" sx={{ width: { md: MENU_WIDTH }, flexShrink: 0 }}>
@@ -229,8 +230,10 @@ function SideMenu({
   );
 }
 
-/** 내 이름 메뉴: 비밀번호 변경(S-02)·로그아웃. */
-function UserMenu({ name }: { name: string }) {
+/**
+ * 내 계정 메뉴: 사람 아이콘 + 내 이름(누구로 로그인했는지 보이게). 열면 이름·로그인 ID, 비밀번호 변경(S-02)·로그아웃.
+ */
+function UserMenu({ name, loginId }: { name: string; loginId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -246,6 +249,8 @@ function UserMenu({ name }: { name: string }) {
     <>
       <Button
         color="inherit"
+        startIcon={<AccountIcon />}
+        aria-label={`내 계정 ${name}`}
         aria-haspopup="menu"
         aria-expanded={!!anchor}
         onClick={(e) => setAnchor(e.currentTarget)}
@@ -259,6 +264,23 @@ function UserMenu({ name }: { name: string }) {
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
+        {/* 고를 수 없는 머리. ListSubheader는 메뉴의 첫 초점·키보드 이동에서 빠진다. */}
+        <ListSubheader
+          sx={{
+            position: "static",
+            lineHeight: 1.5,
+            pt: 0.5,
+            pb: 1,
+            mb: 1,
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
+        >
+          <Typography variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>
+            {name}
+          </Typography>
+          <Typography variant="caption">{loginId}</Typography>
+        </ListSubheader>
         <MuiMenuItem component={Link} to={PASSWORD_PATH} onClick={() => setAnchor(null)}>
           비밀번호 변경
         </MuiMenuItem>
