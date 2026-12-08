@@ -4,9 +4,8 @@ import { unwrap } from "../../api/errors";
 import { equipmentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { pageOf } from "../common/lists";
-import type { PageTab } from "../common/PageHeader";
 import type { Tone } from "../common/DetailList";
-import { OPENING_PATH, transactionTypeLabel } from "../inventory/inventory";
+import { transactionTypeLabel } from "../inventory/inventory";
 
 export type Equipment = components["schemas"]["EquipmentResponse"];
 export type EquipmentEvent = components["schemas"]["EquipmentEventResponse"];
@@ -124,9 +123,3 @@ export function useEquipment(id: string) {
     retry: false,
   });
 }
-
-/** "처음 시작" 메뉴의 탭: 초기 재고(S-84) | 기준일 전 납품 장비(S-85). 둘 다 STOCK_ADJUST 화면이다. */
-export const START_TABS: PageTab[] = [
-  { label: "초기 재고", to: OPENING_PATH },
-  { label: "기준일 전 납품 장비", to: PRE_CUTOVER_PATH },
-];

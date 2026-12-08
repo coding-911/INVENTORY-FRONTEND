@@ -1,9 +1,9 @@
+import { MASTER_HUB } from "../common/menu";
 import { Box, Button, Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { CategoryConfirmDialog, CategoryFormDialog, type CategoryAction } from "./CategoryDialogs";
 import { useCategories, type Category } from "./categories";
-import { PageHeader, PageTabs } from "../common/PageHeader";
-import { PRODUCT_TABS } from "./products";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { ListTable } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -33,7 +33,7 @@ export function CategoryScreen() {
           </Button>
         }
       />
-      <PageTabs label="제품" tabs={PRODUCT_TABS} />
+      <HubTabs hub={MASTER_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         사용 중지한 품목군은 새 제품에 고를 수 없고, 이미 그 품목군인 제품은 그대로입니다. 제품이
         있는 품목군은 지울 수 없습니다.

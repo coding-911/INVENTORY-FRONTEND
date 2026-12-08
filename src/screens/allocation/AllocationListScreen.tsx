@@ -34,9 +34,10 @@ import {
   toAllocationQuery,
   useAllocationList,
 } from "./allocations";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { PROJECT_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "배정 일시", sort: "createdAt" },
@@ -95,6 +96,7 @@ export function AllocationListScreen() {
           </Can>
         }
       />
+      <HubTabs hub={PROJECT_HUB} />
 
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <ProjectPicker

@@ -6,12 +6,16 @@ import { login } from "./login";
 test("S-95 정합성 점검, S-82 월 마감·해제", async ({ page }) => {
   await login(page);
 
-  await page.getByRole("link", { name: "정합성 점검" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "정합성 점검" }).click();
   await expect(page.getByRole("table", { name: "정합성 점검 결과" })).toBeVisible();
   await page.getByRole("button", { name: "지금 실행" }).click();
   await expect(page.getByText(/점검을 마쳤습니다/)).toBeVisible();
 
-  await page.getByRole("link", { name: "월 마감" }).click();
+  await page.getByRole("tab", { name: "월 마감" }).click();
   const table = page.getByRole("table", { name: "월 마감 목록" });
   await expect(table.getByRole("row").nth(1)).toBeVisible();
 

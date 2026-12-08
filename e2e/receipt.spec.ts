@@ -118,7 +118,10 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
       version: cutover.version ?? 0,
     });
   }
-  await page.getByRole("link", { name: "처음 시작" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
   await page.getByRole("tab", { name: "기준일 전 납품 장비" }).click();
   const form = page.getByRole("form", { name: "기준일 전 납품 장비 등록" });
   const item = form.getByRole("group", { name: "1번 줄" });

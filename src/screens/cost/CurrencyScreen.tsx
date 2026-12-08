@@ -1,8 +1,9 @@
+import { ADMIN_HUB } from "../common/menu";
 import { Box, Button, Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { CurrencyActiveDialog, CurrencyAddDialog, CurrencyRenameDialog } from "./CurrencyDialogs";
 import { KRW, useCurrencies, type Currency } from "./currencies";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { ListTable } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -29,6 +30,7 @@ export function CurrencyScreen() {
           </Button>
         }
       />
+      <HubTabs hub={ADMIN_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         외화를 켜면 금액을 넣는 곳에 통화·환율 칸이 보입니다. 끈 통화는 새 금액에 고를 수 없고, 이미
         넣은 금액은 그대로입니다.

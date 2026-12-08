@@ -1,3 +1,4 @@
+import { ADMIN_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -22,9 +23,9 @@ import {
   nextSearch,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
-import { PageHeader, PageTabs } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { UserCreateDialog } from "./UserCreateDialog";
-import { toListQuery, USER_TABS, USERS_PATH, useRoles, useUserList } from "./users";
+import { toListQuery, USERS_PATH, useRoles, useUserList } from "./users";
 
 const COLUMNS: ListColumn[] = [
   { label: "로그인 ID", sort: "loginId" },
@@ -66,14 +67,14 @@ export function UserListScreen() {
   return (
     <Box>
       <PageHeader
-        title="사용자·역할"
+        title="사용자"
         actions={
           <Button variant="contained" onClick={() => setCreating(true)}>
             계정 만들기
           </Button>
         }
       />
-      <PageTabs label="사용자·역할" tabs={USER_TABS} />
+      <HubTabs hub={ADMIN_HUB} />
 
       <FilterBar
         onSubmit={submitKeyword}

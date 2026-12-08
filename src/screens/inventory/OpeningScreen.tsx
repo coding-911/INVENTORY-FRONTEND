@@ -39,8 +39,8 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
-import { PageHeader, PageTabs } from "../common/PageHeader";
-import { START_TABS } from "../equipment/equipment";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { ADMIN_HUB } from "../common/menu";
 
 /** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
 function serialsOf(text: string): string[] {
@@ -108,8 +108,8 @@ export function OpeningScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <PageHeader title="처음 시작" />
-      <PageTabs label="처음 시작" tabs={START_TABS} />
+      <PageHeader title="초기 재고" />
+      <HubTabs hub={ADMIN_HUB} />
 
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && (

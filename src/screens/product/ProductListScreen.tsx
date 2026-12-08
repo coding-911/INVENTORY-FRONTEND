@@ -1,3 +1,4 @@
+import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -23,13 +24,12 @@ import {
 import { useCategories } from "./categories";
 import {
   PRODUCT_NEW_PATH,
-  PRODUCT_TABS,
   PRODUCTS_PATH,
   toListQuery,
   useProductList,
   type SortField,
 } from "./products";
-import { PageHeader, PageTabs } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable, ListRow } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -81,7 +81,7 @@ export function ProductListScreen() {
           </Can>
         }
       />
-      <PageTabs label="제품" tabs={PRODUCT_TABS} />
+      <HubTabs hub={MASTER_HUB} />
 
       <FilterBar
         onSubmit={submitKeyword}

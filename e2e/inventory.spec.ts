@@ -34,7 +34,11 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
     });
   }
 
-  await page.getByRole("link", { name: "처음 시작" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "초기 재고" }).click();
   const cutover = page.getByRole("region", { name: "기준일" });
   await expect(cutover).toContainText("기준일:");
   if ((await cutover.textContent())?.includes("정하지 않음")) {
@@ -57,7 +61,10 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await expect(lines).toContainText(serial);
   await expect(lines).toContainText("미확인");
 
-  await page.getByRole("link", { name: "재고", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "재고", exact: true })
+    .click();
   await page.getByRole("link", { name: "위치 옮기기" }).click();
   const transfer = page.getByRole("group", { name: "1번 줄" });
   await pick(page, transfer, "제품", itemCode);
@@ -79,7 +86,11 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await expect(page.getByRole("table", { name: "처리 줄 목록" }).getByRole("row")).toHaveCount(4);
 
   // S-45: 시리얼 일부로 찾는다.
-  await page.getByRole("link", { name: "장비", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "재고", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "장비" }).click();
   await page.getByRole("textbox", { name: "시리얼" }).fill(tag);
   await page.getByRole("button", { name: "검색" }).click();
   await expect(page.getByRole("table", { name: "장비 목록" })).toContainText(serial);

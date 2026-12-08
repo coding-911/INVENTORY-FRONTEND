@@ -4,7 +4,7 @@ import { unwrap } from "../../api/errors";
 import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
-import type { PageTab } from "../common/PageHeader";
+import type { PageTab } from "../common/menu";
 
 export type StockBalance = components["schemas"]["StockBalanceResponse"];
 export type StockTransaction = components["schemas"]["StockTransactionResponse"];

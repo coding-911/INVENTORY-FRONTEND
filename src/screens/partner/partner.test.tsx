@@ -131,7 +131,7 @@ describe("S-26 거래처 목록", () => {
     expect(within(row).getByText("123-45-67890")).toBeInTheDocument();
     expect(within(row).getByText("고객사")).toBeInTheDocument();
     expect(within(row).getByText("김담당 · 010-1111-2222")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "거래처" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "거래처" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "거래처 등록" })).not.toBeInTheDocument();
   });
 

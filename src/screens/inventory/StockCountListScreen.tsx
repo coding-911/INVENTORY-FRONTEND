@@ -30,9 +30,10 @@ import {
   toStockCountQuery,
   useStockCountList,
 } from "./stockCounts";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { STOCK_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "실사 번호", sort: "countNo" },
@@ -86,6 +87,7 @@ export function StockCountListScreen() {
           </Can>
         }
       />
+      <HubTabs hub={STOCK_HUB} />
 
       <FilterBar
         onSubmit={submit}

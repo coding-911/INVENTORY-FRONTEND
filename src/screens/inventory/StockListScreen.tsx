@@ -1,5 +1,7 @@
+import { STOCK_HUB } from "../common/menu";
 import {
   Box,
+  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
@@ -7,13 +9,14 @@ import {
   ListItemText,
   MenuItem,
   Select,
-  Tab,
   TableCell,
   TableRow,
-  Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import { useState } from "react";
+import { Can } from "../../auth/can";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
@@ -22,15 +25,19 @@ import { PRODUCTS_PATH } from "../product/products";
 import { useWarehouseOptions } from "../warehouse/warehouses";
 import {
   conditionLabel,
+  INSPECTION_PATH,
+  ISSUE_PATH,
   ownerLabel,
+  RECEIPT_PATH,
   STOCK_CONDITIONS,
   toStockQuery,
+  TRANSFER_PATH,
   useStockList,
   type StockBalance,
   type StockGrouping,
 } from "./inventory";
 import { FilterBar, ListTable } from "../common/ListTable";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 
 interface Column {
   label: string;
@@ -126,19 +133,31 @@ export function StockListScreen() {
 
   return (
     <Box>
-      <PageHeader title="재고" />
+      <PageHeader
+        title="재고"
+        actions={
+          <Can need="STOCK_OPERATE">
+            <StockActions />
+          </Can>
+        }
+      />
+      <HubTabs hub={STOCK_HUB} />
 
-      <Tabs
+      {/* 위의 탭(재고 | 장비 …)과 헷갈리지 않게 보기 전환은 단추 묶음이다. */}
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
         value={grouping}
-        onChange={(_, value: StockGrouping) =>
-          update({ groupBy: value === "NONE" ? undefined : value, sort: undefined })
+        onChange={(_, value: StockGrouping | null) =>
+          value && update({ groupBy: value === "NONE" ? undefined : value, sort: undefined })
         }
         sx={{ mb: 2 }}
       >
-        <Tab value="NONE" label="재고 줄" />
-        <Tab value="PRODUCT" label="제품별" />
-        <Tab value="LOCATION" label="위치별" />
-      </Tabs>
+        <ToggleButton value="NONE">재고 줄</ToggleButton>
+        <ToggleButton value="PRODUCT">제품별</ToggleButton>
+        <ToggleButton value="LOCATION">위치별</ToggleButton>
+      </ToggleButtonGroup>
 
       <FilterBar
         onSubmit={submitKeyword}
@@ -247,5 +266,25 @@ export function StockListScreen() {
         ))}
       </ListTable>
     </Box>
+  );
+}
+
+/** 재고 머리의 처리 버튼 (STOCK_OPERATE). 처리 화면은 메뉴에 두지 않고 여기·바로가기·문서 상세에서 연다. */
+function StockActions() {
+  return (
+    <>
+      <Button variant="outlined" component={Link} to={RECEIPT_PATH}>
+        입고
+      </Button>
+      <Button variant="outlined" component={Link} to={ISSUE_PATH}>
+        출고
+      </Button>
+      <Button variant="outlined" component={Link} to={TRANSFER_PATH}>
+        위치 옮기기
+      </Button>
+      <Button variant="outlined" component={Link} to={INSPECTION_PATH}>
+        검수
+      </Button>
+    </>
   );
 }

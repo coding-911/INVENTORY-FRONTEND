@@ -132,7 +132,7 @@ describe("S-20 제품 목록", () => {
     open("/products");
     const table = await screen.findByRole("table", { name: "제품 목록" });
     expect(await within(table).findByRole("link", { name: "01230850" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "제품" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "제품" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "제품 등록" })).not.toBeInTheDocument();
   });
 

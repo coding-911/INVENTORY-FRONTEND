@@ -210,16 +210,16 @@ describe("S-82 월 마감", () => {
     expect(screen.queryByRole("button", { name: "정합성 점검 지금 실행" })).not.toBeInTheDocument();
     // 화면은 모두 열지만 메뉴에는 마감하거나 조정할 사람에게만 보인다.
     const nav = screen.getByRole("navigation", { name: "주 메뉴" });
-    expect(within(nav).queryByRole("link", { name: "월 마감" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "관리" })).not.toBeInTheDocument();
   });
 
   it.each(["CLOSING", "STOCK_ADJUST"])(
-    "%s가 있으면 메뉴에 월 마감이 보인다",
+    "%s가 있으면 관리 메뉴가 월 마감으로 간다",
     async (permission) => {
       me = withPermissions(permission);
       open("/admin/closing");
       const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
-      expect(within(nav).getByRole("link", { name: "월 마감" })).toHaveAttribute(
+      expect(within(nav).getByRole("link", { name: "관리" })).toHaveAttribute(
         "href",
         "/admin/closing",
       );

@@ -25,7 +25,8 @@ import {
 } from "./equipment";
 import { FilterBar, ListTable, ListRow } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { STOCK_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "시리얼", sort: "serialNo" },
@@ -73,6 +74,7 @@ export function EquipmentListScreen() {
   return (
     <Box>
       <PageHeader title="장비" />
+      <HubTabs hub={STOCK_HUB} />
 
       <FilterBar
         onSubmit={submit}

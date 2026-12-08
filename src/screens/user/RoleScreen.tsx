@@ -1,10 +1,11 @@
+import { ADMIN_HUB } from "../common/menu";
 import { Box, Button, Chip, Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { ListTable } from "../common/ListTable";
-import { PageHeader, PageTabs } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { RoleDeleteDialog, RoleFormDialog } from "./RoleDialogs";
 import { ADMIN_ROLE, usePermissions } from "./roles";
-import { USER_TABS, useRoles, type Role } from "./users";
+import { useRoles, type Role } from "./users";
 
 /**
  * S-97 역할 관리 (USER_MANAGE). 역할은 몇 개뿐이라 페이지 없이 모두 보여 준다. 관리자 역할은
@@ -28,14 +29,14 @@ export function RoleScreen() {
   return (
     <Box>
       <PageHeader
-        title="사용자·역할"
+        title="역할"
         actions={
           <Button variant="contained" onClick={() => start("form")}>
             역할 만들기
           </Button>
         }
       />
-      <PageTabs label="사용자·역할" tabs={USER_TABS} />
+      <HubTabs hub={ADMIN_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         계정은 역할 하나를 갖고, 역할에 넣은 권한을 씁니다. 권한을 바꾸면 그 역할인 계정의 다음
         요청부터 적용됩니다.

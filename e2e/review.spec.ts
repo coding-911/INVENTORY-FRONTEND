@@ -59,7 +59,7 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
 
   // 입고 → 발주 없이 입고(S-42): 케이블 2개를 검수 대기로 넣는다.
   await page.goto("/stock");
-  await page.getByRole("link", { name: "입고", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "입고", exact: true }).click();
   await page.getByRole("tab", { name: "발주 없이 입고" }).click();
   const form = page.getByRole("form", { name: "발주 없이 입고" });
   await pick(page, form, "거래처", supplierName);

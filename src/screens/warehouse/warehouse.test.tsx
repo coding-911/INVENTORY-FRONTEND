@@ -122,7 +122,8 @@ function capture(method: "post" | "patch" | "delete", path: string, respond: () 
 describe("S-25 창고 탭", () => {
   it("권한이 없어도 메뉴와 목록을 보지만 추가·고치기 버튼은 없다", async () => {
     open("/");
-    await userEvent.click(await screen.findByRole("link", { name: "창고·위치" }));
+    await userEvent.click(await screen.findByRole("link", { name: "기준 정보" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "창고·위치" }));
 
     const table = await screen.findByRole("table", { name: "창고 목록" });
     expect(await within(table).findByText("본사 창고")).toBeInTheDocument();

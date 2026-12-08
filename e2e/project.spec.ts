@@ -24,7 +24,10 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   });
   await call(page, "POST", "/api/v1/partner", { partnerName: supplierName, roles: ["SUPPLIER"] });
 
-  await page.getByRole("link", { name: "프로젝트", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "프로젝트", exact: true })
+    .click();
   await page.getByRole("button", { name: "프로젝트 만들기" }).click();
   const create = page.getByRole("form", { name: "프로젝트 만들기" });
   await create.getByLabel("프로젝트명").fill(projectName);

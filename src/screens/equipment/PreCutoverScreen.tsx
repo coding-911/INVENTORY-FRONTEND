@@ -28,8 +28,8 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useTradeDocumentList } from "../project/projects";
 import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
-import { PageHeader, PageTabs } from "../common/PageHeader";
-import { START_TABS } from "../equipment/equipment";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { ADMIN_HUB } from "../common/menu";
 
 function itemSchema(cutover: string) {
   return z
@@ -109,8 +109,8 @@ export function PreCutoverScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="처음 시작" />
-      <PageTabs label="처음 시작" tabs={START_TABS} />
+      <PageHeader title="기준일 전 납품 장비" />
+      <HubTabs hub={ADMIN_HUB} />
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && !date && (
         <Alert severity="info">

@@ -1,3 +1,4 @@
+import { STOCK_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -46,7 +47,7 @@ import {
   useTransactionLines,
   useTransactionList,
 } from "./inventory";
-import { PageHeader } from "../common/PageHeader";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 import { FilterBar } from "../common/ListTable";
 
 type View = "transaction" | "line";
@@ -119,6 +120,7 @@ export function TransactionListScreen() {
           </Button>
         }
       />
+      <HubTabs hub={STOCK_HUB} />
 
       <Tabs
         value={view}

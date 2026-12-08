@@ -3,12 +3,8 @@ import {
   Box,
   Button,
   CircularProgress,
-  Collapse,
   Drawer,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemText,
   ListSubheader,
   Menu,
   MenuItem as MuiMenuItem,
@@ -24,12 +20,11 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
-import { AccountIcon, ExpandLessIcon, ExpandMoreIcon, MenuIcon } from "./icons";
-import { activeItem, MENU_GROUPS, TOP_ITEMS, type MenuItem } from "./menu";
+import { AccountIcon, MenuIcon } from "./icons";
 import { PASSWORD_PATH } from "./paths";
+import { SideMenu } from "./SideMenu";
 
 const MENU_WIDTH = 232;
-const COLLAPSED_KEY = "menu.collapsed";
 
 /**
  * 로그인한 뒤의 화면 틀: 위 막대(재고관리·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
@@ -58,6 +53,8 @@ export function AppLayout() {
 
   const nav = (
     <SideMenu
+      key={me.data.id}
+      userId={me.data.id ?? ""}
       permissions={me.data.permissions ?? []}
       pathname={location.pathname}
       onNavigate={() => setMenuOpen(false)}
@@ -130,103 +127,6 @@ export function AppLayout() {
         <Outlet />
       </Box>
     </Box>
-  );
-}
-
-function allowed(permissions: string[], { need, anyOf }: MenuItem): boolean {
-  if (anyOf && !anyOf.some((p) => permissions.includes(p))) return false;
-  if (!need) return true;
-  return (Array.isArray(need) ? need : [need]).every((p) => permissions.includes(p));
-}
-
-function readCollapsed(): string[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-/** 왼쪽 메뉴. 묶음은 접고 펼 수 있고(브라우저에 기억), 지금 화면이 든 묶음은 늘 펼친다. */
-function SideMenu({
-  permissions,
-  pathname,
-  onNavigate,
-}: {
-  permissions: string[];
-  pathname: string;
-  onNavigate: () => void;
-}) {
-  const [collapsed, setCollapsed] = useState(readCollapsed);
-  const active = activeItem(pathname);
-
-  function toggle(label: string) {
-    const next = collapsed.includes(label)
-      ? collapsed.filter((l) => l !== label)
-      : [...collapsed, label];
-    setCollapsed(next);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-    } catch {
-      // 저장하지 못해도 이번 화면에서는 접힌다.
-    }
-  }
-
-  const item = (it: MenuItem, nested: boolean) => (
-    <ListItemButton
-      key={it.to}
-      component={Link}
-      to={it.to}
-      selected={it === active}
-      aria-current={it === active ? "page" : undefined}
-      onClick={onNavigate}
-      sx={{ pl: nested ? 3 : 2, py: 0.5 }}
-    >
-      <ListItemText primary={it.label} />
-    </ListItemButton>
-  );
-
-  return (
-    <List dense sx={{ overflowY: "auto" }}>
-      {TOP_ITEMS.filter((it) => allowed(permissions, it)).map((it) => item(it, false))}
-      {MENU_GROUPS.map((group) => {
-        const items = group.items.filter((it) => allowed(permissions, it));
-        if (items.length === 0) return null;
-        const holdsActive = !!active && items.includes(active);
-        const open = holdsActive || !collapsed.includes(group.label);
-        const listId = `menu-group-${group.label}`;
-        return (
-          <Box component="li" key={group.label} sx={{ listStyle: "none" }}>
-            <ListItemButton
-              onClick={() => toggle(group.label)}
-              disabled={holdsActive}
-              aria-expanded={open}
-              aria-controls={listId}
-              sx={{ py: 0.5, mt: 1, "&.Mui-disabled": { opacity: 1 } }}
-            >
-              <ListItemText
-                primary={group.label}
-                slotProps={{
-                  primary: { sx: { fontWeight: 600, color: "text.secondary" } },
-                }}
-              />
-              {!holdsActive &&
-                (open ? (
-                  <ExpandLessIcon fontSize="small" color="action" />
-                ) : (
-                  <ExpandMoreIcon fontSize="small" color="action" />
-                ))}
-            </ListItemButton>
-            <Collapse in={open}>
-              <List dense disablePadding id={listId} aria-label={group.label}>
-                {items.map((it) => item(it, true))}
-              </List>
-            </Collapse>
-          </Box>
-        );
-      })}
-    </List>
   );
 }
 

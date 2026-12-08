@@ -9,7 +9,11 @@ test("S-27 거래처 등록부터 삭제까지", async ({ page }) => {
   const bizNo = `${tag.slice(0, 3)}-${tag.slice(3, 5)}-${tag.slice(5)}`;
 
   await login(page);
-  await page.getByRole("link", { name: "거래처", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "기준 정보", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "거래처" }).click();
   await page.getByRole("link", { name: "거래처 등록" }).click();
 
   const form = page.getByRole("form", { name: "거래처 등록" });

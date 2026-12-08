@@ -252,7 +252,7 @@ describe("S-40 재고 목록", () => {
     const router = open("/stock");
     await screen.findByRole("table", { name: "재고 목록" });
     const ui = userEvent.setup();
-    await ui.click(screen.getByRole("tab", { name: "제품별" }));
+    await ui.click(screen.getByRole("button", { name: "제품별" }));
     await waitFor(() =>
       expect(lastUrl("/api/v1/inventory/stock").searchParams.get("groupBy")).toBe("PRODUCT"),
     );
