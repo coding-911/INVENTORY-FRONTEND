@@ -3,9 +3,9 @@
 > 원본(노션): https://app.notion.com/p/425b82ca31e581c49f6bd4044e665efa  
 > 내보낸 날짜: 2026-11-27. **노션이 원본이다.** 이 파일과 노션이 다르면 노션을 따른다. 17절(API별로 쓰는 화면)은 노션에 없고 이 파일에서 만든 표다.
 
-> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). **레이아웃·디자인·화면 배치는 다루지 않는다.** 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
+> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). 레이아웃·디자인은 다루지 않는다(화면 틀은 [공통 컴포넌트](components.md)). 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
 
-> ⚠️ **확정 전**: 정해진 메뉴는 UI-01(홈·프로젝트 관리·창고 관리, 그리고 제품·거래처·삭제 항목 관리로 들어가는 길)뿐이다. 나머지 화면이 어느 메뉴 아래에 들어갈지, 두 화면을 한 화면으로 합칠지(예: 목록과 상세, 등록과 수정)는 프론트 개발을 시작할 때 정한다. 아래 3절의 메뉴 배치는 제안이다.
+> 메뉴는 3절로 정했다(ⓓ 디자인 기반). 화면 틀·공통 부품은 [공통 컴포넌트](components.md)에 있다.
 
 ## 1. 읽는 법
 
@@ -27,19 +27,44 @@
 - 실사 중인 범위의 제품은 다른 처리가 막힌다(INV-48). 막힌 이유를 오류 코드로 보여 준다.
 - **주소(주소창)에 넣는 것**: 목록의 검색 조건(상태·기간·품목군·id·코드·검색어·페이지·정렬)과 상세 화면의 id는 주소에 넣는다. 새로고침·뒤로 가기·링크 공유가 되고, 홈 숫자를 눌러 조건 목록으로 가는 것(UI-02)도 링크로 된다. 주소를 알아도 권한은 서버가 검사하므로 데이터가 열리지 않는다. **토큰·비밀번호·비밀번호 초기화 키·개인정보(전화번호 등)는 주소에 넣지 않는다.** 주소는 방문 기록·서버 로그에 남기 때문이다. 주소가 외부 사이트로 넘어가지 않게 Nginx에 `Referrer-Policy: same-origin`을 둔다.
 
-## 3. 메뉴 (제안)
+## 3. 메뉴
 
-| 메뉴 | 들어가는 화면 | 근거 |
+왼쪽 메뉴다. 업무로 묶고(권한으로 묶지 않는다), 권한이 없는 항목은 숨긴다. 묶음은 접을 수 있다. "A | B"는 한 메뉴 항목 안의 탭이고, 탭마다 주소가 따로 있다(링크·새로고침·권한 검사가 화면 단위로 된다). 권한 없는 탭은 숨기고, 탭이 하나만 남으면 탭 줄을 그리지 않는다. 동그라미 번호는 그 화면을 만드는 묶음이다. 만들 때 메뉴에 더한다.
+
+| 묶음 | 항목 (화면) | 보이는 조건 |
 |---|---|---|
-| 홈 (주 메뉴, 확정) | S-10 | UI-01, 가이드 M1 |
-| 프로젝트 관리 (주 메뉴, 확정) | S-30–S-36, S-50–S-51(배정), S-70–S-72(차입·대여) | UI-01. 배정·차입·대여를 여기 둘지는 제안 |
-| 창고 관리 (주 메뉴, 확정) | S-40–S-49, S-60–S-68, S-80–S-81(실사) | UI-01. 출고·문제 처리·실사를 여기 둘지는 제안 |
-| 제품 (진입점, 확정) | S-20–S-24 | UI-01 |
-| 거래처 (진입점, 확정) | S-26–S-27 | UI-01 |
-| 삭제 항목 관리 (진입점, 확정) | S-96 | UI-01 |
-| 관리 (제안) | S-25, S-82–S-85, S-90–S-95, S-97 | 운영 화면 모음. 메뉴 이름·위치 미정 |
-| 금액 (제안) | S-86–S-87 | `COST_VIEW` 권한자에게만 보이는 메뉴. 위치 미정 |
-| 공통 | S-01–S-03 | 로그인 전·상단 공통 영역 |
+| — | 홈 (S-10) | 모두 |
+| — | 승인·확인 (S-90) | 모두 |
+| 프로젝트 | 프로젝트 (S-30·S-31, 부대비용 S-36은 S-31 안의 칸) | 모두 |
+| | 거래 문서 (S-32–S-35) | 모두 |
+| | 배정 (S-50·S-51) | 모두 |
+| | 납품 현황 (S-62) ⑯ | 모두 |
+| | 대차 (S-70–S-72) ⑱ | 모두 |
+| 창고 | 재고: 수량 (S-40) \| 금액 (S-86) 4단계 | 금액 탭은 `COST_VIEW` |
+| | 장비: 장비 (S-45·S-46) \| 보증 (S-47) | 모두 |
+| | 처리 이력 (S-48·S-49) | 모두 |
+| | 실사 (S-80·S-81) | 모두 |
+| 입출고 처리 | 입고: 발주 입고 (S-41) \| 발주 없이 입고 (S-42) | `STOCK_OPERATE` |
+| | 검수 (S-44) | `STOCK_OPERATE` |
+| | 위치 옮기기 (S-43) | `STOCK_OPERATE` |
+| | 출고: 창고 출고 (S-60, 구성 묶음 S-63) \| 현장 직납 (S-61) ⑯ | `STOCK_OPERATE` |
+| 기준 정보 | 제품: 제품 (S-20–S-22) \| 품목군 (S-92) \| 구성 묶음 (S-23·S-24) ⑯ | 품목군 탭은 `MASTER_MANAGE` |
+| | 거래처 (S-26·S-27) | 모두 |
+| | 창고·위치 (S-25) | 모두 |
+| 관리 | 월 마감 (S-82) | 모두 |
+| | 정합성 점검 (S-95) | `AUDIT_VIEW` |
+| | 변경 이력: 전체 (S-94) \| 금액 (S-87) ⑲ | `AUDIT_VIEW` |
+| 설정 | 사용자·역할: 사용자 (S-91) \| 역할 (S-97) | `USER_MANAGE` |
+| | 통화 (S-93) | `MASTER_MANAGE` |
+| | 처음 시작: 초기 재고 (S-84) \| 기준일 전 납품 장비 (S-85) | `STOCK_ADJUST` |
+
+메뉴에 두지 않고 흐름 안에서 여는 화면:
+
+- S-96 삭제된 문서: 거래 문서 목록·대차 목록의 "삭제된 문서" 버튼
+- S-64–S-68 반품·수리·교체·폐기: 장비 상세·재고 줄·납품 회차에서 시작 ⑰
+- S-83 재고 조정: 처리 상세(마감된 달의 처리)
+- S-35 매입·매출 비교: 프로젝트 상세·거래 문서 상세
+- S-01–S-03: 로그인 전 화면과 위 막대(알림·내 이름 메뉴의 비밀번호 변경·로그아웃)
 
 UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않는다.
 
@@ -80,7 +105,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | S-33 | **거래 문서 등록·수정** | 문서를 품목·수량과 함께 등록하고, 확정 전 문서를 고친다 | `DOCUMENT_MANAGE` | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) `PATCH` · `DOCUMENT_MANAGE` | B2, B8, N1 | 등록만으로 재고는 바뀌지 않는다. 다른 프로젝트·거래처로 옮기기는 `RECORD_CORRECT`, 기준일 이전 처리 수량 입력은 `STOCK_ADJUST`가 함께 있어야 한다 |
 | S-34 | **거래 문서 상세** | 문서와 품목·잔량을 보고 확정·취소·삭제, 잔량 마감, 매출로 복사, 단가 입력, 증빙 파일 첨부를 한다 | 모두 | [거래 문서 상세 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) `GET` · 모두<br>[거래 문서 확정](https://app.notion.com/p/421b82ca31e5816d8ce4dd96de2462a8) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 취소](https://app.notion.com/p/421b82ca31e5816280d9de0921c99c78) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 삭제](https://app.notion.com/p/421b82ca31e581568b52fbd2dca1b6a3) `DELETE` · `DOCUMENT_MANAGE`<br>[거래 품목 잔량 마감](https://app.notion.com/p/421b82ca31e581d3bb1bc8540a02a6f5) `POST` · `CLOSING`<br>[매입을 매출로 복사](https://app.notion.com/p/421b82ca31e58140834fd1f683204e54) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 품목 단가 넣기·고치기·비우기](https://app.notion.com/p/421b82ca31e581dda05ecfa0716d31c3) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[첨부 파일 목록](https://app.notion.com/p/422b82ca31e58153bff9e05a4496cfd7) `GET` · 모두<br>[첨부 파일 올리기](https://app.notion.com/p/422b82ca31e58105a93af81e2e4f1540) `POST` · `DOCUMENT_MANAGE`<br>[첨부 파일 떼기](https://app.notion.com/p/422b82ca31e581fca0a3d2cab3eb3e0f) `DELETE` · `DOCUMENT_MANAGE`<br>[첨부 파일 열기·내려받기](https://app.notion.com/p/422b82ca31e581ddbb51df921c427a14) `GET` · `COST_VIEW` | B2, B4, B5, B8, B9, K1, K4 | 금액 필드는 `COST_VIEW`가 있을 때만 온다. 첨부 목록의 canOpen이 거짓이면 열기 버튼을 막는다. 완료된 문서는 메모(`DOCUMENT_MANAGE`)와 금액(`DOCUMENT_MANAGE` 그리고 `COST_EDIT`)만 바뀐다(INV-67). 확정 전: 단가 입력(K1) 가이드 확정 전 |
 | S-35 | **매입·매출 비교** | 같은 프로젝트의 매입과 매출을 나란히 보고, 한쪽에만 있는 품목을 반대쪽으로 복사한다 | 모두 | [매입·매출 비교](https://app.notion.com/p/421b82ca31e58167a077ff0107ad77ab) `GET` · 모두<br>[한쪽에만 있는 품목 반대쪽으로 복사](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) `POST` · `DOCUMENT_MANAGE` | B6 |  |
-| S-36 | **부대비용** | 운송·설치비 같은 부대비용을 보고 넣고 고치고 지운다 | `COST_VIEW` | [부대비용 목록](https://app.notion.com/p/421b82ca31e5811d9e7fcded6a9792ac) `GET` · `COST_VIEW`<br>[부대비용 상세](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) `GET` · `COST_VIEW`<br>[부대비용 넣기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) `POST` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 고치기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 삭제](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) `DELETE` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | K2 | 보기는 `COST_VIEW`, 넣기·고치기·삭제는 `DOCUMENT_MANAGE` 그리고 `COST_EDIT`. 확정 전: K2 가이드 확정 전. 따로 둘지 프로젝트 상세 안에 둘지 미정 |
+| S-36 | **부대비용** | 운송·설치비 같은 부대비용을 보고 넣고 고치고 지운다 | `COST_VIEW` | [부대비용 목록](https://app.notion.com/p/421b82ca31e5811d9e7fcded6a9792ac) `GET` · `COST_VIEW`<br>[부대비용 상세](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) `GET` · `COST_VIEW`<br>[부대비용 넣기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) `POST` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 고치기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 삭제](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) `DELETE` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | K2 | 보기는 `COST_VIEW`, 넣기·고치기·삭제는 `DOCUMENT_MANAGE` 그리고 `COST_EDIT`. 확정 전: K2 가이드 확정 전. 프로젝트 상세(S-31) 안의 칸으로 둔다 |
 
 ## 8. 입고·재고
 
