@@ -5118,7 +5118,7 @@
           },
           "action" : {
             "type" : "string",
-            "enum" : [ "ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT" ]
+            "enum" : [ "ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT", "MOVE_OUT", "MOVE_IN" ]
           },
           "quantity" : {
             "type" : "integer",
@@ -5126,6 +5126,9 @@
           },
           "reason" : {
             "type" : "string"
+          },
+          "relatedAllocation" : {
+            "$ref" : "#/components/schemas/AllocationRef"
           }
         }
       },
@@ -5159,6 +5162,18 @@
           },
           "to" : {
             "$ref" : "#/components/schemas/AllocationResponse"
+          }
+        }
+      },
+      "AllocationRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/AllocationTargetRef"
           }
         }
       },

@@ -45,6 +45,18 @@ const ok = (data: unknown, status = 200) =>
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
 let urls: URL[] = [];
+const ALLOCATION = {
+  id: "0195f0b2-0000-7000-8000-00000000a001",
+  target: {
+    type: "PROJECT",
+    project: {
+      id: "0195f0b2-0000-7000-8000-0000000000d1",
+      projectCode: "P-1",
+      projectName: "서울",
+    },
+  },
+  equipment: { id: E1.id },
+};
 
 const server = setupServer(
   ...layoutHandlers,
@@ -80,6 +92,10 @@ const server = setupServer(
       ],
     }),
   ),
+  http.get("*/api/v1/allocation", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([ALLOCATION]);
+  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -137,6 +153,14 @@ describe("S-46 장비 상세", () => {
     const history = screen.getByRole("table", { name: "장비 이력" });
     expect(within(history).getByText("초기 재고")).toBeInTheDocument();
     expect(within(history).getByText("B-01 → A-01")).toBeInTheDocument();
+    // 활성 배정이 있으면 배정된 프로젝트와 그 배정으로 가는 링크를 보인다.
+    expect(await screen.findByRole("link", { name: "P-1 서울" })).toHaveAttribute(
+      "href",
+      `/allocations/${ALLOCATION.id}`,
+    );
+    const allocation = urls.find((u) => u.pathname.endsWith("/allocation"))!.searchParams;
+    expect(allocation.get("equipmentId")).toBe(E1.id);
+    expect(allocation.getAll("status")).toEqual(["ACTIVE"]);
 
     server.use(
       http.get("*/api/v1/inventory/stock-transaction/line", () => page([])),

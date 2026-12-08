@@ -32,6 +32,7 @@ import {
   allocationSourceLabel,
   allocationStatusLabel,
   eventActionLabel,
+  eventQuantity,
   useAllocation,
   type Allocation,
 } from "./allocations";
@@ -152,8 +153,18 @@ function AllocationDetail({ id }: { id: string }) {
                 {a.events?.map((e, i) => (
                   <TableRow key={i}>
                     <TableCell>{formatDateTime(e.actedAt)}</TableCell>
-                    <TableCell>{eventActionLabel(e.action)}</TableCell>
-                    <TableCell>{e.quantity}</TableCell>
+                    <TableCell>
+                      {eventActionLabel(e.action)}
+                      {e.relatedAllocation?.id && (
+                        <>
+                          {e.action === "MOVE_OUT" ? " → " : " ← "}
+                          <Link to={allocationPath(e.relatedAllocation.id)}>
+                            {projectLabel(e.relatedAllocation.target?.project)}
+                          </Link>
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell>{eventQuantity(e)}</TableCell>
                     <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
                     <TableCell>{e.actedBy?.name ?? ""}</TableCell>
                   </TableRow>

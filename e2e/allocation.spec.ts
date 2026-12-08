@@ -104,6 +104,12 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
     page.getByText(`E2E 배정 B ${tag}에 1개를 옮겼습니다.`, { exact: false }),
   ).toBeVisible();
   await expect(page.getByText("남은 수량 1")).toBeVisible();
+  // 옮김 이력은 옮긴 배정으로 가는 링크를 단다.
+  await expect(
+    page
+      .getByRole("table", { name: "배정 이력" })
+      .getByRole("link", { name: new RegExp(`E2E 배정 B ${tag}`) }),
+  ).toBeVisible();
 
   // 남은 1개를 푼다.
   await page.getByRole("button", { name: /배정 해제/ }).click();

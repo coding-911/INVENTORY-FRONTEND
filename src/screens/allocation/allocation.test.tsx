@@ -78,6 +78,20 @@ const A1_DETAIL = {
       actedAt: "2026-12-01T01:00:00Z",
     },
     { action: "CONSUME", quantity: 2, actedBy: USER, actedAt: "2026-12-02T01:00:00Z" },
+    { action: "CHANGE", quantity: 1, actedBy: USER, actedAt: "2026-12-03T01:00:00Z" },
+    {
+      action: "MOVE_OUT",
+      quantity: 1,
+      actedBy: USER,
+      actedAt: "2026-12-04T01:00:00Z",
+      relatedAllocation: {
+        id: "0195f0b2-0000-7000-8000-00000000a002",
+        target: {
+          type: "PROJECT",
+          project: { id: P2.id, projectCode: P2.projectCode, projectName: P2.projectName },
+        },
+      },
+    },
   ],
 };
 const A2_ID = "0195f0b2-0000-7000-8000-00000000a002";
@@ -222,6 +236,11 @@ describe("S-50 배정 상세", () => {
     const history = screen.getByRole("table", { name: "배정 이력" });
     expect(within(history).getByText("초도 배정")).toBeInTheDocument();
     expect(within(history).getByText("출고 소진")).toBeInTheDocument();
+    // 늘린 수량은 +로, 옮김은 상대 배정으로 가는 링크와 함께 보인다.
+    expect(within(history).getByText("+1")).toBeInTheDocument();
+    expect(
+      within(history).getByRole("link", { name: `${P2.projectCode} ${P2.projectName}` }),
+    ).toHaveAttribute("href", `/allocations/${A2_ID}`);
     expect(screen.getByText("남은 수량 3")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /배정 해제/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /배정 옮기기/ })).not.toBeInTheDocument();

@@ -37,6 +37,8 @@ const EVENT_ACTIONS: Record<EventAction, string> = {
   RELEASE: "해제",
   CONSUME: "출고 소진",
   CONVERT: "전환",
+  MOVE_OUT: "옮김",
+  MOVE_IN: "옮겨 옴",
 };
 
 function labelOf<T extends string>(list: { value: T; label: string }[], value?: string): string {
@@ -46,6 +48,12 @@ function labelOf<T extends string>(list: { value: T; label: string }[], value?: 
 export const allocationStatusLabel = (v?: string) => labelOf(ALLOCATION_STATUSES, v);
 export const allocationSourceLabel = (v?: string) => labelOf(ALLOCATION_SOURCES, v);
 export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAction]) ?? v ?? "";
+
+/** 이력 수량. 수량 바꿈은 늘린 수량에 +를 붙인다(줄인 수량은 서버가 음수로 준다). */
+export function eventQuantity(e: AllocationEvent): string {
+  const q = e.quantity ?? 0;
+  return e.action === "CHANGE" && q > 0 ? `+${q}` : String(q);
+}
 
 /** 정렬할 수 있는 항목 (API "배정 목록"). 기본은 createdAt 내림차순. */
 export const ALLOCATION_SORTABLE = ["createdAt", "itemCode", "projectCode"] as const;
