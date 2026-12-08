@@ -77,7 +77,7 @@ describe("S-93 통화 관리", () => {
     me = { ...ADMIN_ME, permissions: ["USER_MANAGE"] };
     open();
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "통화 관리" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "통화" })).not.toBeInTheDocument();
     expect(listCalls).toBe(0);
   });
 
@@ -89,7 +89,7 @@ describe("S-93 통화 관리", () => {
     expect(within(table).getByText("원화는 끌 수 없습니다")).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: "KRW 끄기" })).not.toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "USD 켜기" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "통화 관리" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "통화" })).toBeInTheDocument();
   });
 
   it("통화를 추가한다. 코드는 대문자로 보내고 목록을 다시 불러온다", async () => {

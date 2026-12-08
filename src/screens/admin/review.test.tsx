@@ -118,7 +118,9 @@ describe("S-90 승인·확인 대기함", () => {
 
     await userEvent.setup().click(link);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/review/${CONFIRM_ID}`));
-    expect(await screen.findByText("승인자: 박승인")).toBeInTheDocument();
+    expect(
+      (await screen.findByText("승인자", { selector: "dt" })).nextElementSibling,
+    ).toHaveTextContent("박승인");
     expect(screen.getByRole("link", { name: "대상 보기" })).toHaveAttribute(
       "href",
       `/stock/transactions/${TX}`,
@@ -150,7 +152,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.type(within(dialog).getByLabelText("메모 (선택)"), "실물 확인함");
     await ui.click(within(dialog).getByRole("button", { name: "확인" }));
 
-    expect(await screen.findByText("상태: 확인")).toBeInTheDocument();
+    expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
     expect(posts).toEqual([
       { path: `${CONFIRM_ID}/confirm`, body: { version: 0, note: "실물 확인함" }, key: null },
     ]);
@@ -175,7 +177,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.type(within(dialog).getByLabelText(/반려 사유/), "수량 다시 세기");
     await ui.click(within(dialog).getByRole("button", { name: "반려" }));
 
-    expect(await screen.findByText("상태: 반려")).toBeInTheDocument();
+    expect(await screen.findByText("반려", { selector: ".MuiChip-label" })).toBeInTheDocument();
     expect(posts[0]).toMatchObject({
       path: `${APPROVAL_ID}/reject`,
       body: { version: 3, reason: "수량 다시 세기" },

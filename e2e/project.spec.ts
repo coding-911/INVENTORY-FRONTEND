@@ -64,7 +64,7 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   );
 
   await page.getByRole("button", { name: `${title} 삭제` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "지우기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   await expect(page).toHaveURL(/\/trade-documents$/);
   await page.goto(`/trade-documents?documentNo=${documentNo}`);
   await expect(page.getByText("조건에 맞는 거래 문서가 없습니다.")).toBeVisible();

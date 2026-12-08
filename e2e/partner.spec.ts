@@ -50,7 +50,7 @@ test("S-27 거래처 등록부터 삭제까지", async ({ page }) => {
   await page.getByRole("link", { name }).click();
 
   await page.getByRole("button", { name: `${name} 삭제` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "지우기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   await expect(page).toHaveURL(/\/partners$/);
   await page.goto(`/partners?keyword=${tag}`);
   await expect(page.getByText("조건에 맞는 거래처가 없습니다.")).toBeVisible();

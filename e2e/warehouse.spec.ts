@@ -48,7 +48,7 @@ test("S-25 창고·위치 추가부터 삭제까지", async ({ page }) => {
   let dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "삭제" }).click();
   await expect(dialog).toContainText("이 창고에 위치가 있어 삭제할 수 없습니다");
-  await dialog.getByRole("button", { name: "취소" }).click();
+  await dialog.getByRole("button", { name: "닫기" }).click();
 
   await page.getByRole("link", { name: `${warehouseCode} 위치 보기` }).click();
   await page.getByRole("button", { name: `${locationCode} 삭제` }).click();

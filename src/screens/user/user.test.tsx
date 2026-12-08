@@ -298,7 +298,7 @@ describe("S-91 계정 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "계정 삭제" }));
     const dialog = await screen.findByRole("dialog", { name: "계정 삭제" });
     expect(lastBody).toBeUndefined();
-    await ui.click(within(dialog).getByRole("button", { name: "지우기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/users"));
     expect(lastBody).toEqual({ version: 3 });
     const table = await screen.findByRole("table", { name: "사용자 목록" });
@@ -313,7 +313,7 @@ describe("S-91 계정 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "계정 삭제" }));
     await ui.click(
       within(await screen.findByRole("dialog", { name: "계정 삭제" })).getByRole("button", {
-        name: "지우기",
+        name: "삭제",
       }),
     );
     expect(await screen.findByText("사용 중인 관리자가 한 명은 있어야 합니다")).toBeInTheDocument();

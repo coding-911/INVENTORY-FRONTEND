@@ -516,7 +516,7 @@ describe("S-34 거래 문서 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 취소" }));
     const dialog = screen.getByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
-    expect(within(dialog).getByText("사유를 적어 주세요")).toBeInTheDocument();
+    expect(within(dialog).getByText("사유를 넣어 주세요")).toBeInTheDocument();
     await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "고객 취소");
     await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
     await waitFor(() => expect(sent).toHaveLength(1));

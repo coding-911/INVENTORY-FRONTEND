@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, pick } from "./helpers";
+import { call, detail, headerStatus, pick } from "./helpers";
 import { login } from "./login";
 
 // ⑪ 스모크: S-40 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
@@ -57,9 +57,10 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
     lines: [{ productId: product.id, quantity: 5, route: "WAREHOUSE" }],
   });
 
-  // S-40 → S-42: 케이블 2개를 검수 대기로 넣는다.
+  // 입고 → 발주 없이 입고(S-42): 케이블 2개를 검수 대기로 넣는다.
   await page.goto("/stock");
-  await page.getByRole("link", { name: "발주 없이 입고" }).click();
+  await page.getByRole("link", { name: "입고", exact: true }).click();
+  await page.getByRole("tab", { name: "발주 없이 입고" }).click();
   const form = page.getByRole("form", { name: "발주 없이 입고" });
   await pick(page, form, "거래처", supplierName);
   await pick(page, form, "관련 발주 (선택, 문서번호로 찾기)", documentNo);
@@ -77,8 +78,8 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
 
   // S-49: 검수 대기로 들어가고 관련 발주로 이어진다.
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("유형: 발주 외 입고")).toBeVisible();
-  await expect(page.getByText(`거래처: ${supplierName}`)).toBeVisible();
+  await expect(detail(page, "유형")).toHaveText("발주 외 입고");
+  await expect(detail(page, "거래처")).toHaveText(`${supplierName}`);
   await expect(page.getByRole("link", { name: "관련 발주 보기" })).toHaveAttribute(
     "href",
     `/trade-documents/${document.id}`,
@@ -93,7 +94,7 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
     .first()
     .click();
   await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("승인자: ")).toBeVisible();
+  await expect(detail(page, "승인자")).toBeVisible();
 
   // S-90: "나에게 온 요청만"으로 찾아 확인한다.
   await page.getByRole("link", { name: "승인·확인", exact: true }).click();
@@ -102,13 +103,13 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await expect(page.getByLabel("나에게 온 요청만")).toBeChecked();
   await expect(page).toHaveURL(/assignedToMe=true/);
   await page.getByRole("link", { name: new RegExp(reason) }).click();
-  await expect(page.getByText("상태: 대기")).toBeVisible();
+  await expect(headerStatus(page)).toHaveText("대기");
   await page.getByRole("button", { name: "확인" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("메모 (선택)").fill("E2E 실물 확인");
   await dialog.getByRole("button", { name: "확인" }).click();
-  await expect(page.getByText("상태: 확인")).toBeVisible();
-  await expect(page.getByText("처리 사유·메모: E2E 실물 확인")).toBeVisible();
+  await expect(headerStatus(page)).toHaveText("확인");
+  await expect(detail(page, "처리 사유·메모")).toHaveText("E2E 실물 확인");
   await page.getByRole("link", { name: "대상 보기" }).click();
-  await expect(page.getByText("유형: 발주 외 입고")).toBeVisible();
+  await expect(detail(page, "유형")).toHaveText("발주 외 입고");
 });

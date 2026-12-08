@@ -42,3 +42,16 @@ export async function pick(
     .first()
     .click();
 }
+
+/** 상세 화면의 칸(DetailItem) 값. 이름(dt) 바로 뒤의 값(dd). */
+export function detail(page: Page, label: string) {
+  return page
+    .locator("dt")
+    .filter({ hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
+}
+
+/** 화면 머리(PageHeader)의 상태 칩. */
+export function headerStatus(page: Page) {
+  return page.locator("main header .MuiChip-label").first();
+}

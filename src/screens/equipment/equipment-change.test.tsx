@@ -161,7 +161,9 @@ async function pick(
 describe("S-46 장비 시리얼·메모 수정", () => {
   it("메모와 바뀐 값 이력을 보이고, STOCK_OPERATE가 없으면 수정 버튼이 없다", async () => {
     open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByText("메모: 외관 긁힘")).toBeInTheDocument();
+    expect(
+      within(await screen.findByLabelText("장비 정보")).getByText("외관 긁힘"),
+    ).toBeInTheDocument();
     const history = screen.getByRole("table", { name: "장비 이력" });
     expect(within(history).getByText("시리얼 수정")).toBeInTheDocument();
     expect(within(history).getByText("SN-000 → SN-001")).toBeInTheDocument();

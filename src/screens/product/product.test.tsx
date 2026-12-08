@@ -358,7 +358,7 @@ describe("S-22 제품 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "01230850 삭제" }));
     const dialog = await screen.findByRole("dialog", { name: "01230850 삭제" });
     expect(lastBody).toBeUndefined();
-    await ui.click(within(dialog).getByRole("button", { name: "지우기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/products"));
     expect(lastBody).toEqual({ version: 2 });
     const table = await screen.findByRole("table", { name: "제품 목록" });
