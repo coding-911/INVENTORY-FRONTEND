@@ -83,6 +83,7 @@ import { UserDetailScreen } from "./screens/user/UserDetailScreen";
 import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
 import { WAREHOUSES_PATH } from "./screens/warehouse/warehouses";
+import { HomeScreen } from "./screens/home/HomeScreen";
 import { WarehouseScreen } from "./screens/warehouse/WarehouseScreen";
 
 const noPermission = <Typography>이 화면을 볼 권한이 없습니다.</Typography>;
@@ -94,8 +95,7 @@ export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
     children: [
-      // 홈(S-10)을 만들기 전까지 빈 첫 화면을 둔다.
-      { index: true, element: <Typography>재고관리</Typography> },
+      { id: "S-10", index: true, element: <HomeScreen /> },
       { id: "S-02", path: PASSWORD_PATH, element: <PasswordScreen /> },
       { id: "S-20", path: PRODUCTS_PATH, element: <ProductListScreen /> },
       {

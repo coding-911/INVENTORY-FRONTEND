@@ -73,7 +73,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
-| S-10 | **홈** | 프로젝트 수(매입·매출·선발주)와 품목군별 재고·배정 가능 수량을 본다. 숫자를 눌러 해당 목록으로 간다 | 모두 | [홈 화면 집계](https://app.notion.com/p/421b82ca31e58126a37ac501216a1268) `GET` · 모두 | M1, UI-01–04 | 보기만 한다. 프로젝트 수를 누르면 S-30, 품목군 재고를 누르면 S-40. 확정 전: UI-02 협의 필요 |
+| S-10 | **홈** | 작업대: 내가 할 일 중 기다리는 것을 칸마다 수와 오래된 5건으로 본다. 입고 대기·출고 대기·검수 대기·내 실사(`STOCK_OPERATE`), 승인·확인 대기(모두, `APPROVE`가 없으면 "승인 기다리는 내 요청"), 정합성 문제(`AUDIT_VIEW`). 줄을 누르면 그 건이 골라진 처리 화면(입고·출고는 `?documentId=`)으로, "모두 보기"는 같은 조건의 목록으로 간다 | 모두 | 거래 문서 목록·재고 목록·실사 목록·승인·확인 대기함 목록·정합성 점검 결과 목록 `GET`. 재고 요약: [홈 화면 집계](https://app.notion.com/p/421b82ca31e58126a37ac501216a1268) `GET` · 모두 | M1, UI-01–04 | 새 API 없이 각 목록의 전체 수(`totalCount`)를 쓴다(처리하면 목록 캐시와 함께 다시 센다). 프로젝트 수·품목군별 재고 요약은 홈 화면 집계 API를 만드는 묶음에서 작업대 아래에 더한다. 확정 전: UI-02 협의 필요 |
 
 ## 6. 기준 정보
 
@@ -245,11 +245,11 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | warehouse | [창고 상세](https://app.notion.com/p/421b82ca31e5818b8b34ead618857a12) | `GET` `/api/v1/warehouse/{id}` | 모두 | S-25 |
 | warehouse | [창고 수정](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) | `PATCH` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
 | warehouse | [창고 삭제](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) | `DELETE` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
-| admin | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) | `GET` `/api/v1/admin/integrity-check` | `AUDIT_VIEW` | S-95 |
+| admin | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) | `GET` `/api/v1/admin/integrity-check` | `AUDIT_VIEW` | S-10, S-95 |
 | admin | [정합성 점검 지금 실행](https://app.notion.com/p/421b82ca31e581ac8236c41f39c1754e) | `POST` `/api/v1/admin/integrity-check/run` | `AUDIT_VIEW` | S-82, S-95 |
 | admin | [내 알림 목록](https://app.notion.com/p/421b82ca31e581c3ac9cfeb7dac53cc4) | `GET` `/api/v1/admin/notification` | 모두 | S-03 |
 | admin | [알림 읽음 표시](https://app.notion.com/p/421b82ca31e581298181f48b93204922) | `POST` `/api/v1/admin/notification/read` | 모두 | S-03 |
-| admin | [승인·확인 대기함 목록](https://app.notion.com/p/421b82ca31e5810b8eb9d82dee799cdf) | `GET` `/api/v1/admin/review` | 모두 (`APPROVE`면 전부) | S-90 |
+| admin | [승인·확인 대기함 목록](https://app.notion.com/p/421b82ca31e5810b8eb9d82dee799cdf) | `GET` `/api/v1/admin/review` | 모두 (`APPROVE`면 전부) | S-10, S-90 |
 | admin | [승인·확인 요청 상세](https://app.notion.com/p/421b82ca31e58194a3dad8e4a0f4d7be) | `GET` `/api/v1/admin/review/{id}` | 모두 (`APPROVE`면 전부) | S-90 |
 | admin | [승인](https://app.notion.com/p/421b82ca31e5813eb0ccf31711b71e1c) | `POST` `/api/v1/admin/review/{id}/approve` | `APPROVE` | S-90 |
 | admin | [확인 (사후 확인)](https://app.notion.com/p/421b82ca31e581b0be96ca4aaaf1ba67) | `POST` `/api/v1/admin/review/{id}/confirm` | `APPROVE` | S-90 |
@@ -272,8 +272,8 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [월 마감 목록](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) | `GET` `/api/v1/inventory/period-closing` | 모두 | S-82 |
 | inventory | [월 마감 하기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) | `POST` `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` | S-82 |
 | inventory | [월 마감 해제](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) | `POST` `/api/v1/inventory/period-closing/{period}/reopen` | `CLOSING` | S-82 |
-| inventory | [재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) | `GET` `/api/v1/inventory/stock` | 모두 | S-40, S-44 |
-| inventory | [실사 목록](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) | `GET` `/api/v1/inventory/stock-count` | 모두 | S-80 |
+| inventory | [재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) | `GET` `/api/v1/inventory/stock` | 모두 | S-10, S-40, S-44 |
+| inventory | [실사 목록](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) | `GET` `/api/v1/inventory/stock-count` | 모두 | S-10, S-80 |
 | inventory | [실사 준비 (만들기)](https://app.notion.com/p/421b82ca31e5814b9b87c12554bd950b) | `POST` `/api/v1/inventory/stock-count` | `STOCK_OPERATE` | S-80 |
 | inventory | [실사 상세 (줄·시리얼 포함)](https://app.notion.com/p/421b82ca31e5811493d7feb02bbd04c8) | `GET` `/api/v1/inventory/stock-count/{id}` | 모두 | S-81 |
 | inventory | [실사 취소](https://app.notion.com/p/421b82ca31e581069ab5f9804e03bd5d) | `POST` `/api/v1/inventory/stock-count/{id}/cancel` | `STOCK_OPERATE` | S-81 |
@@ -289,7 +289,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [발주 없이 입고 (비정상 입고)](https://app.notion.com/p/421b82ca31e581108c75fb33ccf50fba) | `POST` `/api/v1/inventory/unplanned-receipt` | `STOCK_OPERATE` | S-42 |
 | project | [프로젝트 목록](https://app.notion.com/p/421b82ca31e58173b92dec331201910a) | `GET` `/api/v1/project` | 모두 | S-27, S-30 |
 | project | [프로젝트 만들기](https://app.notion.com/p/421b82ca31e58101af6ef5116ba4774b) | `POST` `/api/v1/project` | `DOCUMENT_MANAGE` | S-30 |
-| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-27, S-31, S-32, S-41, S-60, S-96 |
+| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-10, S-27, S-31, S-32, S-41, S-60, S-96 |
 | project | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) | `POST` `/api/v1/project/trade-document` | `DOCUMENT_MANAGE` | S-33 |
 | project | [거래 문서 상세 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) | `GET` `/api/v1/project/trade-document/{id}` | 모두 | S-34, S-96 |
 | project | [거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) | `PATCH` `/api/v1/project/trade-document/{id}` | `DOCUMENT_MANAGE` | S-33 |
