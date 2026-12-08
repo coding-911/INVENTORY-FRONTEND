@@ -31,7 +31,7 @@ import { USERS_PATH } from "../user/users";
 import { WAREHOUSES_PATH } from "../warehouse/warehouses";
 
 /**
- * 메뉴와 탭 (docs/screens/screen-list.md 3절). 왼쪽 메뉴는 바로가기 + 홈 + 큰 메뉴 4개다. 큰 메뉴(허브)
+ * 메뉴와 탭 (docs/screens/screen-list.md 3절). 왼쪽 메뉴는 승인·확인 + 바로가기 + 홈 + 큰 메뉴 4개다. 큰 메뉴(허브)
  * 안의 화면은 탭이고, 탭마다 주소가 따로 있다. 메뉴는 보이는 첫 탭으로 가고, 보이는 탭이 없으면 숨긴다.
  * 입고·출고 같은 처리 화면은 메뉴에 두지 않고 바로가기·재고 머리·문서 상세에서 연다.
  */
@@ -97,8 +97,8 @@ export interface Shortcut extends VisibleRule {
   label: string;
   to: string;
   paths?: string[];
-  /** 저장한 바로가기가 없을 때 이 권한이 있으면 처음부터 넣는다. "all"이면 모두. */
-  byDefault?: Permission | "all";
+  /** 저장한 바로가기가 없을 때 이 권한이 있으면 처음부터 넣는다. */
+  byDefault?: Permission;
 }
 
 /** 바로가기로 둘 수 있는 처리 화면. 순서대로 보인다. */
@@ -134,8 +134,10 @@ export const SHORTCUTS: Shortcut[] = [
     need: "DOCUMENT_MANAGE",
     byDefault: "DOCUMENT_MANAGE",
   },
-  { key: "review", label: "승인·확인", to: REVIEWS_PATH, byDefault: "all" },
 ];
+
+/** 승인·확인 대기함: 모두에게 오는 일이라 바로가기 위에 늘 둔다. */
+export const REVIEWS = { label: "승인·확인", to: REVIEWS_PATH };
 
 export const HOME = { label: "홈", to: "/" };
 
@@ -146,9 +148,7 @@ export function visibleTabs(permissions: string[], tabs: PageTab[]): PageTab[] {
 /** 저장한 바로가기가 없을 때의 기본값: 권한으로 정한다. */
 export function defaultShortcutKeys(permissions: string[]): string[] {
   return SHORTCUTS.filter(
-    (s) =>
-      permits(permissions, s) &&
-      (s.byDefault === "all" || (!!s.byDefault && permissions.includes(s.byDefault))),
+    (s) => permits(permissions, s) && !!s.byDefault && permissions.includes(s.byDefault),
   ).map((s) => s.key);
 }
 

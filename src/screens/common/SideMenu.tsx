@@ -23,6 +23,7 @@ import {
   defaultShortcutKeys,
   HOME,
   HUBS,
+  REVIEWS,
   SHORTCUTS,
   visibleTabs,
   type Shortcut,
@@ -43,7 +44,7 @@ function readShortcuts(userId: string): string[] | null {
 }
 
 /**
- * 왼쪽 메뉴: 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함) + 홈 + 큰 메뉴
+ * 왼쪽 메뉴: 승인·확인(모두, 늘 맨 위) + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함) + 홈 + 큰 메뉴
  * 4개(docs/screens/screen-list.md 3절). 큰 메뉴는 보이는 첫 탭으로 가고, 보이는 탭이 없으면 숨긴다.
  */
 export function SideMenu({
@@ -66,6 +67,7 @@ export function SideMenu({
     (h) => !!h.first,
   );
   const active = bestMatch(pathname, [
+    ["review", [REVIEWS.to]],
     ...shortcuts.map((s): [string, string[]] => [`s:${s.key}`, [s.to, ...(s.paths ?? [])]]),
     ["home", [HOME.to]],
     ...hubs.map(({ hub }): [string, string[]] => [
@@ -100,6 +102,7 @@ export function SideMenu({
 
   return (
     <Box sx={{ overflowY: "auto" }}>
+      <List dense>{item("review", REVIEWS.label, REVIEWS.to)}</List>
       {choices.length > 0 && (
         <List
           dense

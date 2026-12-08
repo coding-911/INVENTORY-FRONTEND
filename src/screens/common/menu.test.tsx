@@ -56,10 +56,11 @@ function linkNames(list: HTMLElement) {
 }
 
 describe("왼쪽 메뉴", () => {
-  it("권한이 없으면 바로가기는 승인·확인만, 메뉴는 홈·프로젝트·재고·기준 정보", async () => {
+  it("권한이 없으면 승인·확인과 홈·프로젝트·재고·기준 정보만, 바로가기는 없다", async () => {
     open();
     const nav = await menu();
-    expect(linkNames(within(nav).getByRole("list", { name: "바로가기" }))).toEqual(["승인·확인"]);
+    expect(linkNames(nav).slice(0, 1)).toEqual(["승인·확인"]);
+    expect(within(nav).queryByRole("list", { name: "바로가기" })).not.toBeInTheDocument();
     expect(linkNames(within(nav).getByRole("list", { name: "메뉴" }))).toEqual([
       "홈",
       "프로젝트",
@@ -77,8 +78,9 @@ describe("왼쪽 메뉴", () => {
       "검수",
       "출고",
       "거래 문서 등록",
-      "승인·확인",
     ]);
+    // 승인·확인은 바로가기가 아니라 그 위에 늘 있다.
+    expect(linkNames(nav)[0]).toBe("승인·확인");
     expect(within(nav).getByRole("link", { name: "관리" })).toHaveAttribute(
       "href",
       "/admin/integrity",
@@ -97,12 +99,11 @@ describe("왼쪽 메뉴", () => {
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    const expected = ["입고", "위치 옮기기", "출고", "승인·확인"];
+    const expected = ["입고", "위치 옮기기", "출고"];
     expect(linkNames(within(nav).getByRole("list", { name: "바로가기" }))).toEqual(expected);
     expect(JSON.parse(localStorage.getItem(`menu.shortcuts.${ME.id}`)!)).toEqual([
       "receipt",
       "issue",
-      "review",
       "transfer",
     ]);
 
