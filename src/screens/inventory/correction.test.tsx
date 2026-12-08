@@ -113,6 +113,13 @@ const server = setupServer(
   http.get("*/api/v1/warehouse/location", () => page([A01, B01])),
   http.get("*/api/v1/equipment", () => page([])),
   http.get("*/api/v1/project/trade-document/:id", () => ok(doc)),
+  http.get("*/api/v1/delivery", ({ request }) =>
+    page(
+      new URL(request.url).searchParams.get("transactionId") === TX
+        ? [{ id: "dl-1", deliveryNo: "DL-001", place: "본관 3층" }]
+        : [],
+    ),
+  ),
   http.post("*/api/v1/*/correction", async ({ request }) => {
     posts.push({ url: new URL(request.url).pathname, body: await request.json() });
     return ok({ reversal: { id: "r" }, correction: { id: NEW_TX } }, 201);
@@ -347,6 +354,7 @@ describe("S-60 창고 출고 정정", () => {
 
     const form = await screen.findByRole("form", { name: "창고 출고 정정" });
     expect(within(form).getByText("SN-001")).toBeInTheDocument();
+    expect(within(form).getByRole("textbox", { name: /납품 장소/ })).toHaveValue("본관 3층");
     await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "날짜 잘못 넣음");
     await ui.click(within(form).getByRole("button", { name: "정정" }));
 
@@ -357,6 +365,7 @@ describe("S-60 창고 출고 정정", () => {
     expect(posts[0]!.body).toMatchObject({
       reason: "날짜 잘못 넣음",
       tradeDocumentId: DOC_ID,
+      place: "본관 3층",
       lines: [{ tradeLineId: TRADE_LINE, locationId: A01.id, quantity: 1, equipmentIds: [E1.id] }],
     });
   });

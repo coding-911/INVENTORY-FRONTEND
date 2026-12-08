@@ -276,6 +276,38 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["deliveryList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deliveryDirect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery/issue": {
         parameters: {
             query?: never;
@@ -334,6 +366,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["receiptCorrect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["deliveryGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deliveryCancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1588,6 +1652,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseDeliveryPageResponse: {
+            code?: string;
+            data?: components["schemas"]["DeliveryPageResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseDeliveryResponse: {
+            code?: string;
+            data?: components["schemas"]["DeliveryResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["EquipmentResponse"];
@@ -2131,6 +2211,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        DeliveryCancelRequest: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
         DeliveryLineResponse: {
             equipment?: components["schemas"]["EquipmentRef"];
             /** Format: uuid */
@@ -2138,13 +2223,25 @@ export interface components {
             /** Format: int32 */
             lineNo?: number;
             product?: components["schemas"]["ProductRef"];
+            purchaseLine?: components["schemas"]["PurchaseLineRef"];
             /** Format: int32 */
             quantity?: number;
             /** Format: int32 */
             returnedQuantity?: number;
             salesLine?: components["schemas"]["SalesLineRef"];
         };
+        DeliveryPageResponse: {
+            items?: components["schemas"]["DeliveryResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            summary?: components["schemas"]["DeliverySummary"];
+            /** Format: int64 */
+            totalCount?: number;
+        };
         DeliveryResponse: {
+            cancelReason?: string;
             customer?: components["schemas"]["PartnerRef"];
             /** Format: date */
             deliveryDate?: string;
@@ -2155,6 +2252,7 @@ export interface components {
             note?: string;
             place?: string;
             project?: components["schemas"]["ProjectRef"];
+            returns?: components["schemas"]["Return"][];
             /** @enum {string} */
             route?: "WAREHOUSE" | "DIRECT";
             salesDocument?: components["schemas"]["SalesDocumentRef"];
@@ -2162,6 +2260,44 @@ export interface components {
             status?: "DRAFT" | "POSTED" | "CANCELLED";
             /** Format: uuid */
             transactionId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        DeliverySummary: {
+            lines?: components["schemas"]["DeliverySummaryLine"][];
+        };
+        DeliverySummaryLine: {
+            /** Format: int32 */
+            closedQuantity?: number;
+            /** Format: int32 */
+            deliveredQuantity?: number;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            remainingQuantity?: number;
+            salesLine?: components["schemas"]["SalesLineRef"];
+        };
+        DirectDeliveryRequest: {
+            /** Format: date */
+            deliveryDate: string;
+            lines: components["schemas"]["DirectLine"][];
+            note?: string;
+            place?: string;
+            /** Format: uuid */
+            salesDocumentId: string;
+        };
+        DirectLine: {
+            /** Format: uuid */
+            purchaseLineId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: uuid */
+            salesLineId: string;
+            serials?: components["schemas"]["DirectSerial"][];
+        };
+        DirectSerial: {
+            serialNo?: string;
         };
         EquipmentEventResponse: {
             /** Format: date */
@@ -2200,7 +2336,7 @@ export interface components {
             lastEventDate?: string;
             note?: string;
             /** @enum {string} */
-            originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY";
+            originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY" | "DIRECT_DELIVERY";
             ownerPartner?: components["schemas"]["PartnerRef"];
             /** @enum {string} */
             ownerType?: "OWN" | "THIRD_PARTY";
@@ -2896,6 +3032,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        PurchaseLineRef: {
+            /** Format: uuid */
+            documentId?: string;
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+        };
         PurchaseSalesComparisonResponse: {
             items?: components["schemas"]["ComparisonItemResponse"][];
         };
@@ -2946,6 +3091,17 @@ export interface components {
             project?: components["schemas"]["ProjectRef"];
             /** Format: int32 */
             quantity?: number;
+        };
+        Return: {
+            /** Format: uuid */
+            deliveryLineId?: string;
+            /** Format: int32 */
+            quantity?: number;
+            reason?: string;
+            /** Format: date */
+            returnDate?: string;
+            /** Format: uuid */
+            transactionId?: string;
         };
         ReversalRequest: {
             lineIds?: string[];
@@ -4012,6 +4168,67 @@ export interface operations {
             };
         };
     };
+    deliveryList: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                salesDocumentId?: string;
+                customerId?: string;
+                route?: "WAREHOUSE" | "DIRECT";
+                status?: ("DRAFT" | "POSTED" | "CANCELLED")[];
+                deliveryDateFrom?: string;
+                deliveryDateTo?: string;
+                transactionId?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeliveryPageResponse"];
+                };
+            };
+        };
+    };
+    deliveryDirect: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeliveryResponse"];
+                };
+            };
+        };
+    };
     issueIssue: {
         parameters: {
             query?: never;
@@ -4120,6 +4337,56 @@ export interface operations {
             };
         };
     };
+    deliveryGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeliveryResponse"];
+                };
+            };
+        };
+    };
+    deliveryCancel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDeliveryResponse"];
+                };
+            };
+        };
+    };
     equipmentList: {
         parameters: {
             query?: {
@@ -4130,7 +4397,7 @@ export interface operations {
                 locationId?: string;
                 projectId?: string;
                 deliveredPartnerId?: string;
-                originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY";
+                originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY" | "DIRECT_DELIVERY";
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

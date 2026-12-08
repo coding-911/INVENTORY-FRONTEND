@@ -237,9 +237,30 @@ export function afterReceipt(queryClient: QueryClient, documentId: string) {
   ]);
 }
 
-/** 창고 출고: 발주 입고와 같다(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세). */
+/** 창고 출고: 발주 입고와 같은 것(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세)에 더해 납품 현황(회차가 생긴다). */
 export function afterIssue(queryClient: QueryClient, documentId: string) {
-  return afterReceipt(queryClient, documentId);
+  return Promise.all([
+    afterReceipt(queryClient, documentId),
+    queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
+  ]);
+}
+
+export const deliveryKeys = {
+  all: ["delivery"] as const,
+  list: (params: object) => ["delivery", "list", params] as const,
+  detail: (id: string) => ["delivery", "detail", id] as const,
+};
+
+/**
+ * 현장 직납·직납 회차 취소: 납품 현황·회차 상세, 거래 문서 전부(매출과 여러 발주 문서의 처리 수량·잔량·상태),
+ * 프로젝트 상세(문서 상태), 장비 목록·상세(납품 완료로 생기거나 입고 취소가 된 장비). 창고 재고는 그대로다(INV-34).
+ */
+export function afterDirectDelivery(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["project"] }),
+    queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
+  ]);
 }
 
 /**
@@ -256,12 +277,13 @@ export function afterUnplannedReceipt(queryClient: QueryClient) {
 
 /**
  * 처리 취소: 재고·처리 이력·장비(되돌린 위치·상태), 원래 묶음 상세(취소된 줄), 거래 문서 전부(처리 수량·잔량·
- * 상태가 되돌아간 문서를 화면이 모른다), 프로젝트 상세(문서 상태).
+ * 상태가 되돌아간 문서를 화면이 모른다), 프로젝트 상세(문서 상태), 납품 현황(출고 취소·정정은 회차를 취소한다).
  */
 export function afterReversal(queryClient: QueryClient) {
   return Promise.all([
     afterStockMove(queryClient),
     queryClient.invalidateQueries({ queryKey: ["project"] }),
+    queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
   ]);
 }
 

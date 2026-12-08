@@ -41,7 +41,8 @@ import {
 } from "./correction";
 import { ISSUE_PATH, TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
 import { PendingDocumentList } from "./PendingDocumentList";
-import { PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { ISSUE_TABS, useDeliveryList } from "../delivery/deliveries";
 
 type IssueResult = components["schemas"]["IssueResponse"];
 
@@ -138,7 +139,8 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   }
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="창고 출고" />
+      <PageHeader title="출고" />
+      <PageTabs label="출고" tabs={ISSUE_TABS} />
       {result ? (
         <IssueDone result={result} onNext={() => setResult(null)} />
       ) : (
@@ -201,6 +203,8 @@ function IssueForDocument({
     [correcting],
   );
   const lines = (document.data?.lines ?? []).filter((line) => issuable(line, prefill));
+  // 정정은 원래 출고의 납품 장소를 채운다(처리 묶음으로 회차를 찾는다).
+  const original = useDeliveryList({ transactionId: correcting?.id, size: 1 }, !!correcting?.id);
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
     queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
@@ -210,7 +214,12 @@ function IssueForDocument({
     })),
   });
 
-  if (document.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
+  if (
+    document.isPending ||
+    products.some((p) => p.isPending) ||
+    (!!correcting && original.isPending)
+  )
+    return <CircularProgress />;
   if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
   const failed = products.find((p) => p.isError);
   if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
@@ -236,6 +245,7 @@ function IssueForDocument({
       onDone={onDone}
       correcting={correcting}
       prefill={prefill}
+      place={original.data?.items?.[0]?.place ?? ""}
     />
   );
 }
@@ -248,6 +258,7 @@ function IssueEntry({
   onDone,
   correcting,
   prefill,
+  place,
 }: {
   document: TradeDocument;
   title: string;
@@ -256,6 +267,7 @@ function IssueEntry({
   onDone: (result: IssueResult) => void;
   correcting?: StockTransaction;
   prefill: Map<string, TradeLinePrefill>;
+  place: string;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -265,7 +277,7 @@ function IssueEntry({
     resolver: zodResolver(issueSchema),
     defaultValues: {
       businessDate: correcting?.businessDate ?? today(),
-      place: "",
+      place,
       referenceNo: correcting?.referenceNo ?? "",
       note: correcting?.note ?? "",
       lines: lines.map((line) => {
@@ -374,7 +386,7 @@ function IssueEntry({
           error={!!form.formState.errors.place}
           helperText={
             form.formState.errors.place?.message ??
-            (correcting ? "정정하면 납품 회차가 새로 생깁니다. 장소를 다시 넣어 주세요" : undefined)
+            (correcting ? "정정하면 원래 납품 회차는 취소되고 새로 생깁니다" : undefined)
           }
         />
         <TextField

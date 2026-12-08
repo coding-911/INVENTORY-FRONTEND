@@ -22,6 +22,7 @@ import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
+import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { ISSUE_PATH, RECEIPT_PATH } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -85,6 +86,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     !deleted &&
     document.status === "CONFIRMED" &&
     lines.some((line) => line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0);
+  const directWork =
+    !deleted &&
+    document.status === "CONFIRMED" &&
+    document.tradeType === "SALES" &&
+    lines.some((line) => line.route === "DIRECT" && (line.remainingQuantity ?? 0) > 0);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -121,6 +127,18 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     입고
                   </Button>
                 )}
+              </Can>
+            )}
+            {directWork && (
+              <Can need="STOCK_OPERATE">
+                <Button
+                  variant={stockWork ? "outlined" : "contained"}
+                  component={Link}
+                  to={`${DIRECT_DELIVERY_PATH}?documentId=${document.id}`}
+                  aria-label={`${title} 현장 직납`}
+                >
+                  현장 직납
+                </Button>
               </Can>
             )}
             {!deleted && (
@@ -173,6 +191,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           <Link to={comparisonPath(document.project?.id ?? "")}>매입·매출 비교</Link>
         </DetailItem>
         <DetailItem label="거래처">{document.partner?.partnerName}</DetailItem>
+        {document.tradeType === "SALES" && document.status !== "DRAFT" && (
+          <DetailItem label="납품">
+            <Link to={`${DELIVERIES_PATH}?salesDocumentId=${document.id}`}>납품 현황</Link>
+          </DetailItem>
+        )}
         <DetailItem label="문서번호">{document.documentNo}</DetailItem>
         <DetailItem label="문서일">{document.documentDate}</DetailItem>
         {copied && (

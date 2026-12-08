@@ -22,6 +22,8 @@ const EVENT_LABELS: Record<string, string> = {
   SERIAL_CORRECTED: "시리얼 수정",
   NOTE_CHANGED: "메모 수정",
   PRE_CUTOVER_DELIVERY: "기준일 전 납품 등록",
+  DIRECT_DELIVERY: "현장 직납",
+  DIRECT_DELIVERY_CANCELLED: "직납 취소",
 };
 
 export function eventLabel(eventType: string | undefined): string {

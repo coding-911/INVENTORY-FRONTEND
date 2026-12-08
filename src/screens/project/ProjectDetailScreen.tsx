@@ -25,6 +25,7 @@ import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
+import { DELIVERIES_PATH } from "../delivery/deliveries";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
@@ -226,6 +227,15 @@ function DocumentsSection({ project }: { project: Project }) {
         >
           매입·매출 비교
         </Button>
+        {!project.isStock && (
+          <Button
+            component={Link}
+            to={`${DELIVERIES_PATH}?projectId=${project.id}`}
+            aria-label={`${project.projectName} 납품 현황`}
+          >
+            납품 현황
+          </Button>
+        )}
         <Can need="DOCUMENT_MANAGE">
           {project.status === "ACTIVE" && (
             <Button

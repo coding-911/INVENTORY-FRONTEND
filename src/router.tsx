@@ -20,6 +20,10 @@ import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
 import { CURRENCIES_PATH } from "./screens/cost/currencies";
 import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
+import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "./screens/delivery/deliveries";
+import { DeliveryDetailScreen } from "./screens/delivery/DeliveryDetailScreen";
+import { DeliveryListScreen } from "./screens/delivery/DeliveryListScreen";
+import { DirectDeliveryScreen } from "./screens/delivery/DirectDeliveryScreen";
 import { PartnerCreateScreen } from "./screens/partner/PartnerCreateScreen";
 import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
 import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
@@ -204,6 +208,18 @@ export const routes: RouteObject[] = [
           </Can>
         ),
       },
+      {
+        id: "S-61",
+        path: DIRECT_DELIVERY_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <DirectDeliveryScreen />
+          </Can>
+        ),
+      },
+      // 모두 들어온다. 직납 취소는 STOCK_OPERATE가 있을 때만 보인다.
+      { id: "S-62", path: DELIVERIES_PATH, element: <DeliveryListScreen /> },
+      { id: "S-62-detail", path: `${DELIVERIES_PATH}/:id`, element: <DeliveryDetailScreen /> },
       { id: "S-45", path: EQUIPMENT_PATH, element: <EquipmentListScreen /> },
       { id: "S-46", path: `${EQUIPMENT_PATH}/:id`, element: <EquipmentDetailScreen /> },
       { id: "S-48", path: TRANSACTIONS_PATH, element: <TransactionListScreen /> },

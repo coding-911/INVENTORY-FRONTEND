@@ -1,0 +1,300 @@
+import {
+  Alert,
+  Box,
+  Button,
+  DialogContentText,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useParams } from "react-router";
+import { api } from "../../api/client";
+import { ApiError, unwrap } from "../../api/errors";
+import { afterDirectDelivery, deliveryKeys } from "../../api/invalidation";
+import { Can } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
+import { useIdempotencyKey } from "../common/work";
+import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { TRANSACTIONS_PATH } from "../inventory/inventory";
+import { projectLabel, PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import {
+  DELIVERIES_PATH,
+  deliveryRouteLabel,
+  deliveryStatusLabel,
+  deliveryStatusTone,
+  useDelivery,
+  type Delivery,
+} from "./deliveries";
+
+/**
+ * S-62 납품 회차 상세. 회차의 경로·날짜·장소와 품목(직납은 공급사 발주 품목), 반품 기록을 본다. 창고 출고 회차는
+ * 처리 묶음(S-49)에서 취소·정정하고, 현장 직납 회차는 여기서 취소한다(STOCK_OPERATE, 사유 필수).
+ */
+export function DeliveryDetailScreen() {
+  const { id = "" } = useParams();
+  const delivery = useDelivery(id);
+  const [cancelling, setCancelling] = useState(false);
+  const back = { to: DELIVERIES_PATH, label: "납품 현황" };
+
+  return (
+    <QueryState query={delivery} notFound="없는 납품 회차입니다." back={back}>
+      {(d) => (
+        <Box sx={{ maxWidth: 1100 }}>
+          <PageHeader
+            back={back}
+            title={`납품 ${d.deliveryNo ?? ""}`}
+            status={
+              <StatusChip
+                label={deliveryStatusLabel(d.status)}
+                tone={deliveryStatusTone(d.status)}
+              />
+            }
+            actions={
+              <>
+                {d.transactionId && (
+                  <Button component={Link} to={`${TRANSACTIONS_PATH}/${d.transactionId}`}>
+                    처리 보기
+                  </Button>
+                )}
+                {d.route === "DIRECT" && d.status === "POSTED" && (
+                  <Can need="STOCK_OPERATE">
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      onClick={() => setCancelling(true)}
+                      aria-label={`납품 ${d.deliveryNo} 직납 취소`}
+                    >
+                      직납 취소
+                    </Button>
+                  </Can>
+                )}
+              </>
+            }
+          />
+          {d.route === "WAREHOUSE" && d.status === "POSTED" && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              창고 출고 회차는 처리 보기에서 취소하거나 정정합니다.
+            </Typography>
+          )}
+          <DetailList label="납품 정보">
+            <DetailItem label="경로">{deliveryRouteLabel(d.route)}</DetailItem>
+            <DetailItem label="납품일">{d.deliveryDate}</DetailItem>
+            <DetailItem label="프로젝트">
+              <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
+            </DetailItem>
+            <DetailItem label="매출 문서">
+              {d.salesDocument && (
+                <Link to={`${TRADE_DOCUMENTS_PATH}/${d.salesDocument.id}`}>
+                  {d.salesDocument.documentNo ?? "(번호 없음)"}
+                </Link>
+              )}
+            </DetailItem>
+            <DetailItem label="고객사">{d.customer?.partnerName}</DetailItem>
+            <DetailItem label="납품 장소">{d.place}</DetailItem>
+            {d.note && (
+              <DetailItem label="메모" wide>
+                <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+                  {d.note}
+                </Box>
+              </DetailItem>
+            )}
+            {d.cancelReason && (
+              <DetailItem label="취소 사유" wide>
+                {d.cancelReason}
+              </DetailItem>
+            )}
+          </DetailList>
+          <DeliveryLines delivery={d} />
+          {(d.returns?.length ?? 0) > 0 && <DeliveryReturns delivery={d} />}
+          <CancelDialog delivery={d} open={cancelling} onClose={() => setCancelling(false)} />
+        </Box>
+      )}
+    </QueryState>
+  );
+}
+
+function DeliveryLines({ delivery }: { delivery: Delivery }) {
+  const direct = delivery.route === "DIRECT";
+  return (
+    <>
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        품목
+      </Typography>
+      <TableContainer sx={{ mb: 3 }}>
+        <Table size="small" aria-label="납품 품목" sx={{ whiteSpace: "nowrap" }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>번호</TableCell>
+              <TableCell>매출 품목</TableCell>
+              <TableCell>Item Code</TableCell>
+              <TableCell>제품명</TableCell>
+              <TableCell>장비</TableCell>
+              {direct && <TableCell>발주 품목</TableCell>}
+              <TableCell align="right">수량</TableCell>
+              <TableCell align="right">반품</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {delivery.lines?.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell>{l.lineNo}</TableCell>
+                <TableCell>{l.salesLine?.lineNo}번</TableCell>
+                <TableCell>{l.product?.itemCode}</TableCell>
+                <TableCell>{l.product?.productName}</TableCell>
+                <TableCell>
+                  {l.equipment && (
+                    <Link to={`${EQUIPMENT_PATH}/${l.equipment.id}`}>
+                      {l.equipment.serialNo ?? "미확인"}
+                    </Link>
+                  )}
+                </TableCell>
+                {direct && (
+                  <TableCell>
+                    {l.purchaseLine && (
+                      <Link to={`${TRADE_DOCUMENTS_PATH}/${l.purchaseLine.documentId}`}>
+                        {l.purchaseLine.documentNo ?? "(번호 없음)"} · {l.purchaseLine.lineNo}번
+                      </Link>
+                    )}
+                  </TableCell>
+                )}
+                <TableCell align="right">{l.quantity}</TableCell>
+                <TableCell align="right">{l.returnedQuantity || ""}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
+  );
+}
+
+function DeliveryReturns({ delivery }: { delivery: Delivery }) {
+  const lineNo = new Map(delivery.lines?.map((l) => [l.id, l.lineNo]));
+  return (
+    <>
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        반품
+      </Typography>
+      <TableContainer>
+        <Table size="small" aria-label="반품 기록" sx={{ whiteSpace: "nowrap" }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>반품일</TableCell>
+              <TableCell>품목</TableCell>
+              <TableCell align="right">수량</TableCell>
+              <TableCell>사유</TableCell>
+              <TableCell>처리</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {delivery.returns?.map((r, i) => (
+              <TableRow key={`${r.transactionId}-${r.deliveryLineId}-${i}`}>
+                <TableCell>{r.returnDate}</TableCell>
+                <TableCell>{lineNo.get(r.deliveryLineId)}번</TableCell>
+                <TableCell align="right">{r.quantity}</TableCell>
+                <TableCell>{r.reason}</TableCell>
+                <TableCell>
+                  {r.transactionId && (
+                    <Link to={`${TRANSACTIONS_PATH}/${r.transactionId}`}>처리 보기</Link>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
+  );
+}
+
+/** 직납 회차 취소(STOCK_OPERATE, 중복 요청 키, version). 처리 수량이 돌아가고 장비는 입고 취소가 된다. */
+function CancelDialog({
+  delivery,
+  open,
+  onClose,
+}: {
+  delivery: Delivery;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const idempotency = useIdempotencyKey();
+  const cancel = useMutation({
+    mutationFn: async (reason: string) =>
+      unwrap(
+        await api.POST("/api/v1/delivery/{id}/cancel", {
+          params: { path: { id: delivery.id! }, header: { "Idempotency-Key": idempotency.key } },
+          body: { reason, version: delivery.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      idempotency.renew();
+      await afterDirectDelivery(queryClient);
+      onClose();
+    },
+    onError: idempotency.afterError,
+  });
+  const serials = delivery.lines?.some((l) => l.equipment);
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title={`납품 ${delivery.deliveryNo} 직납 취소`}
+      confirmLabel="직납 취소"
+      destructive
+      reason={{ label: "취소 사유", required: true }}
+      pending={cancel.isPending}
+      error={
+        cancel.error instanceof ApiError && cancelHint(cancel.error) ? undefined : cancel.error
+      }
+      onConfirm={(reason) => cancel.mutate(reason.trim())}
+      onClose={() => {
+        cancel.reset();
+        onClose();
+      }}
+      onReload={() => {
+        cancel.reset();
+        void queryClient.invalidateQueries({ queryKey: deliveryKeys.detail(delivery.id!) });
+      }}
+    >
+      <DialogContentText>
+        매출·발주 품목의 처리 수량을 되돌립니다.
+        {serials &&
+          " 이 회차로 생긴 장비는 입고 취소가 되어, 같은 시리얼로 다시 직납할 수 있습니다."}{" "}
+        날짜 규칙은 원래 납품일({delivery.deliveryDate})로 봅니다. 취소는 되돌릴 수 없습니다.
+      </DialogContentText>
+      {cancel.error instanceof ApiError && cancelHint(cancel.error) && (
+        <Alert severity="error" sx={{ mt: 2 }}>
+          {cancelHint(cancel.error)}
+        </Alert>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+/** 직납 회차 취소를 막은 이유(REVERSAL_NOT_ALLOWED의 details.reason, API "직납 회차 취소"). */
+function cancelHint(error: ApiError): string | undefined {
+  if (error.code !== "REVERSAL_NOT_ALLOWED") return undefined;
+  const reason = (error.details as { reason?: string } | undefined)?.reason;
+  switch (reason) {
+    case "ALREADY_REVERSED":
+      return "이미 취소된 회차입니다. 다른 사람이 먼저 취소했을 수 있습니다.";
+    case "RETURNED":
+      return "반품을 받은 품목이 있어 취소할 수 없습니다.";
+    case "EQUIPMENT_CHANGED":
+      return "납품 뒤 상태가 바뀐 장비가 있어 취소할 수 없습니다. 장비 이력을 확인해 주세요.";
+    case "NOT_DIRECT":
+      return "창고 출고 회차는 처리 보기에서 취소합니다.";
+    default:
+      return undefined;
+  }
+}
