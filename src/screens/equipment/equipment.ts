@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { equipmentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { pageOf } from "../common/lists";
+import type { Tone } from "../common/DetailList";
 import { transactionTypeLabel } from "../inventory/inventory";
 
 export type Equipment = components["schemas"]["EquipmentResponse"];
@@ -54,6 +55,27 @@ export const EQUIPMENT_STATUSES = Object.entries(STATUS_LABELS).map(([value, lab
 
 export function equipmentStatusLabel(value: string | undefined): string {
   return STATUS_LABELS[value as EquipmentStatus] ?? value ?? "";
+}
+
+const STATUS_TONES: Record<EquipmentStatus, Tone> = {
+  IN_STOCK: "positive",
+  INSPECTION: "active",
+  DEFECTIVE: "negative",
+  IN_REPAIR: "warning",
+  ISSUED: "active",
+  DELIVERED: "positive",
+  TEMP_INSTALLED: "active",
+  LOANED_OUT: "active",
+  LOST: "negative",
+  REPLACED: "neutral",
+  DISPOSED: "neutral",
+  RETURNED_TO_SUPPLIER: "neutral",
+  TRANSFERRED_OUT: "neutral",
+  RECEIPT_CANCELLED: "neutral",
+};
+
+export function equipmentStatusTone(value: string | undefined): Tone {
+  return STATUS_TONES[value as EquipmentStatus] ?? "neutral";
 }
 
 /** 재고 상태 → 그 상태 재고에 있는 장비의 상태. */

@@ -171,7 +171,7 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
             />
           ))}
           <Button sx={{ alignSelf: "flex-start" }} onClick={() => scopes.append(EMPTY_SCOPE)}>
-            범위 줄 더하기
+            범위 줄 추가
           </Button>
           <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
             <TextField

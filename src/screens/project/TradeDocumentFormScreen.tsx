@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -24,10 +25,12 @@ import { today, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
+import { PageHeader } from "../common/PageHeader";
 import {
   documentStatusLabel,
   preferredRole,
   processedOf,
+  PROJECTS_PATH,
   ROUTES,
   TRADE_DOCUMENTS_PATH,
   TRADE_TYPES,
@@ -102,7 +105,10 @@ const EMPTY_LINE: LineForm = {
   otherProcessed: 0,
 };
 
-/** S-33 거래 문서 등록. ?projectId=로 프로젝트를, ?tradeType=으로 구분을 미리 고를 수 있다. */
+/**
+ * S-33 거래 문서 등록. ?projectId=로 프로젝트를, ?tradeType=으로 구분을 미리 고를 수 있다. 프로젝트에서
+ * 왔으면 뒤로 가기는 그 프로젝트 상세(S-31)다.
+ */
 export function TradeDocumentCreateScreen() {
   const [search] = useSearchParams();
   const projectId = search.get("projectId") ?? "";
@@ -122,7 +128,11 @@ export function TradeDocumentCreateScreen() {
     note: "",
     lines: [EMPTY_LINE],
   };
-  return <DocumentFormBody initial={initial} />;
+  const back =
+    projectId && project.data
+      ? { to: `${PROJECTS_PATH}/${projectId}`, label: "프로젝트 상세" }
+      : undefined;
+  return <DocumentFormBody initial={initial} back={back} />;
 }
 
 /** S-33 거래 문서 수정. 상태별로 고칠 수 있는 것이 다르다(원장 규칙 11절). */
@@ -194,9 +204,11 @@ const SERVER_FIELDS: Record<string, keyof DocumentForm> = {
 function DocumentFormBody({
   initial,
   document,
+  back,
 }: {
   initial: DocumentForm;
   document?: TradeDocument;
+  back?: { to: string; label: string };
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -210,6 +222,13 @@ function DocumentFormBody({
   const tradeType = useWatch({ control: form.control, name: "tradeType" });
   const status = document?.status;
   const editing = !!document;
+  // 등록할 때 매출 문서의 거래처는 거의 늘 프로젝트 고객사라, 비어 있으면 미리 넣는다. 바꿀 수 있다.
+  const chosenProject = useWatch({ control: form.control, name: "project" });
+  const customer = useProject(editing ? "" : (chosenProject?.id ?? "")).data?.customer;
+  useEffect(() => {
+    if (editing || tradeType !== "SALES" || !customer?.id || form.getValues("partner")) return;
+    form.setValue("partner", { id: customer.id, partnerName: customer.partnerName });
+  }, [editing, tradeType, customer?.id, customer?.partnerName, form]);
   const hasProcessing = initial.lines.some((line) => line.processed > 0);
   // 완료 문서는 메모만 고친다. 확정 문서의 거래처·프로젝트는 RECORD_CORRECT가 있고 처리가 없을 때만.
   const noteOnly = status === "COMPLETED";
@@ -258,16 +277,14 @@ function DocumentFormBody({
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <Button
-        component={Link}
-        to={editing ? `${TRADE_DOCUMENTS_PATH}/${document.id}` : TRADE_DOCUMENTS_PATH}
-        sx={{ mb: 1 }}
-      >
-        {editing ? "← 문서 상세" : "← 거래 문서 목록"}
-      </Button>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        {title}
-      </Typography>
+      <PageHeader
+        back={
+          editing
+            ? { to: `${TRADE_DOCUMENTS_PATH}/${document.id}`, label: "문서 상세" }
+            : (back ?? { to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" })
+        }
+        title={title}
+      />
       <Stack
         component="form"
         noValidate
@@ -370,7 +387,7 @@ function DocumentFormBody({
         )}
         {!noteOnly && (
           <Box>
-            <Button onClick={() => lines.append(EMPTY_LINE)}>품목 더하기</Button>
+            <Button onClick={() => lines.append(EMPTY_LINE)}>품목 추가</Button>
           </Box>
         )}
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />

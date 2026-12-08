@@ -78,7 +78,7 @@ test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리�
   // 매출 삭제 → S-96에서 되살리기.
   await page.goto(soUrl);
   await page.getByRole("button", { name: `${soTitle} 삭제` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "지우기" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   // 지우면 S-32 목록으로 가고, 목록에서 삭제된 문서로 들어간다(B9).
   await page.getByRole("main").getByRole("link", { name: "삭제된 문서" }).click();
   await page.getByRole("button", { name: `${soTitle} 되살리기` }).click();

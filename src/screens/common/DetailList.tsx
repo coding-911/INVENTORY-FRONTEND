@@ -1,0 +1,66 @@
+import { Box, Chip, Typography } from "@mui/material";
+import type { ReactNode } from "react";
+
+/**
+ * 상세 정보 격자 (docs/screens/components.md). 칸마다 작은 이름 아래 값. 화면 폭에 따라 열 수가 바뀐다.
+ * 금액 권한이 없으면 그 칸을 넣지 않는다(값이 비어 "—"인 것과 다르다).
+ */
+export function DetailList({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <Box
+      component="dl"
+      aria-label={label}
+      sx={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+        columnGap: 3,
+        rowGap: 2,
+        m: 0,
+        mb: 3,
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
+/** 상세 칸 하나. 값이 없으면 "—". wide는 사유·메모처럼 긴 값을 한 줄 전체로 둔다. */
+export function DetailItem({
+  label,
+  children,
+  wide = false,
+}: {
+  label: string;
+  children?: ReactNode;
+  wide?: boolean;
+}) {
+  const empty = children === undefined || children === null || children === "";
+  return (
+    <Box sx={{ minWidth: 0, gridColumn: wide ? "1 / -1" : undefined }}>
+      <Typography component="dt" variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography component="dd" sx={{ m: 0, overflowWrap: "anywhere" }}>
+        {empty ? "—" : children}
+      </Typography>
+    </Box>
+  );
+}
+
+/**
+ * 상태 칩의 다섯 가지 뜻. 상태 → 뜻 표는 모듈마다 한 곳에 둬서 같은 상태는 어느 화면에서나 같은 색이 된다.
+ * positive 정상·완료 / active 진행 중·대기 / warning 주의 / negative 취소·불량·막힘 / neutral 끝·사용 안 함.
+ */
+export type Tone = "positive" | "active" | "warning" | "negative" | "neutral";
+
+const TONE_COLOR = {
+  positive: "success",
+  active: "info",
+  warning: "warning",
+  negative: "error",
+  neutral: "default",
+} as const;
+
+export function StatusChip({ label, tone }: { label: string; tone: Tone }) {
+  return <Chip size="small" label={label} color={TONE_COLOR[tone]} />;
+}

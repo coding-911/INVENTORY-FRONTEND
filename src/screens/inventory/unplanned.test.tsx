@@ -192,6 +192,7 @@ describe("S-42 발주 없이 입고", () => {
     const search = urls.find((u) => u.pathname === "/api/v1/project/trade-document")!;
     expect(search.searchParams.has("status")).toBe(false);
     expect(search.searchParams.has("hasRemaining")).toBe(false);
+    expect(search.searchParams.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]);
     // 자사 창고 위치만 고른다.
     expect(
       urls
@@ -199,12 +200,13 @@ describe("S-42 발주 없이 입고", () => {
         .searchParams.getAll("locationType"),
     ).toEqual(["INTERNAL"]);
 
-    expect(await screen.findByText("거래처: 버티브")).toBeInTheDocument();
-    expect(screen.getByText("거래명세서 번호: TS-9")).toBeInTheDocument();
+    const info = await screen.findByLabelText("처리 정보");
+    expect(within(info).getByText("버티브")).toBeInTheDocument();
+    expect(within(info).getByText("TS-9")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "관련 발주 보기" })).toHaveAttribute(
       "href",
       `/trade-documents/${PO.id}`,
     );
-    expect(screen.getByText("사유: 다른 물건이 옴(오배송) — 다른 모델 도착")).toBeInTheDocument();
+    expect(within(info).getByText("다른 물건이 옴(오배송) — 다른 모델 도착")).toBeInTheDocument();
   });
 });

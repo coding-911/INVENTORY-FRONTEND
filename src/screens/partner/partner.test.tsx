@@ -131,7 +131,7 @@ describe("S-26 거래처 목록", () => {
     expect(within(row).getByText("123-45-67890")).toBeInTheDocument();
     expect(within(row).getByText("고객사")).toBeInTheDocument();
     expect(within(row).getByText("김담당 · 010-1111-2222")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "거래처" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "거래처" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "거래처 등록" })).not.toBeInTheDocument();
   });
 
@@ -334,9 +334,7 @@ describe("S-27 거래처 상세", () => {
     open(`/partners/${P1}`);
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "한빛전자 삭제" }));
-    await ui.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "지우기" }),
-    );
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
     expect(
       await screen.findByText("이력이 있는 거래처는 삭제할 수 없습니다. 사용 중지해 주세요"),
     ).toBeInTheDocument();
@@ -349,9 +347,7 @@ describe("S-27 거래처 상세", () => {
     const router = open(`/partners/${P1}`);
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "한빛전자 삭제" }));
-    await ui.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "지우기" }),
-    );
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/partners"));
   });
 
@@ -393,9 +389,7 @@ describe("S-27 거래처 상세", () => {
     open(`/partners/${P1}`);
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "김담당 삭제" }));
-    await ui.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "지우기" }),
-    );
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(lastBody).toEqual({ version: 0 }));
   });
 });

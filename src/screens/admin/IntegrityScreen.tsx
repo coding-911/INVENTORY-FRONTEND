@@ -1,3 +1,4 @@
+import { ADMIN_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -9,19 +10,22 @@ import {
   LinearProgress,
   MenuItem,
   Select,
-  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { WorkError } from "../common/work";
 import {
   CHECK_CODES,
@@ -32,6 +36,8 @@ import {
   useIntegrityRun,
 } from "./integrity";
 import { targetPath } from "./reviews";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 
 const COLUMNS = ["점검", "대상", "내용", "처음 발견", "마지막 발견", "해결"];
 
@@ -58,16 +64,10 @@ export function IntegrityScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        정합성 점검
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}
-        role="search"
-      >
-        <FormControl size="small" sx={{ minWidth: 120 }}>
+      <PageHeader title="정합성 점검" />
+      <HubTabs hub={ADMIN_HUB} />
+      <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
+        <FormControl sx={{ minWidth: 120 }}>
           <InputLabel id="integrity-check-filter">점검</InputLabel>
           <Select
             labelId="integrity-check-filter"
@@ -95,7 +95,7 @@ export function IntegrityScreen() {
         <Button variant="outlined" onClick={() => run.mutate()} disabled={run.isPending}>
           지금 실행
         </Button>
-      </Stack>
+      </FilterBar>
       {run.isSuccess && (
         <Alert severity="info" sx={{ mb: 2 }}>
           {runSummary(run.data)}
@@ -104,8 +104,9 @@ export function IntegrityScreen() {
       {run.isError && <WorkError error={run.error} />}
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
-        <Table size="small" aria-label="정합성 점검 결과">
+        <Table aria-label="정합성 점검 결과">
           <TableHead>
             <TableRow>
               {COLUMNS.map((c) => (
@@ -146,15 +147,11 @@ export function IntegrityScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
+        page={query.page ?? 1}
+        size={query.size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => update(changes, !!changes.page)}
       />
     </Box>
   );

@@ -1,41 +1,42 @@
-import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
+import {
+  AppBar,
+  Box,
+  Button,
+  CircularProgress,
+  Drawer,
+  IconButton,
+  ListSubheader,
+  Menu,
+  MenuItem as MuiMenuItem,
+  Toolbar,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { Can } from "../../auth/can";
 import { signedOut, useMe } from "../../auth/me";
-import { INTEGRITY_PATH } from "../admin/integrity";
 import { NotificationMenu } from "../admin/NotificationMenu";
-import { REVIEWS_PATH } from "../admin/reviews";
-import { ALLOCATIONS_PATH } from "../allocation/allocations";
-import { CURRENCIES_PATH } from "../cost/currencies";
-import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
-import { CLOSING_PATH } from "../inventory/closing";
-import { OPENING_PATH, STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
-import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
-import { CATEGORIES_PATH } from "../product/categories";
-import { PARTNERS_PATH } from "../partner/partners";
-import { PRODUCTS_PATH } from "../product/products";
-import { DELETED_DOCUMENTS_PATH, PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
-import { ROLES_PATH } from "../user/roles";
-import { USERS_PATH } from "../user/users";
-import { WAREHOUSES_PATH } from "../warehouse/warehouses";
+import { AccountIcon, MenuIcon } from "./icons";
 import { PASSWORD_PATH } from "./paths";
+import { SideMenu } from "./SideMenu";
 
-/** 로그인한 뒤의 화면 틀. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. */
+const MENU_WIDTH = 232;
+
+/**
+ * 로그인한 뒤의 화면 틀: 위 막대(재고관리·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
+ * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다.
+ */
 export function AppLayout() {
   const me = useMe();
   const location = useLocation();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const logout = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/v1/user/logout")),
-    onSettled: () => {
-      signedOut(queryClient);
-      void navigate("/login", { replace: true });
-    },
-  });
+  const theme = useTheme();
+  // matchMedia가 없는 화면 테스트(jsdom)에서는 넓은 화면으로 본다.
+  const wide = useMediaQuery(theme.breakpoints.up("md"), { defaultMatches: true, noSsr: true });
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (me.isPending) {
     return <CircularProgress sx={{ m: 4 }} />;
@@ -50,93 +51,149 @@ export function AppLayout() {
     return <Navigate to={PASSWORD_PATH} replace />;
   }
 
+  const nav = (
+    <SideMenu
+      key={me.data.id}
+      userId={me.data.id ?? ""}
+      permissions={me.data.permissions ?? []}
+      pathname={location.pathname}
+      onNavigate={() => setMenuOpen(false)}
+    />
+  );
+
   return (
-    <>
-      <AppBar position="static">
-        <Toolbar sx={{ gap: 1 }}>
-          <Typography component={Link} to="/" sx={{ flexGrow: 1, color: "inherit" }}>
+    <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <Box
+        component="a"
+        href="#main"
+        sx={{
+          position: "absolute",
+          left: -9999,
+          zIndex: (t) => t.zIndex.tooltip,
+          "&:focus": { left: 8, top: 8, p: 1, bgcolor: "background.paper" },
+        }}
+      >
+        본문으로 건너뛰기
+      </Box>
+      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+        <Toolbar variant="dense" sx={{ gap: 1 }}>
+          {!wide && (
+            <IconButton
+              color="inherit"
+              edge="start"
+              aria-label="메뉴 열기"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <MenuIcon />
+            </IconButton>
+          )}
+          <Typography
+            component={Link}
+            to="/"
+            sx={{ flexGrow: 1, color: "inherit", textDecoration: "none", fontWeight: 600 }}
+          >
             재고관리
           </Typography>
-          <Button color="inherit" component={Link} to={PROJECTS_PATH}>
-            프로젝트
-          </Button>
-          <Button color="inherit" component={Link} to={TRADE_DOCUMENTS_PATH}>
-            거래 문서
-          </Button>
-          <Button color="inherit" component={Link} to={ALLOCATIONS_PATH}>
-            배정
-          </Button>
-          <Button color="inherit" component={Link} to={STOCK_PATH}>
-            재고
-          </Button>
-          <Button color="inherit" component={Link} to={TRANSACTIONS_PATH}>
-            처리 이력
-          </Button>
-          <Button color="inherit" component={Link} to={STOCK_COUNTS_PATH}>
-            실사
-          </Button>
-          <Button color="inherit" component={Link} to={EQUIPMENT_PATH}>
-            장비
-          </Button>
-          <Button color="inherit" component={Link} to={PRODUCTS_PATH}>
-            제품
-          </Button>
-          <Button color="inherit" component={Link} to={PARTNERS_PATH}>
-            거래처
-          </Button>
-          <Button color="inherit" component={Link} to={WAREHOUSES_PATH}>
-            창고·위치
-          </Button>
-          <Button color="inherit" component={Link} to={CLOSING_PATH}>
-            월 마감
-          </Button>
-          <Can need="AUDIT_VIEW">
-            <Button color="inherit" component={Link} to={INTEGRITY_PATH}>
-              정합성 점검
-            </Button>
-          </Can>
-          <Can need="STOCK_ADJUST">
-            <Button color="inherit" component={Link} to={OPENING_PATH}>
-              초기 재고
-            </Button>
-            <Button color="inherit" component={Link} to={PRE_CUTOVER_PATH}>
-              기준일 전 납품 장비
-            </Button>
-          </Can>
-          <Can need="USER_MANAGE">
-            <Button color="inherit" component={Link} to={USERS_PATH}>
-              사용자 관리
-            </Button>
-            <Button color="inherit" component={Link} to={ROLES_PATH}>
-              역할 관리
-            </Button>
-          </Can>
-          <Can need="MASTER_MANAGE">
-            <Button color="inherit" component={Link} to={CATEGORIES_PATH}>
-              품목군 관리
-            </Button>
-            <Button color="inherit" component={Link} to={CURRENCIES_PATH}>
-              통화 관리
-            </Button>
-          </Can>
-          <Button color="inherit" component={Link} to={DELETED_DOCUMENTS_PATH}>
-            삭제된 문서
-          </Button>
-          <Button color="inherit" component={Link} to={REVIEWS_PATH}>
-            승인·확인
-          </Button>
           <NotificationMenu />
-          <Button color="inherit" component={Link} to={PASSWORD_PATH}>
-            {me.data.name}
-          </Button>
-          <Button color="inherit" onClick={() => logout.mutate()} disabled={logout.isPending}>
-            로그아웃
-          </Button>
+          <UserMenu name={me.data.name ?? ""} loginId={me.data.loginId ?? ""} />
         </Toolbar>
       </AppBar>
-      <Box component="main" sx={{ p: 3 }}>
+      <Box component="nav" aria-label="주 메뉴" sx={{ width: { md: MENU_WIDTH }, flexShrink: 0 }}>
+        {wide ? (
+          <Drawer
+            variant="permanent"
+            slotProps={{ paper: { sx: { width: MENU_WIDTH } } }}
+            sx={{ "& .MuiDrawer-paper": { boxSizing: "border-box" } }}
+          >
+            <Toolbar variant="dense" />
+            {nav}
+          </Drawer>
+        ) : (
+          <Drawer
+            variant="temporary"
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            slotProps={{ paper: { sx: { width: MENU_WIDTH } } }}
+          >
+            {/* 위 막대가 메뉴 위에 있어 그 높이만큼 비운다. */}
+            <Toolbar variant="dense" />
+            {nav}
+          </Drawer>
+        )}
+      </Box>
+      <Box component="main" id="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
+        <Toolbar variant="dense" />
         <Outlet />
       </Box>
+    </Box>
+  );
+}
+
+/**
+ * 내 계정 메뉴: 사람 아이콘 + 내 이름(누구로 로그인했는지 보이게). 열면 이름·로그인 ID, 비밀번호 변경(S-02)·로그아웃.
+ */
+function UserMenu({ name, loginId }: { name: string; loginId: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const logout = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/v1/user/logout")),
+    onSettled: () => {
+      signedOut(queryClient);
+      void navigate("/login", { replace: true });
+    },
+  });
+
+  return (
+    <>
+      <Button
+        color="inherit"
+        startIcon={<AccountIcon />}
+        aria-label={`내 계정 ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        onClick={(e) => setAnchor(e.currentTarget)}
+      >
+        {name}
+      </Button>
+      <Menu
+        anchorEl={anchor}
+        open={!!anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {/* 고를 수 없는 머리. ListSubheader는 메뉴의 첫 초점·키보드 이동에서 빠진다. */}
+        <ListSubheader
+          sx={{
+            position: "static",
+            lineHeight: 1.5,
+            pt: 0.5,
+            pb: 1,
+            mb: 1,
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
+        >
+          <Typography variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>
+            {name}
+          </Typography>
+          <Typography variant="caption">{loginId}</Typography>
+        </ListSubheader>
+        <MuiMenuItem component={Link} to={PASSWORD_PATH} onClick={() => setAnchor(null)}>
+          비밀번호 변경
+        </MuiMenuItem>
+        <MuiMenuItem
+          disabled={logout.isPending}
+          onClick={() => {
+            setAnchor(null);
+            logout.mutate();
+          }}
+        >
+          로그아웃
+        </MuiMenuItem>
+      </Menu>
     </>
   );
 }

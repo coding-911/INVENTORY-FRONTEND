@@ -241,7 +241,9 @@ describe("S-50 배정 상세", () => {
     expect(
       within(history).getByRole("link", { name: `${P2.projectCode} ${P2.projectName}` }),
     ).toHaveAttribute("href", `/allocations/${A2_ID}`);
-    expect(screen.getByText("남은 수량 3")).toBeInTheDocument();
+    expect(screen.getByText("남은 수량", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "3",
+    );
     expect(screen.queryByRole("button", { name: /배정 해제/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /배정 옮기기/ })).not.toBeInTheDocument();
   });

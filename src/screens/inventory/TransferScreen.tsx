@@ -11,7 +11,6 @@ import {
   Select,
   Stack,
   TextField,
-  Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
@@ -34,6 +33,7 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { PageHeader } from "../common/PageHeader";
 
 // 자사 창고 위치끼리 옮기므로 수리 중(수리처 위치) 상태는 없다.
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -176,12 +176,7 @@ export function TransferScreen({
         <CorrectionHeader transaction={correcting} title="위치 옮기기" />
       ) : (
         <>
-          <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-            ← 재고
-          </Button>
-          <Typography variant="h5" component="h1" gutterBottom>
-            위치 옮기기
-          </Typography>
+          <PageHeader title="위치 옮기기" />
         </>
       )}
       <Stack
@@ -219,7 +214,7 @@ export function TransferScreen({
           />
         ))}
         <Box>
-          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 더하기</Button>
+          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>

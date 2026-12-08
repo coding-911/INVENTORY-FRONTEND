@@ -1,7 +1,9 @@
-import { Box, Tab, Tabs, Typography } from "@mui/material";
+import { MASTER_HUB } from "../common/menu";
+import { Box, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useSearchParams } from "react-router";
 import { LocationTab } from "./LocationTab";
 import { WarehouseTab } from "./WarehouseTab";
+import { HubTabs, PageHeader } from "../common/PageHeader";
 
 /**
  * S-25 창고·위치 관리. 조회는 누구나, 추가·고치기·사용 중지·삭제는 MASTER_MANAGE. 탭과 검색
@@ -13,17 +15,21 @@ export function WarehouseScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
-        창고·위치
-      </Typography>
-      <Tabs
+      <PageHeader title="창고·위치" />
+      <HubTabs hub={MASTER_HUB} />
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
         value={tab}
-        onChange={(_, next: string) => setSearch(next === "location" ? { tab: "location" } : {})}
+        onChange={(_, next: string | null) =>
+          next && setSearch(next === "location" ? { tab: "location" } : {})
+        }
         sx={{ mb: 2 }}
       >
-        <Tab value="warehouse" label="창고" />
-        <Tab value="location" label="위치" />
-      </Tabs>
+        <ToggleButton value="warehouse">창고</ToggleButton>
+        <ToggleButton value="location">위치</ToggleButton>
+      </ToggleButtonGroup>
       {tab === "location" ? <LocationTab /> : <WarehouseTab />}
     </Box>
   );

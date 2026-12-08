@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -219,10 +219,10 @@ describe("S-60 창고 출고", () => {
     capture();
     open("/stock/issue");
     const ui = userEvent.setup();
-    await screen.findByRole("combobox", { name: "매출 문서 (문서번호로 찾기)" });
-    await pick(ui, document.body, "매출 문서 (문서번호로 찾기)", /SO-001/);
+    const pending = await screen.findByRole("table", { name: "출고할 문서" });
+    await ui.click(await within(pending).findByRole("link", { name: "SO-001" }));
     const search = urls.find((u) => u.pathname.endsWith("/trade-document"))!.searchParams;
-    expect(search.get("tradeType")).toBe("SALES");
+    expect(search.getAll("tradeType")).toEqual(["SALES"]);
     expect(search.getAll("status")).toEqual(["CONFIRMED"]);
     expect(search.get("hasRemaining")).toBe("true");
 
@@ -332,13 +332,23 @@ describe("S-60 창고 출고", () => {
     expect(await screen.findByText("재고가 부족합니다")).toBeInTheDocument();
   });
 
-  it("재고 목록에 STOCK_OPERATE가 있을 때만 창고 출고 버튼이 있다", async () => {
+  it("STOCK_OPERATE가 있을 때만 바로가기와 재고 머리에 출고가 있다", async () => {
     server.use(http.get("*/api/v1/inventory/stock", () => page([])));
     me = withPermissions("STOCK_OPERATE");
     open("/stock");
-    expect(await screen.findByRole("link", { name: "창고 출고" })).toHaveAttribute(
-      "href",
-      "/stock/issue",
-    );
+    const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
+    expect(within(nav).getByRole("link", { name: "출고" })).toHaveAttribute("href", "/stock/issue");
+    const header = screen.getByRole("main").querySelector("header")!;
+    for (const name of ["입고", "출고", "위치 옮기기", "검수"]) {
+      expect(within(header).getByRole("link", { name })).toBeInTheDocument();
+    }
+    cleanup();
+
+    me = withPermissions();
+    open("/stock");
+    const nav2 = await screen.findByRole("navigation", { name: "주 메뉴" });
+    expect(within(nav2).queryByRole("link", { name: "출고" })).not.toBeInTheDocument();
+    const header2 = screen.getByRole("main").querySelector("header")!;
+    expect(within(header2).queryByRole("link", { name: "출고" })).not.toBeInTheDocument();
   });
 });

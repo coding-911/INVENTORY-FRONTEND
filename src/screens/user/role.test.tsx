@@ -103,12 +103,13 @@ describe("S-97 역할 관리", () => {
     open("/admin/roles");
 
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "역할 관리" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "관리" })).not.toBeInTheDocument();
   });
 
   it("권한 이름을 보여 주고, 관리자 역할은 고정이라 버튼이 없다", async () => {
     open("/");
-    await userEvent.click(await screen.findByRole("link", { name: "역할 관리" }));
+    await userEvent.click(await screen.findByRole("link", { name: "관리" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "역할" }));
 
     const table = await screen.findByRole("table", { name: "역할 목록" });
     const operator = within(table).getByText("일반 운영자").closest("tr")!;

@@ -304,6 +304,19 @@ describe("S-32 거래 문서 목록", () => {
       "/deleted-documents",
     );
   });
+
+  it("구분은 여러 개를 함께 고른다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/trade-documents");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    await ui.click(screen.getByRole("combobox", { name: "구분" }));
+    await ui.click(screen.getByRole("option", { name: "발주서" }));
+    await ui.click(screen.getByRole("option", { name: "선발주" }));
+    await waitFor(() =>
+      expect(urls.at(-1)!.searchParams.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]),
+    );
+    expect(router.state.location.search).toBe("?tradeType=PURCHASE&tradeType=PRE_ORDER");
+  });
 });
 
 describe("S-33 거래 문서 등록·수정", () => {
@@ -323,6 +336,13 @@ describe("S-33 거래 문서 등록·수정", () => {
     expect(within(form).getByRole("combobox", { name: "프로젝트" })).toHaveValue(
       "P-2026-000001 서울 데이터센터",
     );
+    // 프로젝트에서 왔으니 뒤로 가기는 그 프로젝트 상세다.
+    expect(screen.getByRole("link", { name: "← 프로젝트 상세" })).toHaveAttribute(
+      "href",
+      `/projects/${PJ}`,
+    );
+    // 발주서는 거래처를 미리 넣지 않는다.
+    expect(within(form).getByRole("combobox", { name: "거래처" })).toHaveValue("");
     await ui.click(within(form).getByRole("combobox", { name: "거래처" }));
     await waitFor(async () =>
       expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
@@ -347,6 +367,28 @@ describe("S-33 거래 문서 등록·수정", () => {
       documentNo: "PO-9",
       lines: [{ productId: UPS.id, quantity: 3, route: "WAREHOUSE" }],
     });
+  });
+
+  it("매출 문서는 프로젝트 고객사를 거래처로 미리 넣는다", async () => {
+    me = MANAGER;
+    const ui = userEvent.setup();
+    open(`/trade-documents/new?projectId=${PJ}`);
+    const form = await screen.findByRole("form", { name: "거래 문서 등록" });
+    await ui.click(within(form).getByRole("combobox", { name: "구분" }));
+    await ui.click(screen.getByRole("option", { name: "매출" }));
+    await waitFor(() =>
+      expect(within(form).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
+    );
+  });
+
+  it("프로젝트 없이 열면 뒤로 가기는 거래 문서 목록이다", async () => {
+    me = MANAGER;
+    open("/trade-documents/new");
+    await screen.findByRole("form", { name: "거래 문서 등록" });
+    expect(screen.getByRole("link", { name: "← 거래 문서 목록" })).toHaveAttribute(
+      "href",
+      "/trade-documents",
+    );
   });
 
   it("확정 문서: 처리된 품목은 제품·빼기를 막고, 처리보다 적게 줄이면 보내지 않는다 (11.2)", async () => {
@@ -420,7 +462,7 @@ describe("S-33 거래 문서 등록·수정", () => {
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}/edit`);
     const form = await screen.findByRole("form", { name: "거래 문서 수정" });
-    expect(within(form).queryByRole("button", { name: "품목 더하기" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "품목 추가" })).not.toBeInTheDocument();
     await ui.type(within(form).getByLabelText("메모"), "끝");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -516,7 +558,7 @@ describe("S-34 거래 문서 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 취소" }));
     const dialog = screen.getByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
-    expect(within(dialog).getByText("사유를 적어 주세요")).toBeInTheDocument();
+    expect(within(dialog).getByText("사유를 넣어 주세요")).toBeInTheDocument();
     await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "고객 취소");
     await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
     await waitFor(() => expect(sent).toHaveLength(1));

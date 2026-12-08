@@ -5,7 +5,7 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogContentText,
+  Typography,
   DialogTitle,
   Stack,
   TextField,
@@ -17,6 +17,7 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterCategoryChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Category } from "./categories";
 
 const schema = z.object({
@@ -175,27 +176,17 @@ export function CategoryConfirmDialog({
         : "새 제품에 이 품목군을 다시 고를 수 있습니다.";
 
   return (
-    <Dialog open={open} onClose={close}>
-      <DialogTitle>{`${label} ${verb}`}</DialogTitle>
-      <DialogContent>
-        {run.isError && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {errorMessage(run.error)}
-          </Alert>
-        )}
-        <DialogContentText>{text}</DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button
-          variant="contained"
-          color={action === "delete" ? "error" : "primary"}
-          onClick={() => run.mutate()}
-          disabled={run.isPending}
-        >
-          {verb}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      title={`${label} ${verb}`}
+      confirmLabel={verb}
+      destructive={action === "delete"}
+      pending={run.isPending}
+      error={run.error}
+      onConfirm={() => run.mutate()}
+      onClose={close}
+    >
+      <Typography>{text}</Typography>
+    </ConfirmDialog>
   );
 }

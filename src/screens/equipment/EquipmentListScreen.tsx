@@ -1,40 +1,32 @@
 import {
-  Alert,
   Box,
   Checkbox,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
   TextField,
-  Typography,
-  Button,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
-import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
 import { ownerLabel } from "../inventory/inventory";
 import {
   EQUIPMENT_PATH,
   EQUIPMENT_STATUSES,
   equipmentStatusLabel,
+  equipmentStatusTone,
   MIN_SERIAL_SEARCH,
   serialLabel,
   toEquipmentQuery,
   useEquipmentList,
 } from "./equipment";
+import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { STOCK_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "시리얼", sort: "serialNo" },
@@ -63,8 +55,7 @@ export function EquipmentListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     const value = serialNo.trim();
     // 서버도 1~2자는 받지 않는다(시리얼 인덱스가 3글자 조각으로 찾는다).
     if (value && value.length < MIN_SERIAL_SEARCH) {
@@ -82,27 +73,21 @@ export function EquipmentListScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        장비
-      </Typography>
+      <PageHeader title="장비" />
+      <HubTabs hub={STOCK_HUB} />
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "flex-start" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submit}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="시리얼"
-          size="small"
           value={serialNo}
           onChange={(e) => setSerialNo(e.target.value)}
           error={tooShort}
           helperText={tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
         />
-        <FormControl size="small" sx={{ minWidth: 180, maxWidth: 360 }}>
+        <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
           <InputLabel id="status-filter">상태</InputLabel>
           <Select<string[]>
             multiple
@@ -123,7 +108,7 @@ export function EquipmentListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 150 }}>
+        <FormControl sx={{ minWidth: 150 }}>
           <InputLabel id="serial-status-filter">시리얼 확인</InputLabel>
           <Select
             labelId="serial-status-filter"
@@ -136,72 +121,50 @@ export function EquipmentListScreen() {
             <MenuItem value="UNKNOWN">미확인</MenuItem>
           </Select>
         </FormControl>
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="장비 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((e) => (
-              <TableRow key={e.id} hover>
-                <TableCell>
-                  <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{serialLabel(e.serialNo)}</Link>
-                </TableCell>
-                <TableCell>{e.product?.itemCode}</TableCell>
-                <TableCell>{e.product?.productName}</TableCell>
-                <TableCell>{equipmentStatusLabel(e.status)}</TableCell>
-                <TableCell>
-                  {e.currentLocation
-                    ? `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`
-                    : ""}
-                </TableCell>
-                <TableCell>{ownerLabel(e.ownerType, e.ownerPartner?.partnerName)}</TableCell>
-                <TableCell>{e.deliveredPartner?.partnerName ?? ""}</TableCell>
-                <TableCell>{e.lastEventDate}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 장비가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="장비 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 장비가 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: sortBy,
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((e) => (
+          <ListRow key={e.id} to={`${EQUIPMENT_PATH}/${e.id}`}>
+            <TableCell>
+              <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{serialLabel(e.serialNo)}</Link>
+            </TableCell>
+            <TableCell>{e.product?.itemCode}</TableCell>
+            <TableCell>{e.product?.productName}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={equipmentStatusLabel(e.status)}
+                tone={equipmentStatusTone(e.status)}
+              />
+            </TableCell>
+            <TableCell>
+              {e.currentLocation
+                ? `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`
+                : ""}
+            </TableCell>
+            <TableCell>{ownerLabel(e.ownerType, e.ownerPartner?.partnerName)}</TableCell>
+            <TableCell>{e.deliveredPartner?.partnerName ?? ""}</TableCell>
+            <TableCell>{e.lastEventDate}</TableCell>
+          </ListRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }

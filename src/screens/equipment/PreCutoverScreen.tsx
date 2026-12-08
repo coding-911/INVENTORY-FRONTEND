@@ -28,6 +28,8 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useTradeDocumentList } from "../project/projects";
 import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { ADMIN_HUB } from "../common/menu";
 
 function itemSchema(cutover: string) {
   return z
@@ -107,12 +109,8 @@ export function PreCutoverScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <Button component={Link} to={EQUIPMENT_PATH} sx={{ mb: 1 }}>
-        ← 장비 목록
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        기준일 전 납품 장비 등록
-      </Typography>
+      <PageHeader title="기준일 전 납품 장비" />
+      <HubTabs hub={ADMIN_HUB} />
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && !date && (
         <Alert severity="info">
@@ -194,7 +192,7 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
         />
       ))}
       <Box>
-        <Button onClick={() => items.append(EMPTY_ITEM)}>줄 더하기</Button>
+        <Button onClick={() => items.append(EMPTY_ITEM)}>줄 추가</Button>
       </Box>
       <Box>
         <Button type="submit" variant="contained" disabled={register.isPending}>
@@ -318,7 +316,7 @@ function SalesDocumentSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const list = useTradeDocumentList({ projectId, tradeType: "SALES", size: 200 }, !!projectId);
+  const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
     <FormControl sx={{ minWidth: 200 }} disabled={!projectId}>
       <InputLabel id={`sales-${index}`}>매출 문서 (선택)</InputLabel>

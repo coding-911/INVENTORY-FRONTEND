@@ -1,32 +1,20 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
   Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
 import { useCategories } from "../product/categories";
 import { ProductPicker } from "../product/ProductPicker";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
@@ -38,9 +26,14 @@ import {
   STOCK_COUNT_STATUSES,
   STOCK_COUNTS_PATH,
   stockCountStatusLabel,
+  stockCountStatusTone,
   toStockCountQuery,
   useStockCountList,
 } from "./stockCounts";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { StatusChip } from "../common/DetailList";
+import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { STOCK_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "실사 번호", sort: "countNo" },
@@ -71,8 +64,7 @@ export function StockCountListScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
   }
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     update({ countNo: countNo.trim() || undefined });
   }
   function sortBy(field: string) {
@@ -82,35 +74,27 @@ export function StockCountListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          재고 실사
-        </Typography>
-        <Can need="STOCK_OPERATE">
-          <Button
-            variant="contained"
-            onClick={() => setPrepare((p) => ({ open: true, key: p.key + 1 }))}
-          >
-            실사 준비
-          </Button>
-        </Can>
-      </Stack>
+      <PageHeader
+        title="재고 실사"
+        actions={
+          <Can need="STOCK_OPERATE">
+            <Button
+              variant="contained"
+              onClick={() => setPrepare((p) => ({ open: true, key: p.key + 1 }))}
+            >
+              실사 준비
+            </Button>
+          </Can>
+        }
+      />
+      <HubTabs hub={STOCK_HUB} />
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center", rowGap: 1 }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submit}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField
-          label="실사 번호"
-          size="small"
-          value={countNo}
-          onChange={(e) => setCountNo(e.target.value)}
-        />
-        <FormControl size="small" sx={{ minWidth: 150, maxWidth: 320 }}>
+        <TextField label="실사 번호" value={countNo} onChange={(e) => setCountNo(e.target.value)} />
+        <FormControl sx={{ minWidth: 150, maxWidth: 320 }}>
           <InputLabel id="count-status-filter">상태</InputLabel>
           <Select<string[]>
             multiple
@@ -139,7 +123,6 @@ export function StockCountListScreen() {
         <TextField
           type="date"
           label="기준일부터"
-          size="small"
           value={query.baseDateFrom ?? ""}
           onChange={(e) => update({ baseDateFrom: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -147,12 +130,11 @@ export function StockCountListScreen() {
         <TextField
           type="date"
           label="기준일까지"
-          size="small"
           value={query.baseDateTo ?? ""}
           onChange={(e) => update({ baseDateTo: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
         />
-        <FormControl size="small" sx={{ minWidth: 150 }}>
+        <FormControl sx={{ minWidth: 150 }}>
           <InputLabel id="count-warehouse-filter">창고</InputLabel>
           <Select
             labelId="count-warehouse-filter"
@@ -168,7 +150,7 @@ export function StockCountListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 150 }}>
+        <FormControl sx={{ minWidth: 150 }}>
           <InputLabel id="count-category-filter">품목군</InputLabel>
           <Select
             labelId="count-category-filter"
@@ -204,67 +186,46 @@ export function StockCountListScreen() {
             onChange={(next) => update({ productId: next?.id })}
           />
         )}
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-      <TableContainer>
-        <Table size="small" aria-label="실사 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "asc" ? "asc" : "desc"}
-                      onClick={() => sortBy(col.sort)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((c) => (
-              <TableRow key={c.id} hover>
-                <TableCell>
-                  <Link to={`${STOCK_COUNTS_PATH}/${c.id}`}>{c.countNo}</Link>
-                </TableCell>
-                <TableCell>{c.baseDate}</TableCell>
-                <TableCell sx={{ whiteSpace: "normal" }}>
-                  {(c.scopes ?? []).map(scopeLabel).join(", ")}
-                </TableCell>
-                <TableCell>{c.assignee?.name}</TableCell>
-                <TableCell>{stockCountStatusLabel(c.status)}</TableCell>
-                <TableCell>{c.note ?? ""}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 실사가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="실사 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 실사가 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: sortBy,
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((c) => (
+          <ListRow key={c.id} to={`${STOCK_COUNTS_PATH}/${c.id}`}>
+            <TableCell>
+              <Link to={`${STOCK_COUNTS_PATH}/${c.id}`}>{c.countNo}</Link>
+            </TableCell>
+            <TableCell>{c.baseDate}</TableCell>
+            <TableCell sx={{ whiteSpace: "normal" }}>
+              {(c.scopes ?? []).map(scopeLabel).join(", ")}
+            </TableCell>
+            <TableCell>{c.assignee?.name}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={stockCountStatusLabel(c.status)}
+                tone={stockCountStatusTone(c.status)}
+              />
+            </TableCell>
+            <TableCell>{c.note ?? ""}</TableCell>
+          </ListRow>
+        ))}
+      </ListTable>
       {prepare.key > 0 && (
         <StockCountPrepareDialog
           key={prepare.key}

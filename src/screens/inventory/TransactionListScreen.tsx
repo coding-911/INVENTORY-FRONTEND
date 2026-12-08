@@ -1,3 +1,4 @@
+import { STOCK_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -10,24 +11,27 @@ import {
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Tab,
+  ToggleButton,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TableSortLabel,
-  Tabs,
+  ToggleButtonGroup,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import {
   conditionLabel,
@@ -41,6 +45,8 @@ import {
   useTransactionLines,
   useTransactionList,
 } from "./inventory";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
 
 type View = "transaction" | "line";
 
@@ -93,8 +99,7 @@ export function TransactionListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     update({ transactionNo: transactionNo.trim() || undefined });
   }
 
@@ -105,41 +110,40 @@ export function TransactionListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          처리 이력
-        </Typography>
-        <Button component={Link} to={STOCK_PATH}>
-          재고
-        </Button>
-      </Stack>
-
-      <Tabs
-        value={view}
-        onChange={(_, next: View) =>
-          update({ view: next === "line" ? "line" : undefined, sort: undefined })
+      <PageHeader
+        title="처리 이력"
+        actions={
+          <Button component={Link} to={STOCK_PATH}>
+            재고
+          </Button>
         }
+      />
+      <HubTabs hub={STOCK_HUB} />
+
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
+        value={view}
+        onChange={(_, next: View | null) => {
+          if (next) update({ view: next === "line" ? "line" : undefined, sort: undefined });
+        }}
         sx={{ mb: 2 }}
       >
-        <Tab value="transaction" label="처리 묶음" />
-        <Tab value="line" label="품목별" />
-      </Tabs>
+        <ToggleButton value="transaction">처리 묶음</ToggleButton>
+        <ToggleButton value="line">품목별</ToggleButton>
+      </ToggleButtonGroup>
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center", rowGap: 1 }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submit}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="처리 번호"
-          size="small"
           value={transactionNo}
           onChange={(e) => setTransactionNo(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 180, maxWidth: 360 }}>
+        <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
           <InputLabel id="type-filter">유형</InputLabel>
           <Select<string[]>
             multiple
@@ -163,7 +167,6 @@ export function TransactionListScreen() {
         <TextField
           type="date"
           label="처리 날짜부터"
-          size="small"
           value={query.businessDateFrom ?? ""}
           onChange={(e) => update({ businessDateFrom: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -171,7 +174,6 @@ export function TransactionListScreen() {
         <TextField
           type="date"
           label="처리 날짜까지"
-          size="small"
           value={query.businessDateTo ?? ""}
           onChange={(e) => update({ businessDateTo: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -183,17 +185,14 @@ export function TransactionListScreen() {
             onDelete={() => update({ [f.key]: undefined })}
           />
         ))}
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
 
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
         <Table
-          size="small"
           aria-label={view === "line" ? "처리 줄 목록" : "처리 묶음 목록"}
           sx={{ whiteSpace: "nowrap" }}
         >
@@ -264,15 +263,11 @@ export function TransactionListScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
+        page={query.page ?? 1}
+        size={query.size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => update(changes, !!changes.page)}
       />
     </Box>
   );

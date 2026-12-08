@@ -9,7 +9,11 @@ test("S-25 창고·위치 추가부터 삭제까지", async ({ page }) => {
   const locationCode = `E2E-L${tag}`;
 
   await login(page);
-  await page.getByRole("link", { name: "창고·위치" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "기준 정보", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "창고·위치" }).click();
 
   await page.getByRole("button", { name: "창고 추가" }).click();
   let form = page.getByRole("form", { name: "창고 추가" });
@@ -41,21 +45,21 @@ test("S-25 창고·위치 추가부터 삭제까지", async ({ page }) => {
   await expect(locations).toContainText("E2E 선반 2");
 
   // 위치가 있는 창고는 지울 수 없다.
-  await page.getByRole("tab", { name: "창고" }).click();
+  await page.getByRole("button", { name: "창고", exact: true }).click();
   await page.getByLabel("창고 코드·이름").fill(warehouseCode);
   await page.getByRole("button", { name: "검색" }).click();
   await page.getByRole("button", { name: `${warehouseCode} 삭제` }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "삭제" }).click();
   await expect(dialog).toContainText("이 창고에 위치가 있어 삭제할 수 없습니다");
-  await dialog.getByRole("button", { name: "취소" }).click();
+  await dialog.getByRole("button", { name: "닫기" }).click();
 
   await page.getByRole("link", { name: `${warehouseCode} 위치 보기` }).click();
   await page.getByRole("button", { name: `${locationCode} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   await expect(page.getByText("조건에 맞는 위치가 없습니다.")).toBeVisible();
 
-  await page.getByRole("tab", { name: "창고" }).click();
+  await page.getByRole("button", { name: "창고", exact: true }).click();
   await page.getByLabel("창고 코드·이름").fill(warehouseCode);
   await page.getByRole("button", { name: "검색" }).click();
   await page.getByRole("button", { name: `${warehouseCode} 사용 중지` }).click();

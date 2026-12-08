@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, pick } from "./helpers";
+import { call, detail, headerStatus, pick } from "./helpers";
 import { login } from "./login";
 
 type Line = { id: string };
@@ -82,7 +82,7 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
   await page.getByRole("textbox", { name: "수량", exact: true }).fill("3");
   await page.getByRole("button", { name: "배정" }).click();
   await expect(page).toHaveURL(/\/allocations\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("남은 수량 3")).toBeVisible();
+  await expect(detail(page, "남은 수량")).toHaveText("3");
 
   // 수량 3 → 2
   await page.getByRole("button", { name: /배정 수량 바꾸기/ }).click();
@@ -91,7 +91,7 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
   await change.getByLabel("사유").fill("E2E 줄임");
   await change.getByRole("button", { name: "저장" }).click();
   await expect(change).toBeHidden();
-  await expect(page.getByText("남은 수량 2")).toBeVisible();
+  await expect(detail(page, "남은 수량")).toHaveText("2");
   await expect(page.getByRole("table", { name: "배정 이력" })).toContainText("E2E 줄임");
 
   // 1개를 B 프로젝트로 옮긴다.
@@ -103,7 +103,7 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
   await expect(
     page.getByText(`E2E 배정 B ${tag}에 1개를 옮겼습니다.`, { exact: false }),
   ).toBeVisible();
-  await expect(page.getByText("남은 수량 1")).toBeVisible();
+  await expect(detail(page, "남은 수량")).toHaveText("1");
   // 옮김 이력은 옮긴 배정으로 가는 링크를 단다.
   await expect(
     page
@@ -114,7 +114,7 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
   // 남은 1개를 푼다.
   await page.getByRole("button", { name: /배정 해제/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "해제" }).click();
-  await expect(page.getByText("상태: 해제")).toBeVisible();
+  await expect(headerStatus(page)).toHaveText("해제");
 
   // B 프로젝트에는 옮긴 1개가 활성으로 남는다.
   await page.goto(`/projects/${second.id}`);

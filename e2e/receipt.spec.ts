@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, pick } from "./helpers";
+import { call, detail, pick } from "./helpers";
 import { login } from "./login";
 
 const dayBefore = (date: string) => {
@@ -8,7 +8,8 @@ const dayBefore = (date: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-// ⑧ 스모크: S-34 → S-41 발주 입고 → S-44 검수 판정 → S-46 메모 수정 → S-85 기준일 전 납품 장비.
+// ⑧ 스모크: S-34 → S-41 발주 입고(잔량이 남으면 입고할 문서 목록에 남는다) → S-44 검수 판정 →
+// S-46 메모 수정 → S-85 기준일 전 납품 장비.
 // 재고 원장·장비는 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다).
 test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 전 납품 장비까지", async ({
   page,
@@ -85,15 +86,25 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   await upsLine.getByLabel("시리얼 (한 줄에 하나)").fill(serial);
   await receipt.getByRole("button", { name: "입고" }).click();
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("유형: 입고")).toBeVisible();
+  await expect(detail(page, "유형")).toHaveText("입고");
 
   await page.goto(`/trade-documents/${document.id}`);
   const lines = page.getByRole("table", { name: "품목" });
   await expect(lines.getByRole("row").nth(1)).toContainText("2"); // 케이블 잔량 2
-  await expect(page.getByRole("link", { name: `발주서 ${documentNo} 입고` })).toBeVisible();
+  // 잔량이 남았으니 S-41 입고할 문서 목록에서 찾아 다시 고를 수 있다.
+  await page.goto("/stock/receipt");
+  await page.getByLabel("문서번호").fill(documentNo);
+  await page.getByRole("button", { name: "검색" }).click();
+  await page
+    .getByRole("table", { name: "입고할 문서" })
+    .getByRole("link", { name: documentNo })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`documentId=${document.id}$`));
+  await expect(page.getByRole("form", { name: "발주 입고" })).toBeVisible();
 
   // S-44: UPS를 정상으로 판정한다.
-  await page.goto("/stock/inspection");
+  // 스모크를 돌릴수록 검수 대기 재고가 쌓이므로 한 쪽에 최대(200)로 본다.
+  await page.goto("/stock/inspection?size=200");
   await page.getByRole("button", { name: `${ups} ${location} 판정` }).click();
   const dialog = page.getByRole("dialog");
   await pick(page, dialog, "판정할 장비", serial);
@@ -107,7 +118,7 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   const edit = page.getByRole("dialog", { name: "시리얼·메모 수정" });
   await edit.getByLabel("메모").fill("E2E 외관 확인");
   await edit.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByText("메모: E2E 외관 확인")).toBeVisible();
+  await expect(detail(page, "메모")).toHaveText("E2E 외관 확인");
   await expect(page.getByRole("table", { name: "장비 이력" })).toContainText("메모 수정");
 
   // S-85: 기준일 하루 전 납품한 장비를 넣는다. 기준일이 없으면 오늘로 정한다.
@@ -118,7 +129,11 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
       version: cutover.version ?? 0,
     });
   }
-  await page.getByRole("link", { name: "기준일 전 납품 장비" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "기준일 전 납품 장비" }).click();
   const form = page.getByRole("form", { name: "기준일 전 납품 장비 등록" });
   const item = form.getByRole("group", { name: "1번 줄" });
   await pick(page, item, "제품", ups);

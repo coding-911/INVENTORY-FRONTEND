@@ -1,31 +1,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProductChange, afterProductDelete, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { setFieldErrors } from "../common/forms";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { useCategories } from "./categories";
 import { ProductChanges } from "./ProductChanges";
 import {
@@ -46,60 +35,93 @@ type UpdateBody = components["schemas"]["ProductUpdateRequest"];
 export function ProductDetailScreen() {
   const { id = "" } = useParams();
   const product = useProduct(id);
-
-  if (product.isPending) {
-    return <CircularProgress />;
-  }
-  if (product.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {product.error instanceof ApiError && product.error.status === 404
-            ? "없거나 삭제된 제품입니다."
-            : errorMessage(product.error)}
-        </Alert>
-        <Button component={Link} to={PRODUCTS_PATH}>
-          제품 목록
-        </Button>
-      </Stack>
-    );
-  }
-  return <ProductDetail product={product.data} />;
+  return (
+    <QueryState
+      query={product}
+      notFound="없거나 삭제된 제품입니다."
+      back={{ to: PRODUCTS_PATH, label: "제품 목록" }}
+    >
+      {(data) => <ProductDetail product={data} />}
+    </QueryState>
+  );
 }
 
 function ProductDetail({ product }: { product: Product }) {
+  const canManage = useCan("PRODUCT_MANAGE");
+  const [dialog, setDialog] = useState<"activation" | "delete">();
+  const [activationKey, setActivationKey] = useState(0);
+  const verb = product.isActive ? "사용 중지" : "다시 사용";
   return (
-    <Box sx={{ maxWidth: 560 }}>
-      <Button component={Link} to={PRODUCTS_PATH} sx={{ mb: 1 }}>
-        ← 제품 목록
-      </Button>
-      <Typography variant="h5" component="h1">
-        {product.itemCode}
-      </Typography>
-      <Stack direction="row" spacing={1} sx={{ my: 1, alignItems: "center" }}>
-        <Chip
-          size="small"
-          label={product.isActive ? "사용" : "사용 중지"}
-          color={product.isActive ? "success" : "default"}
-        />
-        {product.hasHistory && <Chip size="small" label="처리 기록 있음" />}
-        <Typography variant="body2" color="text.secondary">
-          등록 {formatDateTime(product.createdAt)} · 마지막 수정 {formatDateTime(product.updatedAt)}
-        </Typography>
-      </Stack>
-      <EditForm product={product} />
-      <Can need="MASTER_MANAGE">
-        <Divider sx={{ my: 4 }} />
-        <ActivationSection product={product} />
-      </Can>
-      <Can need="PRODUCT_MANAGE">
-        <Divider sx={{ my: 4 }} />
-        <DeleteSection product={product} />
-      </Can>
-      <Can need="AUDIT_VIEW">
-        <Divider sx={{ my: 4 }} />
-        <ProductChanges productId={product.id!} />
-      </Can>
+    <Box>
+      <PageHeader
+        back={{ to: PRODUCTS_PATH, label: "제품 목록" }}
+        title={product.itemCode}
+        status={
+          <>
+            <StatusChip
+              label={product.isActive ? "사용" : "사용 중지"}
+              tone={product.isActive ? "positive" : "neutral"}
+            />
+            {product.hasHistory && <Chip label="처리 기록 있음" />}
+          </>
+        }
+        meta={
+          <>
+            등록 {formatDateTime(product.createdAt)} · 마지막 수정{" "}
+            {formatDateTime(product.updatedAt)}
+            {canManage && product.hasHistory && (
+              <>
+                <br />
+                처리 기록이 있는 제품은 지울 수 없습니다. 더 쓰지 않으면 사용 중지하세요.
+              </>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Can need="MASTER_MANAGE">
+              <Button
+                variant="outlined"
+                aria-label={`${product.itemCode} ${verb}`}
+                onClick={() => {
+                  setActivationKey((k) => k + 1);
+                  setDialog("activation");
+                }}
+              >
+                {verb}
+              </Button>
+            </Can>
+            {canManage && !product.hasHistory && (
+              <Button
+                color="error"
+                variant="outlined"
+                aria-label={`${product.itemCode} 삭제`}
+                onClick={() => setDialog("delete")}
+              >
+                삭제
+              </Button>
+            )}
+          </>
+        }
+      />
+      <Box sx={{ maxWidth: 560 }}>
+        <EditForm product={product} />
+        <Can need="AUDIT_VIEW">
+          <Divider sx={{ my: 4 }} />
+          <ProductChanges productId={product.id!} />
+        </Can>
+      </Box>
+      <ActivationDialog
+        key={activationKey}
+        product={product}
+        open={dialog === "activation"}
+        onClose={() => setDialog(undefined)}
+      />
+      <DeleteDialog
+        product={product}
+        open={dialog === "delete"}
+        onClose={() => setDialog(undefined)}
+      />
     </Box>
   );
 }
@@ -271,12 +293,24 @@ const OPEN_USAGE_LABELS: [keyof OpenUsage, string][] = [
  * 사용 중지·다시 사용 (MASTER_MANAGE). 남은 재고·문서·배정·대차가 있으면 사용 중지할 수 없고
  * 남은 양을 보여 준다(INV-71). 사용 중지한 제품은 새 거래·입고에서 고를 수 없다(INV-70).
  */
-function ActivationSection({ product }: { product: Product }) {
+/**
+ * 사용 중지·다시 사용 (MASTER_MANAGE). 동작은 열 때 정한다(key로 새로 만든다). 성공해 상태가 바뀌어도 닫히는
+ * 동안 문구가 바뀌지 않게. 남은 재고·문서·배정·대차가 있으면 서버가 막고 그 양을 알려 준다.
+ */
+function ActivationDialog({
+  product,
+  open,
+  onClose,
+}: {
+  product: Product;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const id = product.id!;
-  // 동작은 열 때 정한다. 성공해 상태가 바뀌어도 닫히는 동안 문구가 바뀌지 않게.
-  const [action, setAction] = useState<"deactivate" | "activate">("deactivate");
-  const [open, setOpen] = useState(false);
+  const [action] = useState<"deactivate" | "activate">(
+    product.isActive ? "deactivate" : "activate",
+  );
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -292,74 +326,56 @@ function ActivationSection({ product }: { product: Product }) {
       ),
     onSuccess: async () => {
       await afterProductChange(queryClient, id);
-      setOpen(false);
+      onClose();
     },
   });
-  const verb = product.isActive ? "사용 중지" : "다시 사용";
-  const dialogVerb = action === "deactivate" ? "사용 중지" : "다시 사용";
+  const verb = action === "deactivate" ? "사용 중지" : "다시 사용";
   const usage =
     run.error instanceof ApiError && run.error.code === "PRODUCT_IN_USE"
       ? (run.error.details as OpenUsage | undefined)
       : undefined;
 
-  function start() {
-    run.reset();
-    setAction(product.isActive ? "deactivate" : "activate");
-    setOpen(true);
-  }
-
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        사용 여부
+    <ConfirmDialog
+      open={open}
+      title={`${product.itemCode} ${verb}`}
+      confirmLabel={verb}
+      pending={run.isPending}
+      error={usage ? undefined : run.error}
+      onConfirm={() => run.mutate()}
+      onClose={onClose}
+    >
+      {usage && (
+        <Alert severity="error">
+          {errorMessage(run.error)}
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>
+            {OPEN_USAGE_LABELS.filter(([key]) => (usage[key] ?? 0) > 0).map(([key, label]) => (
+              <li key={key}>{`${label} ${usage[key]}`}</li>
+            ))}
+          </Box>
+        </Alert>
+      )}
+      <Typography>
+        {action === "deactivate"
+          ? "새 거래 품목·입고·초기 재고·대차 품목에서 이 제품을 고를 수 없게 됩니다. 지난 기록과 목록에는 그대로 보입니다. 남은 재고·진행 중인 문서·배정·대차가 없어야 합니다."
+          : "새 거래·입고·대차에서 이 제품을 다시 고를 수 있습니다. 품목군이 사용 중지면 먼저 품목군을 다시 사용해야 합니다."}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {product.isActive
-          ? "더 쓰지 않는 제품은 사용 중지합니다. 남은 재고·진행 중인 문서·배정·대차가 없어야 합니다."
-          : "사용 중지된 제품은 새 거래·입고·대차에서 고를 수 없습니다. 목록과 기록에는 보입니다."}
-      </Typography>
-      <Button variant="outlined" onClick={start} aria-label={`${product.itemCode} ${verb}`}>
-        {verb}
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${product.itemCode} ${dialogVerb}`}</DialogTitle>
-        <DialogContent>
-          {run.isError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {errorMessage(run.error)}
-              {usage && (
-                <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                  {OPEN_USAGE_LABELS.filter(([key]) => (usage[key] ?? 0) > 0).map(
-                    ([key, label]) => (
-                      <li key={key}>{`${label} ${usage[key]}`}</li>
-                    ),
-                  )}
-                </Box>
-              )}
-            </Alert>
-          )}
-          <DialogContentText>
-            {action === "deactivate"
-              ? "새 거래 품목·입고·초기 재고·대차 품목에서 이 제품을 고를 수 없게 됩니다. 지난 기록과 목록에는 그대로 보입니다."
-              : "새 거래·입고·대차에서 이 제품을 다시 고를 수 있습니다. 품목군이 사용 중지면 먼저 품목군을 다시 사용해야 합니다."}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button variant="contained" onClick={() => run.mutate()} disabled={run.isPending}>
-            {dialogVerb}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }
 
-/** 제품 삭제 (PRODUCT_MANAGE). 이력 있는 제품은 지울 수 없고 사용 중지를 안내한다. */
-function DeleteSection({ product }: { product: Product }) {
+/** 제품 삭제 (PRODUCT_MANAGE). 이력 있는 제품은 지울 수 없어 버튼이 없다. */
+function DeleteDialog({
+  product,
+  open,
+  onClose,
+}: {
+  product: Product;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -372,44 +388,22 @@ function DeleteSection({ product }: { product: Product }) {
       await afterProductDelete(queryClient, product.id!);
       void navigate(PRODUCTS_PATH, { replace: true });
     },
-    onSettled: () => setOpen(false),
   });
 
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        제품 삭제
+    <ConfirmDialog
+      open={open}
+      title={`${product.itemCode} 삭제`}
+      confirmLabel="삭제"
+      destructive
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        {product.productName} 제품을 지웁니다. 되돌릴 수 없고, 같은 Item Code는 다시 쓸 수 없습니다.
       </Typography>
-      {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
-      {product.hasHistory ? (
-        <Typography variant="body2" color="text.secondary">
-          처리 기록이 있는 제품은 지울 수 없습니다. 더 쓰지 않으면 사용 중지하세요.
-        </Typography>
-      ) : (
-        <Button
-          color="error"
-          variant="outlined"
-          onClick={() => setOpen(true)}
-          aria-label={`${product.itemCode} 삭제`}
-        >
-          삭제
-        </Button>
-      )}
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${product.itemCode} 삭제`}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {product.productName} 제품을 지웁니다. 되돌릴 수 없고, 같은 Item Code는 다시 쓸 수
-            없습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, pick } from "./helpers";
+import { call, detail, pick } from "./helpers";
 import { login } from "./login";
 
 type Line = { id: string };
@@ -118,7 +118,7 @@ test("S-60 매출 문서에서 창고 출고", async ({ page }) => {
 
   await page.getByRole("link", { name: "처리 보기" }).click();
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("유형: 출고")).toBeVisible();
+  await expect(detail(page, "유형")).toHaveText("출고");
 
   // 케이블 잔량 3이 남아 다시 출고할 수 있고, UPS는 납품 상태가 된다.
   await page.goto(`/trade-documents/${sales.id}`);

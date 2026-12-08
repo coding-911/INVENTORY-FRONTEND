@@ -1,8 +1,6 @@
 import {
-  Alert,
   Box,
   Button,
-  CircularProgress,
   Stack,
   Table,
   TableBody,
@@ -10,13 +8,14 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
@@ -37,26 +36,42 @@ import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
- * 처리 묶음의 출처. 거래 문서면 거래명세서 번호와 문서 링크, 오류 조정이면 원래 처리, 실사 조정이면 그
- * 실사로 간다(referenceNo는 그 번호).
+ * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
+ * 그 번호), 거래 문서면 그 문서로 간다. 없으면 null.
  */
-function SourceInfo({ transaction: t }: { transaction: StockTransaction }) {
+function sourceLinks(t: StockTransaction) {
   const id = t.source?.id;
+  const links = [];
+  if (t.relatedTransactionId) {
+    links.push(
+      <Link key="related" to={`${TRANSACTIONS_PATH}/${t.relatedTransactionId}`}>
+        원래 처리 보기
+      </Link>,
+    );
+  }
   if (t.source?.type === "STOCK_TRANSACTION" && id) {
-    return <Link to={`${TRANSACTIONS_PATH}/${id}`}>원래 처리 {t.referenceNo} 보기</Link>;
+    links.push(
+      <Link key="source" to={`${TRANSACTIONS_PATH}/${id}`}>
+        원래 처리 {t.referenceNo} 보기
+      </Link>,
+    );
+  } else if (t.source?.type === "STOCK_COUNT" && id) {
+    links.push(
+      <Link key="source" to={`${STOCK_COUNTS_PATH}/${id}`}>
+        실사 {t.referenceNo} 보기
+      </Link>,
+    );
+  } else if (t.source?.type === "TRADE_DOCUMENT" && id) {
+    links.push(
+      <Link key="source" to={`${TRADE_DOCUMENTS_PATH}/${id}`}>
+        {t.transactionType === "UNPLANNED_RECEIPT" ? "관련 발주 보기" : "거래 문서 보기"}
+      </Link>,
+    );
   }
-  if (t.source?.type === "STOCK_COUNT" && id) {
-    return <Link to={`${STOCK_COUNTS_PATH}/${id}`}>실사 {t.referenceNo} 보기</Link>;
-  }
-  return (
-    <>
-      {t.referenceNo && <Typography>거래명세서 번호: {t.referenceNo}</Typography>}
-      {t.source?.type === "TRADE_DOCUMENT" && id && (
-        <Link to={`${TRADE_DOCUMENTS_PATH}/${id}`}>
-          {t.transactionType === "UNPLANNED_RECEIPT" ? "관련 발주 보기" : "거래 문서 보기"}
-        </Link>
-      )}
-    </>
+  return links.length === 0 ? null : (
+    <Stack component="span" direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
+      {links}
+    </Stack>
   );
 }
 
@@ -81,66 +96,73 @@ export function TransactionDetailScreen() {
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
 
   return (
-    <Box>
-      <Button component={Link} to={TRANSACTIONS_PATH} sx={{ mb: 1 }}>
-        ← 처리 이력
-      </Button>
-      {transaction.isPending && <CircularProgress />}
-      {transaction.isError && <Alert severity="error">{errorMessage(transaction.error)}</Alert>}
-      {t && (
-        <>
-          <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "center" }}>
-            <Typography variant="h5" component="h1">
-              {t.transactionNo}
-            </Typography>
-            {!closed && canReverse && reversibleLines(t).length > 0 && (
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={() => setReversal((r) => ({ open: true, key: r.key + 1 }))}
-              >
-                처리 취소
-              </Button>
+    <QueryState
+      query={transaction}
+      notFound="없는 처리입니다."
+      back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
+    >
+      {(t) => (
+        <Box>
+          <PageHeader
+            back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
+            title={t.transactionNo ?? ""}
+            status={
+              <StatusChip
+                label={transactionStatusLabel(t.status)}
+                tone={t.status === "POSTED" ? "positive" : "neutral"}
+              />
+            }
+            actions={
+              <>
+                {!closed && canCorrect && correctable(t) && (
+                  <Button variant="outlined" component={Link} to={correctionPath(t.id!)}>
+                    정정
+                  </Button>
+                )}
+                {closed && canAdjust && t.status === "POSTED" && (
+                  <Button variant="outlined" component={Link} to={adjustmentPath(t.id!)}>
+                    재고 조정
+                  </Button>
+                )}
+                {!closed && canReverse && reversibleLines(t).length > 0 && (
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    onClick={() => setReversal((r) => ({ open: true, key: r.key + 1 }))}
+                  >
+                    처리 취소
+                  </Button>
+                )}
+              </>
+            }
+          />
+          <DetailList label="처리 정보">
+            <DetailItem label="유형">{transactionTypeLabel(t.transactionType)}</DetailItem>
+            <DetailItem label="처리 날짜">{t.businessDate}</DetailItem>
+            <DetailItem label="처리한 사람">
+              {t.createdBy?.name} ({formatDateTime(t.createdAt)})
+            </DetailItem>
+            {t.counterpartyPartner && (
+              <DetailItem label="거래처">{t.counterpartyPartner.partnerName}</DetailItem>
             )}
-            {!closed && canCorrect && correctable(t) && (
-              <Button variant="outlined" component={Link} to={correctionPath(t.id!)}>
-                정정
-              </Button>
-            )}
-            {closed && canAdjust && t.status === "POSTED" && (
-              <Button variant="outlined" component={Link} to={adjustmentPath(t.id!)}>
-                재고 조정
-              </Button>
-            )}
-          </Stack>
-          <Stack direction="row" spacing={4} sx={{ mb: 2, flexWrap: "wrap" }}>
-            <Typography>유형: {transactionTypeLabel(t.transactionType)}</Typography>
-            <Typography>처리 날짜: {t.businessDate}</Typography>
-            <Typography>상태: {transactionStatusLabel(t.status)}</Typography>
-            <Typography>
-              처리한 사람: {t.createdBy?.name} ({formatDateTime(t.createdAt)})
-            </Typography>
-          </Stack>
-          {t.relatedTransactionId && (
-            <Typography sx={{ mb: 1 }}>
-              <Link to={`${TRANSACTIONS_PATH}/${t.relatedTransactionId}`}>원래 처리 보기</Link>
-            </Typography>
-          )}
-          {(t.counterpartyPartner || t.referenceNo || t.source) && (
-            <Stack direction="row" spacing={4} sx={{ mb: 1, flexWrap: "wrap" }}>
-              {t.counterpartyPartner && (
-                <Typography>거래처: {t.counterpartyPartner.partnerName}</Typography>
+            {t.referenceNo &&
+              t.source?.type !== "STOCK_TRANSACTION" &&
+              t.source?.type !== "STOCK_COUNT" && (
+                <DetailItem label="거래명세서 번호">{t.referenceNo}</DetailItem>
               )}
-              <SourceInfo transaction={t} />
-            </Stack>
-          )}
-          {t.reason && (
-            <Typography sx={{ mb: 1 }}>
-              사유: {t.reasonCode && `${reasonCodeLabel(t.reasonCode)} — `}
-              {t.reason}
-            </Typography>
-          )}
-          {t.note && <Typography sx={{ mb: 2 }}>메모: {t.note}</Typography>}
+            {sourceLinks(t) && <DetailItem label="관련">{sourceLinks(t)}</DetailItem>}
+            {t.reason && (
+              <DetailItem label="사유" wide>
+                {t.reasonCode && `${reasonCodeLabel(t.reasonCode)} — `}
+                {t.reason}
+              </DetailItem>
+            )}
+            {t.note && (
+              <DetailItem label="메모" wide>
+                {t.note}
+              </DetailItem>
+            )}
+          </DetailList>
           <TableContainer>
             <Table size="small" aria-label="원장 줄" sx={{ whiteSpace: "nowrap" }}>
               <TableHead>
@@ -202,8 +224,8 @@ export function TransactionDetailScreen() {
               onClose={() => setReversal((r) => ({ ...r, open: false }))}
             />
           )}
-        </>
+        </Box>
       )}
-    </Box>
+    </QueryState>
   );
 }

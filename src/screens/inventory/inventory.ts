@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
+import type { PageTab } from "../common/menu";
 
 export type StockBalance = components["schemas"]["StockBalanceResponse"];
 export type StockTransaction = components["schemas"]["StockTransactionResponse"];
@@ -208,3 +209,9 @@ export function useCutover() {
     queryFn: async () => unwrap(await api.GET("/api/v1/inventory/cutover")),
   });
 }
+
+/** "입고" 메뉴의 탭: 발주 입고(S-41) | 발주 없이 입고(S-42). 둘 다 STOCK_OPERATE 화면이다. */
+export const RECEIPT_TABS: PageTab[] = [
+  { label: "발주 입고", to: RECEIPT_PATH },
+  { label: "발주 없이 입고", to: UNPLANNED_RECEIPT_PATH },
+];

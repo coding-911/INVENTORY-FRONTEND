@@ -71,7 +71,7 @@ describe("S-01 로그인", () => {
     expect(router.state.location.pathname).toBe("/login");
   });
 
-  it("로그인하면 첫 화면으로 가고 이름과 로그아웃이 보인다", async () => {
+  it("로그인하면 첫 화면으로 가고 이름과 메뉴가 보인다", async () => {
     server.use(
       http.post("*/api/v1/user/login", async ({ request }) => {
         lastBody = await request.json();
@@ -83,8 +83,8 @@ describe("S-01 로그인", () => {
 
     await fillLogin("kim", "1234");
 
-    expect(await screen.findByRole("button", { name: "로그아웃" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "김입력" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "내 계정 김입력" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "주 메뉴" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
     expect(lastBody).toEqual({ loginId: "kim", password: "1234" });
   });
@@ -122,7 +122,12 @@ describe("S-01 로그인", () => {
     session = ME;
     const router = open("/");
 
-    await userEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
+    await userEvent.click(await screen.findByRole("button", { name: "내 계정 김입력" }));
+    // 메뉴 머리에 누구로 로그인했는지(이름·로그인 ID) 보인다.
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText("김입력")).toBeInTheDocument();
+    expect(within(menu).getByText(ME.loginId)).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "로그아웃" }));
 
     expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
@@ -187,7 +192,7 @@ describe("S-02 비밀번호 변경", () => {
     );
     await fillLogin("kim", "새비번-1");
 
-    expect(await screen.findByRole("button", { name: "로그아웃" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "내 계정 김입력" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
   });
 

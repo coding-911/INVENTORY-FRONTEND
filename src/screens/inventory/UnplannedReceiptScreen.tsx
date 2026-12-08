@@ -13,12 +13,11 @@ import {
   Select,
   Stack,
   TextField,
-  Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -29,18 +28,16 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import {
   projectLabel,
+  PURCHASE_SIDE,
   tradeTypeLabel,
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import {
-  STOCK_PATH,
-  TRANSACTIONS_PATH,
-  UNPLANNED_REASONS,
-  type UnplannedReason,
-} from "./inventory";
+import { TRANSACTIONS_PATH, UNPLANNED_REASONS, type UnplannedReason } from "./inventory";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { RECEIPT_TABS } from "../inventory/inventory";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -175,12 +172,8 @@ export function UnplannedReceiptScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        발주 없이 입고
-      </Typography>
+      <PageHeader title="입고" />
+      <PageTabs label="입고" tabs={RECEIPT_TABS} />
       <Alert severity="info" sx={{ mb: 2 }}>
         검수 대기로 들어가고, 고른 승인자에게 확인 요청 알림이 갑니다. 관련 발주를 골라도 발주
         잔량은 바뀌지 않습니다.
@@ -282,7 +275,7 @@ export function UnplannedReceiptScreen() {
           />
         ))}
         <Box>
-          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 더하기</Button>
+          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
         <TextField
           label="메모"
@@ -332,12 +325,8 @@ function PurchasePicker({
     return () => clearTimeout(timer);
   }, [input]);
   const query = { documentNo: documentNo || undefined, size: 20, sort: ["documentDate,desc"] };
-  const purchases = useTradeDocumentList({ ...query, tradeType: "PURCHASE" });
-  const preOrders = useTradeDocumentList({ ...query, tradeType: "PRE_ORDER" });
-  const options = useMemo(
-    () => [...(purchases.data?.items ?? []), ...(preOrders.data?.items ?? [])],
-    [purchases.data, preOrders.data],
-  );
+  const documents = useTradeDocumentList({ ...query, tradeType: PURCHASE_SIDE });
+  const options = documents.data?.items ?? [];
 
   return (
     <Autocomplete<TradeDocument>
@@ -351,7 +340,7 @@ function PurchasePicker({
         `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
       }
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={purchases.isFetching || preOrders.isFetching}
+      loading={documents.isFetching}
       noOptionsText="발주서·선발주가 없습니다"
       loadingText="찾는 중…"
       sx={{ maxWidth: 640 }}

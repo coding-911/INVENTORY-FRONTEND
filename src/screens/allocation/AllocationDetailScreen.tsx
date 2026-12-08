@@ -2,8 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -14,9 +12,11 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { projectLabel, PROJECTS_PATH } from "../project/projects";
@@ -31,6 +31,7 @@ import {
   allocationPath,
   allocationSourceLabel,
   allocationStatusLabel,
+  allocationStatusTone,
   eventActionLabel,
   eventQuantity,
   useAllocation,
@@ -49,7 +50,6 @@ export function AllocationDetailScreen() {
 
 function AllocationDetail({ id }: { id: string }) {
   const allocation = useAllocation(id);
-  const a = allocation.data;
   const [action, setAction] = useState<AllocationAction>("change");
   const [open, setOpen] = useState(false);
   const [moved, setMoved] = useState<Allocation | null>(null);
@@ -60,80 +60,90 @@ function AllocationDetail({ id }: { id: string }) {
     setOpen(true);
   }
 
+  const a = allocation.data;
   const label = `${a?.product?.itemCode ?? ""} ${projectLabel(a?.target?.project)}`;
 
   return (
-    <Box>
-      <Button component={Link} to={ALLOCATIONS_PATH} sx={{ mb: 1 }}>
-        ← 배정 현황
-      </Button>
-      {allocation.isPending && <CircularProgress />}
-      {allocation.isError && <Alert severity="error">{errorMessage(allocation.error)}</Alert>}
-      {a && (
-        <>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
-            <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-              {a.product?.itemCode} {a.product?.productName}
-            </Typography>
-            {a.status === "ACTIVE" && (
-              <Can need="STOCK_OPERATE">
-                <Button
-                  variant="outlined"
-                  onClick={() => start("change")}
-                  aria-label={`${label} 배정 수량 바꾸기`}
-                >
-                  수량·비고 바꾸기
-                </Button>
-                <Button
-                  variant="outlined"
-                  onClick={() => start("move")}
-                  aria-label={`${label} 배정 옮기기`}
-                >
-                  다른 프로젝트로 옮기기
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  onClick={() => start("release")}
-                  aria-label={`${label} 배정 해제`}
-                >
-                  해제
-                </Button>
-              </Can>
-            )}
-          </Stack>
+    <QueryState
+      query={allocation}
+      notFound="없는 배정입니다."
+      back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }}
+    >
+      {(a) => (
+        <Box>
+          <PageHeader
+            back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }}
+            title={`${a.product?.itemCode ?? ""} ${a.product?.productName ?? ""}`}
+            status={
+              <StatusChip
+                label={allocationStatusLabel(a.status)}
+                tone={allocationStatusTone(a.status)}
+              />
+            }
+            meta={`배정 ${a.createdBy?.name ?? ""} ${formatDateTime(a.createdAt)}`}
+            actions={
+              a.status === "ACTIVE" && (
+                <Can need="STOCK_OPERATE">
+                  <Button
+                    variant="outlined"
+                    onClick={() => start("change")}
+                    aria-label={`${label} 배정 수량 바꾸기`}
+                  >
+                    수량·비고 바꾸기
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    onClick={() => start("move")}
+                    aria-label={`${label} 배정 옮기기`}
+                  >
+                    다른 프로젝트로 옮기기
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    onClick={() => start("release")}
+                    aria-label={`${label} 배정 해제`}
+                  >
+                    해제
+                  </Button>
+                </Can>
+              )
+            }
+          />
           {moved && (
             <Alert severity="success" sx={{ mb: 2 }}>
               {projectLabel(moved.target?.project)}에 {moved.quantity}개를 옮겼습니다.{" "}
               <Link to={allocationPath(moved.id!)}>옮긴 배정 보기</Link>
             </Alert>
           )}
-          <Stack direction="row" spacing={4} sx={{ mb: 3, flexWrap: "wrap" }}>
-            <Typography>
-              프로젝트:{" "}
+          <DetailList label="배정 정보">
+            <DetailItem label="프로젝트">
               <Link to={`${PROJECTS_PATH}/${a.target?.project?.id}`}>
                 {projectLabel(a.target?.project)}
               </Link>
-            </Typography>
-            <Typography>상태: {allocationStatusLabel(a.status)}</Typography>
-            <Typography>출처: {allocationSourceLabel(a.sourceType)}</Typography>
-            <Typography>소유: {ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</Typography>
+            </DetailItem>
+            <DetailItem label="출처">{allocationSourceLabel(a.sourceType)}</DetailItem>
+            <DetailItem label="소유">
+              {ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}
+            </DetailItem>
             {a.equipment && (
-              <Typography>
-                장비:{" "}
+              <DetailItem label="장비">
                 <Link to={`${EQUIPMENT_PATH}/${a.equipment.id}`}>
                   {a.equipment.serialNo ?? "미확인"}
                 </Link>
-              </Typography>
+              </DetailItem>
             )}
-            <Typography>배정 {a.quantity}</Typography>
-            <Typography>소진 {a.consumedQuantity}</Typography>
-            <Typography>남은 수량 {a.remainingQuantity}</Typography>
-            <Typography>
-              배정: {a.createdBy?.name} {formatDateTime(a.createdAt)}
-            </Typography>
-          </Stack>
-          {a.note && <Typography sx={{ mb: 3, whiteSpace: "pre-wrap" }}>비고: {a.note}</Typography>}
+            <DetailItem label="배정 수량">{a.quantity}</DetailItem>
+            <DetailItem label="소진 수량">{a.consumedQuantity}</DetailItem>
+            <DetailItem label="남은 수량">{a.remainingQuantity}</DetailItem>
+            {a.note && (
+              <DetailItem label="비고" wide>
+                <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+                  {a.note}
+                </Box>
+              </DetailItem>
+            )}
+          </DetailList>
 
           <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
             이력
@@ -189,8 +199,8 @@ function AllocationDetail({ id }: { id: string }) {
             allocation={a}
             onClose={() => setOpen(false)}
           />
-        </>
+        </Box>
       )}
-    </Box>
+    </QueryState>
   );
 }

@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { comparisonKeys, projectKeys, tradeDocumentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
+import type { Tone } from "../common/DetailList";
 
 export type Project = components["schemas"]["ProjectResponse"];
 export type ProjectStatus = NonNullable<Project["status"]>;
@@ -46,6 +47,9 @@ export const TRADE_TYPES: { value: TradeType; label: string }[] = [
   { value: "PRE_ORDER", label: "선발주" },
 ];
 
+/** 입고하는 문서 구분: 발주서·선발주. */
+export const PURCHASE_SIDE: TradeType[] = ["PURCHASE", "PRE_ORDER"];
+
 export const DOCUMENT_STATUSES: { value: TradeDocumentStatus; label: string }[] = [
   { value: "DRAFT", label: "작성 중" },
   { value: "CONFIRMED", label: "확정" },
@@ -71,6 +75,27 @@ export const COMPARISON_RESULTS: { value: ComparisonResult; label: string }[] = 
 ];
 
 export const projectStatusLabel = (v: ProjectStatus | undefined) => labelOf(PROJECT_STATUSES, v);
+
+/** 상태 칩의 뜻 (components.md 상태 칩). */
+export function projectStatusTone(v: ProjectStatus | undefined): Tone {
+  return v === "ACTIVE" ? "active" : v === "COMPLETED" ? "positive" : "negative";
+}
+
+export function documentStatusTone(v: TradeDocumentStatus | undefined): Tone {
+  switch (v) {
+    case "CONFIRMED":
+      return "active";
+    case "COMPLETED":
+      return "positive";
+    case "CANCELLED":
+      return "negative";
+    default:
+      return "neutral";
+  }
+}
+
+export const comparisonResultTone = (v: ComparisonResult | undefined): Tone =>
+  v === "MATCH" ? "positive" : "warning";
 export const comparisonResultLabel = (v: ComparisonResult | undefined) =>
   labelOf(COMPARISON_RESULTS, v);
 
@@ -139,7 +164,7 @@ export function toDocumentQuery(search: URLSearchParams): TradeDocumentListQuery
   return {
     projectId: search.get("projectId") || undefined,
     partnerId: search.get("partnerId") || undefined,
-    tradeType: oneOf(TRADE_TYPES, search.get("tradeType")),
+    tradeType: manyOf(TRADE_TYPES, search.getAll("tradeType")),
     status: manyOf(DOCUMENT_STATUSES, search.getAll("status")),
     documentNo: search.get("documentNo") || undefined,
     documentDateFrom: search.get("documentDateFrom") || undefined,

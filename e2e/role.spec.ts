@@ -9,7 +9,11 @@ test("S-97 역할 만들기부터 삭제까지", async ({ page }) => {
   const name = `E2E 역할 ${tag}`;
 
   await login(page);
-  await page.getByRole("link", { name: "역할 관리" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "역할" }).click();
 
   await page.getByRole("button", { name: "역할 만들기" }).click();
   let form = page.getByRole("form", { name: "역할 만들기" });

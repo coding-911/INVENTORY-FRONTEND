@@ -1,24 +1,27 @@
 import {
   Alert,
   Box,
-  Button,
   LinearProgress,
-  Stack,
   TextField,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, pageOf, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  pageOf,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import {
   PROJECTS_PATH,
   projectLabel,
@@ -27,6 +30,8 @@ import {
   useTradeDocumentList,
 } from "./projects";
 import { RestoreButton } from "./TradeDocumentActions";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { PageHeader } from "../common/PageHeader";
 
 /**
  * S-96 삭제된 문서. 지운 거래 문서를 최근에 지운 것부터 보여 주고 DOCUMENT_MANAGE는 되살린다(진행 중인
@@ -48,38 +53,31 @@ export function DeletedDocumentsScreen() {
   const columns = 7 + (canRestore ? 1 : 0);
   const [keyword, setKeyword] = useState(documentNo ?? "");
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     setSearch(nextSearch(search, { documentNo: keyword.trim() || undefined }));
   }
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        삭제된 문서
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, alignItems: "center" }}
-        component="form"
-        role="search"
+      <PageHeader title="삭제된 문서" />
+      <FilterBar
         onSubmit={submit}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
-        <TextField
-          size="small"
-          label="문서번호"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-        />
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+        <TextField label="문서번호" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+      </FilterBar>
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
-        <Table size="small" aria-label="삭제된 거래 문서" sx={{ whiteSpace: "nowrap" }}>
+        <Table aria-label="삭제된 거래 문서" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
             <TableRow>
               <TableCell>지운 시각</TableCell>
@@ -128,15 +126,11 @@ export function DeletedDocumentsScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={page - 1}
-        rowsPerPage={size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, p) => setSearch(nextSearch(search, { page: String(p + 1) }, true))}
-        onRowsPerPageChange={(e) => setSearch(nextSearch(search, { size: e.target.value }))}
+        page={page}
+        size={size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => setSearch(nextSearch(search, changes, !!changes.page))}
       />
     </Box>
   );

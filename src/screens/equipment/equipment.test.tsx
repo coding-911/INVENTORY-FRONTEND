@@ -149,7 +149,9 @@ describe("S-46 장비 상세", () => {
   it("장비 정보와 이력을 보이고, 처리 이력은 이 장비 조건으로 연다", async () => {
     const router = open(`/equipment/${E1.id}`);
     expect(await screen.findByRole("heading", { name: "SN-001" })).toBeInTheDocument();
-    expect(screen.getByText("현재 위치: A-01 1층 선반")).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText("장비 정보")).getByText("A-01 1층 선반"),
+    ).toBeInTheDocument();
     const history = screen.getByRole("table", { name: "장비 이력" });
     expect(within(history).getByText("초기 재고")).toBeInTheDocument();
     expect(within(history).getByText("B-01 → A-01")).toBeInTheDocument();

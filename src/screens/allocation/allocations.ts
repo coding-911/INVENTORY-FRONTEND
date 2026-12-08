@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { allocationKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import type { Tone } from "../common/DetailList";
 import { pageOf } from "../common/lists";
 
 export type Allocation = components["schemas"]["AllocationResponse"];
@@ -46,6 +47,8 @@ function labelOf<T extends string>(list: { value: T; label: string }[], value?: 
 }
 
 export const allocationStatusLabel = (v?: string) => labelOf(ALLOCATION_STATUSES, v);
+export const allocationStatusTone = (v?: string): Tone =>
+  v === "ACTIVE" ? "active" : v === "CONSUMED" ? "positive" : "neutral";
 export const allocationSourceLabel = (v?: string) => labelOf(ALLOCATION_SOURCES, v);
 export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAction]) ?? v ?? "";
 

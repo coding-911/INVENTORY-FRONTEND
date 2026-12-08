@@ -166,7 +166,7 @@ describe("S-49 처리 취소", () => {
       lineIds: [TRANSFER.lines[2]!.id, TRANSFER.lines[3]!.id],
     });
     expect(posts[0]!.key).toBeTruthy();
-    expect(await screen.findByText("사유: 잘못 옮김")).toBeInTheDocument();
+    expect(await screen.findByText("잘못 옮김", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "원래 처리 보기" })).toHaveAttribute(
       "href",
       `/stock/transactions/${TX}`,

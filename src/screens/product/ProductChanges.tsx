@@ -1,20 +1,8 @@
-import {
-  Alert,
-  LinearProgress,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  Typography,
-} from "@mui/material";
+import { Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
-import { errorMessage } from "../../api/errors";
 import { formatDateTime } from "../common/lists";
 import { useProductChanges, type ProductChange } from "./products";
+import { ListPager, ListTable } from "../common/ListTable";
 
 const PAGE_SIZE = 20;
 
@@ -39,47 +27,38 @@ export function ProductChanges({ productId }: { productId: string }) {
       <Typography variant="h6" component="h2">
         변경 이력
       </Typography>
-      {changes.isError && <Alert severity="error">{errorMessage(changes.error)}</Alert>}
-      {changes.isFetching && <LinearProgress />}
-      <TableContainer>
-        <Table size="small" aria-label="제품 변경 이력" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>바꾼 때</TableCell>
-              <TableCell>항목</TableCell>
-              <TableCell>전</TableCell>
-              <TableCell>후</TableCell>
-              <TableCell>사유</TableCell>
-              <TableCell>바꾼 사람</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {changes.data?.items?.map((change) => (
-              <TableRow key={change.id}>
-                <TableCell>{formatDateTime(change.changedAt)}</TableCell>
-                <TableCell>{FIELD_LABELS[change.fieldName ?? ""] ?? change.fieldName}</TableCell>
-                <TableCell>{valueText(change, change.oldValue)}</TableCell>
-                <TableCell>{valueText(change, change.newValue)}</TableCell>
-                <TableCell sx={{ whiteSpace: "normal" }}>{change.reason ?? ""}</TableCell>
-                <TableCell>{change.changedBy?.name ?? ""}</TableCell>
-              </TableRow>
-            ))}
-            {changes.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6}>변경 이력이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <ListTable
+        label="제품 변경 이력"
+        columns={[
+          { label: "바꾼 때" },
+          { label: "항목" },
+          { label: "전" },
+          { label: "후" },
+          { label: "사유" },
+          { label: "바꾼 사람" },
+        ]}
+        query={changes}
+        rowCount={changes.data?.items?.length ?? 0}
+        empty="변경 이력이 없습니다."
+      >
+        {changes.data?.items?.map((change) => (
+          <TableRow key={change.id}>
+            <TableCell>{formatDateTime(change.changedAt)}</TableCell>
+            <TableCell>{FIELD_LABELS[change.fieldName ?? ""] ?? change.fieldName}</TableCell>
+            <TableCell>{valueText(change, change.oldValue)}</TableCell>
+            <TableCell>{valueText(change, change.newValue)}</TableCell>
+            <TableCell sx={{ whiteSpace: "normal" }}>{change.reason ?? ""}</TableCell>
+            <TableCell>{change.changedBy?.name ?? ""}</TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
       {(changes.data?.totalCount ?? 0) > PAGE_SIZE && (
-        <TablePagination
-          component="div"
+        <ListPager
           count={changes.data?.totalCount ?? 0}
-          page={page - 1}
-          rowsPerPage={PAGE_SIZE}
-          rowsPerPageOptions={[]}
-          onPageChange={(_, next) => setPage(next + 1)}
+          page={page}
+          size={PAGE_SIZE}
+          sizes={[]}
+          onChange={(c) => setPage(Number(c.page))}
         />
       )}
     </Stack>

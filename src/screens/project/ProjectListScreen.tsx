@@ -1,3 +1,4 @@
+import { PROJECT_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -7,28 +8,24 @@ import {
   FormControl,
   FormControlLabel,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
   Switch,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import {
   PROJECT_STATUSES,
@@ -39,7 +36,11 @@ import {
   useProjectList,
   type ProjectSortField,
   type ProjectStatus,
+  projectStatusTone,
 } from "./projects";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: ProjectSortField }[] = [
   { label: "코드", sort: "projectCode" },
@@ -64,8 +65,7 @@ export function ProjectListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submitKeyword(event: FormEvent) {
-    event.preventDefault();
+  function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
   }
 
@@ -76,23 +76,24 @@ export function ProjectListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          프로젝트
-        </Typography>
-        <Can need="DOCUMENT_MANAGE">
-          <Button variant="contained" onClick={() => setCreateOpen(true)}>
-            프로젝트 만들기
-          </Button>
-        </Can>
-      </Stack>
+      <PageHeader
+        title="프로젝트"
+        actions={
+          <Can need="DOCUMENT_MANAGE">
+            <Button variant="contained" onClick={() => setCreateOpen(true)}>
+              프로젝트 만들기
+            </Button>
+          </Can>
+        }
+      />
+      <HubTabs hub={PROJECT_HUB} />
 
       {query.customerId && (
         <Alert
           severity="info"
           sx={{ mb: 2 }}
           action={
-            <Button color="inherit" size="small" onClick={() => update({ customerId: undefined })}>
+            <Button color="inherit" onClick={() => update({ customerId: undefined })}>
               조건 빼기
             </Button>
           }
@@ -105,7 +106,7 @@ export function ProjectListScreen() {
           severity="info"
           sx={{ mb: 2 }}
           action={
-            <Button color="inherit" size="small" onClick={() => update({ partnerId: undefined })}>
+            <Button color="inherit" onClick={() => update({ partnerId: undefined })}>
               조건 빼기
             </Button>
           }
@@ -114,21 +115,23 @@ export function ProjectListScreen() {
         </Alert>
       )}
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submitKeyword}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="프로젝트명·코드"
-          size="small"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 160 }}>
+        <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="status-filter">상태</InputLabel>
           <Select<string[]>
             multiple
@@ -151,7 +154,7 @@ export function ProjectListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
+        <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="type-filter">문서 구분</InputLabel>
           <Select
             labelId="type-filter"
@@ -176,72 +179,44 @@ export function ProjectListScreen() {
           }
           label="스탁 프로젝트 보기"
         />
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="프로젝트 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((project) => (
-              <TableRow key={project.id} hover>
-                <TableCell>{project.projectCode}</TableCell>
-                <TableCell>
-                  <Link to={`${PROJECTS_PATH}/${project.id}`}>{project.projectName}</Link>
-                  {project.isStock && <Chip size="small" label="스탁" sx={{ ml: 1 }} />}
-                </TableCell>
-                <TableCell>{project.customer?.partnerName ?? ""}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={projectStatusLabel(project.status)}
-                    color={project.status === "ACTIVE" ? "primary" : "default"}
-                  />
-                </TableCell>
-                <TableCell>{formatDateTime(project.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 프로젝트가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="프로젝트 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 프로젝트가 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: (f) => sortBy(f as ProjectSortField),
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((project) => (
+          <TableRow key={project.id} hover>
+            <TableCell>{project.projectCode}</TableCell>
+            <TableCell>
+              <Link to={`${PROJECTS_PATH}/${project.id}`}>{project.projectName}</Link>
+              {project.isStock && <Chip label="스탁" sx={{ ml: 1 }} />}
+            </TableCell>
+            <TableCell>{project.customer?.partnerName ?? ""}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={projectStatusLabel(project.status)}
+                tone={projectStatusTone(project.status)}
+              />
+            </TableCell>
+            <TableCell>{formatDateTime(project.createdAt)}</TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
       <ProjectCreateDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}

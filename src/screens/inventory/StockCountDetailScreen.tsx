@@ -2,27 +2,27 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Collapse,
-  Paper,
   Stack,
-  Tab,
+  ToggleButton,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Tabs,
+  ToggleButtonGroup,
   TextField,
   Typography,
 } from "@mui/material";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState } from "react";
 import { Link, useParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can, useCan } from "../../auth/can";
 import { REVIEWS_PATH } from "../admin/reviews";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { today, WorkError } from "../common/work";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import {
@@ -43,6 +43,7 @@ import {
   serialResultLabel,
   STOCK_COUNTS_PATH,
   stockCountStatusLabel,
+  stockCountStatusTone,
   useStockCount,
   type StockCount,
   type StockCountLine,
@@ -74,147 +75,150 @@ export function StockCountDetailScreen() {
   });
   const [submitted, setSubmitted] = useState<{ reviewRequestId?: string } | null>(null);
 
-  if (count.isPending) return <CircularProgress />;
-  if (count.isError) return <Alert severity="error">{errorMessage(count.error)}</Alert>;
-  const c = count.data;
-  const status = c.status;
-  const editable = canOperate && status === "IN_PROGRESS";
-  const startable = c.baseDate === today();
-  const openAction = (target: Action) => setAction((a) => ({ target, open: true, key: a.key + 1 }));
-  const closeAction = () => setAction((a) => ({ ...a, open: false }));
-
   return (
-    <Box>
-      <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center", flexWrap: "wrap" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          실사 {c.countNo}
-        </Typography>
-        <Can need="STOCK_OPERATE">
-          {status === "PREPARED" && (
-            <Button variant="contained" disabled={!startable} onClick={() => openAction("start")}>
-              실사 시작
-            </Button>
-          )}
-          {status === "IN_PROGRESS" && (
-            <>
-              <Button onClick={() => openAction("add")}>품목 더하기</Button>
-              <Button variant="contained" onClick={() => openAction("submit")}>
-                제출
-              </Button>
-            </>
-          )}
-          {(status === "PREPARED" || status === "IN_PROGRESS" || status === "REVIEW") && (
-            <Button color="error" onClick={() => openAction("cancel")}>
-              실사 취소
-            </Button>
-          )}
-        </Can>
-        <Button component={Link} to={STOCK_COUNTS_PATH}>
-          목록
-        </Button>
-      </Stack>
+    <QueryState
+      query={count}
+      notFound="없는 실사입니다."
+      back={{ to: STOCK_COUNTS_PATH, label: "실사 목록" }}
+    >
+      {(c) => {
+        const status = c.status;
+        const editable = canOperate && status === "IN_PROGRESS";
+        const startable = c.baseDate === today();
+        const openAction = (target: Action) =>
+          setAction((a) => ({ target, open: true, key: a.key + 1 }));
+        const closeAction = () => setAction((a) => ({ ...a, open: false }));
+        return (
+          <Box>
+            <PageHeader
+              back={{ to: STOCK_COUNTS_PATH, label: "실사 목록" }}
+              title={`실사 ${c.countNo ?? ""}`}
+              status={
+                <StatusChip
+                  label={stockCountStatusLabel(status)}
+                  tone={stockCountStatusTone(status)}
+                />
+              }
+              actions={
+                <Can need="STOCK_OPERATE">
+                  {status === "PREPARED" && (
+                    <Button
+                      variant="contained"
+                      disabled={!startable}
+                      onClick={() => openAction("start")}
+                    >
+                      실사 시작
+                    </Button>
+                  )}
+                  {status === "IN_PROGRESS" && (
+                    <>
+                      <Button variant="contained" onClick={() => openAction("submit")}>
+                        제출
+                      </Button>
+                      <Button variant="outlined" onClick={() => openAction("add")}>
+                        품목 추가
+                      </Button>
+                    </>
+                  )}
+                  {(status === "PREPARED" || status === "IN_PROGRESS" || status === "REVIEW") && (
+                    <Button variant="outlined" color="error" onClick={() => openAction("cancel")}>
+                      실사 취소
+                    </Button>
+                  )}
+                </Can>
+              }
+            />
 
-      {submitted && <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />}
-      {status === "PREPARED" && !startable && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          기준일({c.baseDate}) 당일에 시작할 수 있습니다.
-        </Alert>
-      )}
-      {status === "REVIEW" && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          차이 승인을 기다리고 있습니다. 반려되면 진행 중으로 돌아가 다시 셉니다.{" "}
-          <Link to={`${REVIEWS_PATH}?requestType=COUNT_DIFFERENCE`}>승인·확인 대기함</Link>
-        </Alert>
-      )}
+            {submitted && <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />}
+            {status === "PREPARED" && !startable && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                기준일({c.baseDate}) 당일에 시작할 수 있습니다.
+              </Alert>
+            )}
+            {status === "REVIEW" && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                차이 승인을 기다리고 있습니다. 반려되면 진행 중으로 돌아가 다시 셉니다.{" "}
+                <Link to={`${REVIEWS_PATH}?requestType=COUNT_DIFFERENCE`}>승인·확인 대기함</Link>
+              </Alert>
+            )}
 
-      <Summary count={c} />
-      {c.lines && c.lines.length > 0 ? (
-        <Lines
-          count={c}
-          editable={editable}
-          onOpen={(target) => setLine((l) => ({ target, open: true, key: l.key + 1 }))}
-        />
-      ) : (
-        status !== "PREPARED" && (
-          <Typography sx={{ mt: 2 }}>
-            범위 안에 장부 재고가 없습니다.{editable && " 실물이 있으면 품목을 더해 주세요."}
-          </Typography>
-        )
-      )}
+            <Summary count={c} />
+            {c.lines && c.lines.length > 0 ? (
+              <Lines
+                count={c}
+                editable={editable}
+                onOpen={(target) => setLine((l) => ({ target, open: true, key: l.key + 1 }))}
+              />
+            ) : (
+              status !== "PREPARED" && (
+                <Typography sx={{ mt: 2 }}>
+                  범위 안에 장부 재고가 없습니다.{editable && " 실물이 있으면 품목을 더해 주세요."}
+                </Typography>
+              )
+            )}
 
-      {action.target === "start" && (
-        <StartDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
-      )}
-      {action.target === "submit" && (
-        <SubmitDialog
-          key={action.key}
-          count={c}
-          open={action.open}
-          onClose={closeAction}
-          onDone={(reviewRequestId) => setSubmitted({ reviewRequestId })}
-        />
-      )}
-      {action.target === "cancel" && (
-        <CancelDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
-      )}
-      {action.target === "add" && (
-        <AddLineDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
-      )}
-      {line.target && (
-        <LineDialog
-          key={line.key}
-          count={c}
-          line={line.target}
-          open={line.open}
-          onClose={() => setLine((l) => ({ ...l, open: false }))}
-        />
-      )}
-    </Box>
+            {action.target === "start" && (
+              <StartDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
+            )}
+            {action.target === "submit" && (
+              <SubmitDialog
+                key={action.key}
+                count={c}
+                open={action.open}
+                onClose={closeAction}
+                onDone={(reviewRequestId) => setSubmitted({ reviewRequestId })}
+              />
+            )}
+            {action.target === "cancel" && (
+              <CancelDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
+            )}
+            {action.target === "add" && (
+              <AddLineDialog key={action.key} count={c} open={action.open} onClose={closeAction} />
+            )}
+            {line.target && (
+              <LineDialog
+                key={line.key}
+                count={c}
+                line={line.target}
+                open={line.open}
+                onClose={() => setLine((l) => ({ ...l, open: false }))}
+              />
+            )}
+          </Box>
+        );
+      }}
+    </QueryState>
   );
 }
 
 function Summary({ count: c }: { count: StockCount }) {
-  const rows: [string, ReactNode][] = [
-    ["상태", stockCountStatusLabel(c.status)],
-    ["기준일", c.baseDate],
-    ["담당자", c.assignee?.name],
-    ["범위", (c.scopes ?? []).map((s) => <div key={scopeLabel(s)}>{scopeLabel(s)}</div>)],
-    ["시작", c.startedAt ? formatDateTime(c.startedAt) : "—"],
-  ];
-  if (c.status === "APPROVED") {
-    rows.push([
-      "끝난 때",
-      `${formatDateTime(c.approvedAt)} ${c.approvedBy ? `(승인 ${c.approvedBy.name})` : "(차이 없음)"}`,
-    ]);
-  }
-  if (c.adjustmentTransactionId) {
-    rows.push([
-      "실사 조정",
-      <Link key="tx" to={`${TRANSACTIONS_PATH}/${c.adjustmentTransactionId}`}>
-        처리 보기
-      </Link>,
-    ]);
-  }
-  rows.push(
-    ["메모", c.note ?? ""],
-    ["준비", `${c.createdBy?.name ?? ""} ${formatDateTime(c.createdAt)}`],
-  );
-
   return (
-    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-      <Table size="small" aria-label="실사 정보">
-        <TableBody>
-          {rows.map(([label, value]) => (
-            <TableRow key={label}>
-              <TableCell component="th" sx={{ width: 120, fontWeight: "bold" }}>
-                {label}
-              </TableCell>
-              <TableCell>{value}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Paper>
+    <DetailList label="실사 정보">
+      <DetailItem label="기준일">{c.baseDate}</DetailItem>
+      <DetailItem label="담당자">{c.assignee?.name}</DetailItem>
+      <DetailItem label="범위">
+        {(c.scopes ?? []).map((s) => (
+          <Box component="span" key={scopeLabel(s)} sx={{ display: "block" }}>
+            {scopeLabel(s)}
+          </Box>
+        ))}
+      </DetailItem>
+      <DetailItem label="시작">{c.startedAt && formatDateTime(c.startedAt)}</DetailItem>
+      {c.status === "APPROVED" && (
+        <DetailItem label="끝난 때">
+          {`${formatDateTime(c.approvedAt)} ${c.approvedBy ? `(승인 ${c.approvedBy.name})` : "(차이 없음)"}`}
+        </DetailItem>
+      )}
+      {c.adjustmentTransactionId && (
+        <DetailItem label="실사 조정">
+          <Link to={`${TRANSACTIONS_PATH}/${c.adjustmentTransactionId}`}>처리 보기</Link>
+        </DetailItem>
+      )}
+      <DetailItem label="준비">{`${c.createdBy?.name ?? ""} ${formatDateTime(c.createdAt)}`}</DetailItem>
+      <DetailItem label="메모" wide>
+        {c.note}
+      </DetailItem>
+    </DetailList>
   );
 }
 
@@ -273,11 +277,18 @@ function Lines({
   return (
     <Box>
       <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap" }}>
-        <Tabs value={view} onChange={(_, next: LineView) => setView(next)} sx={{ flexGrow: 1 }}>
-          <Tab value="all" label={`전체 ${lines.length}`} />
-          <Tab value="uncounted" label={`안 셈 ${uncounted}`} />
-          <Tab value="different" label={`차이 ${different}`} />
-        </Tabs>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label="보기"
+          value={view}
+          onChange={(_, next: LineView | null) => next && setView(next)}
+          sx={{ flexGrow: 1, my: 1 }}
+        >
+          <ToggleButton value="all">전체 {lines.length}</ToggleButton>
+          <ToggleButton value="uncounted">안 셈 {uncounted}</ToggleButton>
+          <ToggleButton value="different">차이 {different}</ToggleButton>
+        </ToggleButtonGroup>
         {editable && changed.length > 0 && (
           <Button variant="contained" disabled={enter.isPending} onClick={save}>
             입력한 수량 저장 ({changed.length})

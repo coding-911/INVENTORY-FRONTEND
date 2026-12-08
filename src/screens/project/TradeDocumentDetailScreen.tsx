@@ -2,14 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -19,14 +11,17 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
 import { Can, useCan } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
+import { useIdempotencyKey } from "../common/work";
 import { ISSUE_PATH, RECEIPT_PATH } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -40,6 +35,7 @@ import {
   tradeTypeLabel,
   useTradeDocument,
   type TradeDocument,
+  documentStatusTone,
 } from "./projects";
 import {
   CancelButton,
@@ -47,6 +43,7 @@ import {
   CopyToSalesButton,
   RestoreButton,
 } from "./TradeDocumentActions";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 
 /**
  * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출로
@@ -56,25 +53,15 @@ import {
 export function TradeDocumentDetailScreen() {
   const { id = "" } = useParams();
   const document = useTradeDocument(id);
-
-  if (document.isPending) {
-    return <CircularProgress />;
-  }
-  if (document.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {document.error instanceof ApiError && document.error.status === 404
-            ? "없는 거래 문서입니다."
-            : errorMessage(document.error)}
-        </Alert>
-        <Button component={Link} to={TRADE_DOCUMENTS_PATH}>
-          거래 문서 목록
-        </Button>
-      </Stack>
-    );
-  }
-  return <DocumentDetail document={document.data} />;
+  return (
+    <QueryState
+      query={document}
+      notFound="없는 거래 문서입니다."
+      back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+    >
+      {(data) => <DocumentDetail document={data} />}
+    </QueryState>
+  );
 }
 
 function DocumentDetail({ document }: { document: TradeDocument }) {
@@ -86,26 +73,74 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const copied = document.copiedFromDocument;
   // 매출로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
   const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
+  const stockWork =
+    !deleted &&
+    document.status === "CONFIRMED" &&
+    lines.some((line) => line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <Button component={Link} to={TRADE_DOCUMENTS_PATH} sx={{ mb: 1 }}>
-        ← 거래 문서 목록
-      </Button>
-      <Typography variant="h5" component="h1">
-        {title}
-      </Typography>
-      <Stack direction="row" spacing={1} sx={{ my: 1, alignItems: "center" }}>
-        <Chip
-          size="small"
-          label={documentStatusLabel(document.status)}
-          color={document.status === "CONFIRMED" ? "primary" : "default"}
-        />
-        <Typography variant="body2" color="text.secondary">
-          등록 {formatDateTime(document.createdAt)} · 마지막 수정{" "}
-          {formatDateTime(document.updatedAt)}
-        </Typography>
-      </Stack>
+      <PageHeader
+        back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+        title={title}
+        status={
+          <StatusChip
+            label={documentStatusLabel(document.status)}
+            tone={documentStatusTone(document.status)}
+          />
+        }
+        meta={`등록 ${formatDateTime(document.createdAt)} · 마지막 수정 ${formatDateTime(document.updatedAt)}`}
+        actions={
+          <>
+            {stockWork && (
+              <Can need="STOCK_OPERATE">
+                {document.tradeType === "SALES" ? (
+                  <Button
+                    variant="contained"
+                    component={Link}
+                    to={`${ISSUE_PATH}?documentId=${document.id}`}
+                    aria-label={`${title} 출고`}
+                  >
+                    출고
+                  </Button>
+                ) : (
+                  <Button
+                    variant="contained"
+                    component={Link}
+                    to={`${RECEIPT_PATH}?documentId=${document.id}`}
+                    aria-label={`${title} 입고`}
+                  >
+                    입고
+                  </Button>
+                )}
+              </Can>
+            )}
+            {!deleted && (
+              <Can need="DOCUMENT_MANAGE">
+                {document.status === "DRAFT" && <ConfirmButton document={document} title={title} />}
+                {document.status !== "CANCELLED" && (
+                  <Button
+                    variant="outlined"
+                    component={Link}
+                    to={`${TRADE_DOCUMENTS_PATH}/${document.id}/edit`}
+                    aria-label={`${title} 수정`}
+                  >
+                    수정
+                  </Button>
+                )}
+                {document.tradeType !== "SALES" && document.status !== "CANCELLED" && copyable && (
+                  <CopyToSalesButton document={document} title={title} />
+                )}
+                {document.status === "CONFIRMED" && !processing && (
+                  <CancelButton document={document} title={title} />
+                )}
+                {(document.status === "DRAFT" || document.status === "CONFIRMED") &&
+                  !processing && <DeleteButton document={document} title={title} />}
+              </Can>
+            )}
+          </>
+        }
+      />
       {deleted && (
         <Alert
           severity="warning"
@@ -121,84 +156,29 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
         </Alert>
       )}
 
-      <Table size="small" aria-label="문서 정보" sx={{ maxWidth: 720, mb: 3 }}>
-        <TableBody>
-          <InfoRow label="프로젝트">
-            <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
-              {projectLabel(document.project)}
-            </Link>
-            {" · "}
-            <Link to={comparisonPath(document.project?.id ?? "")}>매입·매출 비교</Link>
-          </InfoRow>
-          <InfoRow label="거래처">{document.partner?.partnerName}</InfoRow>
-          <InfoRow label="문서번호">{document.documentNo ?? ""}</InfoRow>
-          <InfoRow label="문서일">{document.documentDate}</InfoRow>
-          {copied && (
-            <InfoRow label="복사 원본">
-              <Link to={`${TRADE_DOCUMENTS_PATH}/${copied.id}`}>
-                {tradeTypeLabel(copied.tradeType)} {copied.documentNo ?? "(번호 없음)"}
-              </Link>{" "}
-              ({documentStatusLabel(copied.status)})
-            </InfoRow>
-          )}
-          <InfoRow label="메모">{document.note ?? ""}</InfoRow>
-        </TableBody>
-      </Table>
-
-      {!deleted && (
-        <Can need="DOCUMENT_MANAGE">
-          <Stack direction="row" spacing={1} sx={{ mb: 3, flexWrap: "wrap" }}>
-            {document.status !== "CANCELLED" && (
-              <Button
-                variant="outlined"
-                component={Link}
-                to={`${TRADE_DOCUMENTS_PATH}/${document.id}/edit`}
-                aria-label={`${title} 수정`}
-              >
-                수정
-              </Button>
-            )}
-            {document.status === "DRAFT" && <ConfirmButton document={document} title={title} />}
-            {document.status === "CONFIRMED" && !processing && (
-              <CancelButton document={document} title={title} />
-            )}
-            {document.tradeType !== "SALES" && document.status !== "CANCELLED" && copyable && (
-              <CopyToSalesButton document={document} title={title} />
-            )}
-            {(document.status === "DRAFT" || document.status === "CONFIRMED") && !processing && (
-              <DeleteButton document={document} title={title} />
-            )}
-          </Stack>
-        </Can>
-      )}
-
-      {!deleted &&
-        document.status === "CONFIRMED" &&
-        lines.some((line) => line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0) && (
-          <Can need="STOCK_OPERATE">
-            {document.tradeType === "SALES" ? (
-              <Button
-                variant="contained"
-                component={Link}
-                to={`${ISSUE_PATH}?documentId=${document.id}`}
-                sx={{ mb: 3 }}
-                aria-label={`${title} 출고`}
-              >
-                출고
-              </Button>
-            ) : (
-              <Button
-                variant="contained"
-                component={Link}
-                to={`${RECEIPT_PATH}?documentId=${document.id}`}
-                sx={{ mb: 3 }}
-                aria-label={`${title} 입고`}
-              >
-                입고
-              </Button>
-            )}
-          </Can>
+      <DetailList label="문서 정보">
+        <DetailItem label="프로젝트">
+          <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
+            {projectLabel(document.project)}
+          </Link>
+          {" · "}
+          <Link to={comparisonPath(document.project?.id ?? "")}>매입·매출 비교</Link>
+        </DetailItem>
+        <DetailItem label="거래처">{document.partner?.partnerName}</DetailItem>
+        <DetailItem label="문서번호">{document.documentNo}</DetailItem>
+        <DetailItem label="문서일">{document.documentDate}</DetailItem>
+        {copied && (
+          <DetailItem label="복사 원본">
+            <Link to={`${TRADE_DOCUMENTS_PATH}/${copied.id}`}>
+              {tradeTypeLabel(copied.tradeType)} {copied.documentNo ?? "(번호 없음)"}
+            </Link>{" "}
+            ({documentStatusLabel(copied.status)})
+          </DetailItem>
         )}
+        <DetailItem label="메모" wide>
+          {document.note}
+        </DetailItem>
+      </DetailList>
 
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
         품목
@@ -254,17 +234,6 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   );
 }
 
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TableRow>
-      <TableCell component="th" sx={{ width: 140, color: "text.secondary" }}>
-        {label}
-      </TableCell>
-      <TableCell>{children}</TableCell>
-    </TableRow>
-  );
-}
-
 /** 작성 중 → 확정 (DOCUMENT_MANAGE, 중복 요청 키). 품목이 없으면 서버가 막는다. 확정해야 입고·출고에 쓸 수 있다. */
 function ConfirmButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
@@ -285,7 +254,6 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
     },
     onError: idempotency.afterError,
   });
-  const conflict = confirm.error instanceof ApiError && confirm.error.code === "VERSION_CONFLICT";
 
   function start() {
     confirm.reset();
@@ -297,43 +265,23 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
       <Button variant="contained" onClick={start} aria-label={`${title} 확정`}>
         확정
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${title} 확정`}</DialogTitle>
-        <DialogContent>
-          {confirm.isError && (
-            <Box sx={{ mb: 2 }}>
-              <WorkError error={confirm.error} />
-            </Box>
-          )}
-          <DialogContentText>
-            확정하면 입고·출고 같은 처리에 쓸 수 있습니다. 확정 뒤에는 처리된 수량보다 적게 줄이거나
-            처리된 품목을 뺄 수 없고, 모든 변경이 이력에 남습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>닫기</Button>
-          {conflict ? (
-            <Button
-              onClick={() => {
-                setOpen(false);
-                void queryClient.invalidateQueries({
-                  queryKey: tradeDocumentKeys.detail(document.id!),
-                });
-              }}
-            >
-              최신 내용 다시 보기
-            </Button>
-          ) : (
-            <Button
-              variant="contained"
-              onClick={() => confirm.mutate()}
-              disabled={confirm.isPending}
-            >
-              확정
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 확정`}
+        confirmLabel="확정"
+        pending={confirm.isPending}
+        error={confirm.error}
+        onConfirm={() => confirm.mutate()}
+        onClose={() => setOpen(false)}
+        onReload={() =>
+          void queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(document.id!) })
+        }
+      >
+        <Typography>
+          확정하면 입고·출고 같은 처리에 쓸 수 있습니다. 확정 뒤에는 처리된 수량보다 적게 줄이거나
+          처리된 품목을 뺄 수 없고, 모든 변경이 이력에 남습니다.
+        </Typography>
+      </ConfirmDialog>
     </>
   );
 }
@@ -368,26 +316,21 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
       <Button color="error" variant="outlined" onClick={start} aria-label={`${title} 삭제`}>
         삭제
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${title} 삭제`}</DialogTitle>
-        <DialogContent>
-          {remove.isError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {errorMessage(remove.error)}
-            </Alert>
-          )}
-          <DialogContentText>
-            문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸
-            수 없습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 삭제`}
+        confirmLabel="삭제"
+        destructive
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setOpen(false)}
+      >
+        <Typography>
+          문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸 수
+          없습니다.
+        </Typography>
+      </ConfirmDialog>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, pick } from "./helpers";
+import { call, detail, pick } from "./helpers";
 import { login } from "./login";
 
 // S-84 → S-43 → S-48·S-49 → S-45·S-46 → S-40 스모크. 기준일이 없으면 정하고, 시리얼 제품 2대를
@@ -34,7 +34,11 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
     });
   }
 
-  await page.getByRole("link", { name: "초기 재고" }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "관리", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "초기 재고" }).click();
   const cutover = page.getByRole("region", { name: "기준일" });
   await expect(cutover).toContainText("기준일:");
   if ((await cutover.textContent())?.includes("정하지 않음")) {
@@ -57,7 +61,10 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await expect(lines).toContainText(serial);
   await expect(lines).toContainText("미확인");
 
-  await page.getByRole("link", { name: "재고", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "재고", exact: true })
+    .click();
   await page.getByRole("link", { name: "위치 옮기기" }).click();
   const transfer = page.getByRole("group", { name: "1번 줄" });
   await pick(page, transfer, "제품", itemCode);
@@ -69,17 +76,21 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   lines = page.getByRole("table", { name: "원장 줄" });
   await expect(lines).toContainText("−1");
   await expect(lines).toContainText("+1");
-  await expect(page.getByText("유형: 이동")).toBeVisible();
+  await expect(detail(page, "유형")).toHaveText("이동");
 
   // S-46: 옮긴 장비는 B 위치에 있고 이력이 두 줄이다. 처리 이력은 이 장비 조건으로 연다.
   await lines.getByRole("link", { name: serial }).first().click();
-  await expect(page.getByText(`현재 위치: E2E-B${tag}`)).toBeVisible();
+  await expect(detail(page, "현재 위치")).toContainText(`E2E-B${tag}`);
   await expect(page.getByRole("table", { name: "장비 이력" }).getByRole("row")).toHaveCount(3);
   await page.getByRole("link", { name: "처리 이력 보기" }).click();
   await expect(page.getByRole("table", { name: "처리 줄 목록" }).getByRole("row")).toHaveCount(4);
 
   // S-45: 시리얼 일부로 찾는다.
-  await page.getByRole("link", { name: "장비", exact: true }).click();
+  await page
+    .getByRole("list", { name: "메뉴", exact: true })
+    .getByRole("link", { name: "재고", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "장비" }).click();
   await page.getByRole("textbox", { name: "시리얼" }).fill(tag);
   await page.getByRole("button", { name: "검색" }).click();
   await expect(page.getByRole("table", { name: "장비 목록" })).toContainText(serial);

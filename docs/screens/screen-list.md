@@ -3,9 +3,9 @@
 > 원본(노션): https://app.notion.com/p/425b82ca31e581c49f6bd4044e665efa  
 > 내보낸 날짜: 2026-11-27. **노션이 원본이다.** 이 파일과 노션이 다르면 노션을 따른다. 17절(API별로 쓰는 화면)은 노션에 없고 이 파일에서 만든 표다.
 
-> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). **레이아웃·디자인·화면 배치는 다루지 않는다.** 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
+> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). 레이아웃·디자인은 다루지 않는다(화면 틀은 [공통 컴포넌트](components.md)). 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
 
-> ⚠️ **확정 전**: 정해진 메뉴는 UI-01(홈·프로젝트 관리·창고 관리, 그리고 제품·거래처·삭제 항목 관리로 들어가는 길)뿐이다. 나머지 화면이 어느 메뉴 아래에 들어갈지, 두 화면을 한 화면으로 합칠지(예: 목록과 상세, 등록과 수정)는 프론트 개발을 시작할 때 정한다. 아래 3절의 메뉴 배치는 제안이다.
+> 메뉴는 3절로 정했다(ⓓ 디자인 기반). 화면 틀·공통 부품은 [공통 컴포넌트](components.md)에 있다.
 
 ## 1. 읽는 법
 
@@ -27,19 +27,37 @@
 - 실사 중인 범위의 제품은 다른 처리가 막힌다(INV-48). 막힌 이유를 오류 코드로 보여 준다.
 - **주소(주소창)에 넣는 것**: 목록의 검색 조건(상태·기간·품목군·id·코드·검색어·페이지·정렬)과 상세 화면의 id는 주소에 넣는다. 새로고침·뒤로 가기·링크 공유가 되고, 홈 숫자를 눌러 조건 목록으로 가는 것(UI-02)도 링크로 된다. 주소를 알아도 권한은 서버가 검사하므로 데이터가 열리지 않는다. **토큰·비밀번호·비밀번호 초기화 키·개인정보(전화번호 등)는 주소에 넣지 않는다.** 주소는 방문 기록·서버 로그에 남기 때문이다. 주소가 외부 사이트로 넘어가지 않게 Nginx에 `Referrer-Policy: same-origin`을 둔다.
 
-## 3. 메뉴 (제안)
+## 3. 메뉴
 
-| 메뉴 | 들어가는 화면 | 근거 |
+왼쪽 메뉴는 **승인·확인 + 바로가기 + 홈 + 큰 메뉴 4개**다. 물건 하나가 거치는 흐름(발주 → 입고 → 보관 → 배정 → 출고)을 단계마다 따로 떼어 놓지 않으려고, 큰 메뉴는 "사고파는 약속과 돈"(프로젝트)과 "물건이 어디 있고 어떻게 움직였나"(재고) 두 중심에 기준 정보·관리를 더했다. 입고·출고 같은 처리 화면은 가는 곳이 아니라 하는 일이라 메뉴에 두지 않고, 바로가기·재고 머리·문서 상세에서 연다.
+
+- **큰 메뉴 안의 화면은 탭**이다("A | B"). 탭마다 주소가 따로 있다(링크·새로고침·권한 검사가 화면 단위로 된다). 권한 없는 탭은 숨기고, 탭이 하나만 남으면 탭 줄을 그리지 않는다. 큰 메뉴는 보이는 첫 탭으로 가고, 보이는 탭이 없으면 메뉴에서 숨긴다.
+- **승인·확인**(S-90): 메뉴 맨 위에 모두에게 늘 있다. 바로가기에 넣고 빼지 않는다. 옆에 대기 건수 배지(대기함을 열면 처음 보이는 대기 중 요청 수, `APPROVE`가 없으면 내가 낸 요청)를 단다. `APPROVE`가 있으면 빨강, 없으면 회색. 0이면 그리지 않고 1분마다 다시 센다.
+- **바로가기**: 승인·확인 아래. 자주 하는 처리 화면을 사람마다 고른다(편집, 이 브라우저에 사용자별로 저장). 저장한 적이 없으면 권한으로 정한다: `STOCK_OPERATE`면 입고·검수·출고, `DOCUMENT_MANAGE`면 거래 문서 등록. 고를 수 있는 것: 입고, 검수, 위치 옮기기, 출고, 배정하기(`STOCK_OPERATE`), 거래 문서 등록(`DOCUMENT_MANAGE`).
+- 화면 안의 보기 전환(재고 줄 | 제품별 | 위치별, 창고 | 위치)은 탭이 아니라 단추 묶음이다. 큰 메뉴의 탭과 헷갈리지 않게 한다.
+- 동그라미 번호는 그 화면을 만드는 묶음이다. 만들 때 탭에 더한다.
+
+| 큰 메뉴 | 탭 (화면) | 보이는 조건 |
 |---|---|---|
-| 홈 (주 메뉴, 확정) | S-10 | UI-01, 가이드 M1 |
-| 프로젝트 관리 (주 메뉴, 확정) | S-30–S-36, S-50–S-51(배정), S-70–S-72(차입·대여) | UI-01. 배정·차입·대여를 여기 둘지는 제안 |
-| 창고 관리 (주 메뉴, 확정) | S-40–S-49, S-60–S-68, S-80–S-81(실사) | UI-01. 출고·문제 처리·실사를 여기 둘지는 제안 |
-| 제품 (진입점, 확정) | S-20–S-24 | UI-01 |
-| 거래처 (진입점, 확정) | S-26–S-27 | UI-01 |
-| 삭제 항목 관리 (진입점, 확정) | S-96 | UI-01 |
-| 관리 (제안) | S-25, S-82–S-85, S-90–S-95, S-97 | 운영 화면 모음. 메뉴 이름·위치 미정 |
-| 금액 (제안) | S-86–S-87 | `COST_VIEW` 권한자에게만 보이는 메뉴. 위치 미정 |
-| 공통 | S-01–S-03 | 로그인 전·상단 공통 영역 |
+| 승인·확인 | 승인·확인 (S-90) | 모두 |
+| 홈 | 홈 (S-10) | 모두 |
+| 프로젝트 | 프로젝트 (S-30·S-31, 부대비용 S-36은 S-31 안의 칸) | 거래 문서 (S-32–S-35) | 배정 (S-50·S-51) | 납품 현황 (S-62) ⑯ | 모두 |
+| 재고 | 재고: 수량 (S-40) | 장비 (S-45·S-46) | 보증 (S-47) | 대차 (S-70–S-72) ⑱ | 처리 이력 (S-48·S-49) | 실사 (S-80·S-81) | 금액 (S-86) 4단계 | 금액 탭은 `COST_VIEW` |
+| 기준 정보 | 제품 (S-20–S-22) | 품목군 (S-92) | 구성 묶음 (S-23·S-24) ⑯ | 거래처 (S-26·S-27) | 창고·위치 (S-25) | 품목군 탭은 `MASTER_MANAGE` |
+| 관리 | 월 마감 (S-82) | 정합성 점검 (S-95) | 변경 이력: 전체 (S-94) · 금액 (S-87) ⑲ | 사용자 (S-91) | 역할 (S-97) | 통화 (S-93) | 초기 재고 (S-84) | 기준일 전 납품 장비 (S-85) | 탭마다: 월 마감 `CLOSING` 또는 `STOCK_ADJUST`(화면은 모두 연다), 정합성 점검·변경 이력 `AUDIT_VIEW`(금액 이력은 `COST_VIEW`), 사용자·역할 `USER_MANAGE`, 통화 `MASTER_MANAGE`, 초기 재고·기준일 전 납품 장비 `STOCK_ADJUST` |
+
+대차는 빌려 오고 빌려준 물건을 맡는 재고 업무라 재고에 둔다. 프로젝트가 있는 대차는 S-31에서도 보인다.
+
+메뉴에 두지 않고 여는 화면:
+
+- 입고 (발주 입고 S-41 | 발주 없이 입고 S-42), 검수 S-44, 위치 옮기기 S-43, 출고 (창고 출고 S-60, 구성 묶음 S-63 | 현장 직납 S-61 ⑯): 바로가기, 재고 머리의 처리 버튼(`STOCK_OPERATE`), 거래 문서 상세의 입고·출고 버튼
+- 배정하기 S-51: 바로가기, 프로젝트 상세·배정 현황·재고 줄
+- 거래 문서 등록 S-33: 바로가기, 거래 문서 목록·프로젝트 상세
+- S-96 삭제된 문서: 거래 문서 목록·대차 목록의 "삭제된 문서" 버튼
+- S-64–S-68 반품·수리·교체·폐기: 장비 상세·재고 줄·납품 회차에서 시작 ⑰
+- S-83 재고 조정: 처리 상세(마감된 달의 처리)
+- S-35 매입·매출 비교: 프로젝트 상세·거래 문서 상세
+- S-01–S-03: 로그인 전 화면과 위 막대(알림·내 계정 메뉴의 비밀번호 변경·로그아웃)
 
 UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않는다.
 
@@ -55,7 +73,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
-| S-10 | **홈** | 프로젝트 수(매입·매출·선발주)와 품목군별 재고·배정 가능 수량을 본다. 숫자를 눌러 해당 목록으로 간다 | 모두 | [홈 화면 집계](https://app.notion.com/p/421b82ca31e58126a37ac501216a1268) `GET` · 모두 | M1, UI-01–04 | 보기만 한다. 프로젝트 수를 누르면 S-30, 품목군 재고를 누르면 S-40. 확정 전: UI-02 협의 필요 |
+| S-10 | **홈** | 작업대: 내가 할 일 중 기다리는 것을 칸마다 수와 오래된 5건으로 본다. 입고 대기·출고 대기·검수 대기·내 실사(`STOCK_OPERATE`), 승인·확인 대기(모두, `APPROVE`가 없으면 "승인 기다리는 내 요청"), 정합성 문제(`AUDIT_VIEW`). 줄을 누르면 그 건이 골라진 처리 화면(입고·출고는 `?documentId=`)으로, "모두 보기"는 같은 조건의 목록(입고·출고는 S-41·S-60의 대기 문서 목록)으로 간다 | 모두 | 거래 문서 목록·재고 목록·실사 목록·승인·확인 대기함 목록·정합성 점검 결과 목록 `GET`. 재고 요약: [홈 화면 집계](https://app.notion.com/p/421b82ca31e58126a37ac501216a1268) `GET` · 모두 | M1, UI-01–04 | 새 API 없이 각 목록의 전체 수(`totalCount`)를 쓴다(처리하면 목록 캐시와 함께 다시 센다). 프로젝트 수·품목군별 재고 요약은 홈 화면 집계 API를 만드는 묶음에서 작업대 아래에 더한다. 확정 전: UI-02 협의 필요 |
 
 ## 6. 기준 정보
 
@@ -76,21 +94,21 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 |---|---|---|---|---|---|---|
 | S-30 | **프로젝트 목록** | 프로젝트를 찾고 새로 만든다 | 모두 | [프로젝트 목록](https://app.notion.com/p/421b82ca31e58173b92dec331201910a) `GET` · 모두<br>[프로젝트 만들기](https://app.notion.com/p/421b82ca31e58101af6ef5116ba4774b) `POST` · `DOCUMENT_MANAGE` | B1, UI-02 |  |
 | S-31 | **프로젝트 상세** | 프로젝트 정보·상태를 고치거나 지우고, 연결된 거래 문서·배정·납품 진행과 금액·마진을 본다 | 모두 | [프로젝트 상세](https://app.notion.com/p/421b82ca31e5818e891dca89ac6c50c6) `GET` · 모두<br>[프로젝트 수정 (이름·고객사·상태)](https://app.notion.com/p/421b82ca31e58165a80ff7cd0803bb4e) `PATCH` · `DOCUMENT_MANAGE`<br>[프로젝트 삭제](https://app.notion.com/p/421b82ca31e58133810ecafeadf970e7) `DELETE` · `DOCUMENT_MANAGE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두<br>[배정 목록 (프로젝트 배정 현황)](https://app.notion.com/p/421b82ca31e58158918ced8bf7e4d1a3) `GET` · 모두<br>[납품 현황 (회차 목록)](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) `GET` · 모두<br>[프로젝트 금액·마진 (예정·실제, 품목별)](https://app.notion.com/p/421b82ca31e581e08629cb392c145835) `GET` · `COST_VIEW` | B1, K3, M1 | 발주·납품 진행은 이 화면에서 본다(M1). 금액·마진은 `COST_VIEW`가 있을 때만 부르고 보여 준다. 연결 문서가 없을 때만 삭제(INV-66). 스탁이 아닌 프로젝트는 활성 배정을 100건까지 보여 주고, 나머지·끝난 배정은 S-50에서 본다 |
-| S-32 | **거래 문서 목록** | 발주서·매출·선발주 문서를 찾는다 | 모두 | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | B2 | 응답에 금액 필드가 섞인다. `COST_VIEW`가 없으면 금액 열을 그리지 않는다 |
-| S-33 | **거래 문서 등록·수정** | 문서를 품목·수량과 함께 등록하고, 확정 전 문서를 고친다 | `DOCUMENT_MANAGE` | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) `PATCH` · `DOCUMENT_MANAGE` | B2, B8, N1 | 등록만으로 재고는 바뀌지 않는다. 다른 프로젝트·거래처로 옮기기는 `RECORD_CORRECT`, 기준일 이전 처리 수량 입력은 `STOCK_ADJUST`가 함께 있어야 한다 |
+| S-32 | **거래 문서 목록** | 발주서·매출·선발주 문서를 찾는다. 구분·상태는 여러 개를 함께 고른다 | 모두 | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | B2 | 응답에 금액 필드가 섞인다. `COST_VIEW`가 없으면 금액 열을 그리지 않는다 |
+| S-33 | **거래 문서 등록·수정** | 문서를 품목·수량과 함께 등록하고, 확정 전 문서를 고친다 | `DOCUMENT_MANAGE` | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) `PATCH` · `DOCUMENT_MANAGE` | B2, B8, N1 | 등록만으로 재고는 바뀌지 않는다. 매출 문서는 프로젝트 고객사를 거래처로 미리 넣는다(바꿀 수 있다). 다른 프로젝트·거래처로 옮기기는 `RECORD_CORRECT`, 기준일 이전 처리 수량 입력은 `STOCK_ADJUST`가 함께 있어야 한다 |
 | S-34 | **거래 문서 상세** | 문서와 품목·잔량을 보고 확정·취소·삭제, 잔량 마감, 매출로 복사, 단가 입력, 증빙 파일 첨부를 한다 | 모두 | [거래 문서 상세 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) `GET` · 모두<br>[거래 문서 확정](https://app.notion.com/p/421b82ca31e5816d8ce4dd96de2462a8) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 취소](https://app.notion.com/p/421b82ca31e5816280d9de0921c99c78) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 삭제](https://app.notion.com/p/421b82ca31e581568b52fbd2dca1b6a3) `DELETE` · `DOCUMENT_MANAGE`<br>[거래 품목 잔량 마감](https://app.notion.com/p/421b82ca31e581d3bb1bc8540a02a6f5) `POST` · `CLOSING`<br>[매입을 매출로 복사](https://app.notion.com/p/421b82ca31e58140834fd1f683204e54) `POST` · `DOCUMENT_MANAGE`<br>[거래 문서 품목 단가 넣기·고치기·비우기](https://app.notion.com/p/421b82ca31e581dda05ecfa0716d31c3) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[첨부 파일 목록](https://app.notion.com/p/422b82ca31e58153bff9e05a4496cfd7) `GET` · 모두<br>[첨부 파일 올리기](https://app.notion.com/p/422b82ca31e58105a93af81e2e4f1540) `POST` · `DOCUMENT_MANAGE`<br>[첨부 파일 떼기](https://app.notion.com/p/422b82ca31e581fca0a3d2cab3eb3e0f) `DELETE` · `DOCUMENT_MANAGE`<br>[첨부 파일 열기·내려받기](https://app.notion.com/p/422b82ca31e581ddbb51df921c427a14) `GET` · `COST_VIEW` | B2, B4, B5, B8, B9, K1, K4 | 금액 필드는 `COST_VIEW`가 있을 때만 온다. 첨부 목록의 canOpen이 거짓이면 열기 버튼을 막는다. 완료된 문서는 메모(`DOCUMENT_MANAGE`)와 금액(`DOCUMENT_MANAGE` 그리고 `COST_EDIT`)만 바뀐다(INV-67). 확정 전: 단가 입력(K1) 가이드 확정 전 |
 | S-35 | **매입·매출 비교** | 같은 프로젝트의 매입과 매출을 나란히 보고, 한쪽에만 있는 품목을 반대쪽으로 복사한다 | 모두 | [매입·매출 비교](https://app.notion.com/p/421b82ca31e58167a077ff0107ad77ab) `GET` · 모두<br>[한쪽에만 있는 품목 반대쪽으로 복사](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) `POST` · `DOCUMENT_MANAGE` | B6 |  |
-| S-36 | **부대비용** | 운송·설치비 같은 부대비용을 보고 넣고 고치고 지운다 | `COST_VIEW` | [부대비용 목록](https://app.notion.com/p/421b82ca31e5811d9e7fcded6a9792ac) `GET` · `COST_VIEW`<br>[부대비용 상세](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) `GET` · `COST_VIEW`<br>[부대비용 넣기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) `POST` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 고치기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 삭제](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) `DELETE` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | K2 | 보기는 `COST_VIEW`, 넣기·고치기·삭제는 `DOCUMENT_MANAGE` 그리고 `COST_EDIT`. 확정 전: K2 가이드 확정 전. 따로 둘지 프로젝트 상세 안에 둘지 미정 |
+| S-36 | **부대비용** | 운송·설치비 같은 부대비용을 보고 넣고 고치고 지운다 | `COST_VIEW` | [부대비용 목록](https://app.notion.com/p/421b82ca31e5811d9e7fcded6a9792ac) `GET` · `COST_VIEW`<br>[부대비용 상세](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) `GET` · `COST_VIEW`<br>[부대비용 넣기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) `POST` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 고치기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) `PATCH` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT`<br>[부대비용 삭제](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) `DELETE` · `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | K2 | 보기는 `COST_VIEW`, 넣기·고치기·삭제는 `DOCUMENT_MANAGE` 그리고 `COST_EDIT`. 확정 전: K2 가이드 확정 전. 프로젝트 상세(S-31) 안의 칸으로 둔다 |
 
 ## 8. 입고·재고
 
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
 | S-40 | **재고 목록** | 제품·위치·상태별 재고와 배정 수량을 본다 | 모두 | [재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) `GET` · 모두 | D1, M1 | 홈 품목군 숫자와 이 화면의 같은 품목군 합계가 같아야 한다. 제품별로 묶으면 배정 수량을 눌러 그 제품의 배정 현황(S-50)으로 간다 |
-| S-41 | **발주 입고** | 발주에 연결해 여러 품목을 한 번에(부분 입고 포함) 입고하고, 시리얼 제품은 한 대씩 번호를 넣는다 | `STOCK_OPERATE` | [발주 입고 (시리얼·부분 입고 포함)](https://app.notion.com/p/421b82ca31e5812e8d9ed05f9dae4448) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | C1, C2, C3, C5 | 대체품이면 발주 품목을 먼저 바꾼다(C5, S-33). 덜 온 잔량을 입고하며 마감하려면 `STOCK_OPERATE` 그리고 `CLOSING`, 사유 필수(권한 매트릭스 4절). 확정 전: 시리얼 입고(C2) 가이드 확정 전 |
+| S-41 | **발주 입고** | 입고할 문서 목록(확정·잔량 있는 발주서·선발주, 오래된 것부터, 문서번호 검색·쪽 번호)에서 문서를 고르고(`?documentId=`), 여러 품목을 한 번에(부분 입고 포함) 입고한다. 시리얼 제품은 한 대씩 번호를 넣는다 | `STOCK_OPERATE` | [발주 입고 (시리얼·부분 입고 포함)](https://app.notion.com/p/421b82ca31e5812e8d9ed05f9dae4448) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | C1, C2, C3, C5 | 대체품이면 발주 품목을 먼저 바꾼다(C5, S-33). 덜 온 잔량을 입고하며 마감하려면 `STOCK_OPERATE` 그리고 `CLOSING`, 사유 필수(권한 매트릭스 4절). 확정 전: 시리얼 입고(C2) 가이드 확정 전 |
 | S-42 | **발주 없이 입고** | 발주 없는 물건·다른 물건·파손된 물건을 입고한다 | `STOCK_OPERATE` | [발주 없이 입고 (비정상 입고)](https://app.notion.com/p/421b82ca31e581108c75fb33ccf50fba) `POST` · `STOCK_OPERATE`<br>[승인자 목록](https://app.notion.com/p/42cb82ca31e58154bd3ef3fb25c94a2a) `GET` · 모두 | C4 | 자사 창고 위치에 검수 대기로만 넣는다. 누가 하든 사후 확인 요청이 함께 생긴다. 승인자(`APPROVE` 권한자, 본인 가능)를 골라야 하고 그 사람에게 요청 알림이 간다. 확인은 `APPROVE` 권한자 누구나 S-90에서 한다. 관련 발주(매입·선발주, 상태·거래처 무관)를 고르면 출처로만 남고 발주 잔량은 그대로다 |
 | S-43 | **위치 옮기기** | 창고·위치 사이에서 물건을 옮긴다 | `STOCK_OPERATE` | [위치 옮기기](https://app.notion.com/p/421b82ca31e5810a8305df31610eabf9) `POST` · `STOCK_OPERATE` | D3 |  |
-| S-44 | **검수 판정** | 검수 대기 물건을 정상·불량으로 판정하고, 보관 중 고장 난 정상 물건을 사유와 함께 불량으로 바꾼다 | `STOCK_OPERATE` | [검수 판정](https://app.notion.com/p/421b82ca31e581d1a8e4f44cb6f2ff12) `POST` · `STOCK_OPERATE`<br>[재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) `GET` · 모두 | D4 |  |
+| S-44 | **검수 판정** | 검수 대기 물건을 정상·불량으로 판정하고, 보관 중 고장 난 정상 물건을 사유와 함께 불량으로 바꾼다 | `STOCK_OPERATE` | [검수 판정](https://app.notion.com/p/421b82ca31e581d1a8e4f44cb6f2ff12) `POST` · `STOCK_OPERATE`<br>[재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) `GET` · 모두 | D4 | Item Code·제품명과 창고로 찾는다(재고 목록의 `keyword`·`warehouseId`, 주소에). 검수 대기 | 정상 → 불량은 보기 단추 |
 | S-45 | **장비 목록** | 시리얼로 장비를 찾는다 | 모두 | [장비 목록 (시리얼 찾기)](https://app.notion.com/p/421b82ca31e58190abdbf1112f5b48df) `GET` · 모두 | D2 |  |
 | S-46 | **장비 상세** | 장비 한 대의 위치·상태·납품처·이력과 보증을 보고, 시리얼·메모·보증을 고치고 현장 수리를 기록한다 | 모두 | [장비 상세 (이력 포함)](https://app.notion.com/p/421b82ca31e5811bb99ce89ed8cf52fa) `GET` · 모두<br>[장비 시리얼·메모 수정](https://app.notion.com/p/421b82ca31e581a8a69af8cfea884055) `PATCH` · `STOCK_OPERATE`<br>[현장 수리 기록](https://app.notion.com/p/421b82ca31e581c9970de60cb6399111) `POST` · `STOCK_OPERATE`<br>[장비 보증 상세 (변경 이력 포함)](https://app.notion.com/p/421b82ca31e581dcaf4ec9ce62ec8ce4) `GET` · 모두<br>[장비 보증 넣기·고치기](https://app.notion.com/p/421b82ca31e5813cb73fea9600446859) `PATCH` · `STOCK_OPERATE`<br>[승인자 목록](https://app.notion.com/p/42cb82ca31e58154bd3ef3fb25c94a2a) `GET` · 모두 | D2, G5, L1, L2, N3 | 납품한 적 있는 장비의 시리얼은 `STOCK_OPERATE` 그리고 `RECORD_CORRECT`로 고친다. 확인된 시리얼을 바꾸면 누가 고치든 사후 확인 요청이 생겨 사유와 승인자를 넣는다(INV-61·77). 활성 배정이 있으면 배정된 프로젝트를 보여 준다(배정 목록 `equipmentId`). 확정 전: 시리얼 모르는 장비(N3) 가이드 확정 전 |
 | S-47 | **보증 목록** | 만료일이 다가오거나 보증이 미확인인 장비를 찾는다 | 모두 | [보증 목록 (만료일·미확인 찾기)](https://app.notion.com/p/421b82ca31e58133b239d331d63cdaa1) `GET` · 모두 | L1 |  |
@@ -108,7 +126,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
-| S-60 | **창고 출고** | 창고 재고를 고객사로 내보낸다 | `STOCK_OPERATE` | [창고 출고](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | F1 | 시리얼 제품은 문서 프로젝트에 배정된 장비를 앞에 두고, 다른 프로젝트에 배정된 장비는 배정된 곳을 보이며 고를 수 없다(서버 `ALLOCATED_TO_OTHER_PROJECT`). 확정 전: 출고(F1) 가이드 확정 전 |
+| S-60 | **창고 출고** | 출고할 문서 목록(확정·잔량 있는 매출 문서, 오래된 것부터, 문서번호 검색·쪽 번호)에서 문서를 고르고(`?documentId=`), 창고 재고를 고객사로 내보낸다 | `STOCK_OPERATE` | [창고 출고](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | F1 | 시리얼 제품은 문서 프로젝트에 배정된 장비를 앞에 두고, 다른 프로젝트에 배정된 장비는 배정된 곳을 보이며 고를 수 없다(서버 `ALLOCATED_TO_OTHER_PROJECT`). 확정 전: 출고(F1) 가이드 확정 전 |
 | S-61 | **현장 직납** | 공급사에서 고객사로 바로 간 물건을 기록한다(차입 직납 포함) | `STOCK_OPERATE` | [현장 직납 기록 (차입 직납 포함)](https://app.notion.com/p/421b82ca31e5811abf2ff7e3dd61fd16) `POST` · `STOCK_OPERATE` | F2, H1 | 창고 재고는 바뀌지 않는다 |
 | S-62 | **납품 현황** | 회차별 납품과 남은 수량을 본다 | 모두 | [납품 현황 (회차 목록)](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) `GET` · 모두<br>[납품 회차 상세](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) `GET` · 모두 | F3, F4, G1 | 구성품을 덜 보낸 회차는 "구성품 부족"으로 표시한다 |
 | S-63 | **구성 묶음 납품** | 세트 단위로 날짜·장소를 한 번 넣어 납품한다 | `STOCK_OPERATE` | [구성 묶음 납품 (세트 출고)](https://app.notion.com/p/421b82ca31e581628bd9d1f0f9bfccb2) `POST` · `STOCK_OPERATE` | F4 |  |
@@ -227,11 +245,11 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | warehouse | [창고 상세](https://app.notion.com/p/421b82ca31e5818b8b34ead618857a12) | `GET` `/api/v1/warehouse/{id}` | 모두 | S-25 |
 | warehouse | [창고 수정](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) | `PATCH` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
 | warehouse | [창고 삭제](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) | `DELETE` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
-| admin | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) | `GET` `/api/v1/admin/integrity-check` | `AUDIT_VIEW` | S-95 |
+| admin | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) | `GET` `/api/v1/admin/integrity-check` | `AUDIT_VIEW` | S-10, S-95 |
 | admin | [정합성 점검 지금 실행](https://app.notion.com/p/421b82ca31e581ac8236c41f39c1754e) | `POST` `/api/v1/admin/integrity-check/run` | `AUDIT_VIEW` | S-82, S-95 |
 | admin | [내 알림 목록](https://app.notion.com/p/421b82ca31e581c3ac9cfeb7dac53cc4) | `GET` `/api/v1/admin/notification` | 모두 | S-03 |
 | admin | [알림 읽음 표시](https://app.notion.com/p/421b82ca31e581298181f48b93204922) | `POST` `/api/v1/admin/notification/read` | 모두 | S-03 |
-| admin | [승인·확인 대기함 목록](https://app.notion.com/p/421b82ca31e5810b8eb9d82dee799cdf) | `GET` `/api/v1/admin/review` | 모두 (`APPROVE`면 전부) | S-90 |
+| admin | [승인·확인 대기함 목록](https://app.notion.com/p/421b82ca31e5810b8eb9d82dee799cdf) | `GET` `/api/v1/admin/review` | 모두 (`APPROVE`면 전부) | S-10, S-90 |
 | admin | [승인·확인 요청 상세](https://app.notion.com/p/421b82ca31e58194a3dad8e4a0f4d7be) | `GET` `/api/v1/admin/review/{id}` | 모두 (`APPROVE`면 전부) | S-90 |
 | admin | [승인](https://app.notion.com/p/421b82ca31e5813eb0ccf31711b71e1c) | `POST` `/api/v1/admin/review/{id}/approve` | `APPROVE` | S-90 |
 | admin | [확인 (사후 확인)](https://app.notion.com/p/421b82ca31e581b0be96ca4aaaf1ba67) | `POST` `/api/v1/admin/review/{id}/confirm` | `APPROVE` | S-90 |
@@ -254,8 +272,8 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [월 마감 목록](https://app.notion.com/p/421b82ca31e581aaa06bfc1f65a8d51b) | `GET` `/api/v1/inventory/period-closing` | 모두 | S-82 |
 | inventory | [월 마감 하기](https://app.notion.com/p/421b82ca31e581c5b5a4e40838092c76) | `POST` `/api/v1/inventory/period-closing/{period}/close` | `CLOSING` | S-82 |
 | inventory | [월 마감 해제](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) | `POST` `/api/v1/inventory/period-closing/{period}/reopen` | `CLOSING` | S-82 |
-| inventory | [재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) | `GET` `/api/v1/inventory/stock` | 모두 | S-40, S-44 |
-| inventory | [실사 목록](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) | `GET` `/api/v1/inventory/stock-count` | 모두 | S-80 |
+| inventory | [재고 목록](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) | `GET` `/api/v1/inventory/stock` | 모두 | S-10, S-40, S-44 |
+| inventory | [실사 목록](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) | `GET` `/api/v1/inventory/stock-count` | 모두 | S-10, S-80 |
 | inventory | [실사 준비 (만들기)](https://app.notion.com/p/421b82ca31e5814b9b87c12554bd950b) | `POST` `/api/v1/inventory/stock-count` | `STOCK_OPERATE` | S-80 |
 | inventory | [실사 상세 (줄·시리얼 포함)](https://app.notion.com/p/421b82ca31e5811493d7feb02bbd04c8) | `GET` `/api/v1/inventory/stock-count/{id}` | 모두 | S-81 |
 | inventory | [실사 취소](https://app.notion.com/p/421b82ca31e581069ab5f9804e03bd5d) | `POST` `/api/v1/inventory/stock-count/{id}/cancel` | `STOCK_OPERATE` | S-81 |
@@ -271,7 +289,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | inventory | [발주 없이 입고 (비정상 입고)](https://app.notion.com/p/421b82ca31e581108c75fb33ccf50fba) | `POST` `/api/v1/inventory/unplanned-receipt` | `STOCK_OPERATE` | S-42 |
 | project | [프로젝트 목록](https://app.notion.com/p/421b82ca31e58173b92dec331201910a) | `GET` `/api/v1/project` | 모두 | S-27, S-30 |
 | project | [프로젝트 만들기](https://app.notion.com/p/421b82ca31e58101af6ef5116ba4774b) | `POST` `/api/v1/project` | `DOCUMENT_MANAGE` | S-30 |
-| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-27, S-31, S-32, S-41, S-60, S-96 |
+| project | [거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) | `GET` `/api/v1/project/trade-document` | 모두 | S-10, S-27, S-31, S-32, S-41, S-60, S-96 |
 | project | [거래 문서 등록 (품목 포함)](https://app.notion.com/p/421b82ca31e5810e8e00fe3a695be147) | `POST` `/api/v1/project/trade-document` | `DOCUMENT_MANAGE` | S-33 |
 | project | [거래 문서 상세 (품목·잔량 포함)](https://app.notion.com/p/421b82ca31e581558cb4ccff6c6c7315) | `GET` `/api/v1/project/trade-document/{id}` | 모두 | S-34, S-96 |
 | project | [거래 문서 수정](https://app.notion.com/p/421b82ca31e5817f8dbde2189d324cb4) | `PATCH` `/api/v1/project/trade-document/{id}` | `DOCUMENT_MANAGE` | S-33 |

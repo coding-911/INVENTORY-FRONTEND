@@ -16,6 +16,18 @@ export function useCan(need: Permission | Permission[]): boolean {
   return (Array.isArray(need) ? need : [need]).every((p) => permissions.includes(p));
 }
 
+/** 메뉴·탭이 보이는 조건. need는 모두 있어야 하고(그리고), anyOf는 하나라도 있으면 된다. */
+export interface VisibleRule {
+  need?: Permission | Permission[];
+  anyOf?: Permission[];
+}
+
+export function permits(permissions: string[], { need, anyOf }: VisibleRule): boolean {
+  if (anyOf && !anyOf.some((p) => permissions.includes(p))) return false;
+  if (!need) return true;
+  return (Array.isArray(need) ? need : [need]).every((p) => permissions.includes(p));
+}
+
 /** need 권한이 있을 때만 children을 보여 준다. */
 export function Can({
   need,

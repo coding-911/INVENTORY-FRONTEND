@@ -20,6 +20,7 @@ import {
   type PartnerForm,
 } from "./PartnerFormFields";
 import { PARTNERS_PATH } from "./partners";
+import { PageHeader } from "../common/PageHeader";
 
 type DraftContact = ContactForm & { key: string };
 
@@ -80,12 +81,7 @@ export function PartnerCreateScreen() {
 
   return (
     <Box sx={{ maxWidth: 720 }}>
-      <Button component={Link} to={PARTNERS_PATH} sx={{ mb: 1 }}>
-        ← 거래처 목록
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        거래처 등록
-      </Typography>
+      <PageHeader back={{ to: PARTNERS_PATH, label: "거래처 목록" }} title="거래처 등록" />
       <Stack
         component="form"
         noValidate

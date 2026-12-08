@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { stockCountKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import type { Tone } from "../common/DetailList";
 import { pageOf } from "../common/lists";
 
 export type StockCount = components["schemas"]["StockCountResponse"];
@@ -28,6 +29,15 @@ export const STOCK_COUNT_STATUSES = Object.entries(STATUS_LABELS).map(([value, l
 }));
 export const stockCountStatusLabel = (v: string | undefined) =>
   STATUS_LABELS[v as StockCountStatus] ?? v ?? "";
+const STATUS_TONES: Record<StockCountStatus, Tone> = {
+  PREPARED: "active",
+  IN_PROGRESS: "active",
+  REVIEW: "warning",
+  APPROVED: "positive",
+  CANCELLED: "negative",
+};
+export const stockCountStatusTone = (v: string | undefined): Tone =>
+  STATUS_TONES[v as StockCountStatus] ?? "neutral";
 
 /** 시리얼 대조 결과 (재고 원장 처리 규칙 12.2). */
 const SERIAL_RESULT_LABELS: Record<SerialResult, string> = {

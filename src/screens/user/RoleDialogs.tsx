@@ -6,7 +6,7 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogContentText,
+  Typography,
   DialogTitle,
   FormControl,
   FormControlLabel,
@@ -26,6 +26,7 @@ import type { components } from "../../api/schema";
 import { useMe } from "../../auth/me";
 import { setFieldErrors } from "../common/forms";
 import { usePermissions } from "./roles";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Role } from "./users";
 
 type PermissionCode = NonNullable<
@@ -220,30 +221,20 @@ export function RoleDeleteDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close}>
-      <DialogTitle>{`${role?.name} 삭제`}</DialogTitle>
-      <DialogContent>
-        {run.isError && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {errorMessage(run.error)}
-          </Alert>
-        )}
-        <DialogContentText>
-          삭제하면 되돌릴 수 없고 코드·이름도 다시 쓸 수 없습니다. 이 역할인 계정이 있으면 먼저 다른
-          역할로 바꿔 주세요.
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button
-          variant="contained"
-          color="error"
-          onClick={() => run.mutate()}
-          disabled={run.isPending}
-        >
-          삭제
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      title={`${role?.name} 삭제`}
+      confirmLabel={"삭제"}
+      destructive
+      pending={run.isPending}
+      error={run.error}
+      onConfirm={() => run.mutate()}
+      onClose={close}
+    >
+      <Typography>
+        삭제하면 되돌릴 수 없고 코드·이름도 다시 쓸 수 없습니다. 이 역할인 계정이 있으면 먼저 다른
+        역할로 바꿔 주세요.
+      </Typography>
+    </ConfirmDialog>
   );
 }

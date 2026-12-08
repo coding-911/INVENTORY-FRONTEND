@@ -10,20 +10,14 @@ import {
   FormControl,
   FormHelperText,
   InputLabel,
-  LinearProgress,
   MenuItem,
   Select,
   Stack,
-  Tab,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
   TableRow,
-  Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -33,7 +27,7 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES, pageOf } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, nextSearch, pageOf } from "../common/lists";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
@@ -43,13 +37,15 @@ import { inspectionPrefill, useCorrectionReason } from "./correction";
 import {
   conditionLabel,
   ownerLabel,
-  STOCK_PATH,
   TRANSACTIONS_PATH,
   useStockList,
   type StockBalance,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { PageHeader } from "../common/PageHeader";
+import { useWarehouseOptions } from "../warehouse/warehouses";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
 const TARGETS: Record<"INSPECTION" | "AVAILABLE", StockCondition[]> = {
@@ -60,104 +56,142 @@ type From = keyof typeof TARGETS;
 
 /**
  * S-44 검수 판정. 검수 대기 재고를 정상·불량으로 판정한다. 보관 중 고장 난 정상 재고는 사유와 함께
- * 불량으로 바꾼다. 같은 위치에서 상태만 바뀐다. 시리얼 제품은 판정할 장비를 고른다.
+ * 불량으로 바꾼다. 같은 위치에서 상태만 바뀐다. 시리얼 제품은 판정할 장비를 고른다. Item Code·제품명과
+ * 창고로 찾는다(재고 목록 API의 keyword·warehouseId, 조건은 주소에).
  */
 export function InspectionScreen() {
   const [search, setSearch] = useSearchParams();
   const from: From = search.get("from") === "AVAILABLE" ? "AVAILABLE" : "INSPECTION";
   const { page, size } = pageOf(search);
-  const list = useStockList({ stockCondition: [from], page, size });
+  const keywordParam = search.get("keyword") ?? "";
+  const warehouseId = search.get("warehouseId") || undefined;
+  const list = useStockList({
+    stockCondition: [from],
+    keyword: keywordParam || undefined,
+    warehouseId,
+    page,
+    size,
+  });
+  const warehouses = useWarehouseOptions();
+  const [keyword, setKeyword] = useState(keywordParam);
   const [target, setTarget] = useState<StockBalance | null>(null);
   const [open, setOpen] = useState(false);
   const [doneId, setDoneId] = useState<string | null>(null);
 
   const update = (changes: Record<string, string | undefined>, keepPage = false) =>
     setSearch(nextSearch(search, changes, keepPage), { replace: true });
+  const filtered = !!keywordParam || !!warehouseId;
+  const rows = list.data?.items ?? [];
 
   return (
     <Box>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        검수 판정
-      </Typography>
-      <Tabs
+      <PageHeader title="검수 판정" />
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
         value={from}
-        onChange={(_, value: From) => update({ from: value === "INSPECTION" ? undefined : value })}
+        onChange={(_, value: From | null) => {
+          if (value) update({ from: value === "INSPECTION" ? undefined : value });
+        }}
         sx={{ mb: 2 }}
       >
-        <Tab value="INSPECTION" label="검수 대기" />
-        <Tab value="AVAILABLE" label="정상 → 불량" />
-      </Tabs>
+        <ToggleButton value="INSPECTION">검수 대기</ToggleButton>
+        <ToggleButton value="AVAILABLE">정상 → 불량</ToggleButton>
+      </ToggleButtonGroup>
+      <FilterBar
+        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
+        onClear={
+          filtered
+            ? () => {
+                setKeyword("");
+                update({ keyword: undefined, warehouseId: undefined });
+              }
+            : undefined
+        }
+      >
+        <TextField
+          label="Item Code·제품명"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <FormControl sx={{ minWidth: 160 }}>
+          <InputLabel id="inspection-warehouse">창고</InputLabel>
+          <Select
+            labelId="inspection-warehouse"
+            label="창고"
+            value={warehouseId ?? ""}
+            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
+          >
+            <MenuItem value="">전체</MenuItem>
+            {warehouses.data?.map((w) => (
+              <MenuItem key={w.id} value={w.id}>
+                {w.warehouseName}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </FilterBar>
       {doneId && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setDoneId(null)}>
           판정했습니다. <Link to={`${TRANSACTIONS_PATH}/${doneId}`}>처리 보기</Link>
         </Alert>
       )}
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-      <TableContainer>
-        <Table size="small" aria-label="판정할 재고" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>제품</TableCell>
-              <TableCell>창고</TableCell>
-              <TableCell>위치</TableCell>
-              <TableCell>소유</TableCell>
-              <TableCell align="right">수량</TableCell>
-              <TableCell />
+      <ListTable
+        label="판정할 재고"
+        columns={[
+          { label: "제품" },
+          { label: "창고" },
+          { label: "위치" },
+          { label: "소유" },
+          { label: "수량", numeric: true },
+          { label: "", key: "action" },
+        ]}
+        query={list}
+        rowCount={rows.length}
+        empty={
+          filtered
+            ? `조건에 맞는 ${conditionLabel(from)} 재고가 없습니다.`
+            : `${conditionLabel(from)} 재고가 없습니다.`
+        }
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page,
+          size: size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {rows.map((row) => {
+          const name = `${row.product?.itemCode} ${row.location?.locationCode}`;
+          return (
+            <TableRow
+              key={`${row.product?.id}-${row.location?.id}-${row.ownerType}-${row.ownerPartner?.id}`}
+            >
+              <TableCell>{productLabel(row.product)}</TableCell>
+              <TableCell>{row.warehouse?.warehouseName}</TableCell>
+              <TableCell>
+                {row.location?.locationCode} {row.location?.locationName}
+              </TableCell>
+              <TableCell>{ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}</TableCell>
+              <TableCell align="right">{row.quantity}</TableCell>
+              <TableCell>
+                <Can need="STOCK_OPERATE">
+                  <Button
+                    size="small"
+                    aria-label={`${name} 판정`}
+                    onClick={() => {
+                      setTarget(row);
+                      setOpen(true);
+                    }}
+                  >
+                    판정
+                  </Button>
+                </Can>
+              </TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((row) => {
-              const name = `${row.product?.itemCode} ${row.location?.locationCode}`;
-              return (
-                <TableRow
-                  key={`${row.product?.id}-${row.location?.id}-${row.ownerType}-${row.ownerPartner?.id}`}
-                >
-                  <TableCell>{productLabel(row.product)}</TableCell>
-                  <TableCell>{row.warehouse?.warehouseName}</TableCell>
-                  <TableCell>
-                    {row.location?.locationCode} {row.location?.locationName}
-                  </TableCell>
-                  <TableCell>{ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}</TableCell>
-                  <TableCell align="right">{row.quantity}</TableCell>
-                  <TableCell>
-                    <Can need="STOCK_OPERATE">
-                      <Button
-                        size="small"
-                        aria-label={`${name} 판정`}
-                        onClick={() => {
-                          setTarget(row);
-                          setOpen(true);
-                        }}
-                      >
-                        판정
-                      </Button>
-                    </Can>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6}>{conditionLabel(from)} 재고가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={page - 1}
-        rowsPerPage={size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, next) => update({ page: String(next + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+          );
+        })}
+      </ListTable>
       {target && (
         <InspectionDialog
           key={`${target.product?.id}-${target.location?.id}-${target.ownerType}`}

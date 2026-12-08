@@ -20,7 +20,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
@@ -33,13 +33,14 @@ import type { Location } from "../warehouse/warehouses";
 import { CorrectionHeader, openingPrefill, useCorrectionReason } from "./correction";
 import {
   STOCK_CONDITIONS,
-  STOCK_PATH,
   TRANSACTIONS_PATH,
   useCutover,
   type Cutover,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import { ADMIN_HUB } from "../common/menu";
 
 /** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
 function serialsOf(text: string): string[] {
@@ -107,12 +108,8 @@ export function OpeningScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        초기 재고 넣기
-      </Typography>
+      <PageHeader title="초기 재고" />
+      <HubTabs hub={ADMIN_HUB} />
 
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && (
@@ -329,7 +326,7 @@ function OpeningEntry({
         />
       ))}
       <Box>
-        <Button onClick={() => lines.append(EMPTY_LINE)}>줄 더하기</Button>
+        <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
       </Box>
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>

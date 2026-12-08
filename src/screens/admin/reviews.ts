@@ -9,6 +9,7 @@ import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
+import type { Tone } from "../common/DetailList";
 import { INTEGRITY_PATH } from "./integrity";
 
 export type ReviewRequest = components["schemas"]["ReviewRequestResponse"];
@@ -33,6 +34,14 @@ export const REVIEW_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]
 }));
 export const reviewStatusLabel = (v: string | undefined) =>
   STATUS_LABELS[v as ReviewStatus] ?? v ?? "";
+const STATUS_TONES: Record<ReviewStatus, Tone> = {
+  PENDING: "active",
+  APPROVED: "positive",
+  REJECTED: "negative",
+  CONFIRMED: "positive",
+};
+export const reviewStatusTone = (v: string | undefined): Tone =>
+  STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
   { value: "APPROVAL", label: "승인" },
@@ -94,6 +103,20 @@ export function useReviewList(query: ReviewQuery) {
     queryKey: reviewKeys.list(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * 왼쪽 메뉴 승인·확인 옆 대기 건수. 대기함을 열면 처음 보이는 목록(대기 중, APPROVE가 없으면 내가 낸 요청)과
+ * 같은 수다. 캐시 키가 목록 아래라 승인·반려·확인하면 같이 다시 센다.
+ */
+export function usePendingReviewCount() {
+  const query: ReviewQuery = { status: ["PENDING"], page: 1, size: 1 };
+  return useQuery({
+    queryKey: reviewKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
+    select: (data) => data.totalCount ?? 0,
+    refetchInterval: NOTIFICATION_REFRESH_MS,
   });
 }
 

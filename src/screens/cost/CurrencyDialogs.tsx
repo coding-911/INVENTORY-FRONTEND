@@ -6,7 +6,7 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogContentText,
+  Typography,
   DialogTitle,
   FormControlLabel,
   MenuItem,
@@ -20,6 +20,7 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterCurrencyChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Currency } from "./currencies";
 
 const nameSchema = z
@@ -257,26 +258,20 @@ export function CurrencyActiveDialog({
 
   const label = `${currency?.code}(${currency?.name})`;
   return (
-    <Dialog open={open} onClose={close}>
-      <DialogTitle>{`${label} ${turnOn ? "켜기" : "끄기"}`}</DialogTitle>
-      <DialogContent>
-        {change.isError && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {errorMessage(change.error)}
-          </Alert>
-        )}
-        <DialogContentText>
-          {turnOn
-            ? "금액을 넣는 곳에서 이 통화를 고를 수 있고 통화·환율 칸이 보입니다."
-            : "새 금액에는 이 통화를 고를 수 없습니다. 이미 넣은 금액은 그대로입니다."}
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button variant="contained" onClick={() => change.mutate()} disabled={change.isPending}>
-          {turnOn ? "켜기" : "끄기"}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      title={`${label} ${turnOn ? "켜기" : "끄기"}`}
+      confirmLabel={turnOn ? "켜기" : "끄기"}
+      pending={change.isPending}
+      error={change.error}
+      onConfirm={() => change.mutate()}
+      onClose={close}
+    >
+      <Typography>
+        {turnOn
+          ? "금액을 넣는 곳에서 이 통화를 고를 수 있고 통화·환율 칸이 보입니다."
+          : "새 금액에는 이 통화를 고를 수 없습니다. 이미 넣은 금액은 그대로입니다."}
+      </Typography>
+    </ConfirmDialog>
   );
 }

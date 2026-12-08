@@ -6,5 +6,5 @@ export async function login(page: Page) {
   await page.getByLabel("아이디").fill("admin");
   await page.getByLabel("비밀번호").fill("1234");
   await page.getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
 }
