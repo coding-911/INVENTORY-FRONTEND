@@ -1,4 +1,5 @@
 import {
+  Badge,
   Box,
   Button,
   Checkbox,
@@ -15,9 +16,10 @@ import {
   ListSubheader,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { permits } from "../../auth/can";
+import { usePendingReviewCount } from "../admin/reviews";
 import {
   bestMatch,
   defaultShortcutKeys,
@@ -60,6 +62,8 @@ export function SideMenu({
 }) {
   const [saved, setSaved] = useState(() => readShortcuts(userId));
   const [editing, setEditing] = useState(false);
+  const pending = usePendingReviewCount().data ?? 0;
+  const canApprove = permissions.includes("APPROVE");
   const choices = SHORTCUTS.filter((s) => permits(permissions, s));
   const keys = saved ?? defaultShortcutKeys(permissions);
   const shortcuts = choices.filter((s) => keys.includes(s.key));
@@ -86,23 +90,42 @@ export function SideMenu({
     }
   }
 
-  const item = (id: string, label: string, to: string) => (
+  const item = (id: string, label: string, to: string, badge?: ReactNode, name?: string) => (
     <ListItemButton
       key={id}
       component={Link}
       to={to}
+      aria-label={name}
       selected={active === id}
       aria-current={active === id ? "page" : undefined}
       onClick={onNavigate}
       sx={{ py: 0.5 }}
     >
       <ListItemText primary={label} />
+      {badge}
     </ListItemButton>
   );
 
   return (
     <Box sx={{ overflowY: "auto" }}>
-      <List dense>{item("review", REVIEWS.label, REVIEWS.to)}</List>
+      <List dense>
+        {item(
+          "review",
+          REVIEWS.label,
+          REVIEWS.to,
+          pending > 0 && (
+            <Badge
+              aria-hidden
+              badgeContent={pending}
+              max={99}
+              // 내가 처리할 수 있는 요청(APPROVE)이면 눈에 띄게, 내가 낸 요청이 기다리는 중이면 회색.
+              color={canApprove ? "error" : "default"}
+              sx={{ mr: 1, "& .MuiBadge-badge": { position: "static", transform: "none" } }}
+            />
+          ),
+          pending > 0 ? `${REVIEWS.label}, 대기 ${pending}건` : undefined,
+        )}
+      </List>
       {choices.length > 0 && (
         <List
           dense

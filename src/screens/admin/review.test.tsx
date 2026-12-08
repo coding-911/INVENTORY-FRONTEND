@@ -58,11 +58,12 @@ let urls: URL[] = [];
 let posts: { path: string; body: unknown; key: string | null }[] = [];
 
 const server = setupServer(
-  ...layoutHandlers,
   periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/admin/review", ({ request }) => {
-    urls.push(new URL(request.url));
+    const url = new URL(request.url);
+    // 메뉴의 대기 건수(size=1)는 빼고 대기함 목록 요청만 모은다.
+    if (url.searchParams.get("size") !== "1") urls.push(url);
     return page(Object.values(requests));
   }),
   http.get("*/api/v1/admin/review/:id", ({ params }) => {
@@ -83,6 +84,7 @@ const server = setupServer(
     requests = { ...requests, [decided.id]: decided };
     return ok(decided);
   }),
+  ...layoutHandlers,
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

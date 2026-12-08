@@ -106,6 +106,20 @@ export function useReviewList(query: ReviewQuery) {
   });
 }
 
+/**
+ * 왼쪽 메뉴 승인·확인 옆 대기 건수. 대기함을 열면 처음 보이는 목록(대기 중, APPROVE가 없으면 내가 낸 요청)과
+ * 같은 수다. 캐시 키가 목록 아래라 승인·반려·확인하면 같이 다시 센다.
+ */
+export function usePendingReviewCount() {
+  const query: ReviewQuery = { status: ["PENDING"], page: 1, size: 1 };
+  return useQuery({
+    queryKey: reviewKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
+    select: (data) => data.totalCount ?? 0,
+    refetchInterval: NOTIFICATION_REFRESH_MS,
+  });
+}
+
 export function useReview(id: string) {
   return useQuery({
     queryKey: reviewKeys.detail(id),

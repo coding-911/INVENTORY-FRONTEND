@@ -97,7 +97,11 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await expect(detail(page, "승인자")).toBeVisible();
 
   // S-90: "나에게 온 요청만"으로 찾아 확인한다.
-  await page.getByRole("link", { name: "승인·확인", exact: true }).click();
+  // 메뉴 링크 이름에 대기 건수가 붙는다("승인·확인, 대기 3건").
+  await page
+    .getByRole("navigation", { name: "주 메뉴" })
+    .getByRole("link", { name: /^승인·확인(, 대기 \d+건)?$/ })
+    .click();
   // 체크 상태는 주소에서 오므로 check() 대신 누르고 기다린다.
   await page.getByLabel("나에게 온 요청만").click();
   await expect(page.getByLabel("나에게 온 요청만")).toBeChecked();

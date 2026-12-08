@@ -115,6 +115,38 @@ describe("왼쪽 메뉴", () => {
     );
   });
 
+  it("승인·확인 옆에 대기 건수를 보이고, 없으면 숫자를 그리지 않는다", async () => {
+    me = withPermissions("APPROVE");
+    let pending = 3;
+    const sizes: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/admin/review", ({ request }) => {
+        const url = new URL(request.url);
+        sizes.push(url.searchParams.get("size"));
+        expect(url.searchParams.getAll("status")).toEqual(["PENDING"]);
+        return HttpResponse.json({
+          status: 200,
+          code: "OK",
+          message: "",
+          data: { items: [], page: 1, size: 1, totalCount: pending },
+        });
+      }),
+    );
+    open();
+    const nav = await menu();
+    const link = await within(nav).findByRole("link", { name: "승인·확인, 대기 3건" });
+    expect(link).toHaveTextContent("3");
+    expect(sizes[0]).toBe("1");
+
+    pending = 0;
+    cleanup();
+    open();
+    await waitFor(() => expect(sizes.length).toBeGreaterThan(1));
+    expect(await within(await menu()).findByRole("link", { name: "승인·확인" })).toHaveTextContent(
+      /^승인·확인$/,
+    );
+  });
+
   it("지금 화면의 바로가기나 큰 메뉴를 강조한다", async () => {
     me = withPermissions("STOCK_OPERATE");
     server.use(
