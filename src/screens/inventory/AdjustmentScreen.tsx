@@ -282,7 +282,7 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           />
         ))}
         <Box>
-          <Button onClick={addRow}>행 더하기</Button>
+          <Button onClick={addRow}>행 추가</Button>
         </Box>
         {checked && nothing && <Alert severity="error">고칠 행에 수량을 넣어 주세요</Alert>}
         <BusinessDateField

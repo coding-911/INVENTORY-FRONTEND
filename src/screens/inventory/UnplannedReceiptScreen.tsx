@@ -274,7 +274,7 @@ export function UnplannedReceiptScreen() {
           />
         ))}
         <Box>
-          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 더하기</Button>
+          <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
         <TextField
           label="메모"

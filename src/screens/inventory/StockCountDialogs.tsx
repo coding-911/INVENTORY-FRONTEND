@@ -397,7 +397,7 @@ export function LineDialog({
 type OwnerType = NonNullable<LineInput["ownerType"]>;
 
 /**
- * S-81 장부에 없던 품목 더하기. 범위 안 자사 창고 위치의 (제품, 위치, 상태, 소유)여야 하고 이미 있는 품목이면 그
+ * S-81 장부에 없던 품목 추가. 범위 안 자사 창고 위치의 (제품, 위치, 상태, 소유)여야 하고 이미 있는 품목이면 그
  * 줄로 넣는다(서버가 LINE_EXISTS로 막는다).
  */
 export function AddLineDialog({
@@ -449,7 +449,7 @@ export function AddLineDialog({
 
   return (
     <Dialog open={open} onClose={onClose} aria-labelledby="add-line-title" fullWidth>
-      <DialogTitle id="add-line-title">장부에 없던 품목 더하기</DialogTitle>
+      <DialogTitle id="add-line-title">장부에 없던 품목 추가</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {enter.isError && <WorkError error={enter.error} fieldLabel={singleLine} />}
@@ -531,7 +531,7 @@ export function AddLineDialog({
       <DialogActions>
         <Button onClick={onClose}>닫기</Button>
         <Button variant="contained" disabled={enter.isPending} onClick={save}>
-          더하기
+          추가
         </Button>
       </DialogActions>
     </Dialog>

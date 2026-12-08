@@ -192,7 +192,7 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
         />
       ))}
       <Box>
-        <Button onClick={() => items.append(EMPTY_ITEM)}>줄 더하기</Button>
+        <Button onClick={() => items.append(EMPTY_ITEM)}>줄 추가</Button>
       </Box>
       <Box>
         <Button type="submit" variant="contained" disabled={register.isPending}>

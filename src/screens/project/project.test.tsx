@@ -449,7 +449,7 @@ describe("S-33 거래 문서 등록·수정", () => {
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}/edit`);
     const form = await screen.findByRole("form", { name: "거래 문서 수정" });
-    expect(within(form).queryByRole("button", { name: "품목 더하기" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "품목 추가" })).not.toBeInTheDocument();
     await ui.type(within(form).getByLabelText("메모"), "끝");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));

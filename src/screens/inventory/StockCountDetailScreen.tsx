@@ -116,7 +116,7 @@ export function StockCountDetailScreen() {
                         제출
                       </Button>
                       <Button variant="outlined" onClick={() => openAction("add")}>
-                        품목 더하기
+                        품목 추가
                       </Button>
                     </>
                   )}

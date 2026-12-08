@@ -387,7 +387,7 @@ function DocumentFormBody({
         )}
         {!noteOnly && (
           <Box>
-            <Button onClick={() => lines.append(EMPTY_LINE)}>품목 더하기</Button>
+            <Button onClick={() => lines.append(EMPTY_LINE)}>품목 추가</Button>
           </Box>
         )}
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
