@@ -209,8 +209,9 @@ export function afterCutoverChange(queryClient: QueryClient) {
 
 /**
  * 초기 재고 넣기·위치 옮기기: 재고 목록, 처리 이력(묶음·줄), 장비 목록·상세(새 장비, 옮긴 장비의 위치·이력),
- * 배정(재고가 바뀌면 배정 가능 수량·장비가, 출고·처리 취소는 배정 소진도 바뀐다). 초기 재고를 넣으면 기준일이
- * 잠기므로 기준일도.
+ * 배정(재고가 바뀌면 배정 가능 수량·장비가, 출고·처리 취소는 배정 소진도, 입고·검수 판정은 예정 배정 전환도
+ * 바뀐다), 알림(검수 대기 재고·발주 잔량이 줄어 배정이 풀리면 배정한 사람에게 알림이 생긴다, #88). 초기 재고를
+ * 넣으면 기준일이 잠기므로 기준일도.
  */
 export function afterStockMove(queryClient: QueryClient, opening = false) {
   return Promise.all([
@@ -218,6 +219,7 @@ export function afterStockMove(queryClient: QueryClient, opening = false) {
     queryClient.invalidateQueries({ queryKey: inventoryKeys.transactions }),
     queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
     queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
+    queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
     opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
   ]);
 }
@@ -353,6 +355,15 @@ export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) 
     queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
     queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
     queryClient.invalidateQueries({ queryKey: comparisonKeys.all }),
+  ]);
+}
+
+/** 품목 잔량 마감: 거래 문서가 바뀐 것에 더해, 예정 배정이 풀렸으면 배정과 알림(배정한 사람에게 간다). */
+export function afterLineClose(queryClient: QueryClient, id: string, released: boolean) {
+  return Promise.all([
+    afterTradeDocumentChange(queryClient, id),
+    released ? queryClient.invalidateQueries({ queryKey: allocationKeys.all }) : undefined,
+    released ? queryClient.invalidateQueries({ queryKey: notificationKeys.all }) : undefined,
   ]);
 }
 

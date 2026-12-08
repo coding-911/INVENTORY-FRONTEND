@@ -15,7 +15,12 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import {
+  afterLineClose,
+  afterTradeDocumentChange,
+  tradeDocumentKeys,
+} from "../../api/invalidation";
+import type { ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
@@ -121,16 +126,19 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
 
 /**
  * 품목 잔량 마감 (CLOSING). 남은 수량을 더 받지·보내지 않기로 하고 닫는다. 문서의 version을 보낸다.
- * 잔량이 0이면 서버가 TRADE_LINE_CLOSED로 막는다. 화면은 잔량이 있을 때만 버튼을 보여 준다.
+ * 잔량이 0이면 서버가 TRADE_LINE_CLOSED로 막는다. 화면은 잔량이 있을 때만 버튼을 보여 준다. 마감하면 잔량이
+ * 0이 되어 이 버튼이 사라지므로, 풀린 예정 배정(#88)은 onReleased로 문서 화면에 넘겨 거기서 보여 준다.
  */
 export function CloseLineButton({
   document,
   line,
   title,
+  onReleased,
 }: {
   document: TradeDocument;
   line: TradeLine;
   title: string;
+  onReleased: (lineLabel: string, released: ReleasedAllocation[]) => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
@@ -146,10 +154,12 @@ export function CloseLineButton({
           body: { reason, version: document.version! },
         }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (closed) => {
       idempotency.renew();
-      await afterTradeDocumentChange(queryClient, document.id);
+      const released = closed?.releasedAllocations ?? [];
+      await afterLineClose(queryClient, document.id!, released.length > 0);
       setOpen(false);
+      if (released.length) onReleased(label, released);
     },
     onError: idempotency.afterError,
   });
@@ -170,7 +180,7 @@ export function CloseLineButton({
       <ReasonDialog
         open={open}
         title={`${label} 잔량 마감`}
-        text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다.`}
+        text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
         action="마감"
         documentId={document.id!}
         onClose={() => setOpen(false)}

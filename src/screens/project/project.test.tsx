@@ -469,11 +469,11 @@ describe("S-33 거래 문서 등록·수정", () => {
     expect(sent[0]!.body).toEqual({ version: 5, note: "끝" });
   });
 
-  it("서버가 수량 줄이기를 막으면 품목 번호와 처리된 수량을 보여 준다", async () => {
+  it("서버가 수량 줄이기를 막으면 품목 번호와 처리된 수량·예정 배정을 보여 준다 (#88)", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/trade-document/:id", () =>
       fail(400, "TRADE_LINE_REDUCE_BLOCKED", "서버 문구", {
-        details: { lineNo: 2, processedQuantity: 5 },
+        details: { lineNo: 2, processedQuantity: 5, plannedQuantity: 3 },
       }),
     );
     const ui = userEvent.setup();
@@ -484,7 +484,36 @@ describe("S-33 거래 문서 등록·수정", () => {
     await ui.type(within(second).getByLabelText("수량"), "1");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     expect(
-      await screen.findByText("처리된 수량보다 적게 줄일 수 없습니다 (2번 품목, 처리된 수량 5)"),
+      await screen.findByText(
+        "처리·배정된 수량보다 적게 줄일 수 없습니다 (2번 품목, 처리된 수량 5, 예정 배정 3)",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("예정 배정이 걸린 품목을 빼면 서버 문구를 품목 오류로 보여 준다 (#88)", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/trade-document/:id", () =>
+      fail(400, "VALIDATION_FAILED", "입력 오류", {
+        errors: [
+          {
+            field: "lines",
+            code: "HAS_PLANNED",
+            message: "예정 배정이 걸린 품목은 뺄 수 없습니다. 배정을 먼저 풀어 주세요",
+          },
+        ],
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}/edit`);
+    const form = await screen.findByRole("form", { name: "거래 문서 수정" });
+    const second = within(form).getByRole("group", { name: "2번 품목" });
+    await ui.clear(within(second).getByLabelText("수량"));
+    await ui.type(within(second).getByLabelText("수량"), "1");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(
+      await screen.findByText(
+        "품목: 예정 배정이 걸린 품목은 뺄 수 없습니다. 배정을 먼저 풀어 주세요",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -582,7 +611,32 @@ describe("S-34 거래 문서 상세", () => {
         line(L2, 2, PDU, { closedQuantity: 10, remainingQuantity: 0, closedReason: "단종" }),
       ],
     });
-    capture("post", "*/api/v1/project/trade-document/:id/line/:lineId/close");
+    const released = {
+      id: "0195f0b2-0000-7000-8000-00000000a0a1",
+      project: {
+        id: "0195f0b2-0000-7000-8000-0000000000d9",
+        projectCode: "P-9",
+        projectName: "부산",
+      },
+      product: { id: UPS.id, itemCode: "0123", productName: "UPS" },
+      quantity: 2,
+    };
+    capture("post", "*/api/v1/project/trade-document/:id/line/:lineId/close", () => {
+      // 마감하면 잔량이 0이 되고 문서가 완료되어 마감 버튼이 사라진다.
+      currentDocument = document({
+        status: "COMPLETED",
+        lines: [
+          line(L1, 1, UPS, {
+            fulfilledQuantity: 4,
+            closedQuantity: 6,
+            remainingQuantity: 0,
+            closedReason: "더 받지 않음",
+          }),
+          line(L2, 2, PDU, { closedQuantity: 10, remainingQuantity: 0, closedReason: "단종" }),
+        ],
+      });
+      return ok({ ...currentDocument, releasedAllocations: [released] });
+    });
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     const lines = await screen.findByRole("table", { name: "품목" });
@@ -599,6 +653,14 @@ describe("S-34 거래 문서 상세", () => {
     expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/line/${L1}/close`);
     expect(sent[0]!.body).toEqual({ reason: "더 받지 않음", version: 5 });
     expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+
+    // 걸려 있던 예정 배정이 풀렸으면 알려 준다 (#88)
+    const result = await screen.findByRole("dialog", { name: "풀린 예정 배정" });
+    expect(within(result).getByRole("link", { name: "P-9 부산" })).toHaveAttribute(
+      "href",
+      `/allocations/${released.id}`,
+    );
+    expect(within(result).getByRole("cell", { name: "2" })).toBeInTheDocument();
   });
 
   it("발주서를 프로젝트 고객사로 매출 복사하고 새 문서로 간다", async () => {

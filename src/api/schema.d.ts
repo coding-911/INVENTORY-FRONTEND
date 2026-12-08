@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/allocation/planned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["allocationAllocatePlanned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/allocation/{id}": {
         parameters: {
             query?: never;
@@ -1426,6 +1442,25 @@ export interface components {
             from?: components["schemas"]["AllocationResponse"];
             to?: components["schemas"]["AllocationResponse"];
         };
+        AllocationPageResponse: {
+            items?: components["schemas"]["AllocationResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            summary?: components["schemas"]["AllocationSummary"];
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        AllocationPlannedRequest: {
+            note?: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: uuid */
+            sourceTradeLineId: string;
+        };
         AllocationRef: {
             /** Format: uuid */
             id?: string;
@@ -1455,6 +1490,7 @@ export interface components {
             quantity?: number;
             /** Format: int32 */
             remainingQuantity?: number;
+            sourceTradeLine?: components["schemas"]["TradeLineRef"];
             /** @enum {string} */
             sourceType?: "STOCK" | "RECEIVED" | "PLANNED";
             /** @enum {string} */
@@ -1465,6 +1501,14 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        AllocationSummary: {
+            /** Format: int64 */
+            plannedQuantity?: number;
+            /** Format: int64 */
+            receivedQuantity?: number;
+            /** Format: int64 */
+            stockQuantity?: number;
+        };
         AllocationTargetRef: {
             project?: components["schemas"]["ProjectRef"];
             /** @enum {string} */
@@ -1473,6 +1517,14 @@ export interface components {
         ApiResponseAllocationMoveResponse: {
             code?: string;
             data?: components["schemas"]["AllocationMoveResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseAllocationPageResponse: {
+            code?: string;
+            data?: components["schemas"]["AllocationPageResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1641,14 +1693,6 @@ export interface components {
         ApiResponseNotificationReadResponse: {
             code?: string;
             data?: components["schemas"]["NotificationReadResponse"];
-            message?: string;
-            /** Format: int32 */
-            status?: number;
-            warnings?: components["schemas"]["Warning"][];
-        };
-        ApiResponsePageResponseAllocationResponse: {
-            code?: string;
-            data?: components["schemas"]["PageResponseAllocationResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -1907,6 +1951,7 @@ export interface components {
             availableQuantity?: number;
             equipment?: components["schemas"]["AvailableEquipmentResponse"][];
             owners?: components["schemas"]["AvailableOwnerResponse"][];
+            plannedCandidates?: components["schemas"]["PlannedCandidateResponse"][];
             /** Format: uuid */
             productId?: string;
         };
@@ -2486,15 +2531,6 @@ export interface components {
             note?: string;
             serialNo?: string;
         };
-        PageResponseAllocationResponse: {
-            items?: components["schemas"]["AllocationResponse"][];
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-            /** Format: int64 */
-            totalCount?: number;
-        };
         PageResponseEquipmentResponse: {
             items?: components["schemas"]["EquipmentResponse"][];
             /** Format: int32 */
@@ -2709,6 +2745,14 @@ export interface components {
             description?: string;
             name?: string;
         };
+        PlannedCandidateResponse: {
+            /** Format: int32 */
+            plannedAllocated?: number;
+            project?: components["schemas"]["ProjectRef"];
+            /** Format: int32 */
+            remainingQuantity?: number;
+            tradeLine?: components["schemas"]["TradeLineRef"];
+        };
         PreCutoverDeliveryItem: {
             /** Format: date */
             deliveredDate: string;
@@ -2892,6 +2936,14 @@ export interface components {
         };
         ReceiptSerial: {
             serialNo?: string;
+        };
+        ReleasedAllocationRef: {
+            /** Format: uuid */
+            id?: string;
+            product?: components["schemas"]["ProductRef"];
+            project?: components["schemas"]["ProjectRef"];
+            /** Format: int32 */
+            quantity?: number;
         };
         ReversalRequest: {
             lineIds?: string[];
@@ -3117,6 +3169,7 @@ export interface components {
             referenceNo?: string;
             /** Format: uuid */
             relatedTransactionId?: string;
+            releasedAllocations?: components["schemas"]["ReleasedAllocationRef"][];
             reversedBy?: components["schemas"]["ReversedBy"][];
             source?: components["schemas"]["SourceRef"];
             status?: string;
@@ -3167,6 +3220,7 @@ export interface components {
             note?: string;
             partner?: components["schemas"]["PartnerRef"];
             project?: components["schemas"]["ProjectRef"];
+            releasedAllocations?: components["schemas"]["ReleasedAllocationRef"][];
             /** @enum {string} */
             status?: "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
             /** @enum {string} */
@@ -3197,6 +3251,17 @@ export interface components {
             quantity: number;
             /** @enum {string} */
             route?: "WAREHOUSE" | "DIRECT";
+        };
+        TradeLineRef: {
+            /** Format: uuid */
+            documentId?: string;
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            partner?: components["schemas"]["PartnerRef"];
+            tradeType?: string;
         };
         TradeLineResponse: {
             /** Format: int32 */
@@ -3686,7 +3751,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseAllocationResponse"];
+                    "application/json": components["schemas"]["ApiResponseAllocationPageResponse"];
                 };
             };
         };
@@ -3737,6 +3802,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseAvailableAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationAllocatePlanned: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocationPlannedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAllocationResponse"];
                 };
             };
         };

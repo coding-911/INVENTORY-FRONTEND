@@ -1,0 +1,120 @@
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { Link } from "react-router";
+import type { components } from "../../api/schema";
+import { projectLabel, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import {
+  ALLOCATION_SOURCES,
+  allocationPath,
+  allocationSourceLabel,
+  tradeLineLabel,
+  type Allocation,
+  type AllocationSummary,
+} from "./allocations";
+
+/** 출처. 예정 배정과 그 전환 배정은 출처 발주 품목을 함께 보여 준다(문서로 가는 길). */
+export function AllocationSourceText({ allocation }: { allocation: Allocation }) {
+  const line = allocation.sourceTradeLine;
+  return (
+    <>
+      {allocationSourceLabel(allocation.sourceType)}
+      {line?.documentId && (
+        <>
+          {" ("}
+          <Link to={`${TRADE_DOCUMENTS_PATH}/${line.documentId}`}>{tradeLineLabel(line)}</Link>
+          {")"}
+        </>
+      )}
+    </>
+  );
+}
+
+const SUMMARY_FIELDS: Record<string, keyof AllocationSummary> = {
+  STOCK: "stockQuantity",
+  RECEIVED: "receivedQuantity",
+  PLANNED: "plannedQuantity",
+};
+
+/** 조건에 맞는 활성 배정의 남은 수량을 출처별로 (API "배정 목록" summary). */
+export function AllocationSummaryLine({ summary }: { summary?: AllocationSummary }) {
+  if (!summary) return null;
+  return (
+    <Typography variant="body2" aria-label="출처별 활성 배정">
+      활성 배정 남은 수량:{" "}
+      {ALLOCATION_SOURCES.map((s) => `${s.label} ${summary[SUMMARY_FIELDS[s.value]!] ?? 0}`).join(
+        " · ",
+      )}
+    </Typography>
+  );
+}
+
+export type ReleasedAllocation = components["schemas"]["ReleasedAllocationRef"];
+
+/** 처리·잔량 마감으로 자동으로 풀린 배정 (규칙 #88, 배정한 사람에게는 알림도 간다). */
+export function ReleasedAllocationsTable({ released }: { released: ReleasedAllocation[] }) {
+  return (
+    <TableContainer>
+      <Table size="small" aria-label="풀린 배정" sx={{ whiteSpace: "nowrap" }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>프로젝트</TableCell>
+            <TableCell>Item Code</TableCell>
+            <TableCell>제품명</TableCell>
+            <TableCell>푼 수량</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {released.map((r) => (
+            <TableRow key={r.id}>
+              <TableCell>
+                <Link to={allocationPath(r.id!)}>{projectLabel(r.project)}</Link>
+              </TableCell>
+              <TableCell>{r.product?.itemCode}</TableCell>
+              <TableCell>{r.product?.productName}</TableCell>
+              <TableCell>{r.quantity}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+/** 동작이 끝난 뒤 풀린 배정을 알려 주는 대화상자. */
+export function ReleasedAllocationsDialog({
+  open,
+  released,
+  text,
+  onClose,
+}: {
+  open: boolean;
+  released: ReleasedAllocation[];
+  text: string;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="md">
+      <DialogTitle>풀린 예정 배정</DialogTitle>
+      <DialogContent>
+        <DialogContentText sx={{ mb: 2 }}>{text}</DialogContentText>
+        <ReleasedAllocationsTable released={released} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>닫기</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

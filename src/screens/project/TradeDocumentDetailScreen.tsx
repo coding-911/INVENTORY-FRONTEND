@@ -44,6 +44,7 @@ import {
   RestoreButton,
 } from "./TradeDocumentActions";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
 
 /**
  * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출로
@@ -73,6 +74,13 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const copied = document.copiedFromDocument;
   // 매출로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
   const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
+  // 잔량 마감으로 풀린 예정 배정. 마감하면 그 줄의 버튼이 사라지므로 여기서 들고 있다. 닫히는 동안 내용이
+  // 비지 않게 열림 상태와 따로 둔다.
+  const [released, setReleased] = useState<{ label: string; items: ReleasedAllocation[] }>({
+    label: "",
+    items: [],
+  });
+  const [releasedOpen, setReleasedOpen] = useState(false);
   const stockWork =
     !deleted &&
     document.status === "CONFIRMED" &&
@@ -216,7 +224,15 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                 {canClose && (
                   <TableCell>
                     {(line.remainingQuantity ?? 0) > 0 && (
-                      <CloseLineButton document={document} line={line} title={title} />
+                      <CloseLineButton
+                        document={document}
+                        line={line}
+                        title={title}
+                        onReleased={(label, items) => {
+                          setReleased({ label, items });
+                          setReleasedOpen(true);
+                        }}
+                      />
                     )}
                   </TableCell>
                 )}
@@ -230,6 +246,12 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           </TableBody>
         </Table>
       </TableContainer>
+      <ReleasedAllocationsDialog
+        open={releasedOpen}
+        released={released.items}
+        text={`${released.label}을 마감해 아래 예정 배정이 풀렸습니다. 배정한 사람에게 알림이 갔습니다.`}
+        onClose={() => setReleasedOpen(false)}
+      />
     </Box>
   );
 }

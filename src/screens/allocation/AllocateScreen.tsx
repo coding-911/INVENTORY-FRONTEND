@@ -34,8 +34,11 @@ import {
   ALLOCATIONS_PATH,
   allocationPath,
   ownerKey,
+  plannableQuantity,
+  tradeLineLabel,
   useAvailable,
   type AvailableEquipment,
+  type PlannedCandidate,
 } from "./allocations";
 import { PageHeader } from "../common/PageHeader";
 
@@ -45,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   ownerType: "소유",
   ownerPartnerId: "소유 업체",
   quantity: "수량",
+  sourceTradeLineId: "발주 품목",
   equipmentId: "장비",
   note: "비고",
 };
@@ -60,7 +64,8 @@ function equipmentLabel(e: AvailableEquipment): string {
 /**
  * S-51 배정하기 (STOCK_OPERATE). 제품을 고르면 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정)과 배정할 수
  * 있는 장비를 보여 준다. 수량으로 배정하면 소유를 고르고, 시리얼 제품은 장비 한 대를 골라 배정할 수도 있다(수량 1,
- * 소유는 장비를 따른다). 진행 중인 스탁이 아닌 프로젝트에만 배정한다. 주소의 projectId·productId로 미리 채운다.
+ * 소유는 장비를 따른다). 발주 예정으로 고르면 아직 받지 않은 확정 발주 품목(창고 경유)에 예정 배정한다(규칙 #88,
+ * 발주 잔량 − 예정 배정까지). 진행 중인 스탁이 아닌 프로젝트에만 배정한다. 주소의 projectId·productId로 미리 채운다.
  */
 export function AllocateScreen() {
   const [search] = useSearchParams();
@@ -75,6 +80,8 @@ export function AllocateScreen() {
   const [productChoice, setProductChoice] = useState<ProductChoice | null>();
   const project = projectChoice === undefined ? (presetProject.data ?? null) : projectChoice;
   const product = productChoice === undefined ? (presetProduct.data ?? null) : productChoice;
+  const [planned, setPlanned] = useState(false);
+  const [candidate, setCandidate] = useState<PlannedCandidate | null>(null);
   const [byEquipment, setByEquipment] = useState(false);
   const [owner, setOwner] = useState("");
   const [equipment, setEquipment] = useState<AvailableEquipment | null>(null);
@@ -88,43 +95,65 @@ export function AllocateScreen() {
   const open = owners.filter((o) => (o.availableQuantity ?? 0) > 0);
   const ownerValue = owner || (open.length === 1 && open[0] ? ownerKey(open[0]) : "");
   const chosenOwner = owners.find((o) => ownerKey(o) === ownerValue);
-  const equipmentMode = !!product?.serialManaged && byEquipment;
+  const equipmentMode = !planned && !!product?.serialManaged && byEquipment;
+  const candidates = available.data?.plannedCandidates ?? [];
+  // 예정 배정할 수 있는 발주 품목이 하나뿐이면 그것을 고른 것으로 본다.
+  const openCandidates = candidates.filter((c) => plannableQuantity(c) > 0);
+  const chosenCandidate =
+    candidate ?? (openCandidates.length === 1 ? (openCandidates[0] ?? null) : null);
+  const limit = planned
+    ? chosenCandidate && plannableQuantity(chosenCandidate)
+    : chosenOwner?.availableQuantity;
 
   const projectError = project ? undefined : "프로젝트를 골라 주세요";
   const productError = product ? undefined : "제품을 골라 주세요";
-  const ownerError = equipmentMode || chosenOwner ? undefined : "소유를 골라 주세요";
+  const ownerError = planned || equipmentMode || chosenOwner ? undefined : "소유를 골라 주세요";
+  const candidateError = !planned || chosenCandidate ? undefined : "발주 품목을 골라 주세요";
   const equipmentError = !equipmentMode || equipment ? undefined : "장비를 골라 주세요";
   const quantityError = equipmentMode
     ? undefined
     : !POSITIVE.test(quantity)
       ? "1 이상의 수량을 넣어 주세요"
-      : chosenOwner && Number(quantity) > (chosenOwner.availableQuantity ?? 0)
-        ? `배정 가능 수량(${chosenOwner.availableQuantity})보다 많습니다`
+      : limit != null && Number(quantity) > limit
+        ? `${planned ? "예정 배정" : "배정"} 가능 수량(${limit})보다 많습니다`
         : undefined;
-  const invalid = projectError ?? productError ?? ownerError ?? equipmentError ?? quantityError;
+  const invalid =
+    projectError ?? productError ?? ownerError ?? candidateError ?? equipmentError ?? quantityError;
 
   const allocate = useMutation({
     mutationFn: async () =>
-      unwrap(
-        await api.POST("/api/v1/allocation", {
-          params: { header: { "Idempotency-Key": idempotency.key } },
-          body: equipmentMode
-            ? {
+      planned
+        ? unwrap(
+            await api.POST("/api/v1/allocation/planned", {
+              params: { header: { "Idempotency-Key": idempotency.key } },
+              body: {
                 projectId: project!.id!,
-                productId: product!.id!,
-                equipmentId: equipment!.equipment!.id!,
-                note: note.trim() || undefined,
-              }
-            : {
-                projectId: project!.id!,
-                productId: product!.id!,
-                ownerType: chosenOwner!.ownerType,
-                ownerPartnerId: chosenOwner!.ownerPartner?.id,
+                sourceTradeLineId: chosenCandidate!.tradeLine!.id!,
                 quantity: Number(quantity),
                 note: note.trim() || undefined,
               },
-        }),
-      ),
+            }),
+          )
+        : unwrap(
+            await api.POST("/api/v1/allocation", {
+              params: { header: { "Idempotency-Key": idempotency.key } },
+              body: equipmentMode
+                ? {
+                    projectId: project!.id!,
+                    productId: product!.id!,
+                    equipmentId: equipment!.equipment!.id!,
+                    note: note.trim() || undefined,
+                  }
+                : {
+                    projectId: project!.id!,
+                    productId: product!.id!,
+                    ownerType: chosenOwner!.ownerType,
+                    ownerPartnerId: chosenOwner!.ownerPartner?.id,
+                    quantity: Number(quantity),
+                    note: note.trim() || undefined,
+                  },
+            }),
+          ),
     onSuccess: async (created) => {
       idempotency.renew();
       await afterAllocationChange(queryClient);
@@ -144,6 +173,7 @@ export function AllocateScreen() {
     setOwner("");
     setEquipment(null);
     setByEquipment(false);
+    setCandidate(null);
   }
 
   return (
@@ -176,10 +206,83 @@ export function AllocateScreen() {
           {available.isError && <Alert severity="error">{errorMessage(available.error)}</Alert>}
           {available.data && (
             <>
-              <Typography>
-                배정 가능 수량 합계: <strong>{available.data.availableQuantity}</strong>
-              </Typography>
-              {product?.serialManaged && (
+              <RadioGroup
+                row
+                value={planned ? "planned" : "stock"}
+                onChange={(e) => setPlanned(e.target.value === "planned")}
+                aria-label="배정 출처"
+              >
+                <FormControlLabel value="stock" control={<Radio />} label="보유 재고에서" />
+                <FormControlLabel value="planned" control={<Radio />} label="발주 예정으로" />
+              </RadioGroup>
+              {planned ? (
+                <>
+                  <TableContainer>
+                    <Table
+                      size="small"
+                      aria-label="예정 배정할 수 있는 발주 품목"
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      <TableHead>
+                        <TableRow>
+                          <TableCell padding="checkbox" />
+                          <TableCell>발주 품목</TableCell>
+                          <TableCell>공급사</TableCell>
+                          <TableCell>문서 프로젝트</TableCell>
+                          <TableCell>발주 잔량</TableCell>
+                          <TableCell>예정 배정됨</TableCell>
+                          <TableCell>예정 배정 가능</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {candidates.map((c) => {
+                          const label = tradeLineLabel(c.tradeLine);
+                          return (
+                            <TableRow key={c.tradeLine?.id}>
+                              <TableCell padding="checkbox">
+                                <Radio
+                                  checked={chosenCandidate?.tradeLine?.id === c.tradeLine?.id}
+                                  disabled={plannableQuantity(c) <= 0}
+                                  onChange={() => setCandidate(c)}
+                                  slotProps={{ input: { "aria-label": `${label} 고르기` } }}
+                                />
+                              </TableCell>
+                              <TableCell>{label}</TableCell>
+                              <TableCell>{c.tradeLine?.partner?.partnerName}</TableCell>
+                              <TableCell>
+                                {c.project?.projectCode} {c.project?.projectName}
+                              </TableCell>
+                              <TableCell>{c.remainingQuantity}</TableCell>
+                              <TableCell>{c.plannedAllocated}</TableCell>
+                              <TableCell>{plannableQuantity(c)}</TableCell>
+                            </TableRow>
+                          );
+                        })}
+                        {candidates.length === 0 && (
+                          <TableRow>
+                            <TableCell colSpan={7}>
+                              아직 받지 않은 확정 발주 품목(창고 경유)이 없습니다.
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  {checked && candidateError && candidates.length > 0 && (
+                    <Typography color="error" variant="body2">
+                      {candidateError}
+                    </Typography>
+                  )}
+                  <Typography variant="body2" color="text.secondary">
+                    입고하면 보유 재고 배정(검수 대기로 받으면 검수 대기 배정)으로 바뀝니다.
+                  </Typography>
+                </>
+              ) : (
+                <Typography>
+                  배정 가능 수량 합계: <strong>{available.data.availableQuantity}</strong>
+                </Typography>
+              )}
+              {!planned && product?.serialManaged && (
                 <RadioGroup
                   row
                   value={byEquipment ? "equipment" : "quantity"}
@@ -215,53 +318,57 @@ export function AllocateScreen() {
                 />
               ) : (
                 <>
-                  <TableContainer>
-                    <Table
-                      size="small"
-                      aria-label="소유별 배정 가능 수량"
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      <TableHead>
-                        <TableRow>
-                          <TableCell padding="checkbox" />
-                          <TableCell>소유</TableCell>
-                          <TableCell>정상 재고</TableCell>
-                          <TableCell>배정됨</TableCell>
-                          <TableCell>배정 가능</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {owners.map((o) => {
-                          const name = ownerLabel(o.ownerType, o.ownerPartner?.partnerName);
-                          return (
-                            <TableRow key={ownerKey(o)}>
-                              <TableCell padding="checkbox">
-                                <Radio
-                                  checked={ownerValue === ownerKey(o)}
-                                  disabled={(o.availableQuantity ?? 0) <= 0}
-                                  onChange={() => setOwner(ownerKey(o))}
-                                  slotProps={{ input: { "aria-label": `${name} 고르기` } }}
-                                />
-                              </TableCell>
-                              <TableCell>{name}</TableCell>
-                              <TableCell>{o.stockQuantity}</TableCell>
-                              <TableCell>{o.allocatedQuantity}</TableCell>
-                              <TableCell>{o.availableQuantity}</TableCell>
+                  {!planned && (
+                    <>
+                      <TableContainer>
+                        <Table
+                          size="small"
+                          aria-label="소유별 배정 가능 수량"
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          <TableHead>
+                            <TableRow>
+                              <TableCell padding="checkbox" />
+                              <TableCell>소유</TableCell>
+                              <TableCell>정상 재고</TableCell>
+                              <TableCell>배정됨</TableCell>
+                              <TableCell>배정 가능</TableCell>
                             </TableRow>
-                          );
-                        })}
-                        {owners.length === 0 && (
-                          <TableRow>
-                            <TableCell colSpan={5}>자사 창고 정상 재고가 없습니다.</TableCell>
-                          </TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                  {checked && ownerError && owners.length > 0 && (
-                    <Typography color="error" variant="body2">
-                      {ownerError}
-                    </Typography>
+                          </TableHead>
+                          <TableBody>
+                            {owners.map((o) => {
+                              const name = ownerLabel(o.ownerType, o.ownerPartner?.partnerName);
+                              return (
+                                <TableRow key={ownerKey(o)}>
+                                  <TableCell padding="checkbox">
+                                    <Radio
+                                      checked={ownerValue === ownerKey(o)}
+                                      disabled={(o.availableQuantity ?? 0) <= 0}
+                                      onChange={() => setOwner(ownerKey(o))}
+                                      slotProps={{ input: { "aria-label": `${name} 고르기` } }}
+                                    />
+                                  </TableCell>
+                                  <TableCell>{name}</TableCell>
+                                  <TableCell>{o.stockQuantity}</TableCell>
+                                  <TableCell>{o.allocatedQuantity}</TableCell>
+                                  <TableCell>{o.availableQuantity}</TableCell>
+                                </TableRow>
+                              );
+                            })}
+                            {owners.length === 0 && (
+                              <TableRow>
+                                <TableCell colSpan={5}>자사 창고 정상 재고가 없습니다.</TableCell>
+                              </TableRow>
+                            )}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                      {checked && ownerError && owners.length > 0 && (
+                        <Typography color="error" variant="body2">
+                          {ownerError}
+                        </Typography>
+                      )}
+                    </>
                   )}
                   <TextField
                     label="수량"

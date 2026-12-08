@@ -88,6 +88,41 @@ let cutover: Record<string, unknown> = { locked: false, version: 0 };
 let urls: URL[] = [];
 let posts: { body: unknown; key: string | null }[] = [];
 
+const TX_DETAIL = {
+  id: TX,
+  transactionNo: "ST-20261201-000001",
+  transactionType: "TRANSFER",
+  businessDate: "2026-12-01",
+  status: "POSTED",
+  createdBy: { id: ME.id, name: "박창고" },
+  createdAt: "2026-12-01T01:00:00Z",
+  reversedBy: [],
+  lines: [
+    {
+      id: "0195f0b2-0000-7000-8000-0000000001a1",
+      lineNo: 1,
+      itemCodeSnapshot: UPS.itemCode,
+      productNameSnapshot: UPS.productName,
+      location: BALANCE.location,
+      stockCondition: "AVAILABLE",
+      ownerType: "OWN",
+      quantityDelta: -1,
+      equipment: { id: E1.id, serialNo: "SN-001" },
+    },
+    {
+      id: "0195f0b2-0000-7000-8000-0000000001a2",
+      lineNo: 2,
+      itemCodeSnapshot: UPS.itemCode,
+      productNameSnapshot: UPS.productName,
+      location: { ...BALANCE.location, locationCode: "B-01" },
+      stockCondition: "AVAILABLE",
+      ownerType: "OWN",
+      quantityDelta: 1,
+      equipment: { id: E1.id, serialNo: "SN-001" },
+    },
+  ],
+};
+
 const server = setupServer(
   ...layoutHandlers,
   periodClosingHandler,
@@ -151,42 +186,7 @@ const server = setupServer(
       },
     ]);
   }),
-  http.get("*/api/v1/inventory/stock-transaction/:id", () =>
-    ok({
-      id: TX,
-      transactionNo: "ST-20261201-000001",
-      transactionType: "TRANSFER",
-      businessDate: "2026-12-01",
-      status: "POSTED",
-      createdBy: { id: ME.id, name: "박창고" },
-      createdAt: "2026-12-01T01:00:00Z",
-      reversedBy: [],
-      lines: [
-        {
-          id: "0195f0b2-0000-7000-8000-0000000001a1",
-          lineNo: 1,
-          itemCodeSnapshot: UPS.itemCode,
-          productNameSnapshot: UPS.productName,
-          location: BALANCE.location,
-          stockCondition: "AVAILABLE",
-          ownerType: "OWN",
-          quantityDelta: -1,
-          equipment: { id: E1.id, serialNo: "SN-001" },
-        },
-        {
-          id: "0195f0b2-0000-7000-8000-0000000001a2",
-          lineNo: 2,
-          itemCodeSnapshot: UPS.itemCode,
-          productNameSnapshot: UPS.productName,
-          location: { ...BALANCE.location, locationCode: "B-01" },
-          stockCondition: "AVAILABLE",
-          ownerType: "OWN",
-          quantityDelta: 1,
-          equipment: { id: E1.id, serialNo: "SN-001" },
-        },
-      ],
-    }),
-  ),
+  http.get("*/api/v1/inventory/stock-transaction/:id", () => ok(TX_DETAIL)),
 );
 
 /** 업무 동작 요청을 받아 둔다. respond가 없으면 처리 묶음 TX를 만든 것으로 답한다. */
@@ -512,5 +512,40 @@ describe("S-49 처리 상세", () => {
       "href",
       `/equipment/${E1.id}`,
     );
+    expect(screen.queryByRole("table", { name: "풀린 배정" })).not.toBeInTheDocument();
+  });
+
+  it("처리로 풀린 배정이 있으면 배정으로 가는 길과 함께 보여 준다 (#88)", async () => {
+    const releasedId = "0195f0b2-0000-7000-8000-00000000a0b1";
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/:id", () =>
+        ok({
+          ...TX_DETAIL,
+          releasedAllocations: [
+            {
+              id: releasedId,
+              project: {
+                id: "0195f0b2-0000-7000-8000-0000000000d9",
+                projectCode: "P-9",
+                projectName: "부산",
+              },
+              product: {
+                id: "0195f0b2-0000-7000-8000-0000000000f9",
+                itemCode: "0123",
+                productName: "UPS",
+              },
+              quantity: 3,
+            },
+          ],
+        }),
+      ),
+    );
+    open(`/stock/transactions/${TX}`);
+    const table = await screen.findByRole("table", { name: "풀린 배정" });
+    expect(within(table).getByRole("link", { name: "P-9 부산" })).toHaveAttribute(
+      "href",
+      `/allocations/${releasedId}`,
+    );
+    expect(within(table).getByRole("cell", { name: "3" })).toBeInTheDocument();
   });
 });

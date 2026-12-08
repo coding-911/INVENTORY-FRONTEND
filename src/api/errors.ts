@@ -68,7 +68,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   DOCUMENT_NO_DUPLICATE: "같은 거래처에 같은 문서번호가 이미 있습니다(삭제된 문서 포함)",
   PROJECT_STOCK_PROTECTED: "스탁 프로젝트는 상태를 바꾸거나 지울 수 없습니다",
   PROJECT_HAS_DOCUMENTS: "거래 문서가 있는 프로젝트는 삭제할 수 없습니다",
-  TRADE_LINE_REDUCE_BLOCKED: "처리된 수량보다 적게 줄일 수 없습니다",
+  TRADE_LINE_REDUCE_BLOCKED: "처리·배정된 수량보다 적게 줄일 수 없습니다",
   TRADE_DOCUMENT_HAS_PROCESSING:
     "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다",
   RECEIPT_EXCEEDS_REMAINING: "발주 잔량보다 많이 입고할 수 없습니다",
@@ -85,11 +85,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   REVIEW_KIND_MISMATCH: "승인 요청은 승인·반려로, 확인 요청은 확인으로 처리합니다",
   // ALLOCATION_EXCEEDS_AVAILABLE는 details.availableQuantity(지금 배정 가능 수량)를 뒤에 붙인다(withDetails).
   ALLOCATION_EXCEEDS_AVAILABLE: "배정 가능 수량을 넘습니다",
+  // ALLOCATION_EXCEEDS_REMAINING는 details.plannableQuantity(지금 예정 배정할 수 있는 수량)를 뒤에 붙인다(withDetails).
+  ALLOCATION_EXCEEDS_REMAINING: "예정 배정이 발주 잔량을 넘습니다",
   ALLOCATION_STATE_INVALID: "활성 배정만 바꾸거나 옮기거나 해제할 수 있습니다",
   EQUIPMENT_ALREADY_ALLOCATED: "이미 배정된 장비입니다",
   ALLOCATED_TO_OTHER_PROJECT: "다른 프로젝트에 배정된 재고·장비입니다",
   // ALLOCATION_SHORTAGE는 넣지 않는다. 서버가 이유(수량이 모자람·배정된 장비)를 문구로 준다.
-  // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태)를 문구로 준다.
+  // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태, 활성 배정)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
 
@@ -177,6 +179,10 @@ function withDetails(code: string | undefined, message: string, details: unknown
     case "ALLOCATION_EXCEEDS_AVAILABLE":
       return typeof d.availableQuantity === "number"
         ? `${message} (지금 배정 가능 ${d.availableQuantity})`
+        : message;
+    case "ALLOCATION_EXCEEDS_REMAINING":
+      return typeof d.plannableQuantity === "number"
+        ? `${message} (지금 예정 배정 가능 ${d.plannableQuantity})`
         : message;
     case "PERIOD_STATE_INVALID": {
       const reason = PERIOD_REASONS[String(d.reason)];
