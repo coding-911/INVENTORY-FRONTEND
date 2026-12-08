@@ -78,7 +78,7 @@ export function ProjectAllocations({
               <TableCell>소유</TableCell>
               <TableCell>장비</TableCell>
               <TableCell>배정</TableCell>
-              <TableCell>소진</TableCell>
+              <TableCell>소진·전환</TableCell>
               <TableCell>남은 수량</TableCell>
             </TableRow>
           </TableHead>

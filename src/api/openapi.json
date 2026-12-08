@@ -5260,6 +5260,10 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "STOCK", "RECEIVED", "PLANNED" ]
+          },
           "target" : {
             "$ref" : "#/components/schemas/AllocationTargetRef"
           }

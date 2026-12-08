@@ -24,7 +24,7 @@ export const ALLOCATION_NEW_PATH = "/allocations/new";
 
 export const ALLOCATION_STATUSES: { value: AllocationStatus; label: string }[] = [
   { value: "ACTIVE", label: "활성" },
-  { value: "CONSUMED", label: "소진" },
+  { value: "CONSUMED", label: "소진·전환됨" },
   { value: "RELEASED", label: "해제" },
 ];
 
@@ -53,6 +53,28 @@ export const allocationStatusLabel = (v?: string) => labelOf(ALLOCATION_STATUSES
 export const allocationStatusTone = (v?: string): Tone =>
   v === "ACTIVE" ? "active" : v === "CONSUMED" ? "positive" : "neutral";
 export const allocationSourceLabel = (v?: string) => labelOf(ALLOCATION_SOURCES, v);
+
+/**
+ * 보유 재고 배정은 출고로 소진되고, 검수 대기·발주 예정 배정은 입고·검수로 전환되어 줄어든다(규칙 #88).
+ * 서버는 둘 다 consumedQuantity·CONSUMED로 주니 화면 말을 출처로 고른다.
+ */
+const converts = (sourceType?: string) => sourceType === "RECEIVED" || sourceType === "PLANNED";
+export const usedWord = (sourceType?: string) => (converts(sourceType) ? "전환" : "소진");
+export const allocationStatusText = (a: { status?: string; sourceType?: string }) =>
+  a.status === "CONSUMED"
+    ? converts(a.sourceType)
+      ? "전환됨"
+      : "소진"
+    : allocationStatusLabel(a.status);
+
+const STAGE: Record<AllocationSource, number> = { PLANNED: 0, RECEIVED: 1, STOCK: 2 };
+
+/** 옮김·전환 이력이 상대 배정으로 나간 것인지. 전환은 출처 단계(발주 예정 → 검수 대기 → 보유)로 가린다. */
+export function eventGoesOut(e: AllocationEvent, sourceType?: AllocationSource): boolean {
+  if (e.action === "MOVE_OUT") return true;
+  const related = e.relatedAllocation?.sourceType;
+  return e.action === "CONVERT" && !!related && !!sourceType && STAGE[related] > STAGE[sourceType];
+}
 export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAction]) ?? v ?? "";
 
 /** 이력 수량. 수량 바꿈은 늘린 수량에 +를 붙인다(줄인 수량은 서버가 음수로 준다). */

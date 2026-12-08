@@ -16,7 +16,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
-import type { Allocation } from "./allocations";
+import { usedWord, type Allocation } from "./allocations";
 
 // S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트로 옮기기, 해제. 활성 배정만 된다.
 // 모두 중복 요청 키와 받은 version을 보낸다. 사유는 이력에 남는다(비워도 된다).
@@ -140,12 +140,13 @@ export function ChangeDialog({
   const [checked, setChecked] = useState(false);
   const byEquipment = !!allocation.equipment;
   const consumed = allocation.consumedQuantity ?? 0;
+  const used = usedWord(allocation.sourceType);
   const quantityChanged = !byEquipment && quantity !== String(allocation.quantity);
   const noteChanged = note.trim() !== (allocation.note ?? "");
   const quantityError = !POSITIVE.test(quantity)
     ? "1 이상의 수량을 넣어 주세요"
     : Number(quantity) < consumed
-      ? `소진된 수량(${consumed})보다 적게 줄일 수 없습니다`
+      ? `${used}된 수량(${consumed})보다 적게 줄일 수 없습니다`
       : undefined;
 
   const change = useMutation({
@@ -202,7 +203,7 @@ export function ChangeDialog({
             ? "장비 배정은 수량을 바꿀 수 없습니다"
             : checked && quantityChanged && quantityError
               ? quantityError
-              : `소진 ${consumed}`
+              : `${used} ${consumed}`
         }
         slotProps={{ htmlInput: { inputMode: "numeric" } }}
       />
@@ -369,8 +370,8 @@ export function ReleaseDialog({
       }}
     >
       <DialogContentText>
-        남은 {allocation.remainingQuantity}개를 풀어 배정 가능 수량으로 돌립니다. 소진된 수량은
-        그대로 남고, 해제는 되돌릴 수 없습니다.
+        남은 {allocation.remainingQuantity}개를 풀어 배정 가능 수량으로 돌립니다.{" "}
+        {usedWord(allocation.sourceType)}된 수량은 그대로 남고, 해제는 되돌릴 수 없습니다.
       </DialogContentText>
       <ReasonField value={reason} onChange={setReason} />
     </ActionDialog>
