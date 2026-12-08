@@ -1,29 +1,25 @@
 import {
-  Alert,
   Box,
   Button,
-  Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   MenuItem,
   Select,
   Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can, useCan } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import {
   WarehouseConfirmDialog,
   WarehouseFormDialog,
@@ -36,6 +32,8 @@ import {
   type Warehouse,
   type WarehouseSortField,
 } from "./warehouses";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: WarehouseSortField }[] = [
   { label: "코드", sort: "warehouseCode" },
@@ -65,8 +63,7 @@ export function WarehouseTab() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submitKeyword(event: FormEvent) {
-    event.preventDefault();
+  function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
   }
 
@@ -83,21 +80,30 @@ export function WarehouseTab() {
 
   return (
     <Box>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submitKeyword}
+        actions={
+          <Can need="MASTER_MANAGE">
+            <Button variant="contained" onClick={() => start("form")}>
+              창고 추가
+            </Button>
+          </Can>
+        }
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="창고 코드·이름"
-          size="small"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 140 }}>
+        <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="warehouse-active-filter">상태</InputLabel>
           <Select
             labelId="warehouse-active-filter"
@@ -110,113 +116,75 @@ export function WarehouseTab() {
             <MenuItem value="false">사용 중지</MenuItem>
           </Select>
         </FormControl>
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-        <Box sx={{ flexGrow: 1 }} />
-        <Can need="MASTER_MANAGE">
-          <Button variant="contained" onClick={() => start("form")}>
-            창고 추가
-          </Button>
-        </Can>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="창고 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((warehouse) => (
-              <TableRow key={warehouse.id} hover>
-                <TableCell>{warehouse.warehouseCode}</TableCell>
-                <TableCell>{warehouse.warehouseName}</TableCell>
-                <TableCell>{warehouse.address ?? ""}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={warehouse.isActive ? "사용" : "사용 중지"}
-                    color={warehouse.isActive ? "success" : "default"}
-                  />
-                </TableCell>
-                <TableCell>{formatDateTime(warehouse.createdAt)}</TableCell>
-                <TableCell align="right">
-                  <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+      <ListTable
+        label="창고 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 창고가 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: (f) => sortBy(f as WarehouseSortField),
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((warehouse) => (
+          <TableRow key={warehouse.id} hover>
+            <TableCell>{warehouse.warehouseCode}</TableCell>
+            <TableCell>{warehouse.warehouseName}</TableCell>
+            <TableCell>{warehouse.address ?? ""}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={warehouse.isActive ? "사용" : "사용 중지"}
+                tone={warehouse.isActive ? "positive" : "neutral"}
+              />
+            </TableCell>
+            <TableCell>{formatDateTime(warehouse.createdAt)}</TableCell>
+            <TableCell align="right">
+              <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+                <Button
+                  component={Link}
+                  to={`${WAREHOUSES_PATH}?tab=location&warehouseId=${warehouse.id}`}
+                  aria-label={`${warehouse.warehouseCode} 위치 보기`}
+                >
+                  위치 보기
+                </Button>
+                {canManage && (
+                  <>
                     <Button
-                      size="small"
-                      component={Link}
-                      to={`${WAREHOUSES_PATH}?tab=location&warehouseId=${warehouse.id}`}
-                      aria-label={`${warehouse.warehouseCode} 위치 보기`}
+                      aria-label={`${warehouse.warehouseCode} 고치기`}
+                      onClick={() => start("form", warehouse)}
                     >
-                      위치 보기
+                      고치기
                     </Button>
-                    {canManage && (
-                      <>
-                        <Button
-                          size="small"
-                          aria-label={`${warehouse.warehouseCode} 고치기`}
-                          onClick={() => start("form", warehouse)}
-                        >
-                          고치기
-                        </Button>
-                        <Button
-                          size="small"
-                          aria-label={`${warehouse.warehouseCode} ${warehouse.isActive ? "사용 중지" : "다시 사용"}`}
-                          onClick={() => start("toggle", warehouse)}
-                        >
-                          {warehouse.isActive ? "사용 중지" : "다시 사용"}
-                        </Button>
-                        <Button
-                          size="small"
-                          color="error"
-                          aria-label={`${warehouse.warehouseCode} 삭제`}
-                          onClick={() => start("delete", warehouse)}
-                        >
-                          삭제
-                        </Button>
-                      </>
-                    )}
-                  </Stack>
-                </TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 창고가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+                    <Button
+                      aria-label={`${warehouse.warehouseCode} ${warehouse.isActive ? "사용 중지" : "다시 사용"}`}
+                      onClick={() => start("toggle", warehouse)}
+                    >
+                      {warehouse.isActive ? "사용 중지" : "다시 사용"}
+                    </Button>
+                    <Button
+                      color="error"
+                      aria-label={`${warehouse.warehouseCode} 삭제`}
+                      onClick={() => start("delete", warehouse)}
+                    >
+                      삭제
+                    </Button>
+                  </>
+                )}
+              </Stack>
+            </TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
 
       <WarehouseFormDialog
         open={action === "form"}

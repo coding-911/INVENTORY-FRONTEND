@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
@@ -15,6 +15,7 @@ import {
   type ProductForm,
 } from "./ProductFormFields";
 import { PRODUCTS_PATH } from "./products";
+import { PageHeader } from "../common/PageHeader";
 
 /**
  * S-21 제품 등록. 시리얼 관리 여부는 처음 등록할 때 정한다(A3). 등록하면 상세로 간다. 재고는 0이다.
@@ -55,12 +56,7 @@ export function ProductCreateScreen() {
 
   return (
     <Box sx={{ maxWidth: 560 }}>
-      <Button component={Link} to={PRODUCTS_PATH} sx={{ mb: 1 }}>
-        ← 제품 목록
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        제품 등록
-      </Typography>
+      <PageHeader back={{ to: PRODUCTS_PATH, label: "제품 목록" }} title="제품 등록" />
       <Stack
         component="form"
         noValidate

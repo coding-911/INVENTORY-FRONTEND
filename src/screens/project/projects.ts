@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { comparisonKeys, projectKeys, tradeDocumentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
+import type { Tone } from "../common/DetailList";
 
 export type Project = components["schemas"]["ProjectResponse"];
 export type ProjectStatus = NonNullable<Project["status"]>;
@@ -71,6 +72,27 @@ export const COMPARISON_RESULTS: { value: ComparisonResult; label: string }[] = 
 ];
 
 export const projectStatusLabel = (v: ProjectStatus | undefined) => labelOf(PROJECT_STATUSES, v);
+
+/** 상태 칩의 뜻 (components.md 상태 칩). */
+export function projectStatusTone(v: ProjectStatus | undefined): Tone {
+  return v === "ACTIVE" ? "active" : v === "COMPLETED" ? "positive" : "negative";
+}
+
+export function documentStatusTone(v: TradeDocumentStatus | undefined): Tone {
+  switch (v) {
+    case "CONFIRMED":
+      return "active";
+    case "COMPLETED":
+      return "positive";
+    case "CANCELLED":
+      return "negative";
+    default:
+      return "neutral";
+  }
+}
+
+export const comparisonResultTone = (v: ComparisonResult | undefined): Tone =>
+  v === "MATCH" ? "positive" : "warning";
 export const comparisonResultLabel = (v: ComparisonResult | undefined) =>
   labelOf(COMPARISON_RESULTS, v);
 

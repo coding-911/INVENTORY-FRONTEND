@@ -37,6 +37,7 @@ import {
   transactionTypeLabel,
   useTransaction,
 } from "./inventory";
+import { PageHeader } from "../common/PageHeader";
 
 type AdjustmentLine = components["schemas"]["AdjustmentLine"];
 type Place = Pick<Location, "id" | "locationCode" | "locationName">;
@@ -258,16 +259,11 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
 
   return (
     <Box>
-      <Button component={Link} to={`${TRANSACTIONS_PATH}/${source.id}`} sx={{ mb: 1 }}>
-        ← 처리 상세
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        재고 조정 · {source.transactionNo}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {transactionTypeLabel(source.transactionType)} ({source.businessDate})의 잘못된 것을 이번 달
-        조정으로 바로잡습니다. 고칠 행에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).
-      </Typography>
+      <PageHeader
+        back={{ to: `${TRANSACTIONS_PATH}/${source.id}`, label: "처리 상세" }}
+        title={`재고 조정 · ${source.transactionNo}`}
+        meta={`${transactionTypeLabel(source.transactionType)} (${source.businessDate})의 잘못된 것을 이번 달 조정으로 바로잡습니다. 고칠 행에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).`}
+      />
       <Stack spacing={2}>
         {adjust.isError && <WorkError error={adjust.error} fieldLabel={fieldLabel} />}
         {rows.map((row, index) => (

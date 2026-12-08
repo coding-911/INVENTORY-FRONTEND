@@ -10,7 +10,6 @@ import {
   ListItemText,
   MenuItem,
   Select,
-  Stack,
   Tab,
   Table,
   TableBody,
@@ -22,12 +21,18 @@ import {
   TableSortLabel,
   Tabs,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  PAGE_SIZES,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import {
   conditionLabel,
@@ -41,6 +46,8 @@ import {
   useTransactionLines,
   useTransactionList,
 } from "./inventory";
+import { PageHeader } from "../common/PageHeader";
+import { FilterBar } from "../common/ListTable";
 
 type View = "transaction" | "line";
 
@@ -93,8 +100,7 @@ export function TransactionListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     update({ transactionNo: transactionNo.trim() || undefined });
   }
 
@@ -105,14 +111,14 @@ export function TransactionListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          처리 이력
-        </Typography>
-        <Button component={Link} to={STOCK_PATH}>
-          재고
-        </Button>
-      </Stack>
+      <PageHeader
+        title="처리 이력"
+        actions={
+          <Button component={Link} to={STOCK_PATH}>
+            재고
+          </Button>
+        }
+      />
 
       <Tabs
         value={view}
@@ -125,21 +131,16 @@ export function TransactionListScreen() {
         <Tab value="line" label="품목별" />
       </Tabs>
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center", rowGap: 1 }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submit}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="처리 번호"
-          size="small"
           value={transactionNo}
           onChange={(e) => setTransactionNo(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 180, maxWidth: 360 }}>
+        <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
           <InputLabel id="type-filter">유형</InputLabel>
           <Select<string[]>
             multiple
@@ -163,7 +164,6 @@ export function TransactionListScreen() {
         <TextField
           type="date"
           label="처리 날짜부터"
-          size="small"
           value={query.businessDateFrom ?? ""}
           onChange={(e) => update({ businessDateFrom: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -171,7 +171,6 @@ export function TransactionListScreen() {
         <TextField
           type="date"
           label="처리 날짜까지"
-          size="small"
           value={query.businessDateTo ?? ""}
           onChange={(e) => update({ businessDateTo: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -183,17 +182,13 @@ export function TransactionListScreen() {
             onDelete={() => update({ [f.key]: undefined })}
           />
         ))}
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
 
       <TableContainer>
         <Table
-          size="small"
           aria-label={view === "line" ? "처리 줄 목록" : "처리 묶음 목록"}
           sx={{ whiteSpace: "nowrap" }}
         >

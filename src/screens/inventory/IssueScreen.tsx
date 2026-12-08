@@ -41,7 +41,8 @@ import {
   useCorrectionReason,
   type TradeLinePrefill,
 } from "./correction";
-import { STOCK_PATH, TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { PageHeader } from "../common/PageHeader";
 
 type IssueResult = components["schemas"]["IssueResponse"];
 
@@ -138,12 +139,7 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   }
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        창고 출고
-      </Typography>
+      <PageHeader title="창고 출고" />
       {result ? (
         <IssueDone result={result} onNext={() => setResult(null)} />
       ) : (

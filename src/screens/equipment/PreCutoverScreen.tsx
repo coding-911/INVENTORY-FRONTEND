@@ -28,6 +28,8 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useTradeDocumentList } from "../project/projects";
 import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { START_TABS } from "../equipment/equipment";
 
 function itemSchema(cutover: string) {
   return z
@@ -107,12 +109,8 @@ export function PreCutoverScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <Button component={Link} to={EQUIPMENT_PATH} sx={{ mb: 1 }}>
-        ← 장비 목록
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        기준일 전 납품 장비 등록
-      </Typography>
+      <PageHeader title="처음 시작" />
+      <PageTabs label="처음 시작" tabs={START_TABS} />
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && !date && (
         <Alert severity="info">

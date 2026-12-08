@@ -1,6 +1,5 @@
-import { Button, TextField, Typography } from "@mui/material";
+import { TextField } from "@mui/material";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
 import { useCan } from "../../auth/can";
 import type { Equipment } from "../equipment/equipment";
 import type { Location } from "../warehouse/warehouses";
@@ -12,6 +11,7 @@ import {
   type StockTransaction,
 } from "./inventory";
 import { reversibleLines } from "./ReversalDialog";
+import { PageHeader } from "../common/PageHeader";
 
 /**
  * 처리 정정 (S-49 → 유형별 입력 화면, 재고 원장 처리 규칙 10절). 원래 처리의 남은 줄을 모두 취소하고 같은
@@ -219,17 +219,10 @@ export function CorrectionHeader({
   title: string;
 }) {
   return (
-    <>
-      <Button component={Link} to={`${TRANSACTIONS_PATH}/${transaction.id}`} sx={{ mb: 1 }}>
-        ← 처리 상세
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        {title} 정정 · {transaction.transactionNo}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        원래 처리의 남은 줄을 모두 취소하고 아래 값으로 다시 기록합니다. 원래 값으로 채워 두었으니
-        잘못된 곳만 고칩니다.
-      </Typography>
-    </>
+    <PageHeader
+      back={{ to: `${TRANSACTIONS_PATH}/${transaction.id}`, label: "처리 상세" }}
+      title={`${title} 정정 · ${transaction.transactionNo}`}
+      meta="원래 처리의 남은 줄을 모두 취소하고 아래 값으로 다시 기록합니다. 원래 값으로 채워 두었으니 잘못된 곳만 고칩니다."
+    />
   );
 }

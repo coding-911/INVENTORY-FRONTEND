@@ -43,13 +43,13 @@ import { inspectionPrefill, useCorrectionReason } from "./correction";
 import {
   conditionLabel,
   ownerLabel,
-  STOCK_PATH,
   TRANSACTIONS_PATH,
   useStockList,
   type StockBalance,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { PageHeader } from "../common/PageHeader";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
 const TARGETS: Record<"INSPECTION" | "AVAILABLE", StockCondition[]> = {
@@ -76,12 +76,7 @@ export function InspectionScreen() {
 
   return (
     <Box>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        검수 판정
-      </Typography>
+      <PageHeader title="검수 판정" />
       <Tabs
         value={from}
         onChange={(_, value: From) => update({ from: value === "INSPECTION" ? undefined : value })}

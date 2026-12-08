@@ -3,7 +3,9 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { productKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import type { PageTab } from "../common/PageHeader";
 import { booleanOf, pageOf } from "../common/lists";
+import { CATEGORIES_PATH } from "./categories";
 
 export type Product = components["schemas"]["ProductResponse"];
 export type ProductChange = components["schemas"]["ProductChangeResponse"];
@@ -67,3 +69,9 @@ export function useProductChanges(id: string, page: number, size: number) {
     placeholderData: keepPreviousData,
   });
 }
+
+/** "제품" 메뉴의 탭. 품목군은 MASTER_MANAGE만 본다(S-92). */
+export const PRODUCT_TABS: PageTab[] = [
+  { label: "제품", to: PRODUCTS_PATH },
+  { label: "품목군", to: CATEGORIES_PATH, need: "MASTER_MANAGE" },
+];

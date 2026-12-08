@@ -8,13 +8,15 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { productLabel } from "../product/ProductPicker";
@@ -22,10 +24,7 @@ import { TRADE_DOCUMENTS_PATH, useProject, type TradeDocument, type TradeLine } 
 
 // S-34 거래 문서 상세의 동작: 취소·잔량 마감(사유, 중복 요청 키), 매출로 복사, 되살리기(S-96과 같이 씀).
 
-/**
- * 사유를 받아 보내는 대화상자. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기를
- * 보여 준다.
- */
+/** 사유를 받아 보내는 대화상자. 다른 사람이 먼저 고쳤으면 보내기 대신 다시 불러오기를 보여 준다. */
 function ReasonDialog({
   open,
   title,
@@ -48,75 +47,23 @@ function ReasonDialog({
   error: unknown;
 }) {
   const queryClient = useQueryClient();
-  const [reason, setReason] = useState("");
-  const [touched, setTouched] = useState(false);
-  const blank = !reason.trim();
-  const conflict = error instanceof ApiError && error.code === "VERSION_CONFLICT";
-
   return (
-    <Dialog
+    <ConfirmDialog
       open={open}
+      title={title}
+      confirmLabel={action}
+      destructive
+      reason={{ label: "사유", required: true }}
+      pending={pending}
+      error={error}
+      onConfirm={onSubmit}
       onClose={onClose}
-      fullWidth
-      maxWidth="sm"
-      slotProps={{
-        transition: {
-          onExited: () => {
-            setReason("");
-            setTouched(false);
-          },
-        },
-      }}
+      onReload={() =>
+        void queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(documentId) })
+      }
     >
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        {!!error && (
-          <Box sx={{ mb: 2 }}>
-            <WorkError error={error} />
-          </Box>
-        )}
-        <DialogContentText sx={{ mb: 2 }}>{text}</DialogContentText>
-        <TextField
-          label="사유"
-          required
-          fullWidth
-          multiline
-          minRows={2}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          onBlur={() => setTouched(true)}
-          error={touched && blank}
-          helperText={touched && blank ? "사유를 적어 주세요" : undefined}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        {conflict ? (
-          <Button
-            onClick={() => {
-              onClose();
-              void queryClient.invalidateQueries({
-                queryKey: tradeDocumentKeys.detail(documentId),
-              });
-            }}
-          >
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button
-            variant="contained"
-            color="error"
-            disabled={pending}
-            onClick={() => {
-              setTouched(true);
-              if (!blank) onSubmit(reason.trim());
-            }}
-          >
-            {action}
-          </Button>
-        )}
-      </DialogActions>
-    </Dialog>
+      <Typography>{text}</Typography>
+    </ConfirmDialog>
   );
 }
 
@@ -383,26 +330,20 @@ export function RestoreButton({
       >
         되살리기
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${title} 되살리기`}</DialogTitle>
-        <DialogContent>
-          {restore.isError && (
-            <Box sx={{ mb: 2 }}>
-              <WorkError error={restore.error} />
-            </Box>
-          )}
-          <DialogContentText>
-            지우기 전 상태 그대로 목록에 다시 나옵니다. 진행 중인 프로젝트의 문서만 되살릴 수
-            있습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>닫기</Button>
-          <Button variant="contained" onClick={() => restore.mutate()} disabled={restore.isPending}>
-            되살리기
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 되살리기`}
+        confirmLabel="되살리기"
+        pending={restore.isPending}
+        error={restore.error}
+        onConfirm={() => restore.mutate()}
+        onClose={() => setOpen(false)}
+      >
+        <Typography>
+          지우기 전 상태 그대로 목록에 다시 나옵니다. 진행 중인 프로젝트의 문서만 되살릴 수
+          있습니다.
+        </Typography>
+      </ConfirmDialog>
     </>
   );
 }

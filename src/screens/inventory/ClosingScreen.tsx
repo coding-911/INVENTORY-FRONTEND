@@ -35,6 +35,7 @@ import {
   periodStatusLabel,
   usePeriodClosings,
 } from "./closing";
+import { PageHeader } from "../common/PageHeader";
 
 type Target = { period: PeriodClosing; action: "close" | "reopen" };
 
@@ -56,9 +57,7 @@ export function ClosingScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        월 마감
-      </Typography>
+      <PageHeader title="월 마감" />
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
       {data && (

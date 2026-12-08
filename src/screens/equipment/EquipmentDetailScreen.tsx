@@ -1,9 +1,6 @@
 import {
-  Alert,
   Box,
   Button,
-  CircularProgress,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -14,9 +11,11 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { allocationPath, useAllocationList } from "../allocation/allocations";
 import { ownerLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { projectLabel } from "../project/projects";
@@ -24,6 +23,7 @@ import { EquipmentEditDialog } from "./EquipmentEditDialog";
 import {
   EQUIPMENT_PATH,
   equipmentStatusLabel,
+  equipmentStatusTone,
   eventLabel,
   serialLabel,
   useEquipment,
@@ -37,60 +37,69 @@ import {
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
   const equipment = useEquipment(id);
-  const e = equipment.data;
   const [editing, setEditing] = useState(false);
   const allocations = useAllocationList({ equipmentId: id, status: ["ACTIVE"], page: 1, size: 1 });
   const allocation = allocations.data?.items?.[0];
 
   return (
-    <Box>
-      <Button component={Link} to={EQUIPMENT_PATH} sx={{ mb: 1 }}>
-        ← 장비 목록
-      </Button>
-      {equipment.isPending && <CircularProgress />}
-      {equipment.isError && <Alert severity="error">{errorMessage(equipment.error)}</Alert>}
-      {e && (
-        <>
-          <Stack direction="row" sx={{ alignItems: "center", mb: 1 }}>
-            <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-              {serialLabel(e.serialNo)}
-            </Typography>
-            <Button component={Link} to={`${TRANSACTIONS_PATH}?view=line&equipmentId=${e.id}`}>
-              처리 이력 보기
-            </Button>
-            <Can need="STOCK_OPERATE">
-              <Button variant="outlined" onClick={() => setEditing(true)}>
-                시리얼·메모 수정
-              </Button>
-            </Can>
-          </Stack>
-          <Stack direction="row" spacing={4} sx={{ mb: 3, flexWrap: "wrap" }}>
-            <Typography>
-              제품: {e.product?.itemCode} {e.product?.productName}
-            </Typography>
-            <Typography>상태: {equipmentStatusLabel(e.status)}</Typography>
-            <Typography>
-              현재 위치:{" "}
-              {e.currentLocation
-                ? `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`
-                : "—"}
-            </Typography>
-            <Typography>소유: {ownerLabel(e.ownerType, e.ownerPartner?.partnerName)}</Typography>
+    <QueryState
+      query={equipment}
+      notFound="없는 장비입니다."
+      back={{ to: EQUIPMENT_PATH, label: "장비 목록" }}
+    >
+      {(e) => (
+        <Box>
+          <PageHeader
+            back={{ to: EQUIPMENT_PATH, label: "장비 목록" }}
+            title={serialLabel(e.serialNo)}
+            status={
+              <StatusChip
+                label={equipmentStatusLabel(e.status)}
+                tone={equipmentStatusTone(e.status)}
+              />
+            }
+            meta={`${e.product?.itemCode ?? ""} ${e.product?.productName ?? ""}`}
+            actions={
+              <>
+                <Button component={Link} to={`${TRANSACTIONS_PATH}?view=line&equipmentId=${e.id}`}>
+                  처리 이력 보기
+                </Button>
+                <Can need="STOCK_OPERATE">
+                  <Button variant="outlined" onClick={() => setEditing(true)}>
+                    시리얼·메모 수정
+                  </Button>
+                </Can>
+              </>
+            }
+          />
+          <DetailList label="장비 정보">
+            <DetailItem label="현재 위치">
+              {e.currentLocation &&
+                `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`}
+            </DetailItem>
+            <DetailItem label="소유">
+              {ownerLabel(e.ownerType, e.ownerPartner?.partnerName)}
+            </DetailItem>
             {e.deliveredPartner && (
-              <Typography>납품처: {e.deliveredPartner.partnerName}</Typography>
+              <DetailItem label="납품처">{e.deliveredPartner.partnerName}</DetailItem>
             )}
-            {e.project && <Typography>프로젝트: {e.project.projectName}</Typography>}
+            {e.project && <DetailItem label="프로젝트">{e.project.projectName}</DetailItem>}
             {allocation?.id && (
-              <Typography>
-                배정:{" "}
+              <DetailItem label="배정">
                 <Link to={allocationPath(allocation.id)}>
                   {projectLabel(allocation.target?.project)}
                 </Link>
-              </Typography>
+              </DetailItem>
             )}
-            <Typography>마지막 처리일: {e.lastEventDate}</Typography>
-          </Stack>
-          {e.note && <Typography sx={{ mb: 3, whiteSpace: "pre-wrap" }}>메모: {e.note}</Typography>}
+            <DetailItem label="마지막 처리일">{e.lastEventDate}</DetailItem>
+            {e.note && (
+              <DetailItem label="메모" wide>
+                <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+                  {e.note}
+                </Box>
+              </DetailItem>
+            )}
+          </DetailList>
           <EquipmentEditDialog
             key={e.version}
             open={editing}
@@ -140,8 +149,8 @@ export function EquipmentDetailScreen() {
               </TableBody>
             </Table>
           </TableContainer>
-        </>
+        </Box>
       )}
-    </Box>
+    </QueryState>
   );
 }

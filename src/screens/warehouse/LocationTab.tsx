@@ -1,31 +1,21 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
   Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
   TableRow,
-  TableSortLabel,
   TextField,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can, useCan } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, PAGE_SIZES } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
 import { LocationConfirmDialog, LocationFormDialog } from "./LocationDialogs";
 import type { ConfirmAction } from "./WarehouseDialogs";
 import {
@@ -40,6 +30,8 @@ import {
   type LocationSortField,
   type LocationType,
 } from "./warehouses";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: LocationSortField }[] = [
   { label: "코드", sort: "locationCode" },
@@ -71,8 +63,7 @@ export function LocationTab() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submitKeyword(event: FormEvent) {
-    event.preventDefault();
+  function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
   }
 
@@ -89,21 +80,30 @@ export function LocationTab() {
 
   return (
     <Box>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submitKeyword}
+        actions={
+          <Can need="MASTER_MANAGE">
+            <Button variant="contained" onClick={() => start("form")}>
+              위치 추가
+            </Button>
+          </Can>
+        }
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="위치 코드·이름"
-          size="small"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 180 }}>
+        <FormControl sx={{ minWidth: 180 }}>
           <InputLabel id="location-warehouse-filter">창고</InputLabel>
           <Select
             labelId="location-warehouse-filter"
@@ -121,7 +121,7 @@ export function LocationTab() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
+        <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="location-type-filter">유형</InputLabel>
           <Select<string[]>
             multiple
@@ -144,7 +144,7 @@ export function LocationTab() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140 }}>
+        <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="location-active-filter">상태</InputLabel>
           <Select
             labelId="location-active-filter"
@@ -157,104 +157,67 @@ export function LocationTab() {
             <MenuItem value="false">사용 중지</MenuItem>
           </Select>
         </FormControl>
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-        <Box sx={{ flexGrow: 1 }} />
-        <Can need="MASTER_MANAGE">
-          <Button variant="contained" onClick={() => start("form")}>
-            위치 추가
-          </Button>
-        </Can>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="위치 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((location) => (
-              <TableRow key={location.id} hover>
-                <TableCell>{location.locationCode}</TableCell>
-                <TableCell>{location.locationName}</TableCell>
-                <TableCell>{locationTypeLabel(location.locationType)}</TableCell>
-                <TableCell>{placeOf(location)}</TableCell>
-                <TableCell>{slotOf(location)}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={location.isActive ? "사용" : "사용 중지"}
-                    color={location.isActive ? "success" : "default"}
-                  />
-                </TableCell>
-                <TableCell align="right">
-                  {canManage && (
-                    <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
-                      <Button
-                        size="small"
-                        aria-label={`${location.locationCode} 고치기`}
-                        onClick={() => start("form", location)}
-                      >
-                        고치기
-                      </Button>
-                      <Button
-                        size="small"
-                        aria-label={`${location.locationCode} ${location.isActive ? "사용 중지" : "다시 사용"}`}
-                        onClick={() => start("toggle", location)}
-                      >
-                        {location.isActive ? "사용 중지" : "다시 사용"}
-                      </Button>
-                      <Button
-                        size="small"
-                        color="error"
-                        aria-label={`${location.locationCode} 삭제`}
-                        onClick={() => start("delete", location)}
-                      >
-                        삭제
-                      </Button>
-                    </Stack>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 위치가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="위치 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 위치가 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: (f) => sortBy(f as LocationSortField),
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((location) => (
+          <TableRow key={location.id} hover>
+            <TableCell>{location.locationCode}</TableCell>
+            <TableCell>{location.locationName}</TableCell>
+            <TableCell>{locationTypeLabel(location.locationType)}</TableCell>
+            <TableCell>{placeOf(location)}</TableCell>
+            <TableCell>{slotOf(location)}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={location.isActive ? "사용" : "사용 중지"}
+                tone={location.isActive ? "positive" : "neutral"}
+              />
+            </TableCell>
+            <TableCell align="right">
+              {canManage && (
+                <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+                  <Button
+                    aria-label={`${location.locationCode} 고치기`}
+                    onClick={() => start("form", location)}
+                  >
+                    고치기
+                  </Button>
+                  <Button
+                    aria-label={`${location.locationCode} ${location.isActive ? "사용 중지" : "다시 사용"}`}
+                    onClick={() => start("toggle", location)}
+                  >
+                    {location.isActive ? "사용 중지" : "다시 사용"}
+                  </Button>
+                  <Button
+                    color="error"
+                    aria-label={`${location.locationCode} 삭제`}
+                    onClick={() => start("delete", location)}
+                  >
+                    삭제
+                  </Button>
+                </Stack>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
 
       <LocationFormDialog
         open={action === "form"}

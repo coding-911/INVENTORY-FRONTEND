@@ -1,30 +1,23 @@
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Box, Button } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterReviewDecision } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
 import {
   requestTypeLabel,
   REVIEWS_PATH,
   reviewKindLabel,
   reviewStatusLabel,
+  reviewStatusTone,
   targetPath,
   useReview,
   type ReviewRequest,
@@ -52,58 +45,67 @@ export function ReviewDetailScreen() {
     kind: "confirm",
     key: 0,
   });
-  const r = review.data;
   const open = (kind: Decision) => setDecision((d) => ({ open: true, kind, key: d.key + 1 }));
-  const target = targetPath(r?.target);
 
   return (
-    <Box sx={{ maxWidth: 900 }}>
-      <Button component={Link} to={REVIEWS_PATH} sx={{ mb: 1 }}>
-        ← 승인·확인 대기함
-      </Button>
-      {review.isPending && <CircularProgress />}
-      {review.isError && <Alert severity="error">{errorMessage(review.error)}</Alert>}
-      {r && (
-        <>
-          <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: "center" }}>
-            <Typography variant="h5" component="h1">
-              {requestTypeLabel(r.requestType)} {reviewKindLabel(r.kind)} 요청
-            </Typography>
-            {canApprove && r.status === "PENDING" && r.kind === "APPROVAL" && (
-              <>
-                <Button variant="contained" onClick={() => open("approve")}>
-                  승인
+    <QueryState
+      query={review}
+      notFound="없는 요청입니다."
+      back={{ to: REVIEWS_PATH, label: "승인·확인 대기함" }}
+    >
+      {(r) => (
+        <Box sx={{ maxWidth: 900 }}>
+          <PageHeader
+            back={{ to: REVIEWS_PATH, label: "승인·확인 대기함" }}
+            title={`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)} 요청`}
+            status={
+              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+            }
+            actions={
+              canApprove &&
+              r.status === "PENDING" &&
+              (r.kind === "APPROVAL" ? (
+                <>
+                  <Button variant="contained" onClick={() => open("approve")}>
+                    승인
+                  </Button>
+                  <Button variant="outlined" color="error" onClick={() => open("reject")}>
+                    반려
+                  </Button>
+                </>
+              ) : (
+                <Button variant="contained" onClick={() => open("confirm")}>
+                  확인
                 </Button>
-                <Button variant="outlined" color="error" onClick={() => open("reject")}>
-                  반려
-                </Button>
-              </>
+              ))
+            }
+          />
+          <DetailList label="요청 정보">
+            {r.summary && (
+              <DetailItem label="내용" wide>
+                {r.summary}
+              </DetailItem>
             )}
-            {canApprove && r.status === "PENDING" && r.kind === "CONFIRM" && (
-              <Button variant="contained" onClick={() => open("confirm")}>
-                확인
-              </Button>
-            )}
-          </Stack>
-          <Stack spacing={1}>
-            <Typography>상태: {reviewStatusLabel(r.status)}</Typography>
-            {r.summary && <Typography>내용: {r.summary}</Typography>}
-            <Typography>
-              요청한 사람: {r.requestedBy?.name} ({formatDateTime(r.requestedAt)})
-            </Typography>
-            {r.reviewer && <Typography>승인자: {r.reviewer.name}</Typography>}
-            {target && (
-              <Typography>
-                <Link to={target}>대상 보기</Link>
-              </Typography>
+            <DetailItem label="요청한 사람">
+              {r.requestedBy?.name} ({formatDateTime(r.requestedAt)})
+            </DetailItem>
+            {r.reviewer && <DetailItem label="승인자">{r.reviewer.name}</DetailItem>}
+            {targetPath(r.target) && (
+              <DetailItem label="대상">
+                <Link to={targetPath(r.target)!}>대상 보기</Link>
+              </DetailItem>
             )}
             {r.decidedBy && (
-              <Typography>
-                처리한 사람: {r.decidedBy.name} ({formatDateTime(r.decidedAt)})
-              </Typography>
+              <DetailItem label="처리한 사람">
+                {r.decidedBy.name} ({formatDateTime(r.decidedAt)})
+              </DetailItem>
             )}
-            {r.decisionReason && <Typography>처리 사유·메모: {r.decisionReason}</Typography>}
-          </Stack>
+            {r.decisionReason && (
+              <DetailItem label="처리 사유·메모" wide>
+                {r.decisionReason}
+              </DetailItem>
+            )}
+          </DetailList>
           <DecisionDialog
             key={decision.key}
             open={decision.open}
@@ -111,9 +113,9 @@ export function ReviewDetailScreen() {
             review={r}
             onClose={() => setDecision((d) => ({ ...d, open: false }))}
           />
-        </>
+        </Box>
       )}
-    </Box>
+    </QueryState>
   );
 }
 
@@ -130,15 +132,13 @@ function DecisionDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
-  const [text, setText] = useState("");
-  const [missing, setMissing] = useState(false);
   const spec = DECISIONS[kind];
   const id = review.id!;
   const version = review.version ?? 0;
 
   const decide = useMutation({
-    mutationFn: async () => {
-      const value = text.trim() || undefined;
+    mutationFn: async (text: string) => {
+      const value = text || undefined;
       const params = { path: { id }, header: { "Idempotency-Key": idempotency.key } };
       if (kind === "approve") {
         return unwrap(
@@ -172,43 +172,16 @@ function DecisionDialog({
   });
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="decision-title" fullWidth>
-      <DialogTitle id="decision-title">{spec.title}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {decide.isError && <Alert severity="error">{errorMessage(decide.error)}</Alert>}
-          <TextField
-            label={spec.field}
-            required={spec.required}
-            multiline
-            minRows={2}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setMissing(false);
-            }}
-            error={missing}
-            helperText={missing ? "반려 사유를 넣어 주세요" : undefined}
-          />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button
-          variant="contained"
-          color={kind === "reject" ? "error" : "primary"}
-          disabled={decide.isPending}
-          onClick={() => {
-            if (spec.required && !text.trim()) {
-              setMissing(true);
-              return;
-            }
-            decide.mutate();
-          }}
-        >
-          {spec.title}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      title={spec.title}
+      confirmLabel={spec.title}
+      destructive={kind === "reject"}
+      reason={{ label: spec.field, required: spec.required }}
+      pending={decide.isPending}
+      error={decide.error}
+      onConfirm={(text) => decide.mutate(text)}
+      onClose={onClose}
+    />
   );
 }

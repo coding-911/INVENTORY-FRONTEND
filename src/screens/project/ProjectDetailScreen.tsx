@@ -4,12 +4,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Divider,
   MenuItem,
   Stack,
@@ -32,7 +26,10 @@ import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/i
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import {
   ProjectFields,
   projectSchema,
@@ -51,7 +48,9 @@ import {
   useProject,
   type Project,
   type ProjectStatus,
+  projectStatusTone,
 } from "./projects";
+import { StatusChip } from "../common/DetailList";
 
 type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
@@ -62,51 +61,60 @@ type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 export function ProjectDetailScreen() {
   const { id = "" } = useParams();
   const project = useProject(id);
-
-  if (project.isPending) {
-    return <CircularProgress />;
-  }
-  if (project.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {project.error instanceof ApiError && project.error.status === 404
-            ? "없거나 삭제된 프로젝트입니다."
-            : errorMessage(project.error)}
-        </Alert>
-        <Button component={Link} to={PROJECTS_PATH}>
-          프로젝트 목록
-        </Button>
-      </Stack>
-    );
-  }
-  return <ProjectDetail project={project.data} />;
+  return (
+    <QueryState
+      query={project}
+      notFound="없거나 삭제된 프로젝트입니다."
+      back={{ to: PROJECTS_PATH, label: "프로젝트 목록" }}
+    >
+      {(data) => <ProjectDetail project={data} />}
+    </QueryState>
+  );
 }
 
 function ProjectDetail({ project }: { project: Project }) {
+  const [deleting, setDeleting] = useState(false);
   return (
     <Box sx={{ maxWidth: 960 }}>
-      <Button component={Link} to={PROJECTS_PATH} sx={{ mb: 1 }}>
-        ← 프로젝트 목록
-      </Button>
-      <Typography variant="h5" component="h1">
-        {project.projectName}
-      </Typography>
-      <Stack direction="row" spacing={1} sx={{ my: 1, alignItems: "center" }}>
-        <Typography>{project.projectCode}</Typography>
-        <Chip
-          size="small"
-          label={projectStatusLabel(project.status)}
-          color={project.status === "ACTIVE" ? "primary" : "default"}
-        />
-        {project.isStock && <Chip size="small" label="스탁" />}
-        <Typography variant="body2" color="text.secondary">
-          만듦 {formatDateTime(project.createdAt)} · 마지막 수정 {formatDateTime(project.updatedAt)}
-        </Typography>
-      </Stack>
+      <PageHeader
+        back={{ to: PROJECTS_PATH, label: "프로젝트 목록" }}
+        title={project.projectName ?? ""}
+        status={
+          <>
+            <StatusChip
+              label={projectStatusLabel(project.status)}
+              tone={projectStatusTone(project.status)}
+            />
+            {project.isStock && <Chip label="스탁" />}
+          </>
+        }
+        meta={`${project.projectCode} · 만듦 ${formatDateTime(project.createdAt)} · 마지막 수정 ${formatDateTime(project.updatedAt)}`}
+        actions={
+          !project.isStock && (
+            <Can need="DOCUMENT_MANAGE">
+              <Button
+                color="error"
+                variant="outlined"
+                aria-label={`${project.projectName} 삭제`}
+                onClick={() => setDeleting(true)}
+              >
+                삭제
+              </Button>
+            </Can>
+          )
+        }
+      />
       <Box sx={{ maxWidth: 720 }}>
         <EditForm project={project} />
       </Box>
+      <Can need="DOCUMENT_MANAGE">
+        {!project.isStock && (
+          <>
+            <Divider sx={{ my: 4 }} />
+            <StatusSection project={project} />
+          </>
+        )}
+      </Can>
       <Divider sx={{ my: 4 }} />
       <DocumentsSection project={project} />
       {!project.isStock && (
@@ -115,16 +123,7 @@ function ProjectDetail({ project }: { project: Project }) {
           <ProjectAllocations project={project} />
         </>
       )}
-      <Can need="DOCUMENT_MANAGE">
-        {!project.isStock && (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <StatusSection project={project} />
-            <Divider sx={{ my: 4 }} />
-            <DeleteSection project={project} />
-          </>
-        )}
-      </Can>
+      <DeleteDialog project={project} open={deleting} onClose={() => setDeleting(false)} />
     </Box>
   );
 }
@@ -334,10 +333,17 @@ function StatusSection({ project }: { project: Project }) {
 }
 
 /** 프로젝트 삭제 (DOCUMENT_MANAGE). 문서가 하나라도 있으면(삭제된 문서 포함) 서버가 막는다. */
-function DeleteSection({ project }: { project: Project }) {
+function DeleteDialog({
+  project,
+  open,
+  onClose,
+}: {
+  project: Project;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -350,38 +356,23 @@ function DeleteSection({ project }: { project: Project }) {
       await afterProjectDelete(queryClient, project.id!);
       void navigate(PROJECTS_PATH, { replace: true });
     },
-    onSettled: () => setOpen(false),
   });
 
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        프로젝트 삭제
+    <ConfirmDialog
+      open={open}
+      title={`${project.projectName} 삭제`}
+      confirmLabel="삭제"
+      destructive
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        프로젝트를 지웁니다. 되돌릴 수 없습니다. 거래 문서가 있는 프로젝트(삭제된 문서 포함)는 지울
+        수 없으니 진행하지 않으면 취소 상태로 바꾸세요.
       </Typography>
-      {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
-      <Typography variant="body2" color="text.secondary">
-        거래 문서가 있는 프로젝트(삭제된 문서 포함)는 지울 수 없습니다. 진행하지 않으면 취소하세요.
-      </Typography>
-      <Button
-        color="error"
-        variant="outlined"
-        onClick={() => setOpen(true)}
-        aria-label={`${project.projectName} 삭제`}
-      >
-        삭제
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${project.projectName} 삭제`}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>프로젝트를 지웁니다. 되돌릴 수 없습니다.</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }

@@ -9,6 +9,7 @@ import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
+import type { Tone } from "../common/DetailList";
 import { INTEGRITY_PATH } from "./integrity";
 
 export type ReviewRequest = components["schemas"]["ReviewRequestResponse"];
@@ -33,6 +34,14 @@ export const REVIEW_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]
 }));
 export const reviewStatusLabel = (v: string | undefined) =>
   STATUS_LABELS[v as ReviewStatus] ?? v ?? "";
+const STATUS_TONES: Record<ReviewStatus, Tone> = {
+  PENDING: "active",
+  APPROVED: "positive",
+  REJECTED: "negative",
+  CONFIRMED: "positive",
+};
+export const reviewStatusTone = (v: string | undefined): Tone =>
+  STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
   { value: "APPROVAL", label: "승인" },

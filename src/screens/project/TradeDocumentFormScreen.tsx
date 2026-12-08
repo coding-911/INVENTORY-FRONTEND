@@ -24,6 +24,7 @@ import { today, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
+import { PageHeader } from "../common/PageHeader";
 import {
   documentStatusLabel,
   preferredRole,
@@ -258,16 +259,14 @@ function DocumentFormBody({
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <Button
-        component={Link}
-        to={editing ? `${TRADE_DOCUMENTS_PATH}/${document.id}` : TRADE_DOCUMENTS_PATH}
-        sx={{ mb: 1 }}
-      >
-        {editing ? "← 문서 상세" : "← 거래 문서 목록"}
-      </Button>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        {title}
-      </Typography>
+      <PageHeader
+        back={
+          editing
+            ? { to: `${TRADE_DOCUMENTS_PATH}/${document.id}`, label: "문서 상세" }
+            : { to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }
+        }
+        title={title}
+      />
       <Stack
         component="form"
         noValidate

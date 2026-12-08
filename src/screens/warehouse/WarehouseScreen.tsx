@@ -1,7 +1,8 @@
-import { Box, Tab, Tabs, Typography } from "@mui/material";
+import { Box, Tab, Tabs } from "@mui/material";
 import { useSearchParams } from "react-router";
 import { LocationTab } from "./LocationTab";
 import { WarehouseTab } from "./WarehouseTab";
+import { PageHeader } from "../common/PageHeader";
 
 /**
  * S-25 창고·위치 관리. 조회는 누구나, 추가·고치기·사용 중지·삭제는 MASTER_MANAGE. 탭과 검색
@@ -13,9 +14,7 @@ export function WarehouseScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 1 }}>
-        창고·위치
-      </Typography>
+      <PageHeader title="창고·위치" />
       <Tabs
         value={tab}
         onChange={(_, next: string) => setSearch(next === "location" ? { tab: "location" } : {})}

@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -51,7 +50,10 @@ import {
   type ComparisonLine,
   type ComparisonQuery,
   type Project,
+  comparisonResultTone,
 } from "./projects";
+import { PageHeader } from "../common/PageHeader";
+import { StatusChip } from "../common/DetailList";
 
 type Side = "PURCHASE" | "SALES";
 
@@ -133,12 +135,10 @@ export function PurchaseSalesComparisonScreen() {
 
   return (
     <Box sx={{ maxWidth: 1300 }}>
-      <Button component={Link} to={`${PROJECTS_PATH}/${id}`} sx={{ mb: 1 }}>
-        ← {projectLabel(project.data)}
-      </Button>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        매입·매출 비교
-      </Typography>
+      <PageHeader
+        back={{ to: `${PROJECTS_PATH}/${id}`, label: projectLabel(project.data) }}
+        title="매입·매출 비교"
+      />
 
       <Stack direction="row" spacing={2} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
         <DocumentSelect
@@ -216,10 +216,9 @@ export function PurchaseSalesComparisonScreen() {
                 </TableCell>
                 <TableCell>{differenceOf(item)}</TableCell>
                 <TableCell>
-                  <Chip
-                    size="small"
+                  <StatusChip
                     label={comparisonResultLabel(item.result)}
-                    color={item.result === "MATCH" ? "default" : "info"}
+                    tone={comparisonResultTone(item.result)}
                   />
                 </TableCell>
                 <TableCell sx={{ color: PURCHASE_COLOR }}>

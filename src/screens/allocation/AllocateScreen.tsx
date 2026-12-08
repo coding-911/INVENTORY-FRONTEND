@@ -20,7 +20,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
@@ -37,6 +37,7 @@ import {
   useAvailable,
   type AvailableEquipment,
 } from "./allocations";
+import { PageHeader } from "../common/PageHeader";
 
 const FIELD_LABELS: Record<string, string> = {
   projectId: "프로젝트",
@@ -147,12 +148,7 @@ export function AllocateScreen() {
 
   return (
     <Box>
-      <Button component={Link} to={ALLOCATIONS_PATH} sx={{ mb: 1 }}>
-        ← 배정 현황
-      </Button>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        배정하기
-      </Typography>
+      <PageHeader back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }} title="배정하기" />
       {!!allocate.error && (
         <Box sx={{ mb: 2 }}>
           <WorkError error={allocate.error} fieldLabel={(f) => FIELD_LABELS[f] ?? f} />

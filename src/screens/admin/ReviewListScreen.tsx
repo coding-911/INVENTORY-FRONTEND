@@ -1,29 +1,24 @@
 import {
-  Alert,
   Box,
   Checkbox,
   FormControl,
   FormControlLabel,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
   TableRow,
-  TableSortLabel,
-  Typography,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import {
   REQUEST_TYPES,
   requestTypeLabel,
@@ -32,9 +27,13 @@ import {
   REVIEWS_PATH,
   reviewKindLabel,
   reviewStatusLabel,
+  reviewStatusTone,
   toReviewQuery,
   useReviewList,
 } from "./reviews";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
+import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS = [
   { label: "요청 시각", sort: "requestedAt" },
@@ -71,16 +70,9 @@ export function ReviewListScreen() {
 
   return (
     <Box>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        승인·확인 대기함
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}
-        role="search"
-      >
-        <FormControl size="small" sx={{ minWidth: 160, maxWidth: 320 }}>
+      <PageHeader title="승인·확인 대기함" />
+      <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
+        <FormControl sx={{ minWidth: 160, maxWidth: 320 }}>
           <InputLabel id="review-status-filter">상태</InputLabel>
           <Select<string[]>
             multiple
@@ -104,7 +96,7 @@ export function ReviewListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 130 }}>
+        <FormControl sx={{ minWidth: 130 }}>
           <InputLabel id="review-kind-filter">구분</InputLabel>
           <Select
             labelId="review-kind-filter"
@@ -120,7 +112,7 @@ export function ReviewListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 170 }}>
+        <FormControl sx={{ minWidth: 170 }}>
           <InputLabel id="review-type-filter">요청 유형</InputLabel>
           <Select
             labelId="review-type-filter"
@@ -158,64 +150,43 @@ export function ReviewListScreen() {
             }
           />
         )}
-      </Stack>
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-      <TableContainer>
-        <Table size="small" aria-label="승인·확인 요청 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "asc" ? "asc" : "desc"}
-                      onClick={() => sortBy(col.sort)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((r) => (
-              <TableRow key={r.id} hover>
-                <TableCell>{formatDateTime(r.requestedAt)}</TableCell>
-                <TableCell>{reviewKindLabel(r.kind)}</TableCell>
-                <TableCell>{requestTypeLabel(r.requestType)}</TableCell>
-                <TableCell>
-                  <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
-                </TableCell>
-                <TableCell>{r.requestedBy?.name}</TableCell>
-                <TableCell>{r.reviewer?.name ?? ""}</TableCell>
-                <TableCell>{reviewStatusLabel(r.status)}</TableCell>
-                <TableCell>{r.decidedBy?.name ?? ""}</TableCell>
-                <TableCell>{r.decidedAt ? formatDateTime(r.decidedAt) : ""}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 요청이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      </FilterBar>
+      <ListTable
+        label="승인·확인 요청 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 요청이 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: sortBy,
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((r) => (
+          <TableRow key={r.id} hover>
+            <TableCell>{formatDateTime(r.requestedAt)}</TableCell>
+            <TableCell>{reviewKindLabel(r.kind)}</TableCell>
+            <TableCell>{requestTypeLabel(r.requestType)}</TableCell>
+            <TableCell>
+              <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
+            </TableCell>
+            <TableCell>{r.requestedBy?.name}</TableCell>
+            <TableCell>{r.reviewer?.name ?? ""}</TableCell>
+            <TableCell>
+              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+            </TableCell>
+            <TableCell>{r.decidedBy?.name ?? ""}</TableCell>
+            <TableCell>{r.decidedAt ? formatDateTime(r.decidedAt) : ""}</TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }

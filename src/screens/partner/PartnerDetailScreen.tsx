@@ -1,30 +1,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterPartnerChange, afterPartnerDelete, partnerKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { StatusChip } from "../common/DetailList";
 import { setFieldErrors } from "../common/forms";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import { PartnerLinks } from "../project/PartnerLinks";
 import {
@@ -50,57 +40,74 @@ type ContactUpdateBody = components["schemas"]["ContactUpdateRequest"];
 export function PartnerDetailScreen() {
   const { id = "" } = useParams();
   const partner = usePartner(id);
-
-  if (partner.isPending) {
-    return <CircularProgress />;
-  }
-  if (partner.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {partner.error instanceof ApiError && partner.error.status === 404
-            ? "없거나 삭제된 거래처입니다."
-            : errorMessage(partner.error)}
-        </Alert>
-        <Button component={Link} to={PARTNERS_PATH}>
-          거래처 목록
-        </Button>
-      </Stack>
-    );
-  }
-  return <PartnerDetail partner={partner.data} />;
+  return (
+    <QueryState
+      query={partner}
+      notFound="없거나 삭제된 거래처입니다."
+      back={{ to: PARTNERS_PATH, label: "거래처 목록" }}
+    >
+      {(data) => <PartnerDetail partner={data} />}
+    </QueryState>
+  );
 }
 
 function PartnerDetail({ partner }: { partner: Partner }) {
+  const [dialog, setDialog] = useState<"activation" | "delete">();
+  const [activationKey, setActivationKey] = useState(0);
+  const verb = partner.isActive ? "사용 중지" : "다시 사용";
   return (
-    <Box sx={{ maxWidth: 720 }}>
-      <Button component={Link} to={PARTNERS_PATH} sx={{ mb: 1 }}>
-        ← 거래처 목록
-      </Button>
-      <Typography variant="h5" component="h1">
-        {partner.partnerName}
-      </Typography>
-      <Stack direction="row" spacing={1} sx={{ my: 1, alignItems: "center" }}>
-        <Chip
-          size="small"
-          label={partner.isActive ? "사용" : "사용 중지"}
-          color={partner.isActive ? "success" : "default"}
-        />
-        <Typography variant="body2" color="text.secondary">
-          등록 {formatDateTime(partner.createdAt)} · 마지막 수정 {formatDateTime(partner.updatedAt)}
-        </Typography>
-      </Stack>
-      <EditForm partner={partner} />
-      <Divider sx={{ my: 4 }} />
-      <ContactsSection partner={partner} />
-      <Divider sx={{ my: 4 }} />
-      <PartnerLinks partnerId={partner.id!} />
-      <Can need="PARTNER_MANAGE">
+    <Box>
+      <PageHeader
+        back={{ to: PARTNERS_PATH, label: "거래처 목록" }}
+        title={partner.partnerName ?? ""}
+        status={
+          <StatusChip
+            label={partner.isActive ? "사용" : "사용 중지"}
+            tone={partner.isActive ? "positive" : "neutral"}
+          />
+        }
+        meta={`등록 ${formatDateTime(partner.createdAt)} · 마지막 수정 ${formatDateTime(partner.updatedAt)}`}
+        actions={
+          <Can need="PARTNER_MANAGE">
+            <Button
+              variant="outlined"
+              aria-label={`${partner.partnerName} ${verb}`}
+              onClick={() => {
+                setActivationKey((k) => k + 1);
+                setDialog("activation");
+              }}
+            >
+              {verb}
+            </Button>
+            <Button
+              color="error"
+              variant="outlined"
+              aria-label={`${partner.partnerName} 삭제`}
+              onClick={() => setDialog("delete")}
+            >
+              삭제
+            </Button>
+          </Can>
+        }
+      />
+      <Box sx={{ maxWidth: 720 }}>
+        <EditForm partner={partner} />
         <Divider sx={{ my: 4 }} />
-        <ActivationSection partner={partner} />
+        <ContactsSection partner={partner} />
         <Divider sx={{ my: 4 }} />
-        <DeleteSection partner={partner} />
-      </Can>
+        <PartnerLinks partnerId={partner.id!} />
+      </Box>
+      <ActivationDialog
+        key={activationKey}
+        partner={partner}
+        open={dialog === "activation"}
+        onClose={() => setDialog(undefined)}
+      />
+      <DeleteDialog
+        partner={partner}
+        open={dialog === "delete"}
+        onClose={() => setDialog(undefined)}
+      />
     </Box>
   );
 }
@@ -290,27 +297,18 @@ function ContactsSection({ partner }: { partner: Partner }) {
         save={save}
         onClose={() => setEditOpen(false)}
       />
-      <Dialog open={removeOpen} onClose={() => setRemoveOpen(false)}>
-        <DialogTitle>{`${removeTarget?.name ?? ""} 삭제`}</DialogTitle>
-        <DialogContent>
-          {remove.isError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {errorMessage(remove.error)}
-            </Alert>
-          )}
-          <DialogContentText>담당자를 지웁니다. 되돌릴 수 없습니다.</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setRemoveOpen(false)}>취소</Button>
-          <Button
-            color="error"
-            onClick={() => removeTarget && remove.mutate(removeTarget)}
-            disabled={remove.isPending}
-          >
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={removeOpen}
+        title={`${removeTarget?.name ?? ""} 삭제`}
+        confirmLabel="삭제"
+        destructive
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={() => removeTarget && remove.mutate(removeTarget)}
+        onClose={() => setRemoveOpen(false)}
+      >
+        <Typography>담당자를 지웁니다. 되돌릴 수 없습니다.</Typography>
+      </ConfirmDialog>
     </Stack>
   );
 }
@@ -329,13 +327,22 @@ function changedContactFields(
   return body as ContactUpdateBody;
 }
 
-/** 사용 중지·다시 사용 (PARTNER_MANAGE, 거래처 수정의 isActive). 사용 중지한 거래처는 새 거래에서 고를 수 없다. */
-function ActivationSection({ partner }: { partner: Partner }) {
+/**
+ * 사용 중지·다시 사용 (PARTNER_MANAGE, 거래처 수정의 isActive). 동작은 열 때 정한다(key로 새로 만든다).
+ * 사용 중지한 거래처는 새 거래에서 고를 수 없다.
+ */
+function ActivationDialog({
+  partner,
+  open,
+  onClose,
+}: {
+  partner: Partner;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const id = partner.id!;
-  // 동작은 열 때 정한다. 성공해 상태가 바뀌어도 닫히는 동안 문구가 바뀌지 않게.
-  const [activate, setActivate] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [activate] = useState(!partner.isActive);
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -346,61 +353,42 @@ function ActivationSection({ partner }: { partner: Partner }) {
       ),
     onSuccess: async () => {
       await afterPartnerChange(queryClient, id);
-      setOpen(false);
+      onClose();
     },
   });
-  const verb = partner.isActive ? "사용 중지" : "다시 사용";
-  const dialogVerb = activate ? "다시 사용" : "사용 중지";
-
-  function start() {
-    run.reset();
-    setActivate(!partner.isActive);
-    setOpen(true);
-  }
+  const verb = activate ? "다시 사용" : "사용 중지";
 
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        사용 여부
+    <ConfirmDialog
+      open={open}
+      title={`${partner.partnerName} ${verb}`}
+      confirmLabel={verb}
+      pending={run.isPending}
+      error={run.error}
+      onConfirm={() => run.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        {activate
+          ? "새 거래에서 이 거래처를 다시 고를 수 있습니다."
+          : "새 거래에서 이 거래처를 고를 수 없게 됩니다. 지난 기록과 목록에는 그대로 보입니다."}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {partner.isActive
-          ? "더 거래하지 않는 곳은 사용 중지합니다."
-          : "사용 중지된 거래처는 새 거래에서 고를 수 없습니다. 목록과 기록에는 보입니다."}
-      </Typography>
-      <Button variant="outlined" onClick={start} aria-label={`${partner.partnerName} ${verb}`}>
-        {verb}
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${partner.partnerName} ${dialogVerb}`}</DialogTitle>
-        <DialogContent>
-          {run.isError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {errorMessage(run.error)}
-            </Alert>
-          )}
-          <DialogContentText>
-            {activate
-              ? "새 거래에서 이 거래처를 다시 고를 수 있습니다."
-              : "새 거래에서 이 거래처를 고를 수 없게 됩니다. 지난 기록과 목록에는 그대로 보입니다."}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button variant="contained" onClick={() => run.mutate()} disabled={run.isPending}>
-            {dialogVerb}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }
 
 /** 거래처 삭제 (PARTNER_MANAGE). 이력이 있으면 서버가 막고(PARTNER_HAS_HISTORY) 사용 중지를 안내한다. */
-function DeleteSection({ partner }: { partner: Partner }) {
+function DeleteDialog({
+  partner,
+  open,
+  onClose,
+}: {
+  partner: Partner;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -413,40 +401,23 @@ function DeleteSection({ partner }: { partner: Partner }) {
       await afterPartnerDelete(queryClient, partner.id!);
       void navigate(PARTNERS_PATH, { replace: true });
     },
-    onSettled: () => setOpen(false),
   });
 
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        거래처 삭제
+    <ConfirmDialog
+      open={open}
+      title={`${partner.partnerName} 삭제`}
+      confirmLabel="삭제"
+      destructive
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        거래처와 담당자를 지웁니다. 되돌릴 수 없고, 같은 사업자등록번호는 다시 쓸 수 없습니다.
+        거래·위치 등 이력이 있으면 지울 수 없으니 사용 중지하세요.
       </Typography>
-      {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
-      <Typography variant="body2" color="text.secondary">
-        지운 거래처는 되살릴 수 없습니다. 거래·위치 등 이력이 있으면 지울 수 없으니 사용 중지하세요.
-      </Typography>
-      <Button
-        color="error"
-        variant="outlined"
-        onClick={() => setOpen(true)}
-        aria-label={`${partner.partnerName} 삭제`}
-      >
-        삭제
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogTitle>{`${partner.partnerName} 삭제`}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            거래처와 담당자를 지웁니다. 되돌릴 수 없고, 같은 사업자등록번호는 다시 쓸 수 없습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>취소</Button>
-          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }

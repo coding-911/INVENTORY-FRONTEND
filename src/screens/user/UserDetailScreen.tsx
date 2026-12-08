@@ -3,12 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Divider,
   FormControlLabel,
   MenuItem,
@@ -20,14 +14,18 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
 /**
@@ -38,51 +36,50 @@ import { USERS_PATH, useRoles, useUser, type User } from "./users";
 export function UserDetailScreen() {
   const { id = "" } = useParams();
   const user = useUser(id);
-
-  if (user.isPending) {
-    return <CircularProgress />;
-  }
-  if (user.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {user.error instanceof ApiError && user.error.status === 404
-            ? "없거나 삭제된 계정입니다."
-            : errorMessage(user.error)}
-        </Alert>
-        <Button component={Link} to={USERS_PATH}>
-          사용자 목록
-        </Button>
-      </Stack>
-    );
-  }
-  return <UserDetail user={user.data} />;
+  return (
+    <QueryState
+      query={user}
+      notFound="없거나 삭제된 계정입니다."
+      back={{ to: USERS_PATH, label: "사용자 목록" }}
+    >
+      {(data) => <UserDetail user={data} />}
+    </QueryState>
+  );
 }
 
 function UserDetail({ user }: { user: User }) {
   const me = useMe();
   const isMe = me.data?.id === user.id;
+  const [deleting, setDeleting] = useState(false);
   return (
-    <Box sx={{ maxWidth: 480 }}>
-      <Button component={Link} to={USERS_PATH} sx={{ mb: 1 }}>
-        ← 사용자 목록
-      </Button>
-      <Typography variant="h5" component="h1">
-        {user.loginId}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" gutterBottom>
-        마지막 로그인 {formatDateTime(user.lastLoginAt)} · 만든 때 {formatDateTime(user.createdAt)}
-        {user.mustChangePassword && " · 비밀번호 변경 필요"}
-      </Typography>
-      <EditForm user={user} isMe={isMe} />
-      <Divider sx={{ my: 4 }} />
-      <ResetPasswordForm user={user} />
-      {!isMe && (
-        <>
-          <Divider sx={{ my: 4 }} />
-          <DeleteSection user={user} />
-        </>
-      )}
+    <Box>
+      <PageHeader
+        back={{ to: USERS_PATH, label: "사용자 목록" }}
+        title={user.loginId}
+        status={
+          <>
+            <StatusChip
+              label={user.isActive ? "사용" : "사용 안 함"}
+              tone={user.isActive ? "positive" : "neutral"}
+            />
+            {user.mustChangePassword && <StatusChip label="비밀번호 변경 필요" tone="warning" />}
+          </>
+        }
+        meta={`마지막 로그인 ${formatDateTime(user.lastLoginAt)} · 만든 때 ${formatDateTime(user.createdAt)}`}
+        actions={
+          !isMe && (
+            <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+              계정 삭제
+            </Button>
+          )
+        }
+      />
+      <Box sx={{ maxWidth: 480 }}>
+        <EditForm user={user} isMe={isMe} />
+        <Divider sx={{ my: 4 }} />
+        <ResetPasswordForm user={user} />
+      </Box>
+      {!isMe && <DeleteDialog user={user} open={deleting} onClose={() => setDeleting(false)} />}
     </Box>
   );
 }
@@ -292,10 +289,9 @@ function ResetPasswordForm({ user }: { user: User }) {
 }
 
 /** 계정 삭제. 되돌릴 수 없고 같은 로그인 ID는 다시 쓸 수 없다(가이드 O2). */
-function DeleteSection({ user }: { user: User }) {
+function DeleteDialog({ user, open, onClose }: { user: User; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -308,33 +304,23 @@ function DeleteSection({ user }: { user: User }) {
       await afterUserDelete(queryClient, user.id!);
       void navigate(USERS_PATH, { replace: true });
     },
-    onSettled: () => setConfirming(false),
   });
 
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        계정 삭제
+    <ConfirmDialog
+      open={open}
+      title="계정 삭제"
+      confirmLabel="삭제"
+      destructive
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        {user.loginId} 계정을 지웁니다. 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다. 처리한
+        기록은 이름과 함께 그대로 남습니다. 다시 쓸 수도 있다면 "사용"을 끄세요.
       </Typography>
-      {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
-      <Button color="error" variant="outlined" onClick={() => setConfirming(true)}>
-        계정 삭제
-      </Button>
-      <Dialog open={confirming} onClose={() => setConfirming(false)}>
-        <DialogTitle>계정 삭제</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {user.loginId} 계정을 지웁니다. 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다.
-            처리한 기록은 이름과 함께 그대로 남습니다. 다시 쓸 수도 있다면 "사용"을 끄세요.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirming(false)}>취소</Button>
-          <Button color="error" onClick={() => remove.mutate()} disabled={remove.isPending}>
-            지우기
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+    </ConfirmDialog>
   );
 }

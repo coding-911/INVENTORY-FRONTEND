@@ -1,35 +1,32 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
   Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
+import { StatusChip } from "../common/DetailList";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  hasFilters,
+  nextSearch,
+} from "../common/lists";
+import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import { UserCreateDialog } from "./UserCreateDialog";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
-import { toListQuery, USERS_PATH, useRoles, useUserList, type SortField } from "./users";
+import { toListQuery, USER_TABS, USERS_PATH, useRoles, useUserList } from "./users";
 
-const COLUMNS: { label: string; sort?: SortField }[] = [
+const COLUMNS: ListColumn[] = [
   { label: "로그인 ID", sort: "loginId" },
   { label: "이름", sort: "name" },
   { label: "이메일" },
@@ -57,42 +54,44 @@ export function UserListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submitKeyword(event: FormEvent) {
-    event.preventDefault();
+  function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
   }
 
-  function sortBy(field: SortField) {
+  function sortBy(field: string) {
     const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
     update({ sort: `${field},${dir}` });
   }
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          사용자 관리
-        </Typography>
-        <Button variant="contained" onClick={() => setCreating(true)}>
-          계정 만들기
-        </Button>
-      </Stack>
+      <PageHeader
+        title="사용자·역할"
+        actions={
+          <Button variant="contained" onClick={() => setCreating(true)}>
+            계정 만들기
+          </Button>
+        }
+      />
+      <PageTabs label="사용자·역할" tabs={USER_TABS} />
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submitKeyword}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="로그인 ID·이름"
-          size="small"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 200, maxWidth: 360 }}>
+        <FormControl sx={{ minWidth: 200, maxWidth: 360 }}>
           <InputLabel id="role-filter">역할</InputLabel>
           <Select<string[]>
             multiple
@@ -115,7 +114,7 @@ export function UserListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140 }}>
+        <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="active-filter">상태</InputLabel>
           <Select
             labelId="active-filter"
@@ -128,78 +127,46 @@ export function UserListScreen() {
             <MenuItem value="false">사용 안 함</MenuItem>
           </Select>
         </FormControl>
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="사용자 목록">
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((user) => (
-              <TableRow key={user.id} hover>
-                <TableCell>
-                  <Link to={`${USERS_PATH}/${user.id}`}>{user.loginId}</Link>
-                </TableCell>
-                <TableCell>{user.name}</TableCell>
-                <TableCell>{user.email ?? ""}</TableCell>
-                <TableCell>{user.role?.name}</TableCell>
-                <TableCell>
-                  <Stack direction="row" spacing={1}>
-                    <Chip
-                      size="small"
-                      label={user.isActive ? "사용" : "사용 안 함"}
-                      color={user.isActive ? "success" : "default"}
-                    />
-                    {user.mustChangePassword && (
-                      <Chip size="small" label="비밀번호 변경 필요" color="warning" />
-                    )}
-                  </Stack>
-                </TableCell>
-                <TableCell>{formatDateTime(user.lastLoginAt)}</TableCell>
-                <TableCell>{formatDateTime(user.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 계정이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="사용자 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 계정이 없습니다."
+        sort={{ field: sortField, dir: sortDir === "desc" ? "desc" : "asc", onSort: sortBy }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((user) => (
+          <ListRow key={user.id} to={`${USERS_PATH}/${user.id}`}>
+            <TableCell>
+              <Link to={`${USERS_PATH}/${user.id}`}>{user.loginId}</Link>
+            </TableCell>
+            <TableCell>{user.name}</TableCell>
+            <TableCell>{user.email ?? ""}</TableCell>
+            <TableCell>{user.role?.name}</TableCell>
+            <TableCell>
+              <Stack direction="row" spacing={1}>
+                <StatusChip
+                  label={user.isActive ? "사용" : "사용 안 함"}
+                  tone={user.isActive ? "positive" : "neutral"}
+                />
+                {user.mustChangePassword && (
+                  <StatusChip label="비밀번호 변경 필요" tone="warning" />
+                )}
+              </Stack>
+            </TableCell>
+            <TableCell>{formatDateTime(user.lastLoginAt)}</TableCell>
+            <TableCell>{formatDateTime(user.createdAt)}</TableCell>
+          </ListRow>
+        ))}
+      </ListTable>
 
       <UserCreateDialog
         open={creating}

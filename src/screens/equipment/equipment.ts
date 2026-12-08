@@ -4,7 +4,9 @@ import { unwrap } from "../../api/errors";
 import { equipmentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { pageOf } from "../common/lists";
-import { transactionTypeLabel } from "../inventory/inventory";
+import type { PageTab } from "../common/PageHeader";
+import type { Tone } from "../common/DetailList";
+import { OPENING_PATH, transactionTypeLabel } from "../inventory/inventory";
 
 export type Equipment = components["schemas"]["EquipmentResponse"];
 export type EquipmentEvent = components["schemas"]["EquipmentEventResponse"];
@@ -56,6 +58,27 @@ export function equipmentStatusLabel(value: string | undefined): string {
   return STATUS_LABELS[value as EquipmentStatus] ?? value ?? "";
 }
 
+const STATUS_TONES: Record<EquipmentStatus, Tone> = {
+  IN_STOCK: "positive",
+  INSPECTION: "active",
+  DEFECTIVE: "negative",
+  IN_REPAIR: "warning",
+  ISSUED: "active",
+  DELIVERED: "positive",
+  TEMP_INSTALLED: "active",
+  LOANED_OUT: "active",
+  LOST: "negative",
+  REPLACED: "neutral",
+  DISPOSED: "neutral",
+  RETURNED_TO_SUPPLIER: "neutral",
+  TRANSFERRED_OUT: "neutral",
+  RECEIPT_CANCELLED: "neutral",
+};
+
+export function equipmentStatusTone(value: string | undefined): Tone {
+  return STATUS_TONES[value as EquipmentStatus] ?? "neutral";
+}
+
 /** 재고 상태 → 그 상태 재고에 있는 장비의 상태. */
 export const STATUS_OF_CONDITION: Record<string, EquipmentStatus> = {
   AVAILABLE: "IN_STOCK",
@@ -101,3 +124,9 @@ export function useEquipment(id: string) {
     retry: false,
   });
 }
+
+/** "처음 시작" 메뉴의 탭: 초기 재고(S-84) | 기준일 전 납품 장비(S-85). 둘 다 STOCK_ADJUST 화면이다. */
+export const START_TABS: PageTab[] = [
+  { label: "초기 재고", to: OPENING_PATH },
+  { label: "기준일 전 납품 장비", to: PRE_CUTOVER_PATH },
+];

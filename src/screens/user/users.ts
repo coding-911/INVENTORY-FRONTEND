@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { userKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
+import { ROLES_PATH } from "./roles";
 
 export type User = components["schemas"]["UserResponse"];
 export type Role = components["schemas"]["RoleResponse"];
@@ -52,3 +53,9 @@ export function useRoles() {
     staleTime: 5 * 60_000,
   });
 }
+
+/** "사용자·역할" 메뉴의 탭. 둘 다 USER_MANAGE 화면이라 권한은 라우트가 검사한다. */
+export const USER_TABS = [
+  { label: "사용자", to: USERS_PATH },
+  { label: "역할", to: ROLES_PATH },
+];

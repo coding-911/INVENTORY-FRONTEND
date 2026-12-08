@@ -46,11 +46,12 @@ import {
 } from "./correction";
 import {
   STOCK_CONDITIONS,
-  STOCK_PATH,
   TRANSACTIONS_PATH,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { RECEIPT_TABS } from "../inventory/inventory";
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -148,12 +149,8 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
   }
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <Button component={Link} to={STOCK_PATH} sx={{ mb: 1 }}>
-        ← 재고
-      </Button>
-      <Typography variant="h5" component="h1" gutterBottom>
-        발주 입고
-      </Typography>
+      <PageHeader title="입고" />
+      <PageTabs label="입고" tabs={RECEIPT_TABS} />
       <ReceiptDocumentPicker
         onChange={(id) => setSearch(id ? { documentId: id } : {}, { replace: true })}
       />

@@ -1,40 +1,37 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
   TextField,
-  Typography,
 } from "@mui/material";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { useCategories } from "./categories";
 import {
   PRODUCT_NEW_PATH,
+  PRODUCT_TABS,
   PRODUCTS_PATH,
   toListQuery,
   useProductList,
   type SortField,
 } from "./products";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
   { label: "Item Code", sort: "itemCode" },
@@ -63,8 +60,7 @@ export function ProductListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function submitKeyword(event: FormEvent) {
-    event.preventDefault();
+  function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
   }
 
@@ -75,32 +71,35 @@ export function ProductListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          제품
-        </Typography>
-        <Can need="PRODUCT_MANAGE">
-          <Button variant="contained" component={Link} to={PRODUCT_NEW_PATH}>
-            제품 등록
-          </Button>
-        </Can>
-      </Stack>
+      <PageHeader
+        title="제품"
+        actions={
+          <Can need="PRODUCT_MANAGE">
+            <Button variant="contained" component={Link} to={PRODUCT_NEW_PATH}>
+              제품 등록
+            </Button>
+          </Can>
+        }
+      />
+      <PageTabs label="제품" tabs={PRODUCT_TABS} />
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap" }}
-        component="form"
-        role="search"
+      <FilterBar
         onSubmit={submitKeyword}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="Item Code·제품명·모델명"
-          size="small"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl size="small" sx={{ minWidth: 200, maxWidth: 360 }}>
+        <FormControl sx={{ minWidth: 200, maxWidth: 360 }}>
           <InputLabel id="category-filter">품목군</InputLabel>
           <Select<string[]>
             multiple
@@ -126,7 +125,7 @@ export function ProductListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140 }}>
+        <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="serial-filter">시리얼 관리</InputLabel>
           <Select
             labelId="serial-filter"
@@ -139,7 +138,7 @@ export function ProductListScreen() {
             <MenuItem value="false">수량 관리</MenuItem>
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140 }}>
+        <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="active-filter">상태</InputLabel>
           <Select
             labelId="active-filter"
@@ -152,75 +151,47 @@ export function ProductListScreen() {
             <MenuItem value="false">사용 중지</MenuItem>
           </Select>
         </FormControl>
-        <Button type="submit" variant="outlined">
-          검색
-        </Button>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="제품 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((product) => (
-              <TableRow key={product.id} hover>
-                <TableCell>
-                  <Link to={`${PRODUCTS_PATH}/${product.id}`}>{product.itemCode}</Link>
-                </TableCell>
-                <TableCell>{product.productName}</TableCell>
-                <TableCell>{product.modelName ?? ""}</TableCell>
-                <TableCell>{product.manufacturer ?? ""}</TableCell>
-                <TableCell>{product.category?.name}</TableCell>
-                <TableCell>{product.unit}</TableCell>
-                <TableCell>{product.serialManaged ? "시리얼" : "수량"}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={product.isActive ? "사용" : "사용 중지"}
-                    color={product.isActive ? "success" : "default"}
-                  />
-                </TableCell>
-                <TableCell>{formatDateTime(product.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 제품이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="제품 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 제품이 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: (f) => sortBy(f as SortField),
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((product) => (
+          <ListRow key={product.id} to={`${PRODUCTS_PATH}/${product.id}`}>
+            <TableCell>
+              <Link to={`${PRODUCTS_PATH}/${product.id}`}>{product.itemCode}</Link>
+            </TableCell>
+            <TableCell>{product.productName}</TableCell>
+            <TableCell>{product.modelName ?? ""}</TableCell>
+            <TableCell>{product.manufacturer ?? ""}</TableCell>
+            <TableCell>{product.category?.name}</TableCell>
+            <TableCell>{product.unit}</TableCell>
+            <TableCell>{product.serialManaged ? "시리얼" : "수량"}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={product.isActive ? "사용" : "사용 중지"}
+                tone={product.isActive ? "positive" : "neutral"}
+              />
+            </TableCell>
+            <TableCell>{formatDateTime(product.createdAt)}</TableCell>
+          </ListRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }

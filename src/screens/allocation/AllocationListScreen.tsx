@@ -1,29 +1,23 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
-  Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
-  Typography,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch, PAGE_SIZES } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+} from "../common/lists";
 import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
@@ -36,9 +30,13 @@ import {
   allocationPath,
   allocationSourceLabel,
   allocationStatusLabel,
+  allocationStatusTone,
   toAllocationQuery,
   useAllocationList,
 } from "./allocations";
+import { PageHeader } from "../common/PageHeader";
+import { StatusChip } from "../common/DetailList";
+import { FilterBar, ListTable, ListRow } from "../common/ListTable";
 
 const COLUMNS = [
   { label: "배정 일시", sort: "createdAt" },
@@ -83,27 +81,22 @@ export function AllocationListScreen() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 2, alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
-          배정 현황
-        </Typography>
-        <Can need="STOCK_OPERATE">
-          <Button
-            variant="contained"
-            component={Link}
-            to={`${ALLOCATION_NEW_PATH}${newSearch.size ? `?${newSearch}` : ""}`}
-          >
-            배정하기
-          </Button>
-        </Can>
-      </Stack>
+      <PageHeader
+        title="배정 현황"
+        actions={
+          <Can need="STOCK_OPERATE">
+            <Button
+              variant="contained"
+              component={Link}
+              to={`${ALLOCATION_NEW_PATH}${newSearch.size ? `?${newSearch}` : ""}`}
+            >
+              배정하기
+            </Button>
+          </Can>
+        }
+      />
 
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "flex-start" }}
-        role="search"
-      >
+      <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <ProjectPicker
           anyStatus
           noStock
@@ -152,72 +145,53 @@ export function AllocationListScreen() {
             ))}
           </Select>
         </FormControl>
-      </Stack>
+      </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      <TableContainer>
-        <Table size="small" aria-label="배정 목록" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((a) => (
-              <TableRow key={a.id} hover>
-                <TableCell>
-                  <Link to={allocationPath(a.id!)}>{formatDateTime(a.createdAt)}</Link>
-                </TableCell>
-                <TableCell>
-                  <Link to={`${PROJECTS_PATH}/${a.target?.project?.id}`}>
-                    {projectLabel(a.target?.project)}
-                  </Link>
-                </TableCell>
-                <TableCell>{a.product?.itemCode}</TableCell>
-                <TableCell>{a.product?.productName}</TableCell>
-                <TableCell>{allocationSourceLabel(a.sourceType)}</TableCell>
-                <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
-                <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
-                <TableCell>{a.quantity}</TableCell>
-                <TableCell>{a.consumedQuantity}</TableCell>
-                <TableCell>{a.remainingQuantity}</TableCell>
-                <TableCell>{allocationStatusLabel(a.status)}</TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>조건에 맞는 배정이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <TablePagination
-        component="div"
-        count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
-      />
+      <ListTable
+        label="배정 목록"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 배정이 없습니다."
+        sort={{
+          field: sortField,
+          dir: sortDir === "desc" ? "desc" : "asc",
+          onSort: sortBy,
+        }}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((a) => (
+          <ListRow key={a.id} to={allocationPath(a.id!)}>
+            <TableCell>
+              <Link to={allocationPath(a.id!)}>{formatDateTime(a.createdAt)}</Link>
+            </TableCell>
+            <TableCell>
+              <Link to={`${PROJECTS_PATH}/${a.target?.project?.id}`}>
+                {projectLabel(a.target?.project)}
+              </Link>
+            </TableCell>
+            <TableCell>{a.product?.itemCode}</TableCell>
+            <TableCell>{a.product?.productName}</TableCell>
+            <TableCell>{allocationSourceLabel(a.sourceType)}</TableCell>
+            <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
+            <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
+            <TableCell>{a.quantity}</TableCell>
+            <TableCell>{a.consumedQuantity}</TableCell>
+            <TableCell>{a.remainingQuantity}</TableCell>
+            <TableCell>
+              <StatusChip
+                label={allocationStatusLabel(a.status)}
+                tone={allocationStatusTone(a.status)}
+              />
+            </TableCell>
+          </ListRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }
