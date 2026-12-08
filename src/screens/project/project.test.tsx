@@ -304,6 +304,19 @@ describe("S-32 거래 문서 목록", () => {
       "/deleted-documents",
     );
   });
+
+  it("구분은 여러 개를 함께 고른다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/trade-documents");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    await ui.click(screen.getByRole("combobox", { name: "구분" }));
+    await ui.click(screen.getByRole("option", { name: "발주서" }));
+    await ui.click(screen.getByRole("option", { name: "선발주" }));
+    await waitFor(() =>
+      expect(urls.at(-1)!.searchParams.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]),
+    );
+    expect(router.state.location.search).toBe("?tradeType=PURCHASE&tradeType=PRE_ORDER");
+  });
 });
 
 describe("S-33 거래 문서 등록·수정", () => {

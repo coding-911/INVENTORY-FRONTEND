@@ -123,8 +123,8 @@ const server = setupServer(
   http.get("*/api/v1/warehouse/location", () => page([A01])),
   http.get("*/api/v1/project/trade-document", ({ request }) => {
     urls.push(new URL(request.url));
-    const type = new URL(request.url).searchParams.get("tradeType");
-    return page(type === "PURCHASE" ? [DOC] : []);
+    const types = new URL(request.url).searchParams.getAll("tradeType");
+    return page(types.includes("PURCHASE") ? [DOC] : []);
   }),
   http.get("*/api/v1/project/trade-document/:id", () => ok(doc)),
   http.get("*/api/v1/inventory/stock", ({ request }) => {
@@ -202,8 +202,13 @@ describe("S-41 발주 입고", () => {
     capture("*/api/v1/delivery/receipt");
     const router = open("/stock/receipt");
     const ui = userEvent.setup();
-    await screen.findByRole("combobox", { name: "발주 문서 (문서번호로 찾기)" });
-    await pick(ui, document.body, "발주 문서 (문서번호로 찾기)", /PO-001/);
+    const pending = await screen.findByRole("table", { name: "입고할 문서" });
+    await ui.click(await within(pending).findByRole("link", { name: "PO-001" }));
+    const sent = urls.find((u) => u.pathname.endsWith("/trade-document"))!.searchParams;
+    expect(sent.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]);
+    expect(sent.getAll("status")).toEqual(["CONFIRMED"]);
+    expect(sent.get("hasRemaining")).toBe("true");
+    expect(sent.get("sort")).toBe("documentDate,asc");
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     const ups = screen.getByRole("group", { name: "2번 품목" });
     expect(screen.queryByRole("group", { name: "3번 품목" })).not.toBeInTheDocument();
@@ -225,6 +230,24 @@ describe("S-41 발주 입고", () => {
       ],
     });
     expect(ups).toBeDefined();
+  });
+
+  it("입고할 문서를 문서번호로 찾고(주소에 남음), 고른 뒤 다른 문서 고르기로 목록에 돌아간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const router = open("/stock/receipt");
+    const ui = userEvent.setup();
+    const pending = await screen.findByRole("table", { name: "입고할 문서" });
+    await ui.type(screen.getByLabelText("문서번호"), "PO-0");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("documentNo")).toBe("PO-0"));
+    expect(router.state.location.search).toBe("?documentNo=PO-0");
+
+    await ui.click(within(pending).getByRole("link", { name: "PO-001" }));
+    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
+    await screen.findByRole("group", { name: "1번 품목" });
+    await ui.click(screen.getByRole("link", { name: "다른 문서 고르기" }));
+    expect(await screen.findByRole("table", { name: "입고할 문서" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("");
   });
 
   it("시리얼 제품은 수량만큼 보내고 모르는 시리얼은 비운다. 다 받은 품목이 빠져도 처리 상세로 간다", async () => {

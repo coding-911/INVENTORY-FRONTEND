@@ -1,7 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -17,7 +16,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -29,10 +28,10 @@ import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../commo
 import { productLabel } from "../product/ProductPicker";
 import {
   projectLabel,
+  PURCHASE_SIDE,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useTradeDocument,
-  useTradeDocumentList,
   type TradeDocument,
   type TradeLine,
 } from "../project/projects";
@@ -45,6 +44,7 @@ import {
   type TradeLinePrefill,
 } from "./correction";
 import {
+  RECEIPT_PATH,
   STOCK_CONDITIONS,
   TRANSACTIONS_PATH,
   type StockCondition,
@@ -52,6 +52,7 @@ import {
 } from "./inventory";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { RECEIPT_TABS } from "../inventory/inventory";
+import { PendingDocumentList } from "./PendingDocumentList";
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -136,7 +137,7 @@ type ReceiptForm = z.infer<typeof receiptSchema>;
  * 묶음(S-49)으로 간다. correcting이 있으면 그 입고의 정정이다(같은 문서, 원래 값으로 채운다).
  */
 export function ReceiptScreen({ correcting }: { correcting?: StockTransaction }) {
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
 
   if (correcting) {
@@ -151,55 +152,21 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="입고" />
       <PageTabs label="입고" tabs={RECEIPT_TABS} />
-      <ReceiptDocumentPicker
-        onChange={(id) => setSearch(id ? { documentId: id } : {}, { replace: true })}
-      />
-      {documentId && <ReceiptForDocument key={documentId} documentId={documentId} />}
+      {documentId ? (
+        <>
+          <Button component={Link} to={RECEIPT_PATH} sx={{ mb: 2 }}>
+            다른 문서 고르기
+          </Button>
+          <ReceiptForDocument key={documentId} documentId={documentId} />
+        </>
+      ) : (
+        <PendingDocumentList
+          label="입고할 문서"
+          tradeType={PURCHASE_SIDE}
+          empty="잔량이 남은 확정 발주서·선발주가 없습니다."
+        />
+      )}
     </Box>
-  );
-}
-
-const SEARCH_DELAY_MS = 300;
-
-/** 입고할 문서 고르기: 확정된 발주서·선발주 중 잔량이 남은 것을 문서번호로 찾는다. */
-function ReceiptDocumentPicker({ onChange }: { onChange: (id: string | null) => void }) {
-  const [input, setInput] = useState("");
-  const [documentNo, setDocumentNo] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDocumentNo(input.trim()), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [input]);
-  const query = {
-    status: ["CONFIRMED" as const],
-    hasRemaining: true,
-    documentNo: documentNo || undefined,
-    size: 20,
-    sort: ["documentDate,desc"],
-  };
-  const purchases = useTradeDocumentList({ ...query, tradeType: "PURCHASE" });
-  const preOrders = useTradeDocumentList({ ...query, tradeType: "PRE_ORDER" });
-  const options = useMemo(
-    () => [...(purchases.data?.items ?? []), ...(preOrders.data?.items ?? [])],
-    [purchases.data, preOrders.data],
-  );
-
-  return (
-    <Autocomplete<TradeDocument>
-      onChange={(_, next) => onChange(next?.id ?? null)}
-      inputValue={input}
-      onInputChange={(_, next) => setInput(next)}
-      options={options}
-      filterOptions={(o) => o}
-      getOptionLabel={(d) =>
-        `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
-      }
-      isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={purchases.isFetching || preOrders.isFetching}
-      noOptionsText="잔량이 남은 확정 발주서·선발주가 없습니다"
-      loadingText="찾는 중…"
-      sx={{ maxWidth: 640, mb: 2 }}
-      renderInput={(params) => <TextField {...params} label="발주 문서 (문서번호로 찾기)" />}
-    />
   );
 }
 

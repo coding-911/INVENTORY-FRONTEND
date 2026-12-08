@@ -26,7 +26,8 @@ test("S-10 홈 작업대에서 입고 화면으로", async ({ page }) => {
     await expect(page).toHaveURL(href!);
     await expect(page.getByRole("heading", { name: "입고", level: 1 })).toBeVisible();
   } else {
-    await receipt.getByRole("link", { name: "입고 대기 입고 화면" }).click();
+    await receipt.getByRole("link", { name: "입고 대기 모두 보기" }).click();
     await expect(page).toHaveURL(/\/stock\/receipt$/);
+    await expect(page.getByRole("table", { name: "입고할 문서" })).toBeVisible();
   }
 });

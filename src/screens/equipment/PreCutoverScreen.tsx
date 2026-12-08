@@ -316,7 +316,7 @@ function SalesDocumentSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const list = useTradeDocumentList({ projectId, tradeType: "SALES", size: 200 }, !!projectId);
+  const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
     <FormControl sx={{ minWidth: 200 }} disabled={!projectId}>
       <InputLabel id={`sales-${index}`}>매출 문서 (선택)</InputLabel>

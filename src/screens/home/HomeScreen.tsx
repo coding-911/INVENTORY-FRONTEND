@@ -26,8 +26,8 @@ import {
 } from "../inventory/stockCounts";
 import {
   projectLabel,
-  TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
+  PURCHASE_SIDE,
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
@@ -92,34 +92,25 @@ const openDocuments = {
   sort: ["documentDate,asc"],
 };
 
-/** 입고 대기: 잔량이 남은 확정 발주서·선발주(S-41이 고르는 문서와 같다). */
+/** 입고 대기: 잔량이 남은 확정 발주서·선발주(S-41 입고 대기 목록과 같다). */
 function ReceiptTask() {
-  const purchases = useTradeDocumentList({ ...openDocuments, tradeType: "PURCHASE" });
-  const preOrders = useTradeDocumentList({ ...openDocuments, tradeType: "PRE_ORDER" });
-  const rows = [...(purchases.data?.items ?? []), ...(preOrders.data?.items ?? [])]
-    .sort((a, b) => (a.documentDate ?? "").localeCompare(b.documentDate ?? ""))
-    .slice(0, ROWS)
-    .map((d) => documentRow(d, RECEIPT_PATH));
-  const ready = purchases.data && preOrders.data;
+  const documents = useTradeDocumentList({ ...openDocuments, tradeType: PURCHASE_SIDE });
   return (
     <TaskCard
       title="입고 대기"
-      count={
-        ready ? (purchases.data.totalCount ?? 0) + (preOrders.data.totalCount ?? 0) : undefined
-      }
-      loading={purchases.isFetching || preOrders.isFetching}
-      error={purchases.error ?? preOrders.error}
-      rows={rows}
+      count={documents.data?.totalCount}
+      loading={documents.isFetching}
+      error={documents.error}
+      rows={(documents.data?.items ?? []).map((d) => documentRow(d, RECEIPT_PATH))}
       empty="잔량이 남은 확정 발주서·선발주가 없습니다"
       allTo={RECEIPT_PATH}
-      allLabel="입고 화면"
     />
   );
 }
 
-/** 출고 대기: 잔량이 남은 확정 매출 문서(S-60이 고르는 문서와 같다). */
+/** 출고 대기: 잔량이 남은 확정 매출 문서(S-60 출고 대기 목록과 같다). */
 function IssueTask() {
-  const sales = useTradeDocumentList({ ...openDocuments, tradeType: "SALES" });
+  const sales = useTradeDocumentList({ ...openDocuments, tradeType: ["SALES"] });
   return (
     <TaskCard
       title="출고 대기"
@@ -128,7 +119,7 @@ function IssueTask() {
       error={sales.error}
       rows={(sales.data?.items ?? []).map((d) => documentRow(d, ISSUE_PATH))}
       empty="잔량이 남은 확정 매출 문서가 없습니다"
-      allTo={`${TRADE_DOCUMENTS_PATH}?tradeType=SALES&status=CONFIRMED&hasRemaining=true`}
+      allTo={ISSUE_PATH}
     />
   );
 }
@@ -242,7 +233,6 @@ function TaskCard({
   rows,
   empty,
   allTo,
-  allLabel = "모두 보기",
 }: {
   title: string;
   count: number | undefined;
@@ -251,7 +241,6 @@ function TaskCard({
   rows: Row[];
   empty: ReactNode;
   allTo: string;
-  allLabel?: string;
 }) {
   const headingId = useId();
   return (
@@ -299,8 +288,8 @@ function TaskCard({
         </List>
       )}
       <Box sx={{ px: 1, pb: 1, mt: "auto" }}>
-        <Button size="small" component={Link} to={allTo} aria-label={`${title} ${allLabel}`}>
-          {allLabel}
+        <Button size="small" component={Link} to={allTo} aria-label={`${title} 모두 보기`}>
+          모두 보기
         </Button>
       </Box>
     </Paper>

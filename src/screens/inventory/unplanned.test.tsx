@@ -192,6 +192,7 @@ describe("S-42 발주 없이 입고", () => {
     const search = urls.find((u) => u.pathname === "/api/v1/project/trade-document")!;
     expect(search.searchParams.has("status")).toBe(false);
     expect(search.searchParams.has("hasRemaining")).toBe(false);
+    expect(search.searchParams.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]);
     // 자사 창고 위치만 고른다.
     expect(
       urls

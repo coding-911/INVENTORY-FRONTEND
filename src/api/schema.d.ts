@@ -5384,7 +5384,7 @@ export interface operations {
         parameters: {
             query?: {
                 projectId?: string;
-                tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+                tradeType?: ("PURCHASE" | "SALES" | "PRE_ORDER")[];
                 partnerId?: string;
                 status?: ("DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED")[];
                 documentNo?: string;

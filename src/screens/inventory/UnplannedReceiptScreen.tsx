@@ -15,7 +15,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
@@ -28,6 +28,7 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import {
   projectLabel,
+  PURCHASE_SIDE,
   tradeTypeLabel,
   useTradeDocumentList,
   type TradeDocument,
@@ -324,12 +325,8 @@ function PurchasePicker({
     return () => clearTimeout(timer);
   }, [input]);
   const query = { documentNo: documentNo || undefined, size: 20, sort: ["documentDate,desc"] };
-  const purchases = useTradeDocumentList({ ...query, tradeType: "PURCHASE" });
-  const preOrders = useTradeDocumentList({ ...query, tradeType: "PRE_ORDER" });
-  const options = useMemo(
-    () => [...(purchases.data?.items ?? []), ...(preOrders.data?.items ?? [])],
-    [purchases.data, preOrders.data],
-  );
+  const documents = useTradeDocumentList({ ...query, tradeType: PURCHASE_SIDE });
+  const options = documents.data?.items ?? [];
 
   return (
     <Autocomplete<TradeDocument>
@@ -343,7 +340,7 @@ function PurchasePicker({
         `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
       }
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={purchases.isFetching || preOrders.isFetching}
+      loading={documents.isFetching}
       noOptionsText="발주서·선발주가 없습니다"
       loadingText="찾는 중…"
       sx={{ maxWidth: 640 }}

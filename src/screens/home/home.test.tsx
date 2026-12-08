@@ -40,9 +40,14 @@ const server = setupServer(
   http.get("*/api/v1/project/trade-document", ({ request }) => {
     const url = new URL(request.url);
     urls.push(url);
-    const type = url.searchParams.get("tradeType");
-    if (type === "PURCHASE") return page([doc("d-po", "PURCHASE", "PO-2", "2026-12-03")], 12);
-    if (type === "PRE_ORDER") return page([doc("d-pre", "PRE_ORDER", "PRE-1", "2026-12-01")], 3);
+    if (url.searchParams.getAll("tradeType").includes("PURCHASE"))
+      return page(
+        [
+          doc("d-pre", "PRE_ORDER", "PRE-1", "2026-12-01"),
+          doc("d-po", "PURCHASE", "PO-2", "2026-12-03"),
+        ],
+        15,
+      );
     return page([doc("d-so", "SALES", "SO-1", "2026-12-02")]);
   }),
   http.get("*/api/v1/inventory/stock", ({ request }) => {
@@ -104,13 +109,17 @@ describe("S-10 홈 작업대", () => {
     me = withPermissions("STOCK_OPERATE", "AUDIT_VIEW", "APPROVE");
     open();
 
-    // 입고 대기 = 발주서 + 선발주, 오래된 것부터.
+    // 입고 대기 = 발주서 + 선발주를 한 번에, 오래된 것부터.
     const receipt = await card("입고 대기");
     expect(await within(receipt).findByLabelText("15건")).toBeInTheDocument();
     const receiptLinks = within(receipt).getAllByRole("link");
     expect(receiptLinks[0]).toHaveTextContent("선발주 PRE-1");
     expect(receiptLinks[0]).toHaveAttribute("href", "/stock/receipt?documentId=d-pre");
     expect(receiptLinks[1]).toHaveAttribute("href", "/stock/receipt?documentId=d-po");
+    expect(within(receipt).getByRole("link", { name: "입고 대기 모두 보기" })).toHaveAttribute(
+      "href",
+      "/stock/receipt",
+    );
 
     const issue = await card("출고 대기");
     expect(await within(issue).findByRole("link", { name: /매출 SO-1/ })).toHaveAttribute(
@@ -119,12 +128,17 @@ describe("S-10 홈 작업대", () => {
     );
     expect(within(issue).getByRole("link", { name: "출고 대기 모두 보기" })).toHaveAttribute(
       "href",
-      "/trade-documents?tradeType=SALES&status=CONFIRMED&hasRemaining=true",
+      "/stock/issue",
     );
     const sent = urls.filter((u) => u.pathname.endsWith("trade-document"));
+    expect(sent.map((u) => u.searchParams.getAll("tradeType"))).toEqual(
+      expect.arrayContaining([["PURCHASE", "PRE_ORDER"], ["SALES"]]),
+    );
+    expect(sent).toHaveLength(2);
     for (const u of sent) {
       expect(u.searchParams.getAll("status")).toEqual(["CONFIRMED"]);
       expect(u.searchParams.get("hasRemaining")).toBe("true");
+      expect(u.searchParams.get("sort")).toBe("documentDate,asc");
     }
 
     expect(

@@ -47,6 +47,9 @@ export const TRADE_TYPES: { value: TradeType; label: string }[] = [
   { value: "PRE_ORDER", label: "선발주" },
 ];
 
+/** 입고하는 문서 구분: 발주서·선발주. */
+export const PURCHASE_SIDE: TradeType[] = ["PURCHASE", "PRE_ORDER"];
+
 export const DOCUMENT_STATUSES: { value: TradeDocumentStatus; label: string }[] = [
   { value: "DRAFT", label: "작성 중" },
   { value: "CONFIRMED", label: "확정" },
@@ -161,7 +164,7 @@ export function toDocumentQuery(search: URLSearchParams): TradeDocumentListQuery
   return {
     projectId: search.get("projectId") || undefined,
     partnerId: search.get("partnerId") || undefined,
-    tradeType: oneOf(TRADE_TYPES, search.get("tradeType")),
+    tradeType: manyOf(TRADE_TYPES, search.getAll("tradeType")),
     status: manyOf(DOCUMENT_STATUSES, search.getAll("status")),
     documentNo: search.get("documentNo") || undefined,
     documentDateFrom: search.get("documentDateFrom") || undefined,

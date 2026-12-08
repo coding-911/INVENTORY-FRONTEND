@@ -219,10 +219,10 @@ describe("S-60 창고 출고", () => {
     capture();
     open("/stock/issue");
     const ui = userEvent.setup();
-    await screen.findByRole("combobox", { name: "매출 문서 (문서번호로 찾기)" });
-    await pick(ui, document.body, "매출 문서 (문서번호로 찾기)", /SO-001/);
+    const pending = await screen.findByRole("table", { name: "출고할 문서" });
+    await ui.click(await within(pending).findByRole("link", { name: "SO-001" }));
     const search = urls.find((u) => u.pathname.endsWith("/trade-document"))!.searchParams;
-    expect(search.get("tradeType")).toBe("SALES");
+    expect(search.getAll("tradeType")).toEqual(["SALES"]);
     expect(search.getAll("status")).toEqual(["CONFIRMED"]);
     expect(search.get("hasRemaining")).toBe("true");
 

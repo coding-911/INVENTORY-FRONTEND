@@ -1,7 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   CircularProgress,
@@ -12,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -29,7 +28,6 @@ import {
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useTradeDocument,
-  useTradeDocumentList,
   type TradeDocument,
   type TradeLine,
 } from "../project/projects";
@@ -41,7 +39,8 @@ import {
   useCorrectionReason,
   type TradeLinePrefill,
 } from "./correction";
-import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { ISSUE_PATH, TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { PendingDocumentList } from "./PendingDocumentList";
 import { PageHeader } from "../common/PageHeader";
 
 type IssueResult = components["schemas"]["IssueResponse"];
@@ -121,7 +120,7 @@ type IssueForm = z.infer<typeof issueSchema>;
  * 부분 출고가 된다. 끝나면 만든 납품 번호와 처리 묶음(S-49)을 보여 준다.
  */
 export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
   const [result, setResult] = useState<IssueResult | null>(null);
 
@@ -144,11 +143,19 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         <IssueDone result={result} onNext={() => setResult(null)} />
       ) : (
         <>
-          <IssueDocumentPicker
-            onChange={(id) => setSearch(id ? { documentId: id } : {}, { replace: true })}
-          />
-          {documentId && (
-            <IssueForDocument key={documentId} documentId={documentId} onDone={setResult} />
+          {documentId ? (
+            <>
+              <Button component={Link} to={ISSUE_PATH} sx={{ mb: 2 }}>
+                다른 문서 고르기
+              </Button>
+              <IssueForDocument key={documentId} documentId={documentId} onDone={setResult} />
+            </>
+          ) : (
+            <PendingDocumentList
+              label="출고할 문서"
+              tradeType={["SALES"]}
+              empty="잔량이 남은 확정 매출 문서가 없습니다."
+            />
           )}
         </>
       )}
@@ -176,45 +183,6 @@ function IssueDone({ result, onNext }: { result: IssueResult; onNext: () => void
         </Button>
       </Stack>
     </Stack>
-  );
-}
-
-const SEARCH_DELAY_MS = 300;
-
-/** 출고할 문서 고르기: 확정된 매출 문서 중 잔량이 남은 것을 문서번호로 찾는다. */
-function IssueDocumentPicker({ onChange }: { onChange: (id: string | null) => void }) {
-  const [input, setInput] = useState("");
-  const [documentNo, setDocumentNo] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDocumentNo(input.trim()), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [input]);
-  const sales = useTradeDocumentList({
-    tradeType: "SALES",
-    status: ["CONFIRMED"],
-    hasRemaining: true,
-    documentNo: documentNo || undefined,
-    size: 20,
-    sort: ["documentDate,desc"],
-  });
-
-  return (
-    <Autocomplete<TradeDocument>
-      onChange={(_, next) => onChange(next?.id ?? null)}
-      inputValue={input}
-      onInputChange={(_, next) => setInput(next)}
-      options={sales.data?.items ?? []}
-      filterOptions={(o) => o}
-      getOptionLabel={(d) =>
-        `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
-      }
-      isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={sales.isFetching}
-      noOptionsText="잔량이 남은 확정 매출 문서가 없습니다"
-      loadingText="찾는 중…"
-      sx={{ maxWidth: 640, mb: 2 }}
-      renderInput={(params) => <TextField {...params} label="매출 문서 (문서번호로 찾기)" />}
-    />
   );
 }
 

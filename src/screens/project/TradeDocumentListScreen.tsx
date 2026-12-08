@@ -31,6 +31,7 @@ import {
   useTradeDocumentList,
   type DocumentSortField,
   type TradeDocumentStatus,
+  type TradeType,
   documentStatusTone,
 } from "./projects";
 import { HubTabs, PageHeader } from "../common/PageHeader";
@@ -56,6 +57,7 @@ export function TradeDocumentListScreen() {
   const list = useTradeDocumentList(query);
   const [documentNo, setDocumentNo] = useState(query.documentNo ?? "");
   const selectedStatuses = query.status ?? [];
+  const selectedTypes = query.tradeType ?? [];
   const [sortField, sortDir] = (query.sort?.[0] ?? "documentDate,desc").split(",");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -118,16 +120,23 @@ export function TradeDocumentListScreen() {
         />
         <FormControl sx={{ minWidth: 130 }}>
           <InputLabel id="type-filter">구분</InputLabel>
-          <Select
+          <Select<string[]>
+            multiple
             labelId="type-filter"
             label="구분"
-            value={query.tradeType ?? ""}
-            onChange={(e) => update({ tradeType: e.target.value || undefined })}
+            value={selectedTypes}
+            onChange={(e) => {
+              const value = e.target.value;
+              update({ tradeType: typeof value === "string" ? value.split(",") : value });
+            }}
+            renderValue={(values) =>
+              (values as TradeType[]).map((v) => tradeTypeLabel(v)).join(", ")
+            }
           >
-            <MenuItem value="">전체</MenuItem>
             {TRADE_TYPES.map((t) => (
               <MenuItem key={t.value} value={t.value}>
-                {t.label}
+                <Checkbox size="small" checked={selectedTypes.includes(t.value)} />
+                <ListItemText primary={t.label} />
               </MenuItem>
             ))}
           </Select>
