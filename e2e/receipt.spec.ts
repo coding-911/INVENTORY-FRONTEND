@@ -93,7 +93,8 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   await expect(page.getByRole("link", { name: `발주서 ${documentNo} 입고` })).toBeVisible();
 
   // S-44: UPS를 정상으로 판정한다.
-  await page.goto("/stock/inspection");
+  // 스모크를 돌릴수록 검수 대기 재고가 쌓이므로 한 쪽에 최대(200)로 본다.
+  await page.goto("/stock/inspection?size=200");
   await page.getByRole("button", { name: `${ups} ${location} 판정` }).click();
   const dialog = page.getByRole("dialog");
   await pick(page, dialog, "판정할 장비", serial);
