@@ -260,6 +260,12 @@ describe("S-50 배정 현황", () => {
       "href",
       `/trade-documents/${PO_DOC}`,
     );
+    // 예정 배정은 아직 받지 않은 재고라 소유가 없다.
+    const planned = within(table)
+      .getByRole("link", { name: "PO-7 · 1번" })
+      .closest("tr") as HTMLElement;
+    expect(within(planned).getByText("—")).toBeInTheDocument();
+    expect(within(planned).queryByText("자사")).not.toBeInTheDocument();
     expect(screen.getByLabelText("출처별 활성 배정")).toHaveTextContent(
       "활성 배정 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 4",
     );
@@ -301,6 +307,53 @@ describe("S-50 배정 상세", () => {
     );
     expect(screen.queryByRole("button", { name: /배정 해제/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /배정 옮기기/ })).not.toBeInTheDocument();
+  });
+
+  it("전환으로 끝난 검수 대기 배정은 전환됨으로 보이고, 이력 화살표는 출처 단계로 방향을 가린다", async () => {
+    const related = (id: string, sourceType: string) => ({
+      id,
+      sourceType,
+      target: A3.target,
+    });
+    server.use(
+      http.get("*/api/v1/allocation/:id", () =>
+        ok({
+          ...A3,
+          sourceType: "RECEIVED",
+          status: "CONSUMED",
+          quantity: 4,
+          consumedQuantity: 4,
+          remainingQuantity: 0,
+          events: [
+            {
+              action: "CONVERT",
+              quantity: 4,
+              actedBy: USER,
+              actedAt: "2026-12-01T01:00:00Z",
+              relatedAllocation: related("0195f0b2-0000-7000-8000-00000000a010", "PLANNED"),
+            },
+            {
+              action: "CONVERT",
+              quantity: 4,
+              actedBy: USER,
+              actedAt: "2026-12-02T01:00:00Z",
+              relatedAllocation: related("0195f0b2-0000-7000-8000-00000000a011", "STOCK"),
+            },
+          ],
+        }),
+      ),
+    );
+    open(`/allocations/${A3.id}`);
+    const history = await screen.findByRole("table", { name: "배정 이력" });
+    expect(screen.getByText("전환됨")).toBeInTheDocument();
+    expect(screen.getByText("전환 수량", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "4",
+    );
+    expect(screen.getByText("소유", { selector: "dt" }).nextElementSibling).toHaveTextContent("—");
+    const rows = within(history).getAllByRole("row").slice(1);
+    // 발주 예정에서 받아 왔고(←), 검수로 보유 배정이 되어 나갔다(→).
+    expect(rows[0]).toHaveTextContent("전환 ←");
+    expect(rows[1]).toHaveTextContent("전환 →");
   });
 
   it("수량은 소진된 수량보다 적게 줄이지 못하고, 바꾸면 version·사유·중복 요청 키를 보낸다", async () => {

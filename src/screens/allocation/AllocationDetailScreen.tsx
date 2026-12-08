@@ -28,14 +28,16 @@ import {
   type AllocationAction,
 } from "./AllocationDialogs";
 import {
-  ALLOCATIONS_PATH,
+  type Allocation,
   allocationPath,
-  allocationStatusLabel,
+  ALLOCATIONS_PATH,
+  allocationStatusText,
   allocationStatusTone,
   eventActionLabel,
+  eventGoesOut,
   eventQuantity,
   useAllocation,
-  type Allocation,
+  usedWord,
 } from "./allocations";
 
 /**
@@ -75,10 +77,7 @@ function AllocationDetail({ id }: { id: string }) {
             back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }}
             title={`${a.product?.itemCode ?? ""} ${a.product?.productName ?? ""}`}
             status={
-              <StatusChip
-                label={allocationStatusLabel(a.status)}
-                tone={allocationStatusTone(a.status)}
-              />
+              <StatusChip label={allocationStatusText(a)} tone={allocationStatusTone(a.status)} />
             }
             meta={`배정 ${a.createdBy?.name ?? ""} ${formatDateTime(a.createdAt)}`}
             actions={
@@ -136,7 +135,7 @@ function AllocationDetail({ id }: { id: string }) {
               </DetailItem>
             )}
             <DetailItem label="배정 수량">{a.quantity}</DetailItem>
-            <DetailItem label="소진 수량">{a.consumedQuantity}</DetailItem>
+            <DetailItem label={`${usedWord(a.sourceType)} 수량`}>{a.consumedQuantity}</DetailItem>
             <DetailItem label="남은 수량">{a.remainingQuantity}</DetailItem>
             {a.note && (
               <DetailItem label="비고" wide>
@@ -169,7 +168,7 @@ function AllocationDetail({ id }: { id: string }) {
                       {eventActionLabel(e.action)}
                       {e.relatedAllocation?.id && (
                         <>
-                          {e.action === "MOVE_OUT" ? " → " : " ← "}
+                          {eventGoesOut(e, a.sourceType) ? " → " : " ← "}
                           <Link to={allocationPath(e.relatedAllocation.id)}>
                             {projectLabel(e.relatedAllocation.target?.project)}
                           </Link>

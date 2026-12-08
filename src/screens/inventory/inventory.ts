@@ -112,6 +112,8 @@ export function transactionStatusLabel(value: string | undefined): string {
 }
 
 export function ownerLabel(ownerType: string | undefined, partnerName?: string): string {
+  // 예정 배정은 아직 받지 않은 재고라 소유가 없다(ownerType null).
+  if (!ownerType) return "—";
   return ownerType === "THIRD_PARTY" ? `타사(${partnerName ?? ""})` : "자사";
 }
 

@@ -1464,6 +1464,8 @@ export interface components {
         AllocationRef: {
             /** Format: uuid */
             id?: string;
+            /** @enum {string} */
+            sourceType?: "STOCK" | "RECEIVED" | "PLANNED";
             target?: components["schemas"]["AllocationTargetRef"];
         };
         AllocationReleaseRequest: {

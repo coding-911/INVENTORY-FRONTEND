@@ -29,6 +29,7 @@ import {
   ALLOCATION_STATUSES,
   allocationPath,
   allocationStatusLabel,
+  allocationStatusText,
   allocationStatusTone,
   toAllocationQuery,
   useAllocationList,
@@ -48,7 +49,7 @@ const COLUMNS = [
   { label: "소유" },
   { label: "장비" },
   { label: "배정" },
-  { label: "소진" },
+  { label: "소진·전환" },
   { label: "남은 수량" },
   { label: "상태" },
 ];
@@ -192,10 +193,7 @@ export function AllocationListScreen() {
             <TableCell>{a.consumedQuantity}</TableCell>
             <TableCell>{a.remainingQuantity}</TableCell>
             <TableCell>
-              <StatusChip
-                label={allocationStatusLabel(a.status)}
-                tone={allocationStatusTone(a.status)}
-              />
+              <StatusChip label={allocationStatusText(a)} tone={allocationStatusTone(a.status)} />
             </TableCell>
           </ListRow>
         ))}
