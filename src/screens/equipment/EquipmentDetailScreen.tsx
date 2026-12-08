@@ -17,7 +17,9 @@ import { Link, useParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
+import { allocationPath, useAllocationList } from "../allocation/allocations";
 import { ownerLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { projectLabel } from "../project/projects";
 import { EquipmentEditDialog } from "./EquipmentEditDialog";
 import {
   EQUIPMENT_PATH,
@@ -29,13 +31,16 @@ import {
 
 /**
  * S-46 장비 상세. 장비 한 대의 위치·상태·소유·메모와 이력을 보고, 시리얼·메모를 고친다. 이력은 처리
- * 날짜순이다. 현장 수리, 보증은 뒤 묶음에서 더한다.
+ * 날짜순이다. 활성 배정이 있으면 배정된 프로젝트를 보여 준다(출고할 수 있는 프로젝트가 정해져 있다).
+ * 현장 수리, 보증은 뒤 묶음에서 더한다.
  */
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
   const equipment = useEquipment(id);
   const e = equipment.data;
   const [editing, setEditing] = useState(false);
+  const allocations = useAllocationList({ equipmentId: id, status: ["ACTIVE"], page: 1, size: 1 });
+  const allocation = allocations.data?.items?.[0];
 
   return (
     <Box>
@@ -75,6 +80,14 @@ export function EquipmentDetailScreen() {
               <Typography>납품처: {e.deliveredPartner.partnerName}</Typography>
             )}
             {e.project && <Typography>프로젝트: {e.project.projectName}</Typography>}
+            {allocation?.id && (
+              <Typography>
+                배정:{" "}
+                <Link to={allocationPath(allocation.id)}>
+                  {projectLabel(allocation.target?.project)}
+                </Link>
+              </Typography>
+            )}
             <Typography>마지막 처리일: {e.lastEventDate}</Typography>
           </Stack>
           {e.note && <Typography sx={{ mb: 3, whiteSpace: "pre-wrap" }}>메모: {e.note}</Typography>}

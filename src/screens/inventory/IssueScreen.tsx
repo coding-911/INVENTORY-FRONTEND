@@ -439,7 +439,7 @@ function IssueEntry({
       </Typography>
       {linesError && <Alert severity="error">{linesError}</Alert>}
       {fields.fields.map((item, index) => (
-        <IssueLineFields key={item.id} form={form} index={index} />
+        <IssueLineFields key={item.id} form={form} index={index} projectId={document.project?.id} />
       ))}
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
@@ -452,7 +452,15 @@ function IssueEntry({
 }
 
 // 품목 정보는 폼 값에서 읽는다. 출고가 끝나면 문서를 다시 읽어 내보낼 품목이 줄어든다.
-function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; index: number }) {
+function IssueLineFields({
+  form,
+  index,
+  projectId,
+}: {
+  form: UseFormReturn<IssueForm>;
+  index: number;
+  projectId?: string;
+}) {
   const values = form.watch(`lines.${index}`);
   const errors = form.formState.errors.lines?.[index];
   const name = `${values.lineNo}번 품목`;
@@ -496,6 +504,7 @@ function IssueLineFields({ form, index }: { form: UseFormReturn<IssueForm>; inde
                 <EquipmentPicker
                   label="내보낼 장비"
                   original={values.original}
+                  projectId={projectId}
                   productId={values.productId}
                   locationId={values.location?.id}
                   stockCondition="AVAILABLE"

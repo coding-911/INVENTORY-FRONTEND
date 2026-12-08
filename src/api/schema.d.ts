@@ -1407,10 +1407,11 @@ export interface components {
             actedAt?: string;
             actedBy?: components["schemas"]["UserRef"];
             /** @enum {string} */
-            action?: "ALLOCATE" | "CHANGE" | "RELEASE" | "CONSUME" | "CONVERT";
+            action?: "ALLOCATE" | "CHANGE" | "RELEASE" | "CONSUME" | "CONVERT" | "MOVE_OUT" | "MOVE_IN";
             /** Format: int32 */
             quantity?: number;
             reason?: string;
+            relatedAllocation?: components["schemas"]["AllocationRef"];
         };
         AllocationMoveRequest: {
             /** Format: uuid */
@@ -1424,6 +1425,11 @@ export interface components {
         AllocationMoveResponse: {
             from?: components["schemas"]["AllocationResponse"];
             to?: components["schemas"]["AllocationResponse"];
+        };
+        AllocationRef: {
+            /** Format: uuid */
+            id?: string;
+            target?: components["schemas"]["AllocationTargetRef"];
         };
         AllocationReleaseRequest: {
             reason?: string;

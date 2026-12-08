@@ -1,4 +1,6 @@
-import { Autocomplete, TextField } from "@mui/material";
+import { Autocomplete, TextField, Typography } from "@mui/material";
+import { useAllocationList, type Allocation } from "../allocation/allocations";
+import { projectLabel } from "../project/projects";
 import { STATUS_OF_CONDITION, useEquipmentList, type Equipment } from "./equipment";
 
 const MAX_OPTIONS = 200;
@@ -13,6 +15,9 @@ function optionLabel(e: Equipment): string {
  * 고른다. 제품·위치를 고르기 전에는 비어 있다. original은 정정하는 처리의 원래 장비다. 지금은 다른
  * 곳에 있어(옮겨짐·납품됨·판정됨) 목록에 나오지 않으므로 항상 앞에 더한다(서버가 원래 처리를 취소한 뒤
  * 검사한다).
+ *
+ * projectId(출고)를 주면 그 제품의 활성 장비 배정을 함께 읽는다. 이 프로젝트에 배정된 장비를 앞에 두고,
+ * 다른 프로젝트에 배정된 장비는 어디에 배정됐는지 보이며 고를 수 없다(서버는 ALLOCATED_TO_OTHER_PROJECT).
  */
 export function EquipmentPicker({
   label,
@@ -24,6 +29,7 @@ export function EquipmentPicker({
   error,
   helperText,
   original = [],
+  projectId,
 }: {
   label: string;
   productId?: string;
@@ -34,6 +40,7 @@ export function EquipmentPicker({
   error?: boolean;
   helperText?: string;
   original?: Equipment[];
+  projectId?: string;
 }) {
   const ready = Boolean(productId && locationId);
   const status = STATUS_OF_CONDITION[stockCondition];
@@ -47,6 +54,19 @@ export function EquipmentPicker({
     },
     ready,
   );
+  const allocations = useAllocationList(
+    { productId, status: ["ACTIVE"], sourceType: "STOCK", page: 1, size: MAX_OPTIONS },
+    ready && Boolean(projectId),
+  );
+  const allocationOf = new Map<string, Allocation>();
+  // 꺼져 있어도 캐시가 남아 있을 수 있어 projectId가 있을 때만 본다.
+  for (const a of projectId ? (allocations.data?.items ?? []) : []) {
+    if (a.equipment?.id) allocationOf.set(a.equipment.id, a);
+  }
+  const allocatedHere = (e: Equipment) =>
+    allocationOf.get(e.id ?? "")?.target?.project?.id === projectId;
+  const allocatedElsewhere = (e: Equipment) => allocationOf.has(e.id ?? "") && !allocatedHere(e);
+  const stocked = (list.data?.items ?? []).filter((e) => !original.some((o) => o.id === e.id));
 
   return (
     <Autocomplete<Equipment, true>
@@ -57,11 +77,28 @@ export function EquipmentPicker({
         ready
           ? [
               ...original,
-              ...(list.data?.items ?? []).filter((e) => !original.some((o) => o.id === e.id)),
+              ...stocked.filter(allocatedHere),
+              ...stocked.filter((e) => !allocatedHere(e)),
             ]
           : []
       }
       getOptionLabel={optionLabel}
+      getOptionDisabled={allocatedElsewhere}
+      renderOption={({ key, ...props }, option) => {
+        const allocation = allocationOf.get(option.id ?? "");
+        return (
+          <li key={key} {...props}>
+            {optionLabel(option)}
+            {allocation && (
+              <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+                {allocatedHere(option)
+                  ? "이 프로젝트 배정"
+                  : `${projectLabel(allocation.target?.project)} 배정`}
+              </Typography>
+            )}
+          </li>
+        );
+      }}
       getOptionKey={(option) => option.id ?? ""}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}

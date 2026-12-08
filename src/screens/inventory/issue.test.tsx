@@ -46,6 +46,30 @@ const A01 = {
   isActive: true,
 };
 const E1 = { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001", status: "IN_STOCK" };
+const E2 = { id: "0195f0b2-0000-7000-8000-00000000e002", serialNo: "SN-000", status: "IN_STOCK" };
+const PROJECT = {
+  id: "0195f0b2-0000-7000-8000-0000000000e9",
+  projectCode: "P-1",
+  projectName: "서울",
+};
+const OTHER = {
+  id: "0195f0b2-0000-7000-8000-0000000000ea",
+  projectCode: "P-2",
+  projectName: "부산",
+};
+// E1은 이 문서의 프로젝트, E2는 다른 프로젝트에 배정돼 있다.
+const ALLOCATIONS = [
+  {
+    id: "0195f0b2-0000-7000-8000-0000000000f1",
+    target: { type: "PROJECT", project: PROJECT },
+    equipment: { id: E1.id },
+  },
+  {
+    id: "0195f0b2-0000-7000-8000-0000000000f2",
+    target: { type: "PROJECT", project: OTHER },
+    equipment: { id: E2.id },
+  },
+];
 const TX = "0195f0b2-0000-7000-8000-0000000000aa";
 
 const DOC_ID = "0195f0b2-0000-7000-8000-0000000004d1";
@@ -59,7 +83,7 @@ const DOC = {
   documentNo: "SO-001",
   documentDate: "2026-12-01",
   partner: CUSTOMER,
-  project: { id: "0195f0b2-0000-7000-8000-0000000000e9", projectCode: "P-1", projectName: "서울" },
+  project: PROJECT,
   lines: [
     {
       id: LINE_CABLE,
@@ -129,7 +153,11 @@ const server = setupServer(
   http.get("*/api/v1/project/trade-document/:id", () => ok(DOC)),
   http.get("*/api/v1/equipment", ({ request }) => {
     urls.push(new URL(request.url));
-    return page([E1]);
+    return page([E2, E1]);
+  }),
+  http.get("*/api/v1/allocation", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page(ALLOCATIONS);
   }),
 );
 
@@ -231,7 +259,18 @@ describe("S-60 창고 출고", () => {
     expect(within(ups).queryByLabelText("내보낼 수량")).not.toBeInTheDocument();
     expect(within(ups).getByRole("combobox", { name: "내보낼 장비" })).toBeDisabled();
     await pick(ui, ups, "위치", /^A-01/);
-    await pick(ui, ups, "내보낼 장비", /SN-001/);
+    // 이 프로젝트에 배정된 장비가 앞에 오고, 다른 프로젝트에 배정된 장비는 고를 수 없다.
+    await ui.click(within(ups).getByRole("combobox", { name: "내보낼 장비" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "SN-001이 프로젝트 배정",
+      "SN-000P-2 부산 배정",
+    ]);
+    expect(options[1]).toHaveAttribute("aria-disabled", "true");
+    const allocation = urls.find((u) => u.pathname.endsWith("/allocation"))!.searchParams;
+    expect(allocation.get("productId")).toBe(UPS.id);
+    expect(allocation.getAll("status")).toEqual(["ACTIVE"]);
+    await ui.click(options[0]!);
     const equipment = urls.find((u) => u.pathname.endsWith("/equipment"))!.searchParams;
     expect(equipment.get("productId")).toBe(UPS.id);
     expect(equipment.get("locationId")).toBe(A01.id);
