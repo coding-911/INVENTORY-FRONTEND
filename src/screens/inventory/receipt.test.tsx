@@ -117,6 +117,9 @@ const server = setupServer(
   http.get("*/api/v1/product/:id", ({ params }) =>
     ok([UPS, CABLE].find((p) => p.id === params.id)),
   ),
+  http.get("*/api/v1/warehouse", () =>
+    page([{ id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" }]),
+  ),
   http.get("*/api/v1/warehouse/location", () => page([A01])),
   http.get("*/api/v1/project/trade-document", ({ request }) => {
     urls.push(new URL(request.url));
@@ -310,6 +313,53 @@ describe("S-41 발주 입고", () => {
 });
 
 describe("S-44 검수 판정", () => {
+  it("Item Code·제품명과 창고로 찾고, 조건은 주소에 남고, 쪽 번호로 넘긴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    server.use(
+      http.get("*/api/v1/inventory/stock", ({ request }) => {
+        urls.push(new URL(request.url));
+        return ok({ items: [STOCK(UPS, "INSPECTION", 1)], page: 1, size: 50, totalCount: 120 });
+      }),
+    );
+    const ui = userEvent.setup();
+    const router = open("/stock/inspection");
+    expect(await screen.findByText("총 120건")).toBeInTheDocument();
+
+    await ui.type(screen.getByLabelText("Item Code·제품명"), "UPS");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+    await pick(ui, screen.getByRole("search"), "창고", /본사 창고/);
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        "?keyword=UPS&warehouseId=0195f0b2-0000-7000-8000-0000000000f1",
+      ),
+    );
+    const last = urls.at(-1)!;
+    expect(last.searchParams.get("keyword")).toBe("UPS");
+    expect(last.searchParams.get("warehouseId")).toBe("0195f0b2-0000-7000-8000-0000000000f1");
+    expect(last.searchParams.getAll("stockCondition")).toEqual(["INSPECTION"]);
+
+    // 120건 / 50 = 3쪽. 3쪽으로 가면 조건은 그대로다.
+    const pager = screen.getByRole("navigation", { name: "쪽 이동" });
+    expect(within(pager).getByRole("button", { name: "1쪽 (지금 쪽)" })).toBeInTheDocument();
+    await ui.click(within(pager).getByRole("button", { name: "3쪽" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("page")).toBe("3"));
+    expect(urls.at(-1)!.searchParams.get("keyword")).toBe("UPS");
+
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(screen.getByLabelText("Item Code·제품명")).toHaveValue("");
+  });
+
+  it("검수 대기와 정상 → 불량은 탭이 아니라 보기 단추로 바꾼다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    const router = open("/stock/inspection");
+    const view = await screen.findByRole("group", { name: "보기" });
+    await ui.click(within(view).getByRole("button", { name: "정상 → 불량" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?from=AVAILABLE"));
+    expect(screen.queryByRole("tab", { name: "검수 대기" })).not.toBeInTheDocument();
+  });
+
   it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
     open("/stock/inspection");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();

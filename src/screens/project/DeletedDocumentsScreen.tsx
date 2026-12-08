@@ -8,7 +8,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
 } from "@mui/material";
 import { useState } from "react";
@@ -20,7 +19,6 @@ import {
   formatDateTime,
   nextSearch,
   pageOf,
-  PAGE_SIZES,
   hasFilters,
   clearedSearch,
 } from "../common/lists";
@@ -32,7 +30,7 @@ import {
   useTradeDocumentList,
 } from "./projects";
 import { RestoreButton } from "./TradeDocumentActions";
-import { FilterBar } from "../common/ListTable";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 
 /**
@@ -77,6 +75,7 @@ export function DeletedDocumentsScreen() {
       </FilterBar>
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
         <Table aria-label="삭제된 거래 문서" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
@@ -127,15 +126,11 @@ export function DeletedDocumentsScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={page - 1}
-        rowsPerPage={size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, p) => setSearch(nextSearch(search, { page: String(p + 1) }, true))}
-        onRowsPerPageChange={(e) => setSearch(nextSearch(search, { size: e.target.value }))}
+        page={page}
+        size={size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => setSearch(nextSearch(search, changes, !!changes.page))}
       />
     </Box>
   );

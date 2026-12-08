@@ -150,7 +150,6 @@ function InspectionTask() {
       }))}
       empty="검수를 기다리는 재고가 없습니다"
       allTo={INSPECTION_PATH}
-      allLabel="검수 화면"
     />
   );
 }

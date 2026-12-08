@@ -1,8 +1,8 @@
-import { Stack, TableCell, TablePagination, TableRow, Typography } from "@mui/material";
+import { Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { formatDateTime } from "../common/lists";
 import { useProductChanges, type ProductChange } from "./products";
-import { ListTable } from "../common/ListTable";
+import { ListPager, ListTable } from "../common/ListTable";
 
 const PAGE_SIZE = 20;
 
@@ -53,13 +53,12 @@ export function ProductChanges({ productId }: { productId: string }) {
         ))}
       </ListTable>
       {(changes.data?.totalCount ?? 0) > PAGE_SIZE && (
-        <TablePagination
-          component="div"
+        <ListPager
           count={changes.data?.totalCount ?? 0}
-          page={page - 1}
-          rowsPerPage={PAGE_SIZE}
-          rowsPerPageOptions={[]}
-          onPageChange={(_, next) => setPage(next + 1)}
+          page={page}
+          size={PAGE_SIZE}
+          sizes={[]}
+          onChange={(c) => setPage(Number(c.page))}
         />
       )}
     </Stack>

@@ -4,14 +4,14 @@ import {
   Button,
   Collapse,
   Stack,
-  Tab,
+  ToggleButton,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Tabs,
+  ToggleButtonGroup,
   TextField,
   Typography,
 } from "@mui/material";
@@ -277,11 +277,18 @@ function Lines({
   return (
     <Box>
       <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap" }}>
-        <Tabs value={view} onChange={(_, next: LineView) => setView(next)} sx={{ flexGrow: 1 }}>
-          <Tab value="all" label={`전체 ${lines.length}`} />
-          <Tab value="uncounted" label={`안 셈 ${uncounted}`} />
-          <Tab value="different" label={`차이 ${different}`} />
-        </Tabs>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label="보기"
+          value={view}
+          onChange={(_, next: LineView | null) => next && setView(next)}
+          sx={{ flexGrow: 1, my: 1 }}
+        >
+          <ToggleButton value="all">전체 {lines.length}</ToggleButton>
+          <ToggleButton value="uncounted">안 셈 {uncounted}</ToggleButton>
+          <ToggleButton value="different">차이 {different}</ToggleButton>
+        </ToggleButtonGroup>
         {editable && changed.length > 0 && (
           <Button variant="contained" disabled={enter.isPending} onClick={save}>
             입력한 수량 저장 ({changed.length})

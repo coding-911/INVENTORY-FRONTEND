@@ -11,16 +11,15 @@ import {
   ListItemText,
   MenuItem,
   Select,
-  Tab,
+  ToggleButton,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TableSortLabel,
-  Tabs,
+  ToggleButtonGroup,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
@@ -30,7 +29,6 @@ import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
   nextSearch,
-  PAGE_SIZES,
   hasFilters,
   clearedSearch,
 } from "../common/lists";
@@ -48,7 +46,7 @@ import {
   useTransactionList,
 } from "./inventory";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar } from "../common/ListTable";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
 
 type View = "transaction" | "line";
 
@@ -122,16 +120,19 @@ export function TransactionListScreen() {
       />
       <HubTabs hub={STOCK_HUB} />
 
-      <Tabs
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
         value={view}
-        onChange={(_, next: View) =>
-          update({ view: next === "line" ? "line" : undefined, sort: undefined })
-        }
+        onChange={(_, next: View | null) => {
+          if (next) update({ view: next === "line" ? "line" : undefined, sort: undefined });
+        }}
         sx={{ mb: 2 }}
       >
-        <Tab value="transaction" label="처리 묶음" />
-        <Tab value="line" label="품목별" />
-      </Tabs>
+        <ToggleButton value="transaction">처리 묶음</ToggleButton>
+        <ToggleButton value="line">품목별</ToggleButton>
+      </ToggleButtonGroup>
 
       <FilterBar
         onSubmit={submit}
@@ -189,6 +190,7 @@ export function TransactionListScreen() {
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
 
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
         <Table
           aria-label={view === "line" ? "처리 줄 목록" : "처리 묶음 목록"}
@@ -261,15 +263,11 @@ export function TransactionListScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
+        page={query.page ?? 1}
+        size={query.size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => update(changes, !!changes.page)}
       />
     </Box>
   );

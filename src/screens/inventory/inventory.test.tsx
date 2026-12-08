@@ -477,7 +477,7 @@ describe("S-48 처리 이력", () => {
     expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("page")).toBe("1");
     const ui = userEvent.setup();
 
-    await ui.click(screen.getByRole("tab", { name: "품목별" }));
+    await ui.click(screen.getByRole("button", { name: "품목별" }));
     const lines = await screen.findByRole("table", { name: "처리 줄 목록" });
     expect(await within(lines).findByText("−1")).toBeInTheDocument();
     expect(within(lines).getByText("SN-001")).toBeInTheDocument();

@@ -3,15 +3,18 @@ import {
   Box,
   Button,
   LinearProgress,
+  MenuItem,
+  Pagination,
   Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TableSortLabel,
+  TextField,
+  Typography,
   type TableRowProps,
 } from "@mui/material";
 import type { FormEvent, MouseEvent, ReactNode } from "react";
@@ -116,6 +119,7 @@ export function ListTable({
           {errorMessage(query.error)}
         </Alert>
       )}
+      {pagination && !query?.isPending && <ListTotal count={pagination.count} />}
       <Box sx={{ height: 4 }}>{query?.isFetching && <LinearProgress />}</Box>
       <TableContainer>
         <Table aria-label={label} sx={{ whiteSpace: "nowrap" }}>
@@ -154,17 +158,91 @@ export function ListTable({
           </TableBody>
         </Table>
       </TableContainer>
-      {pagination && (
-        <TablePagination
-          component="div"
-          count={pagination.count}
-          page={Math.max(0, pagination.page - 1)}
-          rowsPerPage={pagination.size}
-          rowsPerPageOptions={PAGE_SIZES}
-          labelRowsPerPage="한 페이지"
-          onPageChange={(_, page) => pagination.onChange({ page: String(page + 1) })}
-          onRowsPerPageChange={(e) => pagination.onChange({ size: e.target.value })}
+      {pagination && <ListPager {...pagination} />}
+    </Box>
+  );
+}
+
+/** 목록 위 전체 건수. 스크롤하지 않아도 몇 건인지 보인다. */
+export function ListTotal({ count }: { count: number }) {
+  return (
+    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+      총 {count.toLocaleString("ko-KR")}건
+    </Typography>
+  );
+}
+
+const PAGE_ITEM_LABELS: Record<string, string> = {
+  first: "첫 쪽",
+  last: "마지막 쪽",
+  next: "다음 쪽",
+  previous: "이전 쪽",
+};
+
+/**
+ * 목록 아래 쪽 번호(서버 페이지, API 명세서 1.7). 가운데에 처음·이전·번호·다음·마지막, 오른쪽에 한 페이지
+ * 건수. 쪽은 주소의 page·size로 남는다(onChange가 주소를 바꾼다). 한 쪽뿐이면 번호를 그리지 않는다.
+ */
+export function ListPager({
+  count,
+  page,
+  size,
+  sizes = PAGE_SIZES,
+  onChange,
+}: {
+  count: number;
+  page: number;
+  size: number;
+  /** 고를 수 있는 한 페이지 건수. 비우면 고르는 칸이 없다(건수가 정해진 작은 목록). */
+  sizes?: number[];
+  onChange: (changes: { page?: string; size?: string }) => void;
+}) {
+  if (count === 0) return null;
+  const pages = Math.ceil(count / size);
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: "1fr auto 1fr",
+        alignItems: "center",
+        gap: 1,
+        mt: 1.5,
+      }}
+    >
+      <Box />
+      {pages > 1 ? (
+        <Pagination
+          count={pages}
+          page={Math.min(page, pages)}
+          onChange={(_, next) => onChange({ page: String(next) })}
+          showFirstButton
+          showLastButton
+          siblingCount={2}
+          shape="rounded"
+          aria-label="쪽 이동"
+          getItemAriaLabel={(type, item, selected) =>
+            type === "page" ? `${item}쪽${selected ? " (지금 쪽)" : ""}` : PAGE_ITEM_LABELS[type]!
+          }
         />
+      ) : (
+        <Box />
+      )}
+      {sizes.length > 0 ? (
+        <TextField
+          select
+          label="한 페이지"
+          value={size}
+          onChange={(e) => onChange({ size: String(e.target.value) })}
+          sx={{ justifySelf: "end", minWidth: 110 }}
+        >
+          {sizes.map((n) => (
+            <MenuItem key={n} value={n}>
+              {n}건
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : (
+        <Box />
       )}
     </Box>
   );

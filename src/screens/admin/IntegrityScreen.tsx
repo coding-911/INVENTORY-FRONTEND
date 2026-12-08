@@ -15,7 +15,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
@@ -24,7 +23,6 @@ import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
   nextSearch,
-  PAGE_SIZES,
   hasFilters,
   clearedSearch,
 } from "../common/lists";
@@ -38,7 +36,7 @@ import {
   useIntegrityRun,
 } from "./integrity";
 import { targetPath } from "./reviews";
-import { FilterBar } from "../common/ListTable";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 
 const COLUMNS = ["점검", "대상", "내용", "처음 발견", "마지막 발견", "해결"];
@@ -106,6 +104,7 @@ export function IntegrityScreen() {
       {run.isError && <WorkError error={run.error} />}
       {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
       {list.isFetching && <LinearProgress />}
+      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
       <TableContainer>
         <Table aria-label="정합성 점검 결과">
           <TableHead>
@@ -148,15 +147,11 @@ export function IntegrityScreen() {
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
+      <ListPager
         count={list.data?.totalCount ?? 0}
-        page={(query.page ?? 1) - 1}
-        rowsPerPage={query.size ?? DEFAULT_PAGE_SIZE}
-        rowsPerPageOptions={PAGE_SIZES}
-        labelRowsPerPage="한 페이지"
-        onPageChange={(_, page) => update({ page: String(page + 1) }, true)}
-        onRowsPerPageChange={(e) => update({ size: e.target.value })}
+        page={query.page ?? 1}
+        size={query.size ?? DEFAULT_PAGE_SIZE}
+        onChange={(changes) => update(changes, !!changes.page)}
       />
     </Box>
   );
