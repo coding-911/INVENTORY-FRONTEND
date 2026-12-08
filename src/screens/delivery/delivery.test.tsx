@@ -1,0 +1,500 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+import { today } from "../common/work";
+
+// S-61 현장 직납, S-62 납품 현황·회차 상세.
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김조회",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "VIEWER", name: "조회" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
+
+const UPS = {
+  id: "0195f0b2-0000-7000-8000-0000000000b1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+  serialManaged: true,
+  isActive: true,
+};
+const CABLE = {
+  id: "0195f0b2-0000-7000-8000-0000000000b2",
+  itemCode: "09990001",
+  productName: "전원 케이블",
+  serialManaged: false,
+  isActive: true,
+};
+const ref = (p: typeof UPS) => ({ id: p.id, itemCode: p.itemCode, productName: p.productName });
+const PROJECT = {
+  id: "0195f0b2-0000-7000-8000-0000000000e9",
+  projectCode: "P-1",
+  projectName: "서울",
+};
+const CUSTOMER = { id: "0195f0b2-0000-7000-8000-0000000000d2", partnerName: "서울병원" };
+const SUPPLIER = { id: "0195f0b2-0000-7000-8000-0000000000d3", partnerName: "버티브" };
+
+const SO_ID = "0195f0b2-0000-7000-8000-0000000004d1";
+const SO_CABLE = "0195f0b2-0000-7000-8000-0000000004e1";
+const SO_UPS = "0195f0b2-0000-7000-8000-0000000004e2";
+const SO = {
+  id: SO_ID,
+  tradeType: "SALES",
+  status: "CONFIRMED",
+  documentNo: "SO-101",
+  documentDate: "2026-12-01",
+  partner: CUSTOMER,
+  project: PROJECT,
+  lines: [
+    {
+      id: SO_CABLE,
+      lineNo: 1,
+      product: ref(CABLE),
+      route: "DIRECT",
+      quantity: 5,
+      remainingQuantity: 5,
+    },
+    {
+      id: SO_UPS,
+      lineNo: 2,
+      product: ref(UPS),
+      route: "DIRECT",
+      quantity: 2,
+      remainingQuantity: 2,
+    },
+    {
+      id: "0195f0b2-0000-7000-8000-0000000004e3",
+      lineNo: 3,
+      product: ref(CABLE),
+      route: "WAREHOUSE",
+      quantity: 3,
+      remainingQuantity: 3,
+    },
+  ],
+};
+const PO_ID = "0195f0b2-0000-7000-8000-0000000006d1";
+const PO_CABLE = "0195f0b2-0000-7000-8000-0000000006e1";
+const PO_UPS_1 = "0195f0b2-0000-7000-8000-0000000006e2";
+const PO_UPS_2 = "0195f0b2-0000-7000-8000-0000000006e3";
+// UPS는 직납 품목이 둘이라 품목을 골라야 하고, 케이블은 하나라 바로 골린다.
+const PO = {
+  id: PO_ID,
+  tradeType: "PURCHASE",
+  status: "CONFIRMED",
+  documentNo: "PO-001",
+  documentDate: "2026-11-20",
+  partner: SUPPLIER,
+  project: PROJECT,
+  lines: [
+    {
+      id: PO_CABLE,
+      lineNo: 1,
+      product: ref(CABLE),
+      route: "DIRECT",
+      quantity: 4,
+      remainingQuantity: 4,
+    },
+    {
+      id: PO_UPS_1,
+      lineNo: 2,
+      product: ref(UPS),
+      route: "DIRECT",
+      quantity: 2,
+      remainingQuantity: 2,
+    },
+    {
+      id: PO_UPS_2,
+      lineNo: 3,
+      product: ref(UPS),
+      route: "DIRECT",
+      quantity: 1,
+      remainingQuantity: 1,
+    },
+  ],
+};
+
+const DIRECT_ID = "0195f0b2-0000-7000-8000-0000000005d1";
+const WAREHOUSE_ID = "0195f0b2-0000-7000-8000-0000000005d2";
+const TX = "0195f0b2-0000-7000-8000-0000000000aa";
+const EQUIPMENT = { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-9" };
+const DIRECT = {
+  id: DIRECT_ID,
+  deliveryNo: "DL-20261204-000002",
+  route: "DIRECT",
+  status: "POSTED",
+  deliveryDate: "2026-12-04",
+  place: "현장 A동",
+  project: PROJECT,
+  salesDocument: { id: SO_ID, documentNo: "SO-101" },
+  customer: CUSTOMER,
+  version: 3,
+  lines: [
+    {
+      id: "0195f0b2-0000-7000-8000-0000000007a1",
+      lineNo: 1,
+      salesLine: { id: SO_CABLE, lineNo: 1 },
+      product: ref(CABLE),
+      purchaseLine: { id: PO_CABLE, lineNo: 1, documentId: PO_ID, documentNo: "PO-001" },
+      quantity: 3,
+      returnedQuantity: 0,
+    },
+    {
+      id: "0195f0b2-0000-7000-8000-0000000007a2",
+      lineNo: 2,
+      salesLine: { id: SO_UPS, lineNo: 2 },
+      product: ref(UPS),
+      purchaseLine: { id: PO_UPS_2, lineNo: 3, documentId: PO_ID, documentNo: "PO-001" },
+      equipment: EQUIPMENT,
+      quantity: 1,
+      returnedQuantity: 0,
+    },
+  ],
+  returns: [],
+};
+const WAREHOUSE = {
+  ...DIRECT,
+  id: WAREHOUSE_ID,
+  deliveryNo: "DL-20261203-000001",
+  route: "WAREHOUSE",
+  deliveryDate: "2026-12-03",
+  transactionId: TX,
+  version: 0,
+  lines: [{ ...DIRECT.lines[0]!, purchaseLine: undefined }],
+};
+const SUMMARY = {
+  lines: [
+    {
+      salesLine: { id: SO_CABLE, lineNo: 1 },
+      product: ref(CABLE),
+      quantity: 5,
+      deliveredQuantity: 3,
+      closedQuantity: 0,
+      remainingQuantity: 2,
+    },
+  ],
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+  HttpResponse.json({ status, code, message, data }, { status });
+const page = (items: unknown[], extra: object = {}) =>
+  ok({ items, page: 1, size: 50, totalCount: items.length, ...extra });
+
+let me: Record<string, unknown> = ME;
+let urls: URL[] = [];
+let posts: { url: string; body: unknown; key: string | null }[] = [];
+
+const server = setupServer(
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/product/:id", ({ params }) =>
+    ok([UPS, CABLE].find((p) => p.id === params.id)),
+  ),
+  http.get("*/api/v1/project", () => page([PROJECT])),
+  http.get("*/api/v1/project/trade-document", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    return page(url.searchParams.getAll("tradeType").includes("SALES") ? [SO] : [PO]);
+  }),
+  http.get("*/api/v1/project/trade-document/:id", ({ params }) =>
+    ok(params.id === PO_ID ? PO : SO),
+  ),
+  http.get("*/api/v1/delivery", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    return page(
+      [DIRECT, WAREHOUSE],
+      url.searchParams.get("salesDocumentId") ? { summary: SUMMARY } : {},
+    );
+  }),
+  http.get("*/api/v1/delivery/:id", ({ params }) =>
+    ok(params.id === WAREHOUSE_ID ? WAREHOUSE : DIRECT),
+  ),
+  ...layoutHandlers,
+);
+
+function capture(path: string, respond: () => Response) {
+  server.use(
+    http.post(`*/api/v1/delivery/${path}`, async ({ request }) => {
+      posts.push({
+        url: new URL(request.url).pathname,
+        body: await request.json(),
+        key: request.headers.get("Idempotency-Key"),
+      });
+      return respond();
+    }),
+  );
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  urls = [];
+  posts = [];
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+type UI = ReturnType<typeof userEvent.setup>;
+
+async function pick(ui: UI, box: HTMLElement, label: string, option: RegExp) {
+  await ui.click(within(box).getByRole("combobox", { name: label }));
+  await ui.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("S-61 현장 직납", () => {
+  it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
+    open("/stock/direct-delivery");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("매출 문서 상세의 현장 직납 버튼으로 그 문서를 열고, 납품 현황으로 갈 수 있다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const router = open(`/trade-documents/${SO_ID}`);
+    expect(await screen.findByRole("link", { name: "납품 현황" })).toHaveAttribute(
+      "href",
+      `/deliveries?salesDocumentId=${SO_ID}`,
+    );
+    await userEvent.setup().click(screen.getByRole("link", { name: "매출 SO-101 현장 직납" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/stock/direct-delivery"));
+    expect(router.state.location.search).toBe(`?documentId=${SO_ID}`);
+    expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
+    // 창고 경로 품목은 직납하지 않는다.
+    expect(screen.queryByRole("group", { name: "3번 품목" })).not.toBeInTheDocument();
+  });
+
+  it("발주 품목과 받은 수량·시리얼을 넣어 보내고 직납 번호를 보여 준다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("direct", () => ok(DIRECT, 201));
+    open("/stock/direct-delivery");
+    const ui = userEvent.setup();
+    const pending = await screen.findByRole("table", { name: "직납할 문서" });
+    await ui.click(await within(pending).findByRole("link", { name: "SO-101" }));
+
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    await pick(ui, cable, "발주 문서", /PO-001/);
+    // 이 제품의 직납 품목이 하나면 바로 고른다.
+    expect(await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4")).toBeInTheDocument();
+    // 품목마다 그 제품이 있는 확정 발주(매입·선발주) 중 잔량이 남은 것만 찾는다.
+    const purchaseSearch = urls.find(
+      (u) => u.searchParams.get("productId") === CABLE.id,
+    )!.searchParams;
+    expect(purchaseSearch.getAll("tradeType")).not.toContain("SALES");
+    expect(purchaseSearch.getAll("status")).toEqual(["CONFIRMED"]);
+    expect(purchaseSearch.get("hasRemaining")).toBe("true");
+    await ui.type(within(cable).getByLabelText("받은 수량"), "3");
+
+    const ups = screen.getByRole("group", { name: "2번 품목" });
+    await pick(ui, ups, "발주 문서", /PO-001/);
+    await pick(ui, ups, "발주 품목", /^3번 · 잔량 1/);
+    await ui.type(within(ups).getByLabelText("받은 수량"), "1");
+    await ui.type(within(ups).getByRole("textbox", { name: /시리얼/ }), "SN-9");
+    await ui.type(screen.getByLabelText("납품 장소"), "현장 A동");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+
+    expect(
+      await screen.findByText(/직납 DL-20261204-000002을\(를\) 기록했습니다/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "납품 보기" })).toHaveAttribute(
+      "href",
+      `/deliveries/${DIRECT_ID}`,
+    );
+    expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(posts[0]!.body).toEqual({
+      salesDocumentId: SO_ID,
+      deliveryDate: today(),
+      place: "현장 A동",
+      lines: [
+        { salesLineId: SO_CABLE, purchaseLineId: PO_CABLE, quantity: 3 },
+        {
+          salesLineId: SO_UPS,
+          purchaseLineId: PO_UPS_2,
+          quantity: 1,
+          serials: [{ serialNo: "SN-9" }],
+        },
+      ],
+    });
+  });
+
+  it("발주 품목이 없거나 발주 잔량보다 많으면 보내지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("direct", () => ok(DIRECT, 201));
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(
+      await screen.findByText("현장에서 받은 수량을 하나 이상 넣어 주세요"),
+    ).toBeInTheDocument();
+
+    await ui.type(within(cable).getByLabelText("받은 수량"), "5");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(await within(cable).findByText("발주 품목을 골라 주세요")).toBeInTheDocument();
+
+    await pick(ui, cable, "발주 문서", /PO-001/);
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(await within(cable).findByText("발주 잔량(4)보다 많습니다")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+  });
+
+  it("서버가 발주 잔량 초과로 막으면 어느 발주 품목인지 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("direct", () =>
+      fail(400, "DELIVERY_EXCEEDS_REMAINING", "서버 문구", {
+        details: {
+          tradeType: "PURCHASE",
+          tradeLineId: PO_CABLE,
+          lineNo: 1,
+          remaining: 2,
+          requested: 3,
+        },
+      }),
+    );
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    await pick(ui, cable, "발주 문서", /PO-001/);
+    await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4");
+    await ui.type(within(cable).getByLabelText("받은 수량"), "3");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(
+      await screen.findByText(
+        "발주 PO-001 1번 품목: 잔량 2개인데 3개를 기록하려 했습니다. 다른 사람이 먼저 처리했을 수 있으니 수량을 줄여 주세요.",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("S-62 납품 현황", () => {
+  it("권한이 없어도 보고, 기본은 납품 상태만 찾으며 경로 필터를 주소에 넣는다", async () => {
+    const router = open("/deliveries");
+    const table = await screen.findByRole("table", { name: "납품 회차 목록" });
+    expect(await within(table).findByRole("link", { name: "DL-20261204-000002" })).toHaveAttribute(
+      "href",
+      `/deliveries/${DIRECT_ID}`,
+    );
+    expect(within(table).getAllByText("전원 케이블 외 1")).toHaveLength(1);
+    const first = urls.find((u) => u.pathname.endsWith("/delivery"))!.searchParams;
+    expect(first.getAll("status")).toEqual(["POSTED"]);
+
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("combobox", { name: "경로" }));
+    await ui.click(await screen.findByRole("option", { name: "현장 직납" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?route=DIRECT"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("route")).toBe("DIRECT"));
+  });
+
+  it("매출 문서로 들어오면 품목별 납품 진행을 보이고, 모든 문서 보기로 조건을 푼다", async () => {
+    const router = open(`/deliveries?salesDocumentId=${SO_ID}`);
+    const summary = await screen.findByRole("table", { name: "품목별 납품 진행" });
+    const row = (await within(summary).findByRole("cell", { name: "전원 케이블" })).closest("tr")!;
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["1", "09990001", "전원 케이블", "5", "3", "0", "2"]);
+    expect(await screen.findByText(/의 납품 진행/)).toHaveTextContent(
+      "매출 문서 SO-101의 납품 진행",
+    );
+    expect(urls.at(-1)!.searchParams.get("salesDocumentId")).toBe(SO_ID);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "모든 문서 보기" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(screen.queryByRole("table", { name: "품목별 납품 진행" })).not.toBeInTheDocument();
+  });
+});
+
+describe("S-62 납품 회차 상세", () => {
+  it("직납 회차를 사유와 version을 넣어 취소한다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture(`${DIRECT_ID}/cancel`, () => ok({ ...DIRECT, status: "CANCELLED" }));
+    open(`/deliveries/${DIRECT_ID}`);
+    expect(
+      await screen.findByRole("heading", { name: "납품 DL-20261204-000002" }),
+    ).toBeInTheDocument();
+    const lines = screen.getByRole("table", { name: "납품 품목" });
+    expect(within(lines).getByRole("link", { name: "PO-001 · 3번" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${PO_ID}`,
+    );
+    expect(within(lines).getByRole("link", { name: "SN-9" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "처리 보기" })).not.toBeInTheDocument();
+
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("button", { name: "납품 DL-20261204-000002 직납 취소" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/장비는 입고 취소가 되어/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
+    expect(within(dialog).getByText("취소 사유를 넣어 주세요")).toBeInTheDocument();
+    await ui.type(within(dialog).getByRole("textbox", { name: /취소 사유/ }), "잘못 기록");
+    await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts[0]!.url).toBe(`/api/v1/delivery/${DIRECT_ID}/cancel`);
+    expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(posts[0]!.body).toEqual({ reason: "잘못 기록", version: 3 });
+  });
+
+  it("반품받은 회차라 막히면 이유를 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture(`${DIRECT_ID}/cancel`, () =>
+      fail(409, "REVERSAL_NOT_ALLOWED", "서버 문구", { details: { reason: "RETURNED" } }),
+    );
+    open(`/deliveries/${DIRECT_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(
+      await screen.findByRole("button", { name: "납품 DL-20261204-000002 직납 취소" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByRole("textbox", { name: /취소 사유/ }), "잘못 기록");
+    await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
+    expect(
+      await within(dialog).findByText("반품을 받은 품목이 있어 취소할 수 없습니다."),
+    ).toBeInTheDocument();
+  });
+
+  it("STOCK_OPERATE가 없으면 직납 취소 버튼이 없다", async () => {
+    open(`/deliveries/${DIRECT_ID}`);
+    expect(
+      await screen.findByRole("heading", { name: "납품 DL-20261204-000002" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /직납 취소/ })).not.toBeInTheDocument();
+  });
+
+  it("창고 출고 회차는 처리 보기 링크만 있고 직납 취소가 없다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/deliveries/${WAREHOUSE_ID}`);
+    expect(
+      await screen.findByRole("heading", { name: "납품 DL-20261203-000001" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "처리 보기" })).toHaveAttribute(
+      "href",
+      `/stock/transactions/${TX}`,
+    );
+    expect(screen.queryByRole("button", { name: /직납 취소/ })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table", { name: "납품 품목" })).queryByText("발주 품목"),
+    ).toBeNull();
+  });
+});

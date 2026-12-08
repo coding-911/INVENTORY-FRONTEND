@@ -17,6 +17,7 @@ import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { allocationPath, useAllocationList } from "../allocation/allocations";
+import { deliveryPath } from "../delivery/deliveries";
 import { ownerLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { projectLabel } from "../project/projects";
 import { EquipmentEditDialog } from "./EquipmentEditDialog";
@@ -128,7 +129,15 @@ export function EquipmentDetailScreen() {
                 {e.events?.map((event) => (
                   <TableRow key={event.id}>
                     <TableCell>{event.businessDate}</TableCell>
-                    <TableCell>{eventLabel(event.eventType)}</TableCell>
+                    <TableCell>
+                      {event.source?.type === "DELIVERY" ? (
+                        <Link to={deliveryPath(event.source.id!)}>
+                          {eventLabel(event.eventType)}
+                        </Link>
+                      ) : (
+                        eventLabel(event.eventType)
+                      )}
+                    </TableCell>
                     <TableCell>
                       {event.fromStatus && `${equipmentStatusLabel(event.fromStatus)} → `}
                       {equipmentStatusLabel(event.toStatus)}

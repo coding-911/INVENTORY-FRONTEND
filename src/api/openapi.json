@@ -894,6 +894,161 @@
         "tags" : [ "currency-controller" ]
       }
     },
+    "/api/v1/delivery" : {
+      "get" : {
+        "operationId" : "deliveryList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "projectId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "salesDocumentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "route",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE", "DIRECT" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "DRAFT", "POSTED", "CANCELLED" ]
+            }
+          }
+        }, {
+          "in" : "query",
+          "name" : "deliveryDateFrom",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deliveryDateTo",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "default" : [ "deliveryDate,DESC" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDeliveryPageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "delivery-controller" ]
+      }
+    },
+    "/api/v1/delivery/direct" : {
+      "post" : {
+        "operationId" : "deliveryDirect",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DirectDeliveryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDeliveryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "delivery-controller" ]
+      }
+    },
     "/api/v1/delivery/issue" : {
       "post" : {
         "operationId" : "issueIssue",
@@ -1058,6 +1213,78 @@
         "tags" : [ "receipt-controller" ]
       }
     },
+    "/api/v1/delivery/{id}" : {
+      "get" : {
+        "operationId" : "deliveryGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDeliveryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "delivery-controller" ]
+      }
+    },
+    "/api/v1/delivery/{id}/cancel" : {
+      "post" : {
+        "operationId" : "deliveryCancel",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeliveryCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDeliveryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "delivery-controller" ]
+      }
+    },
     "/api/v1/equipment" : {
       "get" : {
         "operationId" : "equipmentList",
@@ -1125,7 +1352,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY" ]
+            "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY", "DIRECT_DELIVERY" ]
           }
         }, {
           "description" : "One-based page index (1..N)",
@@ -5599,6 +5826,54 @@
           }
         }
       },
+      "ApiResponseDeliveryPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DeliveryPageResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseDeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DeliveryResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseEquipmentResponse" : {
         "type" : "object",
         "properties" : {
@@ -7219,6 +7494,20 @@
         },
         "required" : [ "cutoverDate", "version" ]
       },
+      "DeliveryCancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "reason", "version" ]
+      },
       "DeliveryLineResponse" : {
         "type" : "object",
         "properties" : {
@@ -7236,6 +7525,9 @@
           "product" : {
             "$ref" : "#/components/schemas/ProductRef"
           },
+          "purchaseLine" : {
+            "$ref" : "#/components/schemas/PurchaseLineRef"
+          },
           "quantity" : {
             "type" : "integer",
             "format" : "int32"
@@ -7249,9 +7541,38 @@
           }
         }
       },
+      "DeliveryPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/DeliverySummary"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "DeliveryResponse" : {
         "type" : "object",
         "properties" : {
+          "cancelReason" : {
+            "type" : "string"
+          },
           "customer" : {
             "$ref" : "#/components/schemas/PartnerRef"
           },
@@ -7281,6 +7602,12 @@
           "project" : {
             "$ref" : "#/components/schemas/ProjectRef"
           },
+          "returns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Return"
+            }
+          },
           "route" : {
             "type" : "string",
             "enum" : [ "WAREHOUSE", "DIRECT" ]
@@ -7295,6 +7622,112 @@
           "transactionId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeliverySummary" : {
+        "type" : "object",
+        "properties" : {
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliverySummaryLine"
+            }
+          }
+        }
+      },
+      "DeliverySummaryLine" : {
+        "type" : "object",
+        "properties" : {
+          "closedQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "deliveredQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remainingQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "salesLine" : {
+            "$ref" : "#/components/schemas/SalesLineRef"
+          }
+        }
+      },
+      "DirectDeliveryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "deliveryDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DirectLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string",
+            "maxLength" : 300,
+            "minLength" : 0
+          },
+          "salesDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "deliveryDate", "lines", "salesDocumentId" ]
+      },
+      "DirectLine" : {
+        "type" : "object",
+        "properties" : {
+          "purchaseLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "salesLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DirectSerial"
+            }
+          }
+        },
+        "required" : [ "purchaseLineId", "quantity", "salesLineId" ]
+      },
+      "DirectSerial" : {
+        "type" : "object",
+        "properties" : {
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
           }
         }
       },
@@ -7391,7 +7824,7 @@
           },
           "originType" : {
             "type" : "string",
-            "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY" ]
+            "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY", "DIRECT_DELIVERY" ]
           },
           "ownerPartner" : {
             "$ref" : "#/components/schemas/PartnerRef"
@@ -9313,6 +9746,26 @@
         },
         "required" : [ "version" ]
       },
+      "PurchaseLineRef" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "documentNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "PurchaseSalesComparisonResponse" : {
         "type" : "object",
         "properties" : {
@@ -9461,6 +9914,30 @@
           "quantity" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "Return" : {
+        "type" : "object",
+        "properties" : {
+          "deliveryLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "returnDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "transactionId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },

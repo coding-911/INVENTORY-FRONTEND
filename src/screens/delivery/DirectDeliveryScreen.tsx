@@ -1,0 +1,421 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Link, useSearchParams } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterDirectDelivery, productKeys } from "../../api/invalidation";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import { PendingDocumentList } from "../inventory/PendingDocumentList";
+import { productLabel } from "../product/ProductPicker";
+import {
+  projectLabel,
+  TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
+  useTradeDocument,
+  type TradeDocument,
+  type TradeLine,
+} from "../project/projects";
+import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
+import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
+
+/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
+function serialsOf(text: string): string[] {
+  return text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const POSITIVE = /^[1-9]\d*$/;
+
+const lineSchema = z
+  .object({
+    salesLineId: z.string(),
+    lineNo: z.number(),
+    productId: z.string(),
+    product: z.string(),
+    ordered: z.number(),
+    remaining: z.number(),
+    serialManaged: z.boolean(),
+    purchase: z.custom<PurchaseChoice | null>(),
+    quantity: z.string(),
+    serials: z.string(),
+  })
+  .superRefine((line, ctx) => {
+    if (line.quantity.trim() === "") return; // 이번에 기록하지 않는 품목
+    if (!POSITIVE.test(line.quantity)) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+      return;
+    }
+    const quantity = Number(line.quantity);
+    if (quantity > line.remaining) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quantity"],
+        message: `매출 잔량(${line.remaining})보다 많습니다`,
+      });
+    }
+    if (!line.purchase) {
+      ctx.addIssue({ code: "custom", path: ["purchase"], message: "발주 품목을 골라 주세요" });
+    } else if (quantity > line.purchase.remaining) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quantity"],
+        message: `발주 잔량(${line.purchase.remaining})보다 많습니다`,
+      });
+    }
+    if (line.serialManaged) {
+      const serials = serialsOf(line.serials);
+      if (serials.length > quantity) {
+        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
+      } else if (new Set(serials).size !== serials.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["serials"],
+          message: "같은 시리얼이 두 번 있습니다",
+        });
+      }
+    }
+  });
+
+type DirectFormLine = z.infer<typeof lineSchema>;
+const isDelivered = (line: DirectFormLine) => line.quantity.trim() !== "";
+
+const directSchema = z
+  .object({
+    deliveryDate: z.string().min(1, "납품일을 넣어 주세요"),
+    place: z.string().max(300, "300자까지 넣을 수 있습니다"),
+    note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
+    lines: z.array(lineSchema),
+  })
+  .refine((v) => v.lines.some(isDelivered), {
+    path: ["lines"],
+    message: "현장에서 받은 수량을 하나 이상 넣어 주세요",
+  });
+type DirectForm = z.infer<typeof directSchema>;
+
+/**
+ * S-61 현장 직납. 공급사에서 고객사 현장으로 바로 간 물건을 기록한다. 확정 매출 문서를 고르고(주소 ?documentId=),
+ * 직납 경로 품목마다 공급사 발주 품목과 현장에서 받은 수량을 넣는다. 창고 재고는 바뀌지 않고(INV-34) 매출·발주
+ * 처리 수량이 오른다. 시리얼 제품은 시리얼을 넣으면 납품 완료 장비로 남는다(모르면 비워 미확인). 차입 직납은
+ * 대차 묶음에서 더한다.
+ */
+export function DirectDeliveryScreen() {
+  const [search] = useSearchParams();
+  const documentId = search.get("documentId") ?? "";
+  const [result, setResult] = useState<Delivery | null>(null);
+
+  return (
+    <Box sx={{ maxWidth: 1200 }}>
+      <PageHeader title="출고" />
+      <PageTabs label="출고" tabs={ISSUE_TABS} />
+      {result ? (
+        <DirectDone delivery={result} onNext={() => setResult(null)} />
+      ) : documentId ? (
+        <>
+          <Button component={Link} to={DIRECT_DELIVERY_PATH} sx={{ mb: 2 }}>
+            다른 문서 고르기
+          </Button>
+          <DirectForDocument key={documentId} documentId={documentId} onDone={setResult} />
+        </>
+      ) : (
+        <PendingDocumentList
+          label="직납할 문서"
+          tradeType={["SALES"]}
+          empty="잔량이 남은 확정 매출 문서가 없습니다."
+        />
+      )}
+    </Box>
+  );
+}
+
+function DirectDone({ delivery, onNext }: { delivery: Delivery; onNext: () => void }) {
+  return (
+    <Stack spacing={2}>
+      <Alert severity="success">
+        직납 {delivery.deliveryNo}을(를) 기록했습니다 · {delivery.customer?.partnerName} ·{" "}
+        {delivery.deliveryDate}
+      </Alert>
+      <Stack direction="row" spacing={2}>
+        <Button component={Link} to={deliveryPath(delivery.id!)}>
+          납품 보기
+        </Button>
+        <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${delivery.salesDocument?.id}`}>
+          매출 문서 보기
+        </Button>
+        <Button variant="contained" onClick={onNext}>
+          이 문서에서 더 직납
+        </Button>
+      </Stack>
+    </Stack>
+  );
+}
+
+const directable = (line: TradeLine) =>
+  line.route === "DIRECT" && (line.remainingQuantity ?? 0) > 0;
+
+function DirectForDocument({
+  documentId,
+  onDone,
+}: {
+  documentId: string;
+  onDone: (delivery: Delivery) => void;
+}) {
+  const document = useTradeDocument(documentId);
+  const lines = (document.data?.lines ?? []).filter(directable);
+  // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
+  const products = useQueries({
+    queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
+      queryKey: productKeys.detail(id),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
+    })),
+  });
+
+  if (document.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
+  if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
+  const failed = products.find((p) => p.isError);
+  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
+
+  const doc = document.data;
+  const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
+  if (doc.tradeType !== "SALES" || doc.status !== "CONFIRMED" || lines.length === 0) {
+    return (
+      <Alert severity="info">
+        {title}은(는) 직납할 품목이 없습니다. 확정된 매출 문서의 직납 경로 품목 중 잔량이 남은 것만
+        기록합니다.
+      </Alert>
+    );
+  }
+  const serialManaged = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  return (
+    <DirectEntry
+      document={doc}
+      title={title}
+      lines={lines}
+      serialManaged={(id) => serialManaged.get(id) ?? false}
+      onDone={onDone}
+    />
+  );
+}
+
+function DirectEntry({
+  document,
+  title,
+  lines,
+  serialManaged,
+  onDone,
+}: {
+  document: TradeDocument;
+  title: string;
+  lines: TradeLine[];
+  serialManaged: (productId: string | undefined) => boolean;
+  onDone: (delivery: Delivery) => void;
+}) {
+  const queryClient = useQueryClient();
+  const idempotency = useIdempotencyKey();
+  const form = useForm<DirectForm>({
+    resolver: zodResolver(directSchema),
+    defaultValues: {
+      deliveryDate: today(),
+      place: "",
+      note: "",
+      lines: lines.map((line) => ({
+        salesLineId: line.id ?? "",
+        lineNo: line.lineNo ?? 0,
+        productId: line.product?.id ?? "",
+        product: productLabel(line.product),
+        ordered: line.quantity ?? 0,
+        remaining: line.remainingQuantity ?? 0,
+        serialManaged: serialManaged(line.product?.id),
+        purchase: null,
+        quantity: "",
+        serials: "",
+      })),
+    },
+  });
+  const fields = useFieldArray({ control: form.control, name: "lines" });
+
+  const direct = useMutation({
+    mutationFn: async (values: DirectForm) =>
+      unwrap(
+        await api.POST("/api/v1/delivery/direct", {
+          params: { header: { "Idempotency-Key": idempotency.key } },
+          body: {
+            salesDocumentId: document.id!,
+            deliveryDate: values.deliveryDate,
+            place: values.place.trim() || undefined,
+            note: values.note.trim() || undefined,
+            lines: values.lines.filter(isDelivered).map((line) => {
+              const quantity = Number(line.quantity);
+              const serials = serialsOf(line.serials);
+              return {
+                salesLineId: line.salesLineId,
+                purchaseLineId: line.purchase!.lineId,
+                quantity,
+                // 시리얼 제품은 수량만큼 보낸다. 넣지 않은 칸은 미확인 장비가 된다.
+                serials: line.serialManaged
+                  ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+                  : undefined,
+              };
+            }),
+          },
+        }),
+      ),
+    onSuccess: async (delivery) => {
+      idempotency.renew();
+      await afterDirectDelivery(queryClient);
+      onDone(delivery!);
+    },
+    onError: idempotency.afterError,
+  });
+
+  const linesError =
+    form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="현장 직납"
+      onSubmit={form.handleSubmit((values) => direct.mutate(values))}
+    >
+      <Typography>
+        <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
+        {document.partner?.partnerName} · {projectLabel(document.project)}
+      </Typography>
+      {direct.isError && <DirectError error={direct.error} values={form.getValues()} />}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <Controller
+          control={form.control}
+          name="deliveryDate"
+          render={({ field, fieldState }) => (
+            <BusinessDateField
+              label="납품일"
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message ?? "현장에 도착한 날"}
+            />
+          )}
+        />
+        <TextField
+          label="납품 장소"
+          sx={{ minWidth: 280 }}
+          {...form.register("place")}
+          error={!!form.formState.errors.place}
+          helperText={form.formState.errors.place?.message}
+        />
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        현장에서 받은 품목만 공급사 발주 품목과 수량을 넣습니다. 창고 재고는 바뀌지 않고, 매출·발주
+        품목의 처리 수량이 오릅니다. 비워 둔 품목은 기록하지 않습니다.
+      </Typography>
+      {linesError && <Alert severity="error">{linesError}</Alert>}
+      {fields.fields.map((item, index) => (
+        <DirectLineFields key={item.id} form={form} index={index} />
+      ))}
+      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <Box>
+        <Button type="submit" variant="contained" disabled={direct.isPending}>
+          직납 기록
+        </Button>
+      </Box>
+    </Stack>
+  );
+}
+
+function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; index: number }) {
+  const values = form.watch(`lines.${index}`);
+  const errors = form.formState.errors.lines?.[index];
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${values.lineNo}번 품목`}>
+      <Typography sx={{ mb: 1 }}>
+        {values.lineNo}. {values.product} · 수량 {values.ordered} · 잔량 <b>{values.remaining}</b>
+        {values.serialManaged && " · 시리얼 관리"}
+      </Typography>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      >
+        <Controller
+          control={form.control}
+          name={`lines.${index}.purchase`}
+          render={({ field, fieldState }) => (
+            <PurchaseLinePicker
+              productId={values.productId}
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        <TextField
+          label="받은 수량"
+          type="number"
+          sx={{ width: 140 }}
+          slotProps={{ htmlInput: { min: 1, max: values.remaining } }}
+          {...form.register(`lines.${index}.quantity`)}
+          error={!!errors?.quantity}
+          helperText={errors?.quantity?.message}
+        />
+        {values.serialManaged && (
+          <TextField
+            label="시리얼 (한 줄에 하나)"
+            multiline
+            minRows={2}
+            sx={{ minWidth: 240 }}
+            {...form.register(`lines.${index}.serials`)}
+            error={!!errors?.serials}
+            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          />
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+interface ExceedsDetails {
+  tradeType?: string;
+  tradeLineId?: string;
+  lineNo?: number;
+  remaining?: number;
+  requested?: number;
+}
+
+/** 잔량 초과는 매출·발주 중 어느 품목인지 함께 알린다(API "현장 직납 기록"). */
+function DirectError({ error, values }: { error: unknown; values: DirectForm }) {
+  if (error instanceof ApiError && error.code === "DELIVERY_EXCEEDS_REMAINING") {
+    const d = (error.details ?? {}) as ExceedsDetails;
+    const purchase = values.lines.find((l) => l.purchase?.lineId === d.tradeLineId)?.purchase;
+    const where =
+      d.tradeType === "SALES"
+        ? `매출 ${d.lineNo}번 품목`
+        : `발주 ${purchase?.documentNo ?? ""} ${d.lineNo}번 품목`;
+    return (
+      <Alert severity="error">
+        {where}: 잔량 {d.remaining}개인데 {d.requested}개를 기록하려 했습니다. 다른 사람이 먼저
+        처리했을 수 있으니 수량을 줄여 주세요.
+      </Alert>
+    );
+  }
+  return <WorkError error={error} />;
+}

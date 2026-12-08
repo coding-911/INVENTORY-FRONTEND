@@ -4,6 +4,7 @@ import { INTEGRITY_PATH } from "../admin/integrity";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { CURRENCIES_PATH } from "../cost/currencies";
+import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { CLOSING_PATH } from "../inventory/closing";
 import {
@@ -53,6 +54,7 @@ export const PROJECT_HUB: Hub = {
     { label: "프로젝트", to: PROJECTS_PATH },
     { label: "거래 문서", to: TRADE_DOCUMENTS_PATH, paths: [DELETED_DOCUMENTS_PATH] },
     { label: "배정", to: ALLOCATIONS_PATH },
+    { label: "납품", to: DELIVERIES_PATH },
   ],
 };
 
@@ -123,6 +125,7 @@ export const SHORTCUTS: Shortcut[] = [
     key: "issue",
     label: "출고",
     to: ISSUE_PATH,
+    paths: [DIRECT_DELIVERY_PATH],
     need: "STOCK_OPERATE",
     byDefault: "STOCK_OPERATE",
   },

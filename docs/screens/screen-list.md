@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/425b82ca31e581c49f6bd4044e665efa  
 > 내보낸 날짜: 2026-11-27. **노션이 원본이다.** 이 파일과 노션이 다르면 노션을 따른다. 17절(API별로 쓰는 화면)은 노션에 없고 이 파일에서 만든 표다.
 
-> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 157개). 레이아웃·디자인은 다루지 않는다(화면 틀은 [공통 컴포넌트](components.md)). 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
+> 🖥️ 화면마다 무엇을 하고, 어떤 API를 부르고, 누가 쓸 수 있는지를 정한 기능 목록이다 (화면 59개, API 158개). 레이아웃·디자인은 다루지 않는다(화면 틀은 [공통 컴포넌트](components.md)). 근거는 노션의 기능별 가이드, [API 목록](../api/api-list.md), [권한 매트릭스](../rules/permissions.md), 요구사항 명세서의 UI 항목이다.
 
 > 메뉴는 3절로 정했다(ⓓ 디자인 기반). 화면 틀·공통 부품은 [공통 컴포넌트](components.md)에 있다.
 
@@ -127,8 +127,8 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | ID | 화면 | 하는 일 | 들어가는 권한 | 쓰는 API (권한) | 근거 | 알아둘 것 |
 |---|---|---|---|---|---|---|
 | S-60 | **창고 출고** | 출고할 문서 목록(확정·잔량 있는 매출 문서, 오래된 것부터, 문서번호 검색·쪽 번호)에서 문서를 고르고(`?documentId=`), 창고 재고를 고객사로 내보낸다 | `STOCK_OPERATE` | [창고 출고](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | F1 | 시리얼 제품은 문서 프로젝트에 배정된 장비를 앞에 두고, 다른 프로젝트에 배정된 장비는 배정된 곳을 보이며 고를 수 없다(서버 `ALLOCATED_TO_OTHER_PROJECT`). 확정 전: 출고(F1) 가이드 확정 전 |
-| S-61 | **현장 직납** | 공급사에서 고객사로 바로 간 물건을 기록한다(차입 직납 포함) | `STOCK_OPERATE` | [현장 직납 기록 (차입 직납 포함)](https://app.notion.com/p/421b82ca31e5811abf2ff7e3dd61fd16) `POST` · `STOCK_OPERATE` | F2, H1 | 창고 재고는 바뀌지 않는다 |
-| S-62 | **납품 현황** | 회차별 납품과 남은 수량을 본다 | 모두 | [납품 현황 (회차 목록)](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) `GET` · 모두<br>[납품 회차 상세](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) `GET` · 모두 | F3, F4, G1 | 구성품을 덜 보낸 회차는 "구성품 부족"으로 표시한다 |
+| S-61 | **현장 직납** | 직납할 문서 목록(확정·잔량 있는 매출 문서)에서 문서를 고르고(`?documentId=`), 공급사에서 고객사로 바로 간 물건을 직납 품목마다 공급사 발주 품목·받은 수량·시리얼과 함께 기록한다(차입 직납 포함) | `STOCK_OPERATE` | [현장 직납 기록 (차입 직납 포함)](https://app.notion.com/p/421b82ca31e5811abf2ff7e3dd61fd16) `POST` · `STOCK_OPERATE`<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | F2, H1 | 창고 재고는 바뀌지 않는다. 출고 화면의 탭(창고 출고 \| 현장 직납)이고 매출 문서 상세의 "현장 직납" 버튼으로도 연다. 발주 문서는 같은 제품의 확정 매입·선발주 중 잔량이 남은 것을 찾고, 직납 품목이 하나면 바로 고른다. 모르는 시리얼은 비워 미확인 장비로 넣는다. 차입 직납은 대차 묶음에서 더한다 |
+| S-62 | **납품 현황** | 회차별 납품과 남은 수량을 보고, 회차 상세에서 현장 직납 회차를 취소한다 | 모두 | [납품 현황 (회차 목록)](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) `GET` · 모두<br>[납품 회차 상세](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) `GET` · 모두<br>[직납 회차 취소](https://app.notion.com/p/430b82ca31e5818281f3cf91d8d4725f) `POST` · `STOCK_OPERATE` | F3, F4, G1 | 프로젝트 허브의 "납품" 탭. 프로젝트·경로·상태·납품일로 찾고, 상태를 고르지 않으면 납품만 본다. 매출 문서 상세의 "납품 현황"으로 들어오면(`?salesDocumentId=`) 품목별 수량·납품·마감·잔량을 위에 보인다. 창고 출고 회차는 처리 보기(S-49)에서 취소·정정하고, 직납 회차는 상세에서 사유를 넣어 취소한다. 구성품을 덜 보낸 회차는 "구성품 부족"으로 표시한다(S-63 묶음) |
 | S-63 | **구성 묶음 납품** | 세트 단위로 날짜·장소를 한 번 넣어 납품한다 | `STOCK_OPERATE` | [구성 묶음 납품 (세트 출고)](https://app.notion.com/p/421b82ca31e581628bd9d1f0f9bfccb2) `POST` · `STOCK_OPERATE` | F4 |  |
 
 ## 11. 문제 처리
@@ -316,6 +316,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | delivery | [교체해 주기 (회수 + 대체품 출고)](https://app.notion.com/p/421b82ca31e5818db327ffd30ada0fa6) | `POST` `/api/v1/delivery/exchange` | `STOCK_OPERATE` | S-67 |
 | delivery | [공급사에 반품](https://app.notion.com/p/421b82ca31e581ad8214ca79e0898d53) | `POST` `/api/v1/delivery/supplier-return` | `STOCK_OPERATE` | S-65 |
 | delivery | [납품 회차 상세](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) | `GET` `/api/v1/delivery/{id}` | 모두 | S-62 |
+| delivery | [직납 회차 취소](https://app.notion.com/p/430b82ca31e5818281f3cf91d8d4725f) | `POST` `/api/v1/delivery/{id}/cancel` | `STOCK_OPERATE` | S-62 |
 | equipment | [현장 수리 기록](https://app.notion.com/p/421b82ca31e581c9970de60cb6399111) | `POST` `/api/v1/equipment/{id}/field-repair` | `STOCK_OPERATE` | S-46 |
 | inventory | [폐기 요청](https://app.notion.com/p/421b82ca31e5813cadfdff45a160fa40) | `POST` `/api/v1/inventory/disposal` | `STOCK_OPERATE` | S-68 |
 | inventory | [수리 받기 (다른 시리얼 포함)](https://app.notion.com/p/421b82ca31e581119c90e765e4a4a566) | `POST` `/api/v1/inventory/repair-in` | `STOCK_OPERATE` | S-66 |

@@ -1,0 +1,149 @@
+import {
+  Autocomplete,
+  FormControl,
+  FormHelperText,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useEffect, useState } from "react";
+import {
+  PURCHASE_SIDE,
+  tradeTypeLabel,
+  useTradeDocument,
+  useTradeDocumentList,
+  type TradeDocument,
+} from "../project/projects";
+
+/** 직납으로 받은 공급사 발주 품목. remaining은 그 발주 품목의 잔량. */
+export interface PurchaseChoice {
+  lineId: string;
+  lineNo: number;
+  documentId: string;
+  documentNo: string;
+  remaining: number;
+}
+
+const SEARCH_DELAY_MS = 300;
+
+type DocumentChoice = Pick<TradeDocument, "id" | "documentNo" | "tradeType" | "partner">;
+
+const documentLabel = (d: DocumentChoice) =>
+  `${d.documentNo ?? "(번호 없음)"}${d.partner?.partnerName ? ` · ${d.partner.partnerName}` : ""}`;
+
+/**
+ * 직납 발주 품목 고르기 (S-61). 같은 제품이 있는 확정 매입·선발주 문서를 문서번호로 찾고(오래된 것부터 20개),
+ * 고른 문서에서 직납 경로이고 잔량이 남은 그 제품 품목을 고른다. 품목이 하나면 바로 고른다. 매출과 발주의
+ * 프로젝트는 달라도 된다(공용 발주를 여러 프로젝트에 나눠 직납).
+ */
+export function PurchaseLinePicker({
+  productId,
+  value,
+  onChange,
+  error,
+  helperText,
+}: {
+  productId: string;
+  value: PurchaseChoice | null;
+  onChange: (value: PurchaseChoice | null) => void;
+  error?: boolean;
+  helperText?: string;
+}) {
+  const [document, setDocument] = useState<DocumentChoice | null>(
+    value ? { id: value.documentId, documentNo: value.documentNo } : null,
+  );
+  const [input, setInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const list = useTradeDocumentList({
+    tradeType: PURCHASE_SIDE,
+    status: ["CONFIRMED"],
+    productId,
+    hasRemaining: true,
+    documentNo: keyword && keyword !== document?.documentNo ? keyword : undefined,
+    size: 20,
+    sort: ["documentDate,asc"],
+  });
+  const detail = useTradeDocument(document?.id ?? "", !!document?.id);
+  const candidates = (detail.data?.lines ?? [])
+    .filter(
+      (l) => l.route === "DIRECT" && l.product?.id === productId && (l.remainingQuantity ?? 0) > 0,
+    )
+    .map((l): PurchaseChoice => ({
+      lineId: l.id!,
+      lineNo: l.lineNo ?? 0,
+      documentId: detail.data!.id!,
+      documentNo: detail.data!.documentNo ?? "",
+      remaining: l.remainingQuantity ?? 0,
+    }));
+  const only = candidates.length === 1 ? candidates[0] : undefined;
+  // 고를 품목이 하나뿐이면 바로 고른다.
+  useEffect(() => {
+    if (only && value?.lineId !== only.lineId) onChange(only);
+  }, [only, value?.lineId, onChange]);
+
+  const empty = !!document && detail.isSuccess && candidates.length === 0;
+  return (
+    <Stack spacing={0.5}>
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <Autocomplete<DocumentChoice>
+          value={document}
+          onChange={(_, next) => {
+            setDocument(next);
+            onChange(null);
+          }}
+          inputValue={input}
+          onInputChange={(_, next) => setInput(next)}
+          options={list.data?.items ?? []}
+          filterOptions={(options) => options}
+          getOptionLabel={documentLabel}
+          renderOption={(props, option) => (
+            <li {...props} key={option.id}>
+              {tradeTypeLabel(option.tradeType)} {documentLabel(option)}
+            </li>
+          )}
+          isOptionEqualToValue={(option, selected) => option.id === selected.id}
+          loading={list.isFetching}
+          noOptionsText="이 제품의 잔량이 남은 확정 발주가 없습니다"
+          loadingText="찾는 중…"
+          sx={{ minWidth: 280 }}
+          renderInput={(params) => (
+            <TextField {...params} label="발주 문서" error={error && !document} />
+          )}
+        />
+        {candidates.length > 1 && (
+          <FormControl sx={{ minWidth: 160 }} error={error && !value}>
+            <InputLabel id={`purchase-line-${productId}`}>발주 품목</InputLabel>
+            <Select
+              labelId={`purchase-line-${productId}`}
+              label="발주 품목"
+              value={value?.lineId ?? ""}
+              onChange={(e) =>
+                onChange(candidates.find((c) => c.lineId === e.target.value) ?? null)
+              }
+            >
+              {candidates.map((c) => (
+                <MenuItem key={c.lineId} value={c.lineId}>
+                  {c.lineNo}번 · 잔량 {c.remaining}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
+      </Stack>
+      <FormHelperText error={error || empty}>
+        {empty
+          ? "이 발주에는 직납으로 받을 이 제품의 잔량이 없습니다"
+          : (helperText ??
+            (value
+              ? `${value.documentNo} ${value.lineNo}번 품목 · 발주 잔량 ${value.remaining}`
+              : ""))}
+      </FormHelperText>
+    </Stack>
+  );
+}

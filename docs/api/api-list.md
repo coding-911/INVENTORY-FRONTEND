@@ -140,6 +140,7 @@ API 166개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | delivery | 교체해 주기 (회수 + 대체품 출고) | POST | `/api/v1/delivery/exchange` | `STOCK_OPERATE` |  | ✓ | INV-07 | [열기](https://app.notion.com/p/421b82ca31e5818db327ffd30ada0fa6) |
 | delivery | 공급사에 반품 | POST | `/api/v1/delivery/supplier-return` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581ad8214ca79e0898d53) |
 | delivery | 납품 회차 상세 | GET | `/api/v1/delivery/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581dea3bdc98a3f3e072e) |
+| delivery | 직납 회차 취소 | POST | `/api/v1/delivery/{id}/cancel` | `STOCK_OPERATE` |  | ✓ | INV-26, INV-28 | [열기](https://app.notion.com/p/430b82ca31e5818281f3cf91d8d4725f) |
 | equipment | 현장 수리 기록 | POST | `/api/v1/equipment/{id}/field-repair` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c9970de60cb6399111) |
 | inventory | 폐기 요청 | POST | `/api/v1/inventory/disposal` | `STOCK_OPERATE` |  | ✓ | INV-77 | [열기](https://app.notion.com/p/421b82ca31e5813cadfdff45a160fa40) |
 | inventory | 수리 받기 (다른 시리얼 포함) | POST | `/api/v1/inventory/repair-in` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581119c90e765e4a4a566) |

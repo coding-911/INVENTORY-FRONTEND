@@ -89,6 +89,15 @@ const server = setupServer(
           createdBy: { id: ME.id, name: "박창고" },
           createdAt: "2026-12-01T01:00:00Z",
         },
+        {
+          id: "0195f0b2-0000-7000-8000-0000000002a3",
+          eventType: "DIRECT_DELIVERY",
+          businessDate: "2026-12-02",
+          toStatus: "DELIVERED",
+          source: { type: "DELIVERY", id: "0195f0b2-0000-7000-8000-0000000005d1" },
+          createdBy: { id: ME.id, name: "박창고" },
+          createdAt: "2026-12-02T01:00:00Z",
+        },
       ],
     }),
   ),
@@ -155,6 +164,11 @@ describe("S-46 장비 상세", () => {
     const history = screen.getByRole("table", { name: "장비 이력" });
     expect(within(history).getByText("초기 재고")).toBeInTheDocument();
     expect(within(history).getByText("B-01 → A-01")).toBeInTheDocument();
+    // 납품으로 생긴 이력은 그 납품 회차로 간다.
+    expect(within(history).getByRole("link", { name: "현장 직납" })).toHaveAttribute(
+      "href",
+      "/deliveries/0195f0b2-0000-7000-8000-0000000005d1",
+    );
     // 활성 배정이 있으면 배정된 프로젝트와 그 배정으로 가는 링크를 보인다.
     expect(await screen.findByRole("link", { name: "P-1 서울" })).toHaveAttribute(
       "href",
