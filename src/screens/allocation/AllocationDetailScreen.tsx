@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { AllocationSourceText } from "./AllocationParts";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
@@ -29,7 +30,6 @@ import {
 import {
   ALLOCATIONS_PATH,
   allocationPath,
-  allocationSourceLabel,
   allocationStatusLabel,
   allocationStatusTone,
   eventActionLabel,
@@ -122,7 +122,9 @@ function AllocationDetail({ id }: { id: string }) {
                 {projectLabel(a.target?.project)}
               </Link>
             </DetailItem>
-            <DetailItem label="출처">{allocationSourceLabel(a.sourceType)}</DetailItem>
+            <DetailItem label="출처">
+              <AllocationSourceText allocation={a} />
+            </DetailItem>
             <DetailItem label="소유">
               {ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}
             </DetailItem>

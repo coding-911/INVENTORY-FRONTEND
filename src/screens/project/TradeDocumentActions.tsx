@@ -15,7 +15,12 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import {
+  afterLineClose,
+  afterTradeDocumentChange,
+  tradeDocumentKeys,
+} from "../../api/invalidation";
+import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
@@ -135,6 +140,9 @@ export function CloseLineButton({
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
+  // 풀린 배정은 닫히는 동안에도 보이게 열림 상태와 따로 둔다.
+  const [released, setReleased] = useState<ReleasedAllocation[]>([]);
+  const [releasedOpen, setReleasedOpen] = useState(false);
   const close = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -146,9 +154,14 @@ export function CloseLineButton({
           body: { reason, version: document.version! },
         }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (closed) => {
       idempotency.renew();
-      await afterTradeDocumentChange(queryClient, document.id);
+      const released = closed?.releasedAllocations ?? [];
+      await afterLineClose(queryClient, document.id!, released.length > 0);
+      if (released.length) {
+        setReleased(released);
+        setReleasedOpen(true);
+      }
       setOpen(false);
     },
     onError: idempotency.afterError,
@@ -170,13 +183,19 @@ export function CloseLineButton({
       <ReasonDialog
         open={open}
         title={`${label} 잔량 마감`}
-        text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다.`}
+        text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
         action="마감"
         documentId={document.id!}
         onClose={() => setOpen(false)}
         onSubmit={(reason) => close.mutate(reason)}
         pending={close.isPending}
         error={close.error}
+      />
+      <ReleasedAllocationsDialog
+        open={releasedOpen}
+        released={released}
+        text={`${label}을 마감해 아래 예정 배정이 풀렸습니다. 배정한 사람에게 알림이 갔습니다.`}
+        onClose={() => setReleasedOpen(false)}
       />
     </>
   );

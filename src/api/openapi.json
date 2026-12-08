@@ -521,7 +521,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ApiResponsePageResponseAllocationResponse"
+                  "$ref" : "#/components/schemas/ApiResponseAllocationPageResponse"
                 }
               }
             },
@@ -600,6 +600,43 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseAvailableAllocationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
+    "/api/v1/allocation/planned" : {
+      "post" : {
+        "operationId" : "allocationAllocatePlanned",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AllocationPlannedRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAllocationResponse"
                 }
               }
             },
@@ -5168,6 +5205,54 @@
           }
         }
       },
+      "AllocationPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AllocationResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/AllocationSummary"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AllocationPlannedRequest" : {
+        "type" : "object",
+        "properties" : {
+          "note" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "sourceTradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "projectId", "quantity", "sourceTradeLineId" ]
+      },
       "AllocationRef" : {
         "type" : "object",
         "properties" : {
@@ -5241,6 +5326,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "sourceTradeLine" : {
+            "$ref" : "#/components/schemas/TradeLineRef"
+          },
           "sourceType" : {
             "type" : "string",
             "enum" : [ "STOCK", "RECEIVED", "PLANNED" ]
@@ -5259,6 +5347,23 @@
           "version" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "AllocationSummary" : {
+        "type" : "object",
+        "properties" : {
+          "plannedQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "receivedQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "stockQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -5282,6 +5387,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/AllocationMoveResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseAllocationPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AllocationPageResponse"
           },
           "message" : {
             "type" : "string"
@@ -5804,30 +5933,6 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/NotificationReadResponse"
-          },
-          "message" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "warnings" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Warning"
-            }
-          }
-        }
-      },
-      "ApiResponsePageResponseAllocationResponse" : {
-        "type" : "object",
-        "properties" : {
-          "code" : {
-            "type" : "string"
-          },
-          "data" : {
-            "$ref" : "#/components/schemas/PageResponseAllocationResponse"
           },
           "message" : {
             "type" : "string"
@@ -6603,6 +6708,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/AvailableOwnerResponse"
+            }
+          },
+          "plannedCandidates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlannedCandidateResponse"
             }
           },
           "productId" : {
@@ -8180,29 +8291,6 @@
           }
         }
       },
-      "PageResponseAllocationResponse" : {
-        "type" : "object",
-        "properties" : {
-          "items" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/AllocationResponse"
-            }
-          },
-          "page" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "size" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "totalCount" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
       "PageResponseEquipmentResponse" : {
         "type" : "object",
         "properties" : {
@@ -8804,6 +8892,25 @@
           }
         }
       },
+      "PlannedCandidateResponse" : {
+        "type" : "object",
+        "properties" : {
+          "plannedAllocated" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "remainingQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tradeLine" : {
+            "$ref" : "#/components/schemas/TradeLineRef"
+          }
+        }
+      },
       "PreCutoverDeliveryItem" : {
         "type" : "object",
         "properties" : {
@@ -9331,6 +9438,25 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          }
+        }
+      },
+      "ReleasedAllocationRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -9927,6 +10053,12 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "releasedAllocations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReleasedAllocationRef"
+            }
+          },
           "reversedBy" : {
             "type" : "array",
             "items" : {
@@ -10059,6 +10191,12 @@
           "project" : {
             "$ref" : "#/components/schemas/ProjectRef"
           },
+          "releasedAllocations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReleasedAllocationRef"
+            }
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "DRAFT", "CONFIRMED", "COMPLETED", "CANCELLED" ]
@@ -10134,6 +10272,32 @@
           }
         },
         "required" : [ "productId", "quantity" ]
+      },
+      "TradeLineRef" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "documentNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "partner" : {
+            "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "tradeType" : {
+            "type" : "string"
+          }
+        }
       },
       "TradeLineResponse" : {
         "type" : "object",

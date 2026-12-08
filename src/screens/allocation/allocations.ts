@@ -11,6 +11,9 @@ export type AllocationEvent = components["schemas"]["AllocationEventResponse"];
 export type AvailableAllocation = components["schemas"]["AvailableAllocationResponse"];
 export type AvailableOwner = components["schemas"]["AvailableOwnerResponse"];
 export type AvailableEquipment = components["schemas"]["AvailableEquipmentResponse"];
+export type PlannedCandidate = components["schemas"]["PlannedCandidateResponse"];
+export type TradeLineRef = components["schemas"]["TradeLineRef"];
+export type AllocationSummary = components["schemas"]["AllocationSummary"];
 export type AllocationListQuery = NonNullable<operations["allocationList"]["parameters"]["query"]>;
 export type AllocationStatus = NonNullable<Allocation["status"]>;
 export type AllocationSource = NonNullable<Allocation["sourceType"]>;
@@ -122,4 +125,14 @@ export function useAvailable(productId: string | undefined) {
 /** 소유 하나를 가리키는 값. 자사는 "OWN:", 타사는 "THIRD_PARTY:거래처 id". */
 export function ownerKey(owner: { ownerType?: string; ownerPartner?: { id?: string } }): string {
   return `${owner.ownerType ?? ""}:${owner.ownerPartner?.id ?? ""}`;
+}
+
+/** 더 예정 배정할 수 있는 수량 = 발주 잔량 − 활성 예정 배정. */
+export function plannableQuantity(c: PlannedCandidate): number {
+  return Math.max(0, (c.remainingQuantity ?? 0) - (c.plannedAllocated ?? 0));
+}
+
+/** 발주 품목: "PO-001 · 2번". */
+export function tradeLineLabel(line?: TradeLineRef): string {
+  return line ? `${line.documentNo ?? ""} · ${line.lineNo ?? ""}번` : "";
 }

@@ -28,7 +28,6 @@ import {
   ALLOCATION_SOURCES,
   ALLOCATION_STATUSES,
   allocationPath,
-  allocationSourceLabel,
   allocationStatusLabel,
   allocationStatusTone,
   toAllocationQuery,
@@ -38,6 +37,7 @@ import { HubTabs, PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListTable, ListRow } from "../common/ListTable";
 import { PROJECT_HUB } from "../common/menu";
+import { AllocationSourceText, AllocationSummaryLine } from "./AllocationParts";
 
 const COLUMNS = [
   { label: "배정 일시", sort: "createdAt" },
@@ -55,6 +55,7 @@ const COLUMNS = [
 
 /**
  * S-50 배정 현황. 프로젝트·제품·상태·출처로 배정을 찾는다. 상태를 고르지 않으면 활성만 본다. 조건은 주소에 담는다.
+ * 표 위에 조건에 맞는 활성 배정의 남은 수량을 출처별로 보인다(상태 조건과 상관없이 활성만).
  * 배정 일시를 누르면 상세(이력, 수량 바꾸기·옮기기·해제)로 간다.
  */
 export function AllocationListScreen() {
@@ -148,6 +149,9 @@ export function AllocationListScreen() {
           </Select>
         </FormControl>
       </FilterBar>
+      <Box sx={{ mb: 1 }}>
+        <AllocationSummaryLine summary={list.data?.summary} />
+      </Box>
 
       <ListTable
         label="배정 목록"
@@ -179,7 +183,9 @@ export function AllocationListScreen() {
             </TableCell>
             <TableCell>{a.product?.itemCode}</TableCell>
             <TableCell>{a.product?.productName}</TableCell>
-            <TableCell>{allocationSourceLabel(a.sourceType)}</TableCell>
+            <TableCell>
+              <AllocationSourceText allocation={a} />
+            </TableCell>
             <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
             <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
             <TableCell>{a.quantity}</TableCell>

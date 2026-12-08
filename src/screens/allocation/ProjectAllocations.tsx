@@ -14,11 +14,11 @@ import { Link } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { ownerLabel } from "../inventory/inventory";
+import { AllocationSourceText } from "./AllocationParts";
 import {
   ALLOCATION_NEW_PATH,
   ALLOCATIONS_PATH,
   allocationPath,
-  allocationSourceLabel,
   useAllocationList,
 } from "./allocations";
 
@@ -89,7 +89,9 @@ export function ProjectAllocations({
                   <Link to={allocationPath(a.id!)}>{a.product?.itemCode}</Link>
                 </TableCell>
                 <TableCell>{a.product?.productName}</TableCell>
-                <TableCell>{allocationSourceLabel(a.sourceType)}</TableCell>
+                <TableCell>
+                  <AllocationSourceText allocation={a} />
+                </TableCell>
                 <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
                 <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
                 <TableCell>{a.quantity}</TableCell>

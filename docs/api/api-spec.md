@@ -222,7 +222,7 @@
 
 ### 1.10 업무 동작 공통 검사와 2단계 오류 코드 (2026-11-23)
 
-재고를 움직이는 모든 업무 동작은 같은 순서로 검사한다: 중복 요청 키(1.5) → 권한 → 업무 날짜(미래 금지, `RECORD_CORRECT` 없으면 7일, 마감된 달 금지) → 실사 잠금 → 재고 행 잠금 후 수량·배정·지난 날짜 음수 검사 → 장비 상태·날짜 순서. 하나라도 걸리면 묶음 전체가 저장되지 않는다(INV-07). 모두 400이다.
+재고를 움직이는 모든 업무 동작은 같은 순서로 검사한다: 중복 요청 키(1.5) → 권한 → 업무 날짜(미래 금지, `RECORD_CORRECT` 없으면 7일, 마감된 달 금지) → 실사 잠금 → (창고 출고면 그 프로젝트 배정 소진) → 재고 행 잠금 후 수량·배정·지난 날짜 음수 검사 → 장비 상태·날짜 순서. 하나라도 걸리면 묶음 전체가 저장되지 않는다(INV-07). 모두 400이다.
 
 요청 본문의 형식 검사(필수·길이·형식, 400 `VALIDATION_FAILED`)는 이 순서보다, 그리고 권한보다 먼저 한다. 그래서 권한이 없어도 형식이 틀리면 400을 받는다. 위 순서는 형식이 맞는 요청의 검사 순서다. 업무 동작이 아닌 API(기준 정보·계정 등)도 같다.
 
@@ -232,8 +232,8 @@
 | `PERIOD_CLOSED` | 마감된 달의 날짜로 처리·취소 | INV-15·46 |
 | `STOCK_COUNT_LOCKED` | 실사 중인 위치·제품. `details`에 실사 번호 | INV-48 |
 | `STOCK_INSUFFICIENT` / `STOCK_NEGATIVE_ON_PAST_DATE` | 재고 부족 / 지난 날짜 이후 어느 날 음수. `details`에 재고 키·날짜 | INV-03·14 |
-| `ALLOCATION_SHORTAGE` | 처리 후 정상 재고가 배정보다 적어짐. `details`에 걸린 배정 | INV-35·36 |
-| `ALLOCATED_TO_OTHER_PROJECT` | 출고하려는 재고·장비가 다른 프로젝트에 배정됨 | INV-35 |
+| `ALLOCATION_SHORTAGE` | 처리 후 그 제품·소유의 자사 창고 정상 재고가 활성 보유 배정보다 적어짐, 또는 배정된 장비가 정상 재고에서 나감. `details`에 제품·소유·남는 수량·배정 합·걸린 배정 | INV-35·36 |
+| `ALLOCATED_TO_OTHER_PROJECT` | 창고 출고하려는 장비가 다른 프로젝트에 배정됨, 또는 그 프로젝트 배정을 소진한 뒤에도 남는 정상 재고가 다른 배정보다 적어짐 | INV-35 |
 | `EQUIPMENT_STATE_INVALID` / `EQUIPMENT_DATE_ORDER` | 장비 상태 전이 불가 / 장비 마지막 처리일보다 앞선 날짜 | INV-21·22 |
 | `SERIAL_DUPLICATE` / `SERIAL_COUNT_MISMATCH` | 이미 있는 시리얼 / 수량과 장비 수 다름 | INV-17·23 |
 | `PRODUCT_INACTIVE` / `LOCATION_INACTIVE` | 사용 중지된 제품 / 사용 중지된 위치를 도착지로 고름 | INV-70, 1.9 |
@@ -252,7 +252,7 @@
 | `REVIEW_ALREADY_DECIDED` / `REVIEW_KIND_MISMATCH` | 이미 처리된 승인·확인 요청 / 확인 요청을 승인·반려하거나 승인 요청을 확인 | INV-77 |
 | `PROJECT_STOCK_PROTECTED` / `PROJECT_STATUS_BLOCKED` / `PROJECT_HAS_DOCUMENTS` | 스탁 프로젝트 변경 / 완료·취소 조건 미충족 / 문서가 있어 삭제 불가 | INV-65·66 |
 | `TRADE_DOCUMENT_STATE_INVALID` | 상태에 맞지 않는 수정·확정·삭제·취소·잔량 마감·복사, 진행 중이 아닌 프로젝트의 문서 복구 | 11.1, INV-66 |
-| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리(·배정, 3단계)보다 작게 수량을 줄임. `details`에 줄 번호·처리된 수량 / 처리(잔량 마감 포함)·배정이 있는 문서의 취소, 처리가 있는 문서의 거래처·프로젝트 변경 | 11.2 |
+| `TRADE_LINE_REDUCE_BLOCKED` / `TRADE_DOCUMENT_HAS_PROCESSING` | 처리 + 예정 배정보다 작게 수량을 줄임. `details`에 lineNo·processedQuantity(예정 배정이 걸리면 plannedQuantity) / 처리(잔량 마감 포함)·배정이 있는 문서의 취소, 처리가 있는 문서의 거래처·프로젝트 변경 | 11.2 |
 
 ### 1.11 3단계 오류 코드 (2026-11-23)
 
@@ -260,8 +260,9 @@
 
 | 코드 | 언제 | 관련 |
 |---|---|---|
-| `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량 | INV-35, #88 |
-| `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비 | E2 |
+| `ALLOCATION_EXCEEDS_AVAILABLE` / `ALLOCATION_EXCEEDS_REMAINING` | 보유 배정이 배정 가능 수량(제품·소유마다)을 넘음 / 예정 배정이 발주 잔량을 넘음. `details`에 최신 수량(보유: productId·ownerType·ownerPartnerId·availableQuantity·requested, 예정: tradeLineId·lineNo·remainingQuantity·plannedQuantity·plannableQuantity·requested) | INV-35, #88 |
+| `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비. `details`에 equipmentId·allocationId | INV-24 |
+| `ALLOCATION_STATE_INVALID` | 활성이 아닌 배정을 바꾸기·옮기기·해제. `details.status` | INV-37 |
 | `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고 수량을 넘음 | F1, F2, G1, G2 |
 | `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
@@ -339,12 +340,12 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, documents[{id, tradeType, partner, documentNo, documentDate, status}](상세·만들기·수정만, 삭제되지 않은 문서), createdAt, updatedAt, version |
-| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, copiedFromDocument{id, documentNo, tradeType, status}(매입·선발주를 복사한 매출 문서만), attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version |
+| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, copiedFromDocument{id, documentNo, tradeType, status}(매입·선발주를 복사한 매출 문서만), attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version, releasedAllocations[{id, project, product, quantity}](잔량 마감 응답만: 마감으로 풀린 예정 배정) |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), closedReason(잔량 마감한 품목만), route(`WAREHOUSE`·`DIRECT`), note, version |
 | `PurchaseSalesComparison` | items[{product, purchaseQuantity, salesQuantity, unsoldQuantity, shortQuantity, result(`MATCH`·`QUANTITY_DIFF`·`PURCHASE_ONLY`·`SALES_ONLY`), purchaseLines[]·salesLines[]{id, lineNo, document{id, documentNo, tradeType, status}, quantity}}]. 매입 쪽은 매입·선발주, 취소·삭제된 문서는 빼고, 수량은 잔량 마감한 수량을 뺀 값. Item Code 순 |
 | `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseCode, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity, conditionQuantities{상태: 수량}, allocatedQuantity, allocatableQuantity. `groupBy=PRODUCT`면 location·warehouse·stockCondition·ownerType·ownerPartner가 null이고 allocatableQuantity = AVAILABLE 수량 − allocatedQuantity. `groupBy=LOCATION`이면 product·stockCondition·ownerType·ownerPartner가 null이고 allocatedQuantity·allocatableQuantity가 null. 묶지 않으면 conditionQuantities·allocatedQuantity·allocatableQuantity가 null |
-| `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}] |
+| `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}], releasedAllocations[{id, project, product, quantity}](상세 조회에서만: 이 처리가 자동으로 푼 배정, #88) |
 | `LedgerLine` | id, lineNo, product, location, stockCondition, ownerType, ownerPartner, quantityDelta, equipment{id, serialNo} 또는 null, pairId, tradeLineId, reversalOfEntryId, itemCodeSnapshot, productNameSnapshot, note |
 | `StockTransactionLine` | transaction{id, transactionNo, transactionType, businessDate, status}, line(`LedgerLine`), reversedByTransactionId 또는 null |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, note, warranty{status, startDate, endDate} 또는 null, version |
@@ -360,7 +361,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Bundle` | id, bundleCode, bundleName, isActive, components[{product, quantityPerSet}], note, hasHistory(상세 조회), version |
-| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine, ownerType, ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(계산), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, events[](상세 조회), version |
+| `Allocation` | id, target{type(`PROJECT`·`LOAN_REPAY`), project 또는 loanDocument}, product, sourceType(`STOCK`·`RECEIVED`·`PLANNED`), sourceTradeLine{id, lineNo, documentId, documentNo, tradeType, partner}(예정 배정과 그 전환 배정, 아니면 null), ownerType(예정 배정은 null), ownerPartner, equipment, quantity, consumedQuantity, remainingQuantity(활성이면 quantity − consumedQuantity, 아니면 0), status(`ACTIVE`·`RELEASED`·`CONSUMED`), note, createdBy, createdAt, updatedAt, events[](상세·바꾸기·옮기기·해제 응답. action(`ALLOCATE`·`CHANGE`·`RELEASE`·`CONSUME`·`CONVERT`·`MOVE_OUT`·`MOVE_IN`)·quantity(변경은 늘거나 준 수량, 처리 취소로 되돌린 소진·전환은 음수)·reason·actedBy·actedAt·relatedAllocation{id, target}(옮김·전환만: 내보냄·전환 전은 새 배정, 받음·전환 뒤는 원래 배정)), version. 목록 응답은 페이지에 summary{stockQuantity, receivedQuantity, plannedQuantity}(필터에 맞는 활성 배정의 남은 수량 합, 출처별)를 더한다. 배정 가능 조회 응답의 plannedCandidates[{tradeLine, project, remainingQuantity, plannedAllocated}]는 예정 배정할 수 있는 발주 품목(확정된 매입·선발주, 창고 경유, 잔량 있음)이다 |
 | `Delivery` | id, deliveryNo, project, salesDocument{id, documentNo}, customer, deliveryDate, place, route(`WAREHOUSE`·`DIRECT`), bundle, bundleSetQuantity, status(`DRAFT`·`POSTED`·`CANCELLED`), transactionId, note, lines[{id, lineNo, product, quantity, returnedQuantity, salesLine{id, lineNo}, purchaseLine, loanLine, equipment{id, serialNo}}], returns[](상세 조회). 창고 출고(2단계)가 먼저 쓰고, bundle·bundleSetQuantity·purchaseLine·loanLine·returns는 그 기능(3단계)에서 더한다 |
 | `LoanDocument` | id, loanNo, direction(`IN`·`OUT`), partner, project, settlementMethod(`IN_KIND`·`CONVERT`·`RETURN_ORIGINAL`), dueDate, overdueDays, status(`OPEN`·`SETTLED`·`CANCELLED`), approval{approvedBy, approvedAt}, convertedTradeDocument, lines[{id, lineNo, product, quantity, movedQuantity, settledQuantity, remainingQuantity, equipment}], settlements[]·changes[](상세 조회), note, deletedAt·deletedBy(삭제된 문서만), version |
 | `ChangeHistory` | targetType, targetId, targetLabel, field, oldValue, newValue, reason, changedBy, changedAt |

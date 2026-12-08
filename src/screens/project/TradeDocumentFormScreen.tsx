@@ -443,6 +443,15 @@ interface DuplicateDetails {
 interface ReduceDetails {
   lineNo?: number;
   processedQuantity?: number;
+  /** 예정 배정이 걸린 품목만 */
+  plannedQuantity?: number;
+}
+
+/** 예정 배정이 걸린 품목을 뺐으면(HAS_PLANNED) 서버가 칸을 "lines"로 준다. */
+function saveFieldLabel(field: string): string {
+  const match = /^lines\[(\d+)]/.exec(field);
+  if (match) return `${Number(match[1]) + 1}번 줄`;
+  return field === "lines" ? "품목" : field;
 }
 
 /** 저장 실패 안내. 문서번호가 겹치면 기존 문서로 가는 길을, 수량을 너무 줄였으면 어느 품목인지 보여 준다. */
@@ -480,11 +489,12 @@ function SaveError({ error, onReload }: { error: unknown; onReload: () => void }
     const detail = error.details as ReduceDetails;
     return (
       <Alert severity="error">
-        {error.message} ({detail.lineNo}번 품목, 처리된 수량 {detail.processedQuantity})
+        {error.message} ({detail.lineNo}번 품목, 처리된 수량 {detail.processedQuantity}
+        {detail.plannedQuantity ? `, 예정 배정 ${detail.plannedQuantity}` : ""})
       </Alert>
     );
   }
-  return <WorkError error={error} />;
+  return <WorkError error={error} fieldLabel={saveFieldLabel} />;
 }
 
 function LineFields({
