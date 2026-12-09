@@ -35,6 +35,7 @@ import {
   useDelivery,
   type Delivery,
 } from "./deliveries";
+import { CUSTOMER_RETURN_PATH, returnableOf } from "./returns";
 
 /**
  * S-62 납품 회차 상세. 회차의 경로·날짜·장소와 품목(직납은 공급사 발주 품목), 반품 기록을 본다. 창고 출고 회차는
@@ -68,6 +69,18 @@ export function DeliveryDetailScreen() {
                   <Button component={Link} to={`${TRANSACTIONS_PATH}/${d.transactionId}`}>
                     처리 보기
                   </Button>
+                )}
+                {d.status === "POSTED" && (d.lines ?? []).some((l) => returnableOf(l) > 0) && (
+                  <Can need="STOCK_OPERATE">
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${CUSTOMER_RETURN_PATH}?delivery=${d.id}`}
+                      aria-label={`납품 ${d.deliveryNo} 반품 받기`}
+                    >
+                      반품 받기
+                    </Button>
+                  </Can>
                 )}
                 {d.route === "DIRECT" && d.status === "POSTED" && (
                   <Can need="STOCK_OPERATE">

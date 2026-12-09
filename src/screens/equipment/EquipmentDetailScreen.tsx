@@ -18,6 +18,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { allocationPath, useAllocationList } from "../allocation/allocations";
 import { deliveryPath } from "../delivery/deliveries";
+import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH } from "../delivery/returns";
 import {
   DISPOSAL_PATH,
   ownerLabel,
@@ -102,6 +103,24 @@ export function EquipmentDetailScreen() {
                       to={`${DISPOSAL_PATH}?equipment=${e.id}`}
                     >
                       폐기 요청
+                    </Button>
+                  )}
+                  {e.status === "DELIVERED" && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${CUSTOMER_RETURN_PATH}?equipment=${e.id}`}
+                    >
+                      고객 반품
+                    </Button>
+                  )}
+                  {e.status === "DELIVERED" && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${EXCHANGE_PATH}?equipment=${e.id}`}
+                    >
+                      교체해 주기
                     </Button>
                   )}
                   {FIELD_REPAIRABLE.includes(e.status ?? "") && (

@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery/customer-return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["returnCustomerReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery/direct": {
         parameters: {
             query?: never;
@@ -302,6 +318,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["deliveryDirect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["returnExchange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -366,6 +398,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["receiptCorrect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery/supplier-return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["returnSupplierReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2371,6 +2419,23 @@ export interface components {
             isActive?: boolean;
             name?: string;
         };
+        CustomerReturnLine: {
+            /** Format: uuid */
+            deliveryLineId?: string;
+            /** Format: uuid */
+            equipmentId?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        CustomerReturnRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["CustomerReturnLine"][];
+            /** Format: uuid */
+            locationId: string;
+            note?: string;
+            reason: string;
+        };
         CutoverResponse: {
             /** Format: date */
             cutoverDate?: string;
@@ -2565,6 +2630,28 @@ export interface components {
             serialNo?: string;
             /** Format: int32 */
             version: number;
+        };
+        ExchangeItem: {
+            /** Format: uuid */
+            receiveLocationId: string;
+            /** Format: uuid */
+            replacementEquipmentId: string;
+            /** Format: uuid */
+            returnedEquipmentId: string;
+            warranty?: components["schemas"]["ExchangeWarranty"];
+        };
+        ExchangeRequest: {
+            /** Format: date */
+            businessDate: string;
+            items: components["schemas"]["ExchangeItem"][];
+            note?: string;
+            reason: string;
+        };
+        ExchangeWarranty: {
+            /** Format: date */
+            endDate: string;
+            /** Format: date */
+            startDate: string;
         };
         FieldRepairRequest: {
             /** Format: date */
@@ -3610,6 +3697,32 @@ export interface components {
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
         };
+        SupplierReturnLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            productId?: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            tradeLineId?: string;
+        };
+        SupplierReturnRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["SupplierReturnLine"][];
+            note?: string;
+            /** Format: uuid */
+            purchaseDocumentId?: string;
+            reason: string;
+            /** @enum {string} */
+            reasonCode: "EXCHANGE_REQUEST" | "REFUND";
+            /** Format: uuid */
+            unplannedReceiptId?: string;
+        };
         TargetRef: {
             /** Format: uuid */
             id?: string;
@@ -4478,6 +4591,32 @@ export interface operations {
             };
         };
     };
+    returnCustomerReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
     deliveryDirect: {
         parameters: {
             query?: never;
@@ -4500,6 +4639,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseDeliveryResponse"];
+                };
+            };
+        };
+    };
+    returnExchange: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };
@@ -4608,6 +4773,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCorrectionResponse"];
+                };
+            };
+        };
+    };
+    returnSupplierReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };

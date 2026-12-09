@@ -5,6 +5,7 @@ import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
 import type { PageTab } from "../common/menu";
+import { SUPPLIER_RETURN_REASONS } from "../delivery/returns";
 
 export type StockBalance = components["schemas"]["StockBalanceResponse"];
 export type StockTransaction = components["schemas"]["StockTransactionResponse"];
@@ -95,10 +96,11 @@ const ADJUSTMENT_REASONS: Record<string, string> = {
   ERROR_CORRECTION: "오류 수정",
 };
 
-/** 처리 묶음의 사유 코드: 발주 없이 입고 사유와 재고 조정 사유. */
+/** 처리 묶음의 사유 코드: 발주 없이 입고 사유, 재고 조정 사유, 공급사 반품 사유. */
 export function reasonCodeLabel(value: string | undefined): string {
   return (
     UNPLANNED_REASONS.find((r) => r.value === value)?.label ??
+    SUPPLIER_RETURN_REASONS.find((r) => r.value === value)?.label ??
     ADJUSTMENT_REASONS[value ?? ""] ??
     value ??
     ""
@@ -204,7 +206,7 @@ export function useTransactionLines(query: TransactionQuery, enabled = true) {
   });
 }
 
-export function useTransaction(id: string) {
+export function useTransaction(id: string, enabled = true) {
   return useQuery({
     queryKey: inventoryKeys.transaction(id),
     queryFn: async () =>
@@ -212,6 +214,7 @@ export function useTransaction(id: string) {
         await api.GET("/api/v1/inventory/stock-transaction/{id}", { params: { path: { id } } }),
       ),
     retry: false,
+    enabled: enabled && !!id,
   });
 }
 
