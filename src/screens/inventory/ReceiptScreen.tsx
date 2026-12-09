@@ -163,7 +163,8 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
         <PendingDocumentList
           label="입고할 문서"
           tradeType={PURCHASE_SIDE}
-          empty="잔량이 남은 확정 발주서·선발주가 없습니다."
+          route="WAREHOUSE"
+          empty="창고 경유 품목에 잔량이 남은 확정 발주서·선발주가 없습니다."
         />
       )}
     </Box>

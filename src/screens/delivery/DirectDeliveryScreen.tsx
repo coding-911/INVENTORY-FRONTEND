@@ -136,7 +136,8 @@ export function DirectDeliveryScreen() {
         <PendingDocumentList
           label="직납할 문서"
           tradeType={["SALES"]}
-          empty="잔량이 남은 확정 매출 문서가 없습니다."
+          route="DIRECT"
+          empty="직납 품목에 잔량이 남은 확정 매출 문서가 없습니다."
         />
       )}
     </Box>

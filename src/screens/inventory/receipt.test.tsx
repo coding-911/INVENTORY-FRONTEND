@@ -208,6 +208,7 @@ describe("S-41 발주 입고", () => {
     expect(sent.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]);
     expect(sent.getAll("status")).toEqual(["CONFIRMED"]);
     expect(sent.get("hasRemaining")).toBe("true");
+    expect(sent.get("route")).toBe("WAREHOUSE");
     expect(sent.get("sort")).toBe("documentDate,asc");
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     const ups = screen.getByRole("group", { name: "2번 품목" });

@@ -7,20 +7,24 @@ import {
   projectLabel,
   tradeTypeLabel,
   useTradeDocumentList,
+  type TradeRoute,
   type TradeType,
 } from "../project/projects";
 
 /**
- * 처리할 문서 목록 (S-41 입고, S-60 출고). 확정됐고 잔량이 남은 문서를 오래된 것부터 보여 준다. 문서번호로
+ * 처리할 문서 목록 (S-41 입고, S-60 출고, S-61 직납). 확정됐고 그 경로의 품목에 잔량이 남은 문서를 오래된 것부터 보여 준다. 문서번호로
  * 찾고 쪽을 넘긴다(조건은 주소에). 줄을 누르면 주소에 documentId가 붙어 그 문서의 입력칸이 열린다.
  */
 export function PendingDocumentList({
   label,
   tradeType,
+  route,
   empty,
 }: {
   label: string;
   tradeType: TradeType[];
+  /** 창고 경유 품목(입고·출고) 또는 직납 품목(직납)에 잔량이 남은 문서만. */
+  route: TradeRoute;
   empty: string;
 }) {
   const [search, setSearch] = useSearchParams();
@@ -30,6 +34,7 @@ export function PendingDocumentList({
   const list = useTradeDocumentList({
     tradeType,
     status: ["CONFIRMED"],
+    route,
     hasRemaining: true,
     documentNo: documentNoParam || undefined,
     page,

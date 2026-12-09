@@ -138,6 +138,7 @@ describe("S-10 홈 작업대", () => {
     for (const u of sent) {
       expect(u.searchParams.getAll("status")).toEqual(["CONFIRMED"]);
       expect(u.searchParams.get("hasRemaining")).toBe("true");
+      expect(u.searchParams.get("route")).toBe("WAREHOUSE");
       expect(u.searchParams.get("sort")).toBe("documentDate,asc");
     }
 
