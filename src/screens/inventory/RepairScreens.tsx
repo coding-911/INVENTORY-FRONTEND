@@ -26,7 +26,12 @@ import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
-import { serialLabel, useEquipment, type Equipment } from "../equipment/equipment";
+import {
+  serialLabel,
+  useEquipment,
+  useEquipmentList,
+  type Equipment,
+} from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
@@ -34,6 +39,8 @@ import {
   REPAIR_TABS,
   STOCK_PATH,
   TRANSACTIONS_PATH,
+  REPAIR_IN_PATH,
+  useStockList,
   useTransaction,
   type StockTransaction,
 } from "./inventory";
@@ -206,7 +213,11 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
         onSubmit={form.handleSubmit((values) => send.mutate(values))}
       >
         {send.isError && <WorkError error={send.error} />}
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+        >
           <Controller
             control={form.control}
             name="businessDate"
@@ -417,8 +428,8 @@ type InLine = InForm["lines"][number];
 const EMPTY_IN_LINE: InLine = { product: null, quantity: "1", equipment: [], newSerials: {} };
 
 /**
- * 수리 보낸 처리의 아직 취소되지 않은 들어간 줄(수리처 +)로 받을 줄을 채운다. 시리얼 장비는 장비마다
- * 줄이 있어 제품별로 모은다. 지금 수리처에 없는 장비는 서버가 막는다(EQUIPMENT_STATE_INVALID).
+ * 수리 보낸 처리의 아직 취소되지 않은 들어간 줄(수리처 +)을 받을 줄로 모은다. 시리얼 장비는 장비마다
+ * 줄이 있어 제품별로 모은다.
  */
 function sourceLines(t: StockTransaction): { repair: Location | null; lines: InLine[] } {
   const arrived = reversibleLines(t).filter((l) => (l.quantityDelta ?? 0) > 0);
@@ -451,11 +462,83 @@ function sourceLines(t: StockTransaction): { repair: Location | null; lines: InL
   };
 }
 
-function inDefaults(source: StockTransaction | undefined, e: Equipment | undefined): InForm {
+type Remaining = { repair: Location | null; lines: InLine[] };
+
+/** 수리처 한 곳의 재고·장비를 한 번에 읽는 최대 건수(목록 최대 크기). */
+const REPAIR_STOCK_SIZE = 200;
+
+/**
+ * 수리 보낸 처리 중 지금 그 수리처에 남은 것. 시리얼 장비는 아직 그 수리처에서 수리 중인 장비만, 수량
+ * 제품은 보낸 수량과 그 수리처의 수리 중 재고 중 작은 쪽이다. 서버는 수리 받기를 출처별로 세지 않으므로
+ * (같은 수리처의 재고에서 받는다) 같은 수리처로 따로 보낸 수량 제품은 구분하지 못한다. 이미 받았거나
+ * 취소된 것을 다시 채우지 않기 위한 것이고, 최종 검사는 서버가 한다.
+ */
+export function useRepairRemaining(t: StockTransaction, enabled = true) {
+  const sent = sourceLines(t);
+  const repairId = sent.repair?.id ?? "";
+  const serial = sent.lines.some((l) => l.product?.serialManaged);
+  const counted = sent.lines.some((l) => !l.product?.serialManaged);
+  const equipment = useEquipmentList(
+    { status: ["IN_REPAIR"], locationId: repairId, size: REPAIR_STOCK_SIZE },
+    enabled && !!repairId && serial,
+  );
+  const stock = useStockList(
+    {
+      locationId: repairId,
+      stockCondition: ["IN_REPAIR"],
+      ownerType: "OWN",
+      size: REPAIR_STOCK_SIZE,
+    },
+    enabled && !!repairId && counted,
+  );
+  const needs = [...(serial ? [equipment] : []), ...(counted ? [stock] : [])];
+  const failed = needs.find((q) => q.isError);
+  let data: Remaining | undefined;
+  if (!needs.some((q) => q.isPending || q.isError)) {
+    const inRepair = new Set((equipment.data?.items ?? []).map((e) => e.id));
+    const lines: InLine[] = [];
+    for (const line of sent.lines) {
+      if (line.product?.serialManaged) {
+        const left = line.equipment.filter((e) => inRepair.has(e.id));
+        if (left.length) lines.push({ ...line, equipment: left, quantity: String(left.length) });
+      } else {
+        const onHand = (stock.data?.items ?? [])
+          .filter((b) => b.product?.id === line.product?.id)
+          .reduce((sum, b) => sum + (b.quantity ?? 0), 0);
+        const left = Math.min(Number(line.quantity), onHand);
+        if (left > 0) lines.push({ ...line, quantity: String(left) });
+      }
+    }
+    data = { repair: sent.repair, lines };
+  }
+  return {
+    isPending: needs.some((q) => q.isPending),
+    isError: !!failed,
+    error: failed?.error,
+    data,
+    refetch: () => needs.forEach((q) => void q.refetch()),
+  };
+}
+
+/** S-49 수리 보낸 처리의 "수리 받기": 그 처리로 보낸 것이 수리처에 남아 있을 때만. */
+export function RepairInButton({ transaction }: { transaction: StockTransaction }) {
+  const remaining = useRepairRemaining(transaction);
+  if (!remaining.data?.lines.length) return null;
+  return (
+    <Button variant="outlined" component={Link} to={`${REPAIR_IN_PATH}?source=${transaction.id}`}>
+      수리 받기
+    </Button>
+  );
+}
+
+function inDefaults(source: Remaining | undefined, e: Equipment | undefined): InForm {
   const base = { businessDate: today(), to: null, note: "" };
   if (source) {
-    const { repair, lines } = sourceLines(source);
-    return { ...base, repairLocation: repair, lines: lines.length ? lines : [EMPTY_IN_LINE] };
+    return {
+      ...base,
+      repairLocation: source.repair,
+      lines: source.lines.length ? source.lines : [EMPTY_IN_LINE],
+    };
   }
   if (e) {
     return {
@@ -491,7 +574,30 @@ function RepairInFromSource({ id }: { id: string }) {
       notFound="없는 처리입니다."
       back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
     >
-      {(t) => <RepairInForm source={t} equipment={undefined} />}
+      {(t) => <RepairInFromRemaining source={t} />}
+    </QueryState>
+  );
+}
+
+function RepairInFromRemaining({ source }: { source: StockTransaction }) {
+  const remaining = useRepairRemaining(source);
+  const back = { to: `${TRANSACTIONS_PATH}/${source.id}`, label: "원래 처리" };
+  return (
+    <QueryState query={remaining} notFound="없는 처리입니다." back={back}>
+      {(left) =>
+        left.lines.length ? (
+          <RepairInForm source={{ transaction: source, remaining: left }} equipment={undefined} />
+        ) : (
+          <Box sx={{ maxWidth: 1200 }}>
+            <PageHeader title="수리" />
+            <PageTabs label="수리" tabs={REPAIR_TABS} />
+            <Alert severity="info" sx={{ mb: 2 }}>
+              수리 보낸 처리 <Link to={back.to}>{source.transactionNo}</Link>로 보낸 것 중 수리처에
+              남은 것이 없습니다(이미 받았거나 취소됨).
+            </Alert>
+          </Box>
+        )
+      }
     </QueryState>
   );
 }
@@ -500,7 +606,7 @@ function RepairInForm({
   source,
   equipment,
 }: {
-  source: StockTransaction | undefined;
+  source: { transaction: StockTransaction; remaining: Remaining } | undefined;
   equipment: Equipment | undefined;
 }) {
   const queryClient = useQueryClient();
@@ -508,7 +614,7 @@ function RepairInForm({
   const idempotency = useIdempotencyKey();
   const form = useForm<InForm>({
     resolver: zodResolver(inSchema),
-    defaultValues: inDefaults(source, equipment),
+    defaultValues: inDefaults(source?.remaining, equipment),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const repair = useWatch({ control: form.control, name: "repairLocation" });
@@ -522,7 +628,7 @@ function RepairInForm({
             businessDate: values.businessDate,
             repairLocationId: values.repairLocation!.id!,
             toLocationId: values.to!.id!,
-            sourceTransactionId: source?.id,
+            sourceTransactionId: source?.transaction.id,
             note: values.note.trim() || undefined,
             lines: values.lines.map((line) => {
               const serial = line.product?.serialManaged === true;
@@ -555,8 +661,11 @@ function RepairInForm({
       {source && (
         <Alert severity="info" sx={{ mb: 2 }}>
           수리 보낸 처리{" "}
-          <Link to={`${TRANSACTIONS_PATH}/${source.id}`}>{source.transactionNo}</Link>에서 받습니다.
-          이 처리가 출처로 남습니다.
+          <Link to={`${TRANSACTIONS_PATH}/${source.transaction.id}`}>
+            {source.transaction.transactionNo}
+          </Link>
+          에서 받습니다. 이 처리로 보낸 것 중 수리처에 남은 것을 채웠습니다. 이 처리가 출처로
+          남습니다.
         </Alert>
       )}
       <Stack
@@ -567,7 +676,11 @@ function RepairInForm({
         onSubmit={form.handleSubmit((values) => receive.mutate(values))}
       >
         {receive.isError && <WorkError error={receive.error} />}
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+        >
           <Controller
             control={form.control}
             name="businessDate"
@@ -633,7 +746,10 @@ function RepairInForm({
           <Button type="submit" variant="contained" disabled={receive.isPending}>
             수리 받기
           </Button>
-          <Button component={Link} to={source ? `${TRANSACTIONS_PATH}/${source.id}` : STOCK_PATH}>
+          <Button
+            component={Link}
+            to={source ? `${TRANSACTIONS_PATH}/${source.transaction.id}` : STOCK_PATH}
+          >
             취소
           </Button>
         </Stack>

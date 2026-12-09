@@ -28,7 +28,6 @@ import {
   reasonCodeLabel,
   signed,
   type StockTransaction,
-  REPAIR_IN_PATH,
   TRANSACTIONS_PATH,
   transactionStatusLabel,
   transactionTypeLabel,
@@ -37,6 +36,7 @@ import {
 import { adjustmentPath } from "./AdjustmentScreen";
 import { isClosedMonth, usePeriodClosings } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
+import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
@@ -131,17 +131,9 @@ export function TransactionDetailScreen() {
                     재고 조정
                   </Button>
                 )}
-                {canRepairIn &&
-                  t.transactionType === "REPAIR_OUT" &&
-                  reversibleLines(t).length > 0 && (
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`${REPAIR_IN_PATH}?source=${t.id}`}
-                    >
-                      수리 받기
-                    </Button>
-                  )}
+                {canRepairIn && t.transactionType === "REPAIR_OUT" && t.status === "POSTED" && (
+                  <RepairInButton transaction={t} />
+                )}
                 {!closed && canReverse && reversibleLines(t).length > 0 && (
                   <Button
                     variant="outlined"
@@ -171,6 +163,11 @@ export function TransactionDetailScreen() {
             <DetailItem label="처리한 사람">
               {t.createdBy?.name} ({formatDateTime(t.createdAt)})
             </DetailItem>
+            {t.approvedBy && (
+              <DetailItem label="승인한 사람">
+                {t.approvedBy.name} ({formatDateTime(t.approvedAt)})
+              </DetailItem>
+            )}
             {t.counterpartyPartner && (
               <DetailItem label="거래처">{t.counterpartyPartner.partnerName}</DetailItem>
             )}

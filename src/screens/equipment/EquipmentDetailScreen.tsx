@@ -138,6 +138,16 @@ export function EquipmentDetailScreen() {
                 </Link>
               </DetailItem>
             )}
+            {e.replacesEquipmentId && (
+              <DetailItem label="교체 전 장비">
+                <Link to={`${EQUIPMENT_PATH}/${e.replacesEquipmentId}`}>원래 장비 보기</Link>
+              </DetailItem>
+            )}
+            {e.replacedByEquipmentId && (
+              <DetailItem label="교체한 장비">
+                <Link to={`${EQUIPMENT_PATH}/${e.replacedByEquipmentId}`}>새 장비 보기</Link>
+              </DetailItem>
+            )}
             <DetailItem label="마지막 처리일">{e.lastEventDate}</DetailItem>
             {e.note && (
               <DetailItem label="메모" wide>
@@ -149,14 +159,14 @@ export function EquipmentDetailScreen() {
           </DetailList>
           {fieldRepair.key > 0 && (
             <FieldRepairDialog
-              key={fieldRepair.key}
+              key={`field-repair-${fieldRepair.key}`}
               open={fieldRepair.open}
               equipment={e}
               onClose={() => setFieldRepair((f) => ({ ...f, open: false }))}
             />
           )}
           <EquipmentEditDialog
-            key={e.version}
+            key={`edit-${e.version}`}
             open={editing}
             equipment={e}
             onClose={() => setEditing(false)}

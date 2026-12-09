@@ -119,6 +119,9 @@ let me: Record<string, unknown> = ME;
 let equipment: Record<string, unknown> = EQUIPMENT;
 let transaction: Record<string, unknown> = REPAIR_OUT;
 let posts: { path: string; body: unknown; key: string | null }[] = [];
+let inRepair: unknown[] = [EQUIPMENT];
+let repairStock: unknown[] = [];
+let urls: URL[] = [];
 
 const record = (path: string, response: unknown) =>
   http.post(`*${path}`, async ({ request }) => {
@@ -140,7 +143,14 @@ const server = setupServer(
     const types = new URL(request.url).searchParams.getAll("locationType");
     return page(types.includes("REPAIR") ? [RMA] : [A01]);
   }),
-  http.get("*/api/v1/equipment", () => page([EQUIPMENT])),
+  http.get("*/api/v1/equipment", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page(inRepair);
+  }),
+  http.get("*/api/v1/inventory/stock", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page(repairStock);
+  }),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),
   http.get("*/api/v1/allocation", () => page([])),
   http.get("*/api/v1/inventory/stock-transaction/:id", () => ok(transaction)),
@@ -163,6 +173,9 @@ afterEach(() => {
   equipment = EQUIPMENT;
   transaction = REPAIR_OUT;
   posts = [];
+  inRepair = [EQUIPMENT];
+  repairStock = [];
+  urls = [];
 });
 afterAll(() => server.close());
 
@@ -279,6 +292,72 @@ describe("S-66 수리 보내기·받기", () => {
   });
 });
 
+describe("S-66 수리 받기 채우기(수리처에 남은 것만)", () => {
+  it("이미 받았거나 취소된 장비는 채우지 않고, 남은 것이 없으면 S-49에 수리 받기가 없다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    inRepair = [];
+    open(`/stock/repair-in?source=${TX}`);
+    expect(await screen.findByText(/수리처에 남은 것이 없습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "수리 받기" })).not.toBeInTheDocument();
+    const search = urls.find((u) => u.pathname === "/api/v1/equipment")!;
+    expect(search.searchParams.getAll("status")).toEqual(["IN_REPAIR"]);
+    expect(search.searchParams.get("locationId")).toBe(RMA.id);
+  });
+
+  it("S-49는 수리처에 남은 것이 있을 때만 수리 받기를 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    inRepair = [];
+    open(`/stock/transactions/${TX}`);
+    expect(await screen.findByText("수리 출고")).toBeInTheDocument();
+    await waitFor(() => expect(urls.some((u) => u.pathname === "/api/v1/equipment")).toBe(true));
+    expect(screen.queryByRole("link", { name: "수리 받기" })).not.toBeInTheDocument();
+  });
+
+  it("수량 제품은 보낸 수량과 수리처의 수리 중 재고 중 작은 쪽으로 채운다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const cableLine = {
+      ...REPAIR_OUT.lines[1],
+      product: { id: CABLE.id },
+      itemCodeSnapshot: CABLE.itemCode,
+      productNameSnapshot: CABLE.productName,
+      equipment: undefined,
+    };
+    transaction = {
+      ...REPAIR_OUT,
+      lines: [
+        { ...cableLine, id: "l1", location: A01, stockCondition: "DEFECTIVE", quantityDelta: -5 },
+        { ...cableLine, id: "l2", quantityDelta: 5 },
+      ],
+    };
+    repairStock = [
+      { product: { id: CABLE.id }, location: RMA, stockCondition: "IN_REPAIR", quantity: 2 },
+    ];
+    open(`/stock/repair-in?source=${TX}`);
+    const form = await screen.findByRole("form", { name: "수리 받기" });
+    expect(within(form).getByLabelText("수량")).toHaveValue(2);
+    const search = urls.find((u) => u.pathname === "/api/v1/inventory/stock")!;
+    expect(search.searchParams.getAll("stockCondition")).toEqual(["IN_REPAIR"]);
+    expect(search.searchParams.get("locationId")).toBe(RMA.id);
+    expect(search.searchParams.get("ownerType")).toBe("OWN");
+  });
+});
+
+describe("S-49 승인한 사람", () => {
+  it("승인으로 확정된 묶음은 승인한 사람을 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    transaction = {
+      ...DRAFT,
+      status: "POSTED",
+      approvedBy: { id: APPROVERS[1]!.id, name: "박승인" },
+      approvedAt: "2026-12-01T05:00:00Z",
+    };
+    open(`/stock/transactions/${TX}`);
+    const info = await screen.findByLabelText("처리 정보");
+    expect(within(info).getByText("승인한 사람")).toBeInTheDocument();
+    expect(within(info).getByText(/^박승인 \(/)).toBeInTheDocument();
+  });
+});
+
 describe("S-68 폐기 요청", () => {
   it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
     open("/stock/disposal");
@@ -331,6 +410,20 @@ describe("S-46 상태별 처리와 현장 수리", () => {
       `/stock/disposal?equipment=${EQUIPMENT.id}`,
     );
     expect(screen.queryByRole("button", { name: "현장 수리 기록" })).not.toBeInTheDocument();
+  });
+
+  it("교체된 장비와 새 장비를 서로 잇는다", async () => {
+    equipment = {
+      ...EQUIPMENT,
+      status: "REPLACED",
+      currentLocation: undefined,
+      replacedByEquipmentId: "0195f0b2-0000-7000-8000-00000000e002",
+    };
+    open(`/equipment/${EQUIPMENT.id}`);
+    expect(await screen.findByRole("link", { name: "새 장비 보기" })).toHaveAttribute(
+      "href",
+      "/equipment/0195f0b2-0000-7000-8000-00000000e002",
+    );
   });
 
   it("권한이 없으면 처리 버튼이 없다", async () => {
