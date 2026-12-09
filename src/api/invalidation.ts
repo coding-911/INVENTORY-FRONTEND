@@ -109,6 +109,27 @@ export function afterProductDelete(queryClient: QueryClient, id: string) {
   return queryClient.invalidateQueries({ queryKey: productKeys.lists });
 }
 
+export const bundleKeys = {
+  all: ["bundle"] as const,
+  lists: ["bundle", "list"] as const,
+  list: (params: object) => ["bundle", "list", params] as const,
+  detail: (id: string) => ["bundle", "detail", id] as const,
+};
+
+/** 구성 묶음 만들기·수정: 묶음 목록과 그 묶음 상세. */
+export function afterBundleChange(queryClient: QueryClient, id?: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: bundleKeys.lists }),
+    id ? queryClient.invalidateQueries({ queryKey: bundleKeys.detail(id) }) : undefined,
+  ]);
+}
+
+/** 구성 묶음 삭제: 묶음 목록. 지운 묶음의 상세는 버린다. */
+export function afterBundleDelete(queryClient: QueryClient, id: string) {
+  queryClient.removeQueries({ queryKey: bundleKeys.detail(id) });
+  return queryClient.invalidateQueries({ queryKey: bundleKeys.lists });
+}
+
 export const warehouseKeys = {
   all: ["warehouse"] as const,
   list: (params: object) => ["warehouse", "list", params] as const,
@@ -237,11 +258,15 @@ export function afterReceipt(queryClient: QueryClient, documentId: string) {
   ]);
 }
 
-/** 창고 출고: 발주 입고와 같은 것(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세)에 더해 납품 현황(회차가 생긴다). */
-export function afterIssue(queryClient: QueryClient, documentId: string) {
+/**
+ * 창고 출고: 발주 입고와 같은 것(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세)에 더해 납품
+ * 현황(회차가 생긴다). 구성 묶음 납품이면 그 묶음의 이력(hasHistory)도 바뀐다.
+ */
+export function afterIssue(queryClient: QueryClient, documentId: string, bundleId?: string) {
   return Promise.all([
     afterReceipt(queryClient, documentId),
     queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
+    bundleId ? afterBundleChange(queryClient, bundleId) : undefined,
   ]);
 }
 

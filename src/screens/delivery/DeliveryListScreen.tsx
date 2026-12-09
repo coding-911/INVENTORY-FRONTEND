@@ -17,6 +17,7 @@ import {
   TableRow,
   TextField,
   Typography,
+  Stack,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
@@ -38,6 +39,7 @@ import {
   deliveryItemsLabel,
   deliveryPath,
   deliveryQuantity,
+  deliveryBundleLabel,
   deliveryRouteLabel,
   deliveryStatusLabel,
   deliveryStatusTone,
@@ -173,7 +175,10 @@ export function DeliveryListScreen() {
             <TableCell>
               <Link to={deliveryPath(d.id!)}>{d.deliveryNo}</Link>
             </TableCell>
-            <TableCell>{deliveryRouteLabel(d.route)}</TableCell>
+            <TableCell>
+              {deliveryRouteLabel(d.route)}
+              {d.bundle && ` · 묶음 ${deliveryBundleLabel(d)}`}
+            </TableCell>
             <TableCell>
               <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
             </TableCell>
@@ -189,10 +194,13 @@ export function DeliveryListScreen() {
             <TableCell>{deliveryItemsLabel(d.lines)}</TableCell>
             <TableCell>{deliveryQuantity(d.lines)}</TableCell>
             <TableCell>
-              <StatusChip
-                label={deliveryStatusLabel(d.status)}
-                tone={deliveryStatusTone(d.status)}
-              />
+              <Stack direction="row" spacing={0.5}>
+                <StatusChip
+                  label={deliveryStatusLabel(d.status)}
+                  tone={deliveryStatusTone(d.status)}
+                />
+                {d.componentShortage && <StatusChip label="구성품 부족" tone="warning" />}
+              </Stack>
             </TableCell>
           </ListRow>
         ))}

@@ -20,7 +20,12 @@ import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
 import { CURRENCIES_PATH } from "./screens/cost/currencies";
 import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
-import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "./screens/delivery/deliveries";
+import {
+  BUNDLE_ISSUE_PATH,
+  DELIVERIES_PATH,
+  DIRECT_DELIVERY_PATH,
+} from "./screens/delivery/deliveries";
+import { BundleIssueScreen } from "./screens/delivery/BundleIssueScreen";
 import { DeliveryDetailScreen } from "./screens/delivery/DeliveryDetailScreen";
 import { DeliveryListScreen } from "./screens/delivery/DeliveryListScreen";
 import { DirectDeliveryScreen } from "./screens/delivery/DirectDeliveryScreen";
@@ -77,6 +82,10 @@ import {
 } from "./screens/project/TradeDocumentFormScreen";
 import { TradeDocumentListScreen } from "./screens/project/TradeDocumentListScreen";
 import { CategoryScreen } from "./screens/product/CategoryScreen";
+import { BundleCreateScreen } from "./screens/product/BundleCreateScreen";
+import { BundleDetailScreen } from "./screens/product/BundleDetailScreen";
+import { BundleListScreen } from "./screens/product/BundleListScreen";
+import { BUNDLE_NEW_PATH, BUNDLES_PATH } from "./screens/product/bundles";
 import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
 import { ProductDetailScreen } from "./screens/product/ProductDetailScreen";
 import { ProductListScreen } from "./screens/product/ProductListScreen";
@@ -112,6 +121,17 @@ export const routes: RouteObject[] = [
         ),
       },
       { id: "S-22", path: `${PRODUCTS_PATH}/:id`, element: <ProductDetailScreen /> },
+      { id: "S-23", path: BUNDLES_PATH, element: <BundleListScreen /> },
+      {
+        id: "S-24-new",
+        path: BUNDLE_NEW_PATH,
+        element: (
+          <Can need="MASTER_MANAGE" otherwise={noPermission}>
+            <BundleCreateScreen />
+          </Can>
+        ),
+      },
+      { id: "S-24", path: `${BUNDLES_PATH}/:id`, element: <BundleDetailScreen /> },
       { id: "S-25", path: WAREHOUSES_PATH, element: <WarehouseScreen /> },
       { id: "S-26", path: PARTNERS_PATH, element: <PartnerListScreen /> },
       {
@@ -205,6 +225,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <IssueScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-63",
+        path: BUNDLE_ISSUE_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <BundleIssueScreen />
           </Can>
         ),
       },

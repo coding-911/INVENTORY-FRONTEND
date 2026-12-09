@@ -900,6 +900,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bundleList"];
+        put?: never;
+        post: operations["bundleCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product/bundle/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bundleGet"];
+        put?: never;
+        post?: never;
+        delete: operations["bundleDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["bundleUpdate"];
+        trace?: never;
+    };
     "/api/v1/product/category": {
         parameters: {
             query?: never;
@@ -1612,6 +1644,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseBundleResponse: {
+            code?: string;
+            data?: components["schemas"]["BundleResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseCategoryResponse: {
             code?: string;
             data?: components["schemas"]["CategoryResponse"];
@@ -1775,6 +1815,14 @@ export interface components {
         ApiResponseNotificationReadResponse: {
             code?: string;
             data?: components["schemas"]["NotificationReadResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseBundleResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseBundleResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -2055,6 +2103,49 @@ export interface components {
             /** Format: int64 */
             stockQuantity?: number;
         };
+        BundleComponentRequest: {
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantityPerSet: number;
+        };
+        BundleCreateRequest: {
+            bundleCode: string;
+            bundleName: string;
+            components: components["schemas"]["BundleComponentRequest"][];
+            note?: string;
+        };
+        BundleDeleteRequest: {
+            /** Format: int32 */
+            version: number;
+        };
+        BundleRef: {
+            bundleCode?: string;
+            bundleName?: string;
+            /** Format: uuid */
+            id?: string;
+        };
+        BundleResponse: {
+            bundleCode?: string;
+            bundleName?: string;
+            components?: components["schemas"]["Component"][];
+            hasHistory?: boolean;
+            /** Format: uuid */
+            id?: string;
+            isActive?: boolean;
+            note?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        BundleUpdateRequest: {
+            bundleCode?: string;
+            bundleName?: string;
+            components?: components["schemas"]["BundleComponentRequest"][];
+            isActive?: boolean;
+            note?: string;
+            /** Format: int32 */
+            version: number;
+        };
         Category: {
             code?: string;
             /** Format: uuid */
@@ -2128,6 +2219,11 @@ export interface components {
             lineNo?: number;
             /** Format: int32 */
             quantity?: number;
+        };
+        Component: {
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantityPerSet?: number;
         };
         ContactCreateRequest: {
             department?: string;
@@ -2241,7 +2337,11 @@ export interface components {
             totalCount?: number;
         };
         DeliveryResponse: {
+            bundle?: components["schemas"]["BundleRef"];
+            /** Format: int32 */
+            bundleSetQuantity?: number;
             cancelReason?: string;
+            componentShortage?: boolean;
             customer?: components["schemas"]["PartnerRef"];
             /** Format: date */
             deliveryDate?: string;
@@ -2423,7 +2523,14 @@ export interface components {
             /** Format: int64 */
             resolvedCount?: number;
         };
+        IssueBundle: {
+            /** Format: uuid */
+            bundleId: string;
+            /** Format: int32 */
+            setQuantity: number;
+        };
         IssueCorrectionRequest: {
+            bundle?: components["schemas"]["IssueBundle"];
             /** Format: date */
             businessDate: string;
             lines: components["schemas"]["IssueLine"][];
@@ -2453,6 +2560,7 @@ export interface components {
             tradeLineId: string;
         };
         IssueRequest: {
+            bundle?: components["schemas"]["IssueBundle"];
             /** Format: date */
             businessDate: string;
             lines: components["schemas"]["IssueLine"][];
@@ -2668,6 +2776,15 @@ export interface components {
         OpeningSerial: {
             note?: string;
             serialNo?: string;
+        };
+        PageResponseBundleResponse: {
+            items?: components["schemas"]["BundleResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PageResponseEquipmentResponse: {
             items?: components["schemas"]["EquipmentResponse"][];
@@ -5430,6 +5547,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseProductResponse"];
+                };
+            };
+        };
+    };
+    bundleList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                productId?: string;
+                isActive?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseBundleResponse"];
+                };
+            };
+        };
+    };
+    bundleCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBundleResponse"];
+                };
+            };
+        };
+    };
+    bundleGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBundleResponse"];
+                };
+            };
+        };
+    };
+    bundleDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    bundleUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBundleResponse"];
                 };
             };
         };

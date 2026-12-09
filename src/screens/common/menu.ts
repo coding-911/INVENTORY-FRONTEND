@@ -4,7 +4,7 @@ import { INTEGRITY_PATH } from "../admin/integrity";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { CURRENCIES_PATH } from "../cost/currencies";
-import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
+import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { CLOSING_PATH } from "../inventory/closing";
 import {
@@ -20,6 +20,7 @@ import {
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { PARTNERS_PATH } from "../partner/partners";
 import { CATEGORIES_PATH } from "../product/categories";
+import { BUNDLES_PATH } from "../product/bundles";
 import { PRODUCTS_PATH } from "../product/products";
 import {
   DELETED_DOCUMENTS_PATH,
@@ -73,6 +74,7 @@ export const MASTER_HUB: Hub = {
   tabs: [
     { label: "제품", to: PRODUCTS_PATH },
     { label: "품목군", to: CATEGORIES_PATH, need: "MASTER_MANAGE" },
+    { label: "구성 묶음", to: BUNDLES_PATH },
     { label: "거래처", to: PARTNERS_PATH },
     { label: "창고·위치", to: WAREHOUSES_PATH },
   ],
@@ -125,7 +127,7 @@ export const SHORTCUTS: Shortcut[] = [
     key: "issue",
     label: "출고",
     to: ISSUE_PATH,
-    paths: [DIRECT_DELIVERY_PATH],
+    paths: [BUNDLE_ISSUE_PATH, DIRECT_DELIVERY_PATH],
     need: "STOCK_OPERATE",
     byDefault: "STOCK_OPERATE",
   },

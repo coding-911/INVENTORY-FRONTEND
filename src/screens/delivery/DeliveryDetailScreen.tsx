@@ -14,6 +14,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { bundleLabel, bundlePath } from "../product/bundles";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterDirectDelivery, deliveryKeys } from "../../api/invalidation";
@@ -53,10 +54,13 @@ export function DeliveryDetailScreen() {
             back={back}
             title={`납품 ${d.deliveryNo ?? ""}`}
             status={
-              <StatusChip
-                label={deliveryStatusLabel(d.status)}
-                tone={deliveryStatusTone(d.status)}
-              />
+              <>
+                <StatusChip
+                  label={deliveryStatusLabel(d.status)}
+                  tone={deliveryStatusTone(d.status)}
+                />
+                {d.componentShortage && <StatusChip label="구성품 부족" tone="warning" />}
+              </>
             }
             actions={
               <>
@@ -88,6 +92,13 @@ export function DeliveryDetailScreen() {
           <DetailList label="납품 정보">
             <DetailItem label="경로">{deliveryRouteLabel(d.route)}</DetailItem>
             <DetailItem label="납품일">{d.deliveryDate}</DetailItem>
+            {d.bundle && (
+              <DetailItem label="구성 묶음">
+                <Link to={bundlePath(d.bundle.id!)}>{bundleLabel(d.bundle)}</Link> ·{" "}
+                {d.bundleSetQuantity}세트
+                {d.componentShortage && " · 구성품을 덜 보냈습니다(덜 보낸 수량은 잔량으로 남음)"}
+              </DetailItem>
+            )}
             <DetailItem label="프로젝트">
               <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
             </DetailItem>

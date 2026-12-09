@@ -15,14 +15,16 @@ export type DeliveryListQuery = NonNullable<operations["deliveryList"]["paramete
 export type DeliveryRoute = NonNullable<Delivery["route"]>;
 export type DeliveryStatus = NonNullable<Delivery["status"]>;
 
-/** S-62 납품 현황(/{id}는 회차 상세), S-61 현장 직납. */
+/** S-62 납품 현황(/{id}는 회차 상세), S-61 현장 직납, S-63 구성 묶음 납품. */
 export const DELIVERIES_PATH = "/deliveries";
 export const DIRECT_DELIVERY_PATH = "/stock/direct-delivery";
+export const BUNDLE_ISSUE_PATH = "/stock/bundle-issue";
 export const deliveryPath = (id: string) => `${DELIVERIES_PATH}/${id}`;
 
-/** 출고 화면의 탭: 창고 출고 S-60 | 현장 직납 S-61. */
+/** 출고 화면의 탭: 창고 출고 S-60 | 구성 묶음 S-63 | 현장 직납 S-61. */
 export const ISSUE_TABS: PageTab[] = [
   { label: "창고 출고", to: ISSUE_PATH },
+  { label: "구성 묶음", to: BUNDLE_ISSUE_PATH },
   { label: "현장 직납", to: DIRECT_DELIVERY_PATH },
 ];
 
@@ -42,6 +44,11 @@ function labelOf<T extends string>(list: { value: T; label: string }[], value?: 
 }
 
 export const deliveryRouteLabel = (v?: string) => labelOf(DELIVERY_ROUTES, v);
+
+/** 구성 묶음 납품이면 "GXE3 ×2"처럼 묶음 코드와 세트 수(S-63). */
+export function deliveryBundleLabel(d: Delivery): string | undefined {
+  return d.bundle ? `${d.bundle.bundleCode} ×${d.bundleSetQuantity ?? ""}` : undefined;
+}
 export const deliveryStatusLabel = (v?: string) =>
   v === "DRAFT" ? "작성 중" : labelOf(DELIVERY_STATUSES, v);
 export const deliveryStatusTone = (v?: string): Tone =>

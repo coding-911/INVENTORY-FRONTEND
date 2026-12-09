@@ -12,7 +12,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
@@ -23,6 +23,7 @@ import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../commo
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
+import { bundleLabel, useBundle, type Bundle } from "../product/bundles";
 import {
   projectLabel,
   TRADE_DOCUMENTS_PATH,
@@ -44,7 +45,13 @@ import { PendingDocumentList } from "./PendingDocumentList";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { ISSUE_TABS, useDeliveryList } from "../delivery/deliveries";
 
-type IssueResult = components["schemas"]["IssueResponse"];
+export type IssueResult = components["schemas"]["IssueResponse"];
+
+/** 구성 묶음 납품(S-63): 고른 묶음과 세트 수. */
+export interface BundleIssue {
+  bundle: Bundle;
+  setQuantity: number;
+}
 
 /** 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다). 정정은 원래 출고를
  * 취소한 수량만큼 잔량이 돌아온 것으로 본다. */
@@ -67,6 +74,8 @@ const lineSchema = z
     equipment: z.custom<Equipment[]>(),
     /** 정정하는 출고의 원래 장비(고르기 목록에 항상 보인다). */
     original: z.custom<Equipment[]>(),
+    /** 구성 묶음 납품이면 이 제품을 보낼 수 있는 최대 수(세트당 수량 × 세트 수, 같은 제품 품목 합계). */
+    expected: z.number().nullable(),
   })
   .superRefine((line, ctx) => {
     // 시리얼 제품은 고른 장비 수가 수량이다.
@@ -101,6 +110,19 @@ function isIssued(line: IssueFormLine): boolean {
   return line.serialManaged ? line.equipment.length > 0 : line.quantity.trim() !== "";
 }
 
+function issuedQuantity(line: IssueFormLine): number {
+  return line.serialManaged ? line.equipment.length : Number(line.quantity) || 0;
+}
+
+/** 제품마다 이번에 보내는 수량 합계(구성 묶음은 같은 제품 품목이 여럿이어도 합쳐 센다). */
+function sentByProduct(lines: IssueFormLine[]): Map<string, number> {
+  const sent = new Map<string, number>();
+  lines.forEach((line) =>
+    sent.set(line.productId, (sent.get(line.productId) ?? 0) + issuedQuantity(line)),
+  );
+  return sent;
+}
+
 const issueSchema = z
   .object({
     businessDate: z.string().min(1, "납품일을 넣어 주세요"),
@@ -112,6 +134,22 @@ const issueSchema = z
   .refine((v) => v.lines.some(isIssued), {
     path: ["lines"],
     message: "내보낼 품목의 수량(시리얼 제품은 장비)을 하나 이상 넣어 주세요",
+  })
+  .superRefine((v, ctx) => {
+    // 구성 묶음: 제품마다 세트당 수량 × 세트 수까지(서버 EXCEEDS_SET). 그 제품의 첫 품목에 알린다.
+    const sent = sentByProduct(v.lines);
+    const reported = new Set<string>();
+    v.lines.forEach((line, i) => {
+      if (line.expected === null || reported.has(line.productId)) return;
+      reported.add(line.productId);
+      if ((sent.get(line.productId) ?? 0) > line.expected) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["lines", i, line.serialManaged ? "equipment" : "quantity"],
+          message: `세트 수량(${line.expected})보다 많습니다`,
+        });
+      }
+    });
   });
 type IssueForm = z.infer<typeof issueSchema>;
 
@@ -166,7 +204,7 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   );
 }
 
-function IssueDone({ result, onNext }: { result: IssueResult; onNext: () => void }) {
+export function IssueDone({ result, onNext }: { result: IssueResult; onNext: () => void }) {
   const delivery = result.delivery;
   return (
     <Stack spacing={2}>
@@ -189,13 +227,19 @@ function IssueDone({ result, onNext }: { result: IssueResult; onNext: () => void
   );
 }
 
-function IssueForDocument({
+/**
+ * 한 문서의 출고 입력. 구성 묶음 납품이면 그 묶음의 구성품 품목만 보인다. 정정은 원래 출고가 구성 묶음 납품이었으면 같은 묶음·세트
+ * 수로 다시 낸다(묶음 정보가 빠지지 않게).
+ */
+export function IssueForDocument({
   documentId,
   correcting,
+  bundle: chosenBundle,
   onDone,
 }: {
   documentId: string;
   correcting?: StockTransaction;
+  bundle?: BundleIssue;
   onDone: (result: IssueResult) => void;
 }) {
   const document = useTradeDocument(documentId);
@@ -203,9 +247,20 @@ function IssueForDocument({
     () => (correcting ? tradeLinePrefill(correcting) : new Map<string, TradeLinePrefill>()),
     [correcting],
   );
-  const lines = (document.data?.lines ?? []).filter((line) => issuable(line, prefill));
   // 정정은 원래 출고의 납품 장소를 채운다(처리 묶음으로 회차를 찾는다).
   const original = useDeliveryList({ transactionId: correcting?.id, size: 1 }, !!correcting?.id);
+  const originalDelivery = original.data?.items?.[0];
+  const originalBundleId = correcting ? (originalDelivery?.bundle?.id ?? "") : "";
+  const originalBundle = useBundle(originalBundleId, !!originalBundleId);
+  const bundle: BundleIssue | undefined =
+    chosenBundle ??
+    (originalBundle.data
+      ? { bundle: originalBundle.data, setQuantity: originalDelivery?.bundleSetQuantity ?? 1 }
+      : undefined);
+  const components = new Set(bundle?.bundle.components?.map((c) => c.product?.id));
+  const lines = (document.data?.lines ?? []).filter(
+    (line) => issuable(line, prefill) && (!bundle || components.has(line.product?.id)),
+  );
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
     queries: [...new Set(lines.map((line) => line.product?.id ?? ""))].map((id) => ({
@@ -218,16 +273,27 @@ function IssueForDocument({
   if (
     document.isPending ||
     products.some((p) => p.isPending) ||
-    (!!correcting && original.isPending)
+    (!!correcting && original.isPending) ||
+    (!!originalBundleId && originalBundle.isPending)
   )
     return <CircularProgress />;
   if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
+  if (originalBundle.isError)
+    return <Alert severity="error">{errorMessage(originalBundle.error)}</Alert>;
   const failed = products.find((p) => p.isError);
   if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
 
   const doc = document.data;
   const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
   const open = doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED");
+  if (bundle && doc.tradeType === "SALES" && open && lines.length === 0) {
+    return (
+      <Alert severity="info">
+        {title}에는 {bundleLabel(bundle.bundle)}의 구성품 중 출고할 품목이 없습니다. 창고 경유 품목
+        중 잔량이 남은 구성품만 세트로 출고합니다.
+      </Alert>
+    );
+  }
   if (doc.tradeType !== "SALES" || !open || lines.length === 0) {
     return (
       <Alert severity="info">
@@ -246,7 +312,8 @@ function IssueForDocument({
       onDone={onDone}
       correcting={correcting}
       prefill={prefill}
-      place={original.data?.items?.[0]?.place ?? ""}
+      place={originalDelivery?.place ?? ""}
+      bundle={bundle}
     />
   );
 }
@@ -260,6 +327,7 @@ function IssueEntry({
   correcting,
   prefill,
   place,
+  bundle,
 }: {
   document: TradeDocument;
   title: string;
@@ -269,6 +337,7 @@ function IssueEntry({
   correcting?: StockTransaction;
   prefill: Map<string, TradeLinePrefill>;
   place: string;
+  bundle?: BundleIssue;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -281,7 +350,7 @@ function IssueEntry({
       place,
       referenceNo: correcting?.referenceNo ?? "",
       note: correcting?.note ?? "",
-      lines: lines.map((line) => {
+      lines: bundlePrefill(lines, prefill, serialManaged, bundle).map(({ line, quantity }) => {
         const before = prefill.get(line.id ?? "");
         const serial = serialManaged(line.product?.id);
         return {
@@ -292,10 +361,11 @@ function IssueEntry({
           ordered: line.quantity ?? 0,
           remaining: (line.remainingQuantity ?? 0) + (before?.quantity ?? 0),
           serialManaged: serial,
-          quantity: before && !serial ? String(before.quantity) : "",
+          quantity: before && !serial ? String(before.quantity) : quantity,
           location: before?.location ?? null,
           equipment: before?.equipment ?? [],
           original: before?.equipment ?? [],
+          expected: expectedOf(bundle, line.product?.id),
         };
       }),
     },
@@ -312,6 +382,9 @@ function IssueEntry({
         place: values.place.trim() || undefined,
         referenceNo: values.referenceNo.trim() || undefined,
         note: values.note.trim() || undefined,
+        bundle: bundle
+          ? { bundleId: bundle.bundle.id!, setQuantity: bundle.setQuantity }
+          : undefined,
         lines: values.lines.filter(isIssued).map((line) => ({
           tradeLineId: line.tradeLineId,
           locationId: line.location!.id!,
@@ -338,7 +411,7 @@ function IssueEntry({
         void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
         return;
       }
-      await afterIssue(queryClient, document.id!);
+      await afterIssue(queryClient, document.id!, bundle?.bundle.id);
       onDone(result!);
     },
     onError: idempotency.afterError,
@@ -364,6 +437,7 @@ function IssueEntry({
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
+      {bundle && <BundleSummary bundle={bundle} form={form} />}
       {issue.isError && <IssueError error={issue.error} />}
       {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
@@ -425,6 +499,64 @@ function IssueEntry({
         </Button>
       </Box>
     </Stack>
+  );
+}
+
+function expectedOf(bundle: BundleIssue | undefined, productId: string | undefined): number | null {
+  const component = bundle?.bundle.components?.find((c) => c.product?.id === productId);
+  return component ? (component.quantityPerSet ?? 0) * bundle!.setQuantity : null;
+}
+
+/**
+ * 구성 묶음 납품이면 수량 제품의 수량을 세트당 수량 × 세트 수로 채운다. 같은 제품 품목이 여럿이면 앞 품목의 잔량부터 채운다. 시리얼
+ * 제품은 장비를 골라야 해 비워 둔다. 정정은 원래 수량을 그대로 둔다.
+ */
+function bundlePrefill(
+  lines: TradeLine[],
+  prefill: Map<string, TradeLinePrefill>,
+  serialManaged: (productId: string | undefined) => boolean,
+  bundle: BundleIssue | undefined,
+): { line: TradeLine; quantity: string }[] {
+  const left = new Map<string, number>();
+  return lines.map((line) => {
+    const productId = line.product?.id ?? "";
+    const expected = expectedOf(bundle, productId);
+    if (expected === null || prefill.size > 0 || serialManaged(productId))
+      return { line, quantity: "" };
+    const want = left.get(productId) ?? expected;
+    const quantity = Math.min(want, line.remainingQuantity ?? 0);
+    left.set(productId, want - quantity);
+    return { line, quantity: quantity > 0 ? String(quantity) : "" };
+  });
+}
+
+/**
+ * 구성품마다 보낼 수(세트당 수량 × 세트 수)와 지금 넣은 수. 덜 보내면 "구성품 부족" 납품이 되고 덜 보낸 수량은 매출 잔량으로 남는다
+ * (#90). 문서에 출고할 품목이 없는 구성품도 부족으로 센다.
+ */
+function BundleSummary({ bundle, form }: { bundle: BundleIssue; form: UseFormReturn<IssueForm> }) {
+  const lines = useWatch({ control: form.control, name: "lines" });
+  const sent = sentByProduct(lines);
+  const rows = (bundle.bundle.components ?? []).map((c) => {
+    const expected = (c.quantityPerSet ?? 0) * bundle.setQuantity;
+    return { product: productLabel(c.product), expected, sent: sent.get(c.product?.id ?? "") ?? 0 };
+  });
+  const short = rows.filter((r) => r.sent < r.expected);
+  return (
+    <Alert severity={short.length ? "warning" : "success"}>
+      {bundleLabel(bundle.bundle)} {bundle.setQuantity}세트:{" "}
+      {short.length
+        ? '구성품이 모자라 "구성품 부족" 납품으로 남습니다. 덜 보낸 수량은 매출 잔량으로 남습니다.'
+        : "구성품을 모두 보냅니다."}
+      <Box component="ul" sx={{ m: 0, pl: 2 }}>
+        {rows.map((r) => (
+          <li key={r.product}>
+            {r.product}: {r.sent} / {r.expected}
+            {r.sent < r.expected && ` (${r.expected - r.sent} 부족)`}
+          </li>
+        ))}
+      </Box>
+    </Alert>
   );
 }
 
@@ -527,5 +659,16 @@ function IssueError({ error }: { error: unknown }) {
       </Alert>
     );
   }
-  return <WorkError error={error} />;
+  return <WorkError error={error} fieldLabel={issueFieldLabel} />;
+}
+
+const BUNDLE_FIELDS: Record<string, string> = {
+  "bundle.bundleId": "구성 묶음",
+  "bundle.setQuantity": "세트 수",
+};
+
+/** 묶음 칸에 이름을 붙인다. 줄은 공통 안내처럼 "3번 줄"로 보인다. */
+function issueFieldLabel(field: string): string {
+  const match = /^lines\[(\d+)]/.exec(field);
+  return BUNDLE_FIELDS[field] ?? (match ? `${Number(match[1]) + 1}번 줄` : field);
 }
