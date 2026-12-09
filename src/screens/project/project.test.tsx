@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -534,6 +534,42 @@ describe("S-33 거래 문서 등록·수정", () => {
       "href",
       `/trade-documents/${L2}`,
     );
+  });
+
+  it("고치는 중에 문서를 다시 받아 와도 연 때의 version을 보내고, 충돌하면 최신 내용으로 되돌린다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/trade-document/:id", () =>
+      sent.length === 1
+        ? fail(409, "VERSION_CONFLICT", "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요")
+        : ok(currentDocument),
+    );
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}/edit`);
+    const form = await screen.findByRole("form", { name: "거래 문서 수정" });
+    await ui.type(within(form).getByLabelText("메모"), "급함");
+    // 다른 사람이 먼저 고쳤고, 창으로 돌아와 문서를 다시 받아 온다.
+    currentDocument = document({ version: 6, note: "다른 사람 메모" });
+    let fetched = 0;
+    server.use(
+      http.get("*/api/v1/project/trade-document/:id", () => {
+        fetched += 1;
+        return ok(currentDocument);
+      }),
+    );
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(fetched).toBe(1));
+    focusManager.setFocused(undefined);
+
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(within(form).getByLabelText("메모")).toHaveValue("다른 사람 메모"));
+    await ui.type(within(form).getByLabelText("메모"), " 확인");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]!.body).toEqual({ version: 5, note: "급함" });
+    expect(sent[1]!.body).toEqual({ version: 6, note: "다른 사람 메모 확인" });
   });
 });
 

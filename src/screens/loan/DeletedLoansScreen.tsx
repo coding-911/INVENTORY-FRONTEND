@@ -78,7 +78,10 @@ export function DeletedLoansScreen() {
               <TableRow key={loan.id} hover>
                 <TableCell>{formatDateTime(loan.deletedAt)}</TableCell>
                 <TableCell>{loan.deletedBy?.name ?? ""}</TableCell>
-                <TableCell>{directionLabel(loan.direction)}</TableCell>
+                <TableCell>
+                  {directionLabel(loan.direction)}
+                  {loan.preCutover ? " (기준일 전)" : ""}
+                </TableCell>
                 <TableCell>
                   <Link to={`${LOANS_PATH}/${loan.id}`}>{loan.loanNo}</Link>
                 </TableCell>
