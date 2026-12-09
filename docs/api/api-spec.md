@@ -240,7 +240,7 @@
 | `RECEIPT_EXCEEDS_REMAINING` | 발주 잔량보다 많이 연결. `details`에 잔량과 초과분 처리 방법 3가지 | INV-26, 8.2 |
 | `TRADE_LINE_MISMATCH` / `TRADE_LINE_CLOSED` | 문서 품목과 제품·구분이 다름 / 마감된 품목·완료·취소 문서 | INV-27·28 |
 | `LOAN_NO_PERMANENT_DELIVERY` | ③ 원물 반환 차입 장비를 납품 | INV-40 |
-| `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 장비, 출고 일부 취소. `details.reason`: `ALREADY_REVERSED`(`lineIds`), `REVERSAL_LINE`, `LATER_TRANSACTIONS`(`transactions`: id·transactionNo·transactionType), `WHOLE_TRANSACTION_ONLY`. 직납 회차 취소: `NOT_DIRECT`(창고 출고 회차), `ALREADY_REVERSED`, `RETURNED`(반품 받은 줄 있음), `EQUIPMENT_CHANGED`(`equipmentIds`: 납품 완료가 아닌 장비) | INV-10·11·12 |
+| `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 장비, 출고 일부 취소. `details.reason`: `NOT_POSTED`(승인 대기·반려 묶음), `ALREADY_REVERSED`(`lineIds`), `REVERSAL_LINE`, `LATER_TRANSACTIONS`(`transactions`: id·transactionNo·transactionType), `WHOLE_TRANSACTION_ONLY`. 직납 회차 취소: `NOT_DIRECT`(창고 출고 회차), `ALREADY_REVERSED`, `RETURNED`(반품 받은 줄 있음), `EQUIPMENT_CHANGED`(`equipmentIds`: 납품 완료가 아닌 장비) | INV-10·11·12 |
 | `OPENING_NOT_ALLOWED` | 기준일을 정하지 않음, 기준일과 다른 날짜, 첫 마감 뒤, 대차 문서 없는 타사·대여처 재고 | INV-58·60 |
 | `CUTOVER_LOCKED` | 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없음 | INV-58 |
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
@@ -264,7 +264,6 @@
 | `EQUIPMENT_ALREADY_ALLOCATED` | 다른 활성 배정이 있는 장비. `details`에 equipmentId·allocationId | INV-24 |
 | `ALLOCATION_STATE_INVALID` | 활성이 아닌 배정을 바꾸기·옮기기·해제. `details.status` | INV-37 |
 | `DELIVERY_EXCEEDS_REMAINING` / `RETURN_EXCEEDS_DELIVERED` | 창고 출고·직납이 매출·발주 잔량을 넘음. `details`에 줄 번호·잔량·요청 수량 / 반품이 납품·입고 수량을 넘음 | F1, F2, G1, G2 |
-| `REPAIR_EXCEEDS_SENT` / `DISPOSAL_NOT_ALLOWED` | 보낸 것보다 많이 수리 받음 / 불량·자사 창고가 아닌 재고 폐기 | G3, G6 |
 | `LOAN_STATE_INVALID` / `LOAN_EXCEEDS_REMAINING` | 승인 전 대여 출고, 정산 뒤 변경, 방향·방식에 맞지 않는 처리 / 대차 품목의 남은 수량을 넘음 | INV-39, #89 |
 | `BUNDLE_COMPONENT_DUPLICATE` | 한 묶음에 같은 구성품 두 줄 | A4 |
 | `BUNDLE_CODE_DUPLICATE` / `BUNDLE_HAS_HISTORY` | 이미 있는 묶음 코드(삭제된 것 포함) / 납품에 쓴 묶음 삭제(사용 중지로 대신) | A4 |
@@ -346,7 +345,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `PurchaseSalesComparison` | items[{product, purchaseQuantity, salesQuantity, unsoldQuantity, shortQuantity, result(`MATCH`·`QUANTITY_DIFF`·`PURCHASE_ONLY`·`SALES_ONLY`), purchaseLines[]·salesLines[]{id, lineNo, document{id, documentNo, tradeType, status}, quantity}}]. 매입 쪽은 매입·선발주, 취소·삭제된 문서는 빼고, 수량은 잔량 마감한 수량을 뺀 값. Item Code 순 |
 | `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |
 | `StockBalance` | product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, warehouse{id, warehouseCode, warehouseName} 또는 null, stockCondition(`AVAILABLE`·`INSPECTION`·`DEFECTIVE`·`IN_REPAIR`), ownerType(`OWN`·`THIRD_PARTY`), ownerPartner{id, partnerName} 또는 null, quantity, conditionQuantities{상태: 수량}, allocatedQuantity, allocatableQuantity. `groupBy=PRODUCT`면 location·warehouse·stockCondition·ownerType·ownerPartner가 null이고 allocatableQuantity = AVAILABLE 수량 − allocatedQuantity. `groupBy=LOCATION`이면 product·stockCondition·ownerType·ownerPartner가 null이고 allocatedQuantity·allocatableQuantity가 null. 묶지 않으면 conditionQuantities·allocatedQuantity·allocatableQuantity가 null |
-| `StockTransaction` | id, transactionNo, transactionType, businessDate, status, reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}], releasedAllocations[{id, project, product, quantity}](상세 조회에서만: 이 처리가 자동으로 푼 배정, #88) |
+| `StockTransaction` | id, transactionNo, transactionType, businessDate, status(`POSTED`·`DRAFT` 승인 대기·`REJECTED` 반려. 승인 대기·반려 묶음의 lines는 요청 줄이고 짝·취소 값이 없다), reasonCode, reason, referenceNo, counterpartyPartner, source{type, id}, relatedTransactionId, approvedBy, approvedAt, note, createdBy{id, name}, createdAt, lines[`LedgerLine`] (상세 조회에서만), reversedBy[{transactionId, lineNo}], releasedAllocations[{id, project, product, quantity}](상세 조회에서만: 이 처리가 자동으로 푼 배정, #88) |
 | `LedgerLine` | id, lineNo, product, location, stockCondition, ownerType, ownerPartner, quantityDelta, equipment{id, serialNo} 또는 null, pairId, tradeLineId, reversalOfEntryId, itemCodeSnapshot, productNameSnapshot, note |
 | `StockTransactionLine` | transaction{id, transactionNo, transactionType, businessDate, status}, line(`LedgerLine`), reversedByTransactionId 또는 null |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, note, warranty{status, startDate, endDate} 또는 null, version |

@@ -1500,6 +1500,43 @@
         "tags" : [ "equipment-controller" ]
       }
     },
+    "/api/v1/equipment/{id}/field-repair" : {
+      "post" : {
+        "operationId" : "equipmentFieldRepair",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FieldRepairRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEquipmentEventResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "equipment-controller" ]
+      }
+    },
     "/api/v1/inventory/adjustment" : {
       "post" : {
         "operationId" : "adjustmentAdjust",
@@ -1579,6 +1616,43 @@
           }
         },
         "tags" : [ "cutover-controller" ]
+      }
+    },
+    "/api/v1/inventory/disposal" : {
+      "post" : {
+        "operationId" : "disposalRequest",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DisposalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDisposalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "disposal-controller" ]
       }
     },
     "/api/v1/inventory/inspection-result" : {
@@ -1839,6 +1913,80 @@
           }
         },
         "tags" : [ "period-closing-controller" ]
+      }
+    },
+    "/api/v1/inventory/repair-in" : {
+      "post" : {
+        "operationId" : "repairRepairIn",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RepairInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "repair-controller" ]
+      }
+    },
+    "/api/v1/inventory/repair-out" : {
+      "post" : {
+        "operationId" : "repairRepairOut",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RepairOutRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "repair-controller" ]
       }
     },
     "/api/v1/inventory/stock" : {
@@ -6102,6 +6250,54 @@
           }
         }
       },
+      "ApiResponseDisposalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DisposalResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseEquipmentEventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/EquipmentEventResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseEquipmentResponse" : {
         "type" : "object",
         "properties" : {
@@ -8144,6 +8340,68 @@
           }
         }
       },
+      "DisposalLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "locationId", "productId", "quantity" ]
+      },
+      "DisposalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DisposalLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "reviewerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "lines", "reason" ]
+      },
+      "DisposalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "reviewRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          }
+        }
+      },
       "EquipmentEventResponse" : {
         "type" : "object",
         "properties" : {
@@ -8304,6 +8562,20 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "FieldRepairRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "note" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "note" ]
       },
       "InspectionCorrectionRequest" : {
         "type" : "object",
@@ -10374,6 +10646,129 @@
           }
         }
       },
+      "RepairInLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipment" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReturnedEquipment"
+            }
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "productId", "quantity" ]
+      },
+      "RepairInRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RepairInLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "repairLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceTransactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "repairLocationId", "toLocationId" ]
+      },
+      "RepairOutLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerPartnerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ownerType" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        },
+        "required" : [ "fromLocationId", "productId", "quantity", "stockCondition" ]
+      },
+      "RepairOutRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RepairOutLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "repairLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "repairLocationId" ]
+      },
       "Return" : {
         "type" : "object",
         "properties" : {
@@ -10397,6 +10792,21 @@
             "format" : "uuid"
           }
         }
+      },
+      "ReturnedEquipment" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "newSerialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "equipmentId" ]
       },
       "ReversalRequest" : {
         "type" : "object",

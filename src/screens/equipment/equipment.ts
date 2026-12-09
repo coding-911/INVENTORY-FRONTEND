@@ -24,6 +24,7 @@ const EVENT_LABELS: Record<string, string> = {
   PRE_CUTOVER_DELIVERY: "기준일 전 납품 등록",
   DIRECT_DELIVERY: "현장 직납",
   DIRECT_DELIVERY_CANCELLED: "직납 취소",
+  FIELD_REPAIR: "현장 수리",
 };
 
 export function eventLabel(eventType: string | undefined): string {

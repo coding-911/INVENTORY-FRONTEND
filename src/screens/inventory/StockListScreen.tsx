@@ -25,12 +25,14 @@ import { PRODUCTS_PATH } from "../product/products";
 import { useWarehouseOptions } from "../warehouse/warehouses";
 import {
   conditionLabel,
+  DISPOSAL_PATH,
   INSPECTION_PATH,
   ISSUE_PATH,
   ownerLabel,
   RECEIPT_PATH,
   STOCK_CONDITIONS,
   toStockQuery,
+  REPAIR_OUT_PATH,
   TRANSFER_PATH,
   useStockList,
   type StockBalance,
@@ -284,6 +286,12 @@ function StockActions() {
       </Button>
       <Button variant="outlined" component={Link} to={INSPECTION_PATH}>
         검수
+      </Button>
+      <Button variant="outlined" component={Link} to={REPAIR_OUT_PATH}>
+        수리
+      </Button>
+      <Button variant="outlined" component={Link} to={DISPOSAL_PATH}>
+        폐기 요청
       </Button>
     </>
   );

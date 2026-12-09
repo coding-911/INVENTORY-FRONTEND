@@ -325,6 +325,23 @@ export function afterEquipmentChange(queryClient: QueryClient, id: string) {
   ]);
 }
 
+/**
+ * 폐기 요청: 처리 이력(승인 대기 묶음이 생긴다), 승인·확인 대기함(승인 요청), 알림(승인자로 나를 고르면).
+ * 재고·장비는 승인해야 바뀐다.
+ */
+export function afterDisposalRequest(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.transactions }),
+    queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+  ]);
+}
+
+/** 현장 수리 기록: 그 장비 상세(이력). 재고·장비 상태·마지막 처리일은 그대로다. */
+export function afterFieldRepair(queryClient: QueryClient, id: string) {
+  return queryClient.invalidateQueries({ queryKey: equipmentKeys.detail(id) });
+}
+
 /** 기준일 전 납품 장비 등록: 장비 목록. 원장 없이 들어가므로 재고는 그대로다. 기준일이 잠긴다. */
 export function afterPreCutoverDelivery(queryClient: QueryClient) {
   return Promise.all([
@@ -428,7 +445,7 @@ export const notificationKeys = {
 /**
  * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자·실사 담당자에게 알림이 생긴다. 자기
  * 요청일 수 있다). 실사 차이를 승인하면 실사 조정이 기록되므로 실사와 재고·처리 이력·장비도, 반려하면 실사가
- * 진행 중으로 돌아가므로 실사도.
+ * 진행 중으로 돌아가므로 실사도. 폐기는 승인하면 재고·장비가, 반려해도 승인 대기 묶음의 상태가 바뀐다.
  */
 export function afterReviewDecision(queryClient: QueryClient, id: string, requestType?: string) {
   return Promise.all([
@@ -441,6 +458,8 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
           afterStockMove(queryClient),
         ])
       : undefined,
+    // 폐기 승인은 재고·장비를 바꾸고, 반려도 승인 대기 묶음의 상태를 바꾼다.
+    requestType === "DISPOSAL" ? afterStockMove(queryClient) : undefined,
   ]);
 }
 
