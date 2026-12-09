@@ -238,6 +238,13 @@ function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void
           반품을 받은 출고는 취소할 수 없습니다. 그 반품 처리를 먼저 취소해 주세요.
         </Alert>
       );
+    case "SUPPLIER_RETURNED":
+      return (
+        <Alert severity="error">
+          이 입고에서 공급사에 반품한 수량이 있어 취소할 수 없습니다. 공급사 반품을 먼저 취소해
+          주세요.
+        </Alert>
+      );
     case "TRADE_LINE_REMAINING":
       return (
         <Alert severity="error">

@@ -275,6 +275,12 @@ describe("S-64 고객 반품 받기", () => {
     expect(await screen.findByText("반품 받을 품목을 골라 주세요")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
 
+    await ui.type(within(table).getByLabelText("1번 품목 반품 수량"), "4");
+    await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
+    expect(await screen.findByText("1번 품목은 3개까지 반품 받을 수 있습니다")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    await ui.clear(within(table).getByLabelText("1번 품목 반품 수량"));
     await ui.type(within(table).getByLabelText("1번 품목 반품 수량"), "3");
     await ui.click(within(table).getByLabelText("2번 품목 SN-001 반품"));
     await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
@@ -304,6 +310,14 @@ describe("S-64 고객 반품 받기", () => {
       "SN-001",
     );
     expect(within(line).getByText(/P-1/)).toBeInTheDocument();
+
+    // 다음 줄은 먼저 고른 장비의 프로젝트로 좁힌다.
+    urls = [];
+    await ui.click(within(form).getByRole("button", { name: "장비 추가" }));
+    await waitFor(() =>
+      expect(urls.some((u) => u.searchParams.get("projectId") === PROJECT.id)).toBe(true),
+    );
+    await ui.click(within(form).getByRole("button", { name: "2번 줄 빼기" }));
 
     failWith = {
       code: "RETURN_EXCEEDS_DELIVERED",
@@ -475,5 +489,22 @@ describe("S-49 반품·교체 처리 취소", () => {
     expect(
       await within(dialog).findByText(/그 반품 처리를 먼저 취소해 주세요/),
     ).toBeInTheDocument();
+  });
+
+  it("공급사에 반품한 입고 취소는 공급사 반품을 먼저 취소하라고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    transaction = { ...UNPLANNED, id: TX, businessDate: today() };
+    failWith = {
+      code: "REVERSAL_NOT_ALLOWED",
+      message: "취소할 수 없는 처리입니다",
+      details: { reason: "SUPPLIER_RETURNED" },
+    };
+    open(`/stock/transactions/${TX}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "처리 취소" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText(/공급사 반품을 먼저 취소해 주세요/)).toBeInTheDocument();
   });
 });

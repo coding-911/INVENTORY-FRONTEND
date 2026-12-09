@@ -233,6 +233,8 @@ function ExchangeItemFields({
       .map((i) => pick(i)?.id)
       .filter((id): id is string => !!id);
   const errors = form.formState.errors.items?.[index];
+  /** 한 번에 한 프로젝트라 다른 건에서 먼저 고른 회수 장비의 프로젝트로 좁힌다. */
+  const projectId = all.find((it, i) => i !== index && it.returned)?.returned?.project?.id;
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 교체`}>
@@ -249,7 +251,7 @@ function ExchangeItemFields({
               <Box>
                 <EquipmentSearchPicker
                   label="회수 장비 (시리얼)"
-                  query={{ status: ["DELIVERED"] }}
+                  query={{ status: ["DELIVERED"], projectId }}
                   value={field.value}
                   onChange={(next) => {
                     field.onChange(next);

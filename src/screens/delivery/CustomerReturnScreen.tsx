@@ -172,6 +172,13 @@ function CustomerReturnForm({
       });
       return;
     }
+    const over = lines.find((l) => Number(values.quantities[l.id!] || 0) > returnableOf(l));
+    if (over) {
+      form.setError("root", {
+        message: `${over.lineNo}번 품목은 ${returnableOf(over)}개까지 반품 받을 수 있습니다`,
+      });
+      return;
+    }
     receive.mutate(values);
   }
 
@@ -342,6 +349,9 @@ function EquipmentRows({ form }: { form: UseFormReturn<Form> }) {
   const rows = useFieldArray({ control: form.control, name: "equipment" });
   const values = useWatch({ control: form.control, name: "equipment" });
   const chosen = values.map((r) => r.value?.id).filter((id): id is string => !!id);
+  /** 한 번에 한 프로젝트라 다른 줄에서 먼저 고른 장비의 프로젝트로 좁힌다(프로젝트 없는 기준일 이전 장비면 좁히지 않는다). */
+  const projectOf = (index: number) =>
+    values.find((r, i) => i !== index && r.value)?.value?.project?.id;
   return (
     <Stack spacing={2}>
       {rows.fields.map((item, index) => (
@@ -364,7 +374,7 @@ function EquipmentRows({ form }: { form: UseFormReturn<Form> }) {
                 <Box>
                   <EquipmentSearchPicker
                     label="반품 장비 (시리얼)"
-                    query={{ status: ["DELIVERED"] }}
+                    query={{ status: ["DELIVERED"], projectId: projectOf(index) }}
                     value={field.value}
                     onChange={field.onChange}
                     exclude={chosen.filter((id) => id !== field.value?.id)}
