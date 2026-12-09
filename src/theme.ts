@@ -33,6 +33,8 @@ export const theme = createTheme(
         },
       },
       MuiChip: { defaultProps: { size: "small" } },
+      // 간격을 margin 대신 gap으로 둔다. margin이면 가로로 접힌 둘째 줄 첫 항목이 들여 써진다.
+      MuiStack: { defaultProps: { useFlexGap: true } },
     },
   },
   koKR,

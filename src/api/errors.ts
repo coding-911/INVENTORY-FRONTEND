@@ -57,6 +57,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // STOCK_COUNT_LOCKED는 details.countNos(막은 실사 번호)가 있으면 뒤에 붙인다(withDetails).
   STOCK_COUNT_LOCKED: "실사 중인 위치·제품입니다",
   STOCK_COUNT_STATE_INVALID: "실사 단계에 맞지 않는 요청입니다. 다시 불러와 주세요",
+  // 재고 둘은 details의 제품·위치·수량(어느 재고가 얼마나 모자란지)을 뒤에 붙인다(withDetails).
   STOCK_INSUFFICIENT: "재고가 부족합니다",
   STOCK_NEGATIVE_ON_PAST_DATE: "지난 날짜 재고가 음수가 됩니다",
   EQUIPMENT_STATE_INVALID: "장비 상태가 맞지 않아 처리할 수 없습니다",
@@ -162,7 +163,7 @@ const PERIOD_REASONS: Record<string, string> = {
 
 /**
  * 오류마다 하나뿐인 추가 정보를 문구에 붙인다. 실사 잠금·마감은 어느 실사가 막는지(INV-48·49), 마감 순서는
- * 먼저 마감할 달, 점검은 열린 결과 수, 마감 상태는 사유.
+ * 먼저 마감할 달, 점검은 열린 결과 수, 마감 상태는 사유, 재고 부족은 어느 재고(여러 줄 처리에서 줄을 찾게).
  */
 function withDetails(code: string | undefined, message: string, details: unknown): string {
   const d = (details ?? {}) as Record<string, unknown>;
@@ -187,6 +188,17 @@ function withDetails(code: string | undefined, message: string, details: unknown
       return typeof d.plannableQuantity === "number"
         ? `${message} (지금 예정 배정 가능 ${d.plannableQuantity})`
         : message;
+    case "STOCK_INSUFFICIENT":
+    case "STOCK_NEGATIVE_ON_PAST_DATE": {
+      const where = [d.itemCode, d.productName, "·", d.locationCode]
+        .filter((v) => typeof v === "string")
+        .join(" ");
+      if (!where || typeof d.quantity !== "number" || typeof d.requested !== "number") {
+        return message;
+      }
+      const day = typeof d.date === "string" ? `${d.date} ` : "지금 ";
+      return `${message} (${where}: ${day}${d.quantity}, 필요 ${d.requested})`;
+    }
     case "PERIOD_STATE_INVALID": {
       const reason = PERIOD_REASONS[String(d.reason)];
       return reason ? `${message}: ${reason}` : message;

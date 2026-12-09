@@ -370,6 +370,32 @@ describe("S-43 위치 옮기기", () => {
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]!.key).not.toBe(posts[0]!.key);
   });
+
+  it("재고 부족은 어느 재고가 얼마나 모자란지 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/inventory/transfer", () =>
+      fail(400, "STOCK_INSUFFICIENT", "서버 문구", {
+        details: {
+          itemCode: "PC-01",
+          productName: "전원 케이블",
+          locationCode: "A-01",
+          locationName: "선반",
+          quantity: 2,
+          requested: 3,
+        },
+      }),
+    );
+    open("/stock/transfer");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    await pick(ui, line, "출발 위치", /^A-01/);
+    await pick(ui, line, "도착 위치", /^B-01/);
+    await ui.click(screen.getByRole("button", { name: "옮기기" }));
+    expect(
+      await screen.findByText("재고가 부족합니다 (PC-01 전원 케이블 · A-01: 지금 2, 필요 3)"),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("S-84 초기 재고 넣기", () => {

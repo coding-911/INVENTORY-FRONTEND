@@ -80,7 +80,9 @@
   "data": {
     "invariant": "INV-03",
     "errors": [ { "field": "lines[0].quantity", "code": "TOO_LARGE", "message": "재고보다 많습니다" } ],
-    "details": { "location": "본사 지하 4층", "available": 2, "requested": 3 },
+    "details": { "productId": "…", "locationId": "…", "stockCondition": "AVAILABLE", "ownerType": "OWN", "ownerPartnerId": null,
+                 "itemCode": "UPS-10K", "productName": "UPS 10kVA", "locationCode": "B4-01", "locationName": "본사 지하 4층",
+                 "quantity": 2, "requested": 3 },
     "traceId": "8f2c…"
   } }
 ```
@@ -231,7 +233,7 @@
 | `BUSINESS_DATE_FUTURE` / `BUSINESS_DATE_TOO_OLD` | 미래 날짜 / `RECORD_CORRECT` 없이 7일보다 지난 날짜(`STOCK_ADJUST` 동작은 제외) | INV-15·16 |
 | `PERIOD_CLOSED` | 마감된 달의 날짜로 처리·취소 | INV-15·46 |
 | `STOCK_COUNT_LOCKED` | 실사 중인 위치·제품. `details`에 실사 번호 | INV-48 |
-| `STOCK_INSUFFICIENT` / `STOCK_NEGATIVE_ON_PAST_DATE` | 재고 부족 / 지난 날짜 이후 어느 날 음수. `details`에 재고 키·날짜 | INV-03·14 |
+| `STOCK_INSUFFICIENT` / `STOCK_NEGATIVE_ON_PAST_DATE` | 재고 부족 / 지난 날짜 이후 어느 날 음수. `details`에 재고 키, 제품·위치 이름(`itemCode`·`productName`·`locationCode`·`locationName`, 여러 줄 처리에서 어느 재고인지 알리게), 지금(또는 그날) 수량 `quantity`·필요 수량 `requested`, 지난 날짜면 `date` | INV-03·14 |
 | `ALLOCATION_SHORTAGE` | 처리 후 그 제품·소유의 자사 창고 정상 재고가 활성 보유 배정보다 적어짐, 또는 배정된 장비가 정상 재고에서 나감. `details`에 제품·소유·남는 수량·배정 합·걸린 배정 | INV-35·36 |
 | `ALLOCATED_TO_OTHER_PROJECT` | 창고 출고하려는 장비가 다른 프로젝트에 배정됨, 또는 그 프로젝트 배정을 소진한 뒤에도 남는 정상 재고가 다른 배정보다 적어짐 | INV-35 |
 | `EQUIPMENT_STATE_INVALID` / `EQUIPMENT_DATE_ORDER` | 장비 상태 전이 불가 / 장비 마지막 처리일보다 앞선 날짜 | INV-21·22 |
