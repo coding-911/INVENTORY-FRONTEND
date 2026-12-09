@@ -77,6 +77,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
     "처리된 것이 있는 문서는 취소하거나 거래처·프로젝트를 바꿀 수 없습니다",
   RECEIPT_EXCEEDS_REMAINING: "발주 잔량보다 많이 입고할 수 없습니다",
   DELIVERY_EXCEEDS_REMAINING: "매출 잔량보다 많이 납품할 수 없습니다",
+  // RETURN_EXCEEDS_DELIVERED는 details.returnable(지금 반품할 수 있는 수량)을 뒤에 붙인다(withDetails).
+  RETURN_EXCEEDS_DELIVERED: "납품·입고한 수량보다 많이 반품할 수 없습니다",
   TRADE_LINE_MISMATCH: "문서 품목과 맞지 않습니다",
   TRADE_LINE_CLOSED: "마감된 품목이나 완료·취소된 문서에는 처리를 연결할 수 없습니다",
   // TRADE_LINE_DUPLICATE_PRODUCT는 details.lineNo(겹치는 대상 품목)를 뒤에 붙인다(withDetails).
@@ -174,6 +176,10 @@ function withDetails(code: string | undefined, message: string, details: unknown
         return `${message} (${d.countNos.join(", ")})`;
       }
       return message;
+    case "RETURN_EXCEEDS_DELIVERED":
+      return typeof d.returnable === "number" && typeof d.requested === "number"
+        ? `${message} (반품할 수 있는 수량 ${d.returnable}, 요청 ${d.requested})`
+        : message;
     case "TRADE_LINE_DUPLICATE_PRODUCT":
       return typeof d.lineNo === "number" ? `${message} (${d.lineNo}번 품목)` : message;
     case "PERIOD_ORDER":

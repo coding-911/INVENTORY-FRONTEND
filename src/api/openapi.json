@@ -1012,6 +1012,43 @@
         "tags" : [ "delivery-controller" ]
       }
     },
+    "/api/v1/delivery/customer-return" : {
+      "post" : {
+        "operationId" : "returnCustomerReturn",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "return-controller" ]
+      }
+    },
     "/api/v1/delivery/direct" : {
       "post" : {
         "operationId" : "deliveryDirect",
@@ -1047,6 +1084,43 @@
           }
         },
         "tags" : [ "delivery-controller" ]
+      }
+    },
+    "/api/v1/delivery/exchange" : {
+      "post" : {
+        "operationId" : "returnExchange",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExchangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "return-controller" ]
       }
     },
     "/api/v1/delivery/issue" : {
@@ -1211,6 +1285,43 @@
           }
         },
         "tags" : [ "receipt-controller" ]
+      }
+    },
+    "/api/v1/delivery/supplier-return" : {
+      "post" : {
+        "operationId" : "returnSupplierReturn",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierReturnRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "return-controller" ]
       }
     },
     "/api/v1/delivery/{id}" : {
@@ -8050,6 +8161,52 @@
           }
         }
       },
+      "CustomerReturnLine" : {
+        "type" : "object",
+        "properties" : {
+          "deliveryLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "equipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        }
+      },
+      "CustomerReturnRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerReturnLine"
+            },
+            "minItems" : 1
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "lines", "locationId", "reason" ]
+      },
       "CutoverResponse" : {
         "type" : "object",
         "properties" : {
@@ -8562,6 +8719,65 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "ExchangeItem" : {
+        "type" : "object",
+        "properties" : {
+          "receiveLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "replacementEquipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "returnedEquipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warranty" : {
+            "$ref" : "#/components/schemas/ExchangeWarranty"
+          }
+        },
+        "required" : [ "receiveLocationId", "replacementEquipmentId", "returnedEquipmentId" ]
+      },
+      "ExchangeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ExchangeItem"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "businessDate", "items", "reason" ]
+      },
+      "ExchangeWarranty" : {
+        "type" : "object",
+        "properties" : {
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "endDate", "startDate" ]
       },
       "FieldRepairRequest" : {
         "type" : "object",
@@ -11427,6 +11643,76 @@
             "enum" : [ "OPENING", "RECEIPT", "UNPLANNED_RECEIPT", "ISSUE", "TRANSFER", "ADJUSTMENT", "CUSTOMER_RETURN", "INSPECTION_RESULT", "SUPPLIER_RETURN", "REPAIR_OUT", "REPAIR_IN", "EXCHANGE", "DISPOSAL", "LOAN_IN_RECEIPT", "LOAN_IN_REPAY", "LOAN_IN_RETURN", "TEMP_INSTALL", "LOAN_OUT_ISSUE", "LOAN_OUT_RETURN", "LOAN_OUT_SETTLE", "OWNERSHIP_TRANSFER", "REVERSAL" ]
           }
         }
+      },
+      "SupplierReturnLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "locationId", "quantity" ]
+      },
+      "SupplierReturnRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierReturnLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "purchaseDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "EXCHANGE_REQUEST", "REFUND" ]
+          },
+          "unplannedReceiptId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "reason", "reasonCode" ]
       },
       "TargetRef" : {
         "type" : "object",

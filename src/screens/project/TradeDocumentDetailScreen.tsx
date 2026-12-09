@@ -13,6 +13,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
@@ -86,6 +87,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     !deleted &&
     document.status === "CONFIRMED" &&
     lines.some((line) => line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) > 0);
+  const supplierReturn =
+    !deleted &&
+    (document.status === "CONFIRMED" || document.status === "COMPLETED") &&
+    document.tradeType !== "SALES" &&
+    lines.some((line) => line.route !== "DIRECT" && (line.fulfilledQuantity ?? 0) > 0);
   const directWork =
     !deleted &&
     document.status === "CONFIRMED" &&
@@ -127,6 +133,18 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     입고
                   </Button>
                 )}
+              </Can>
+            )}
+            {supplierReturn && (
+              <Can need="STOCK_OPERATE">
+                <Button
+                  variant="outlined"
+                  component={Link}
+                  to={`${SUPPLIER_RETURN_PATH}?purchase=${document.id}`}
+                  aria-label={`${title} 공급사 반품`}
+                >
+                  공급사 반품
+                </Button>
               </Can>
             )}
             {directWork && (

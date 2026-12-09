@@ -36,6 +36,18 @@ export function reversibleLines(t: StockTransaction): LedgerLine[] {
   return (t.lines ?? []).filter((l) => !reversed.has(l.lineNo));
 }
 
+/** 묶음 전체만 취소하는 처리 유형과 그 안내(줄을 고르지 않는다). */
+const WHOLE_ONLY: Record<string, string> = {
+  ISSUE:
+    "출고는 묶음 전체만 취소합니다. 납품도 함께 취소되고 장비는 원래 위치로 돌아갑니다. 일부만 바꾸려면 정정을 쓰세요.",
+  CUSTOMER_RETURN:
+    "고객 반품은 묶음 전체만 취소합니다. 반품 수량과 매출 처리 수량이 되돌아가고 장비는 다시 납품 완료가 됩니다.",
+  EXCHANGE:
+    "교체는 묶음 전체만 취소합니다. 회수 장비는 다시 납품 완료, 대체 장비는 원래 위치로 돌아가고 교체 연결과 이어받은 보증이 지워집니다.",
+  SUPPLIER_RETURN:
+    "공급사 반품은 묶음 전체만 취소합니다. 발주 처리 수량(교환 요청) 또는 품목 수량(환불)이 되돌아가고 장비는 원래 위치로 돌아갑니다.",
+};
+
 /**
  * 처리 취소 (S-49, STOCK_OPERATE. 초기 재고는 STOCK_ADJUST도). 원래 줄을 지우지 않고 반대 수량 줄을
  * 원래 처리 날짜로 만든다. 짝 줄(옮기기·검수 판정)은 하나만 골라도 함께 취소된다. 출고는 묶음 전체만
@@ -55,7 +67,7 @@ export function ReversalDialog({
   const idempotency = useIdempotencyKey();
   const canCorrect = useCan("RECORD_CORRECT");
   const lines = reversibleLines(transaction);
-  const whole = transaction.transactionType === "ISSUE";
+  const whole = WHOLE_ONLY[transaction.transactionType ?? ""];
   const opening = transaction.transactionType === "OPENING";
   const [selected, setSelected] = useState(() => new Set(lines.map((l) => l.id!)));
   const [reason, setReason] = useState("");
@@ -128,10 +140,7 @@ export function ReversalDialog({
             </Alert>
           )}
           {whole ? (
-            <Alert severity="info">
-              출고는 묶음 전체만 취소합니다. 납품도 함께 취소되고 장비는 원래 위치로 돌아갑니다.
-              일부만 바꾸려면 정정을 쓰세요.
-            </Alert>
+            <Alert severity="info">{whole}</Alert>
           ) : (
             <Stack role="group" aria-label="취소할 줄">
               {lines.map((line) => (
@@ -222,9 +231,18 @@ function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void
         </Alert>
       );
     case "WHOLE_TRANSACTION_ONLY":
+      return <Alert severity="error">이 처리는 묶음 전체만 취소할 수 있습니다.</Alert>;
+    case "RETURNED":
       return (
         <Alert severity="error">
-          출고는 묶음 전체만 취소할 수 있습니다. 일부만 바꾸려면 정정을 쓰세요.
+          반품을 받은 출고는 취소할 수 없습니다. 그 반품 처리를 먼저 취소해 주세요.
+        </Alert>
+      );
+    case "TRADE_LINE_REMAINING":
+      return (
+        <Alert severity="error">
+          그 뒤 같은 문서 품목을 다시 처리해 잔량이 모자라 되돌릴 수 없습니다. 뒤 처리를 먼저
+          취소하거나 문서를 고쳐 주세요.
         </Alert>
       );
     case "REVERSAL_LINE":

@@ -29,6 +29,14 @@ import { BundleIssueScreen } from "./screens/delivery/BundleIssueScreen";
 import { DeliveryDetailScreen } from "./screens/delivery/DeliveryDetailScreen";
 import { DeliveryListScreen } from "./screens/delivery/DeliveryListScreen";
 import { DirectDeliveryScreen } from "./screens/delivery/DirectDeliveryScreen";
+import { CustomerReturnScreen } from "./screens/delivery/CustomerReturnScreen";
+import { ExchangeScreen } from "./screens/delivery/ExchangeScreen";
+import { SupplierReturnScreen } from "./screens/delivery/SupplierReturnScreen";
+import {
+  CUSTOMER_RETURN_PATH,
+  EXCHANGE_PATH,
+  SUPPLIER_RETURN_PATH,
+} from "./screens/delivery/returns";
 import { PartnerCreateScreen } from "./screens/partner/PartnerCreateScreen";
 import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
 import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
@@ -239,6 +247,33 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <DisposalScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-64",
+        path: CUSTOMER_RETURN_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <CustomerReturnScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-67",
+        path: EXCHANGE_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <ExchangeScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-65",
+        path: SUPPLIER_RETURN_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <SupplierReturnScreen />
           </Can>
         ),
       },

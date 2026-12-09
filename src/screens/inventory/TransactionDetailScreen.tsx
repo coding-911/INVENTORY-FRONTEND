@@ -20,7 +20,8 @@ import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
-import { TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
   conditionLabel,
@@ -63,6 +64,12 @@ function sourceLinks(t: StockTransaction) {
     links.push(
       <Link key="source" to={`${STOCK_COUNTS_PATH}/${id}`}>
         실사 {t.referenceNo} 보기
+      </Link>,
+    );
+  } else if (t.source?.type === "PROJECT" && id) {
+    links.push(
+      <Link key="source" to={`${PROJECTS_PATH}/${id}`}>
+        프로젝트 보기
       </Link>,
     );
   } else if (t.source?.type === "TRADE_DOCUMENT" && id) {
@@ -134,6 +141,17 @@ export function TransactionDetailScreen() {
                 {canRepairIn && t.transactionType === "REPAIR_OUT" && t.status === "POSTED" && (
                   <RepairInButton transaction={t} />
                 )}
+                {canRepairIn &&
+                  t.transactionType === "UNPLANNED_RECEIPT" &&
+                  reversibleLines(t).length > 0 && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${SUPPLIER_RETURN_PATH}?unplanned=${t.id}`}
+                    >
+                      공급사 반품
+                    </Button>
+                  )}
                 {!closed && canReverse && reversibleLines(t).length > 0 && (
                   <Button
                     variant="outlined"

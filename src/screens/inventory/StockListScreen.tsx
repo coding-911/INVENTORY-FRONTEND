@@ -1,4 +1,5 @@
 import { STOCK_HUB } from "../common/menu";
+import { CUSTOMER_RETURN_PATH } from "../delivery/returns";
 import {
   Box,
   Button,
@@ -292,6 +293,9 @@ function StockActions() {
       </Button>
       <Button variant="outlined" component={Link} to={DISPOSAL_PATH}>
         폐기 요청
+      </Button>
+      <Button variant="outlined" component={Link} to={CUSTOMER_RETURN_PATH}>
+        반품·교체
       </Button>
     </>
   );

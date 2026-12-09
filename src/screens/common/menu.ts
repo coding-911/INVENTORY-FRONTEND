@@ -5,6 +5,7 @@ import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
+import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { CLOSING_PATH } from "../inventory/closing";
 import {
@@ -143,6 +144,13 @@ export const SHORTCUTS: Shortcut[] = [
     need: "STOCK_OPERATE",
   },
   { key: "disposal", label: "폐기 요청", to: DISPOSAL_PATH, need: "STOCK_OPERATE" },
+  {
+    key: "return",
+    label: "반품·교체",
+    to: CUSTOMER_RETURN_PATH,
+    paths: [EXCHANGE_PATH, SUPPLIER_RETURN_PATH],
+    need: "STOCK_OPERATE",
+  },
   {
     key: "document",
     label: "거래 문서 등록",

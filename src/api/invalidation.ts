@@ -313,6 +313,14 @@ export function afterReversal(queryClient: QueryClient) {
 }
 
 /**
+ * 고객 반품·교체해 주기·공급사 반품: 재고·처리 이력·장비(상태·납품처·교체 연결·보증), 배정·알림, 거래 문서
+ * 전부(매출·매입 처리 수량, 환불이면 품목 수량)와 프로젝트 상세(문서 상태), 납품 현황(반품 수량·반품 기록).
+ */
+export function afterReturn(queryClient: QueryClient) {
+  return afterReversal(queryClient);
+}
+
+/**
  * 장비 시리얼·메모 수정: 장비 목록과 그 장비 상세(이력). 확인된 시리얼을 바꾸면 확인 요청이 생기므로
  * 승인·확인 대기함과 알림(승인자로 나를 고른 경우)도. 재고 수량은 바뀌지 않는다.
  */
