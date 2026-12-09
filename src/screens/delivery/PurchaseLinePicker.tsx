@@ -34,7 +34,7 @@ const documentLabel = (d: DocumentChoice) =>
   `${d.documentNo ?? "(번호 없음)"}${d.partner?.partnerName ? ` · ${d.partner.partnerName}` : ""}`;
 
 /**
- * 직납 발주 품목 고르기 (S-61). 같은 제품이 있는 확정 매입·선발주 문서를 문서번호로 찾고(오래된 것부터 20개),
+ * 직납 발주 품목 고르기 (S-61). 그 제품의 직납 품목에 잔량이 남은 확정 매입·선발주 문서를 문서번호로 찾고(오래된 것부터 20개),
  * 고른 문서에서 직납 경로이고 잔량이 남은 그 제품 품목을 고른다. 품목이 하나면 바로 고른다. 매출과 발주의
  * 프로젝트는 달라도 된다(공용 발주를 여러 프로젝트에 나눠 직납).
  */
@@ -64,6 +64,7 @@ export function PurchaseLinePicker({
     tradeType: PURCHASE_SIDE,
     status: ["CONFIRMED"],
     productId,
+    route: "DIRECT",
     hasRemaining: true,
     documentNo: keyword && keyword !== document?.documentNo ? keyword : undefined,
     size: 20,

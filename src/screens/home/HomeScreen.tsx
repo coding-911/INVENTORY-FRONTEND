@@ -84,8 +84,10 @@ const documentRow = (d: TradeDocument, path: string): Row => ({
   to: `${path}?documentId=${d.id}`,
 });
 
+/** 창고 경유 품목에 잔량이 남은 확정 문서(직납 품목만 남은 문서는 입고·출고할 것이 없다). */
 const openDocuments = {
   status: ["CONFIRMED" as const],
+  route: "WAREHOUSE" as const,
   hasRemaining: true,
   page: 1,
   size: ROWS,

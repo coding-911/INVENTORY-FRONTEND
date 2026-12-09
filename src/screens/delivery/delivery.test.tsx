@@ -291,18 +291,25 @@ describe("S-61 현장 직납", () => {
     const ui = userEvent.setup();
     const pending = await screen.findByRole("table", { name: "직납할 문서" });
     await ui.click(await within(pending).findByRole("link", { name: "SO-101" }));
+    // 직납 품목에 잔량이 남은 매출 문서만 찾는다.
+    const pendingSearch = urls.find((u) =>
+      u.searchParams.getAll("tradeType").includes("SALES"),
+    )!.searchParams;
+    expect(pendingSearch.get("route")).toBe("DIRECT");
+    expect(pendingSearch.get("hasRemaining")).toBe("true");
 
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     await pick(ui, cable, "발주 문서", /PO-001/);
     // 이 제품의 직납 품목이 하나면 바로 고른다.
     expect(await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4")).toBeInTheDocument();
-    // 품목마다 그 제품이 있는 확정 발주(매입·선발주) 중 잔량이 남은 것만 찾는다.
+    // 품목마다 그 제품의 직납 품목에 잔량이 남은 확정 발주(매입·선발주)만 찾는다.
     const purchaseSearch = urls.find(
       (u) => u.searchParams.get("productId") === CABLE.id,
     )!.searchParams;
     expect(purchaseSearch.getAll("tradeType")).not.toContain("SALES");
     expect(purchaseSearch.getAll("status")).toEqual(["CONFIRMED"]);
     expect(purchaseSearch.get("hasRemaining")).toBe("true");
+    expect(purchaseSearch.get("route")).toBe("DIRECT");
     await ui.type(within(cable).getByLabelText("받은 수량"), "3");
 
     const ups = screen.getByRole("group", { name: "2번 품목" });

@@ -156,7 +156,8 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
             <PendingDocumentList
               label="출고할 문서"
               tradeType={["SALES"]}
-              empty="잔량이 남은 확정 매출 문서가 없습니다."
+              route="WAREHOUSE"
+              empty="창고 경유 품목에 잔량이 남은 확정 매출 문서가 없습니다."
             />
           )}
         </>

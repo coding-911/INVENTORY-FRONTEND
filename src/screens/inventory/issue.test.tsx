@@ -225,6 +225,7 @@ describe("S-60 창고 출고", () => {
     expect(search.getAll("tradeType")).toEqual(["SALES"]);
     expect(search.getAll("status")).toEqual(["CONFIRMED"]);
     expect(search.get("hasRemaining")).toBe("true");
+    expect(search.get("route")).toBe("WAREHOUSE");
 
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     expect(screen.getByRole("group", { name: "2번 품목" })).toBeInTheDocument();

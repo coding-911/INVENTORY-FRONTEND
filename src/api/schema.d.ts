@@ -5751,6 +5751,7 @@ export interface operations {
                 documentDateFrom?: string;
                 documentDateTo?: string;
                 productId?: string;
+                route?: "WAREHOUSE" | "DIRECT";
                 hasRemaining?: boolean;
                 deleted?: boolean;
                 /** @description One-based page index (1..N) */
