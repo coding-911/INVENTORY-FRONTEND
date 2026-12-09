@@ -31,12 +31,12 @@ import {
 } from "./projects";
 import { RestoreButton } from "./TradeDocumentActions";
 import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
-import { PageHeader } from "../common/PageHeader";
+import { DELETED_TABS } from "../common/menu";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 
 /**
- * S-96 삭제된 문서. 지운 거래 문서를 최근에 지운 것부터 보여 주고 DOCUMENT_MANAGE는 되살린다(진행 중인
- * 프로젝트의 문서만). 대차 문서는 대차 묶음에서 더한다. 문서번호 검색·페이지는 주소에 담는다. S-32 목록과
- * 메뉴에서 들어온다(B9).
+ * S-96 삭제된 문서의 거래 문서 탭. 지운 거래 문서를 최근에 지운 것부터 보여 주고 DOCUMENT_MANAGE는 되살린다(진행 중인
+ * 프로젝트의 문서만). 대차 문서 탭은 DeletedLoansScreen. 문서번호 검색·페이지는 주소에 담는다. S-32 목록에서 들어온다(B9).
  */
 export function DeletedDocumentsScreen() {
   const [search, setSearch] = useSearchParams();
@@ -60,6 +60,7 @@ export function DeletedDocumentsScreen() {
   return (
     <Box>
       <PageHeader title="삭제된 문서" />
+      <PageTabs label="삭제된 문서" tabs={DELETED_TABS} />
       <FilterBar
         onSubmit={submit}
         onClear={

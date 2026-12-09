@@ -1,0 +1,377 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
+
+const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
+const L2 = "0195f0b2-0000-7000-8000-0000000000c2";
+const PARTNER = { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" };
+const OTHER = { id: "0195f0b2-0000-7000-8000-0000000000e3", partnerName: "한빛전자" };
+const UPS = { id: "0195f0b2-0000-7000-8000-0000000000f1", itemCode: "0123", productName: "UPS" };
+const PDU = { id: "0195f0b2-0000-7000-8000-0000000000f2", itemCode: "0456", productName: "PDU" };
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김조회",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "VIEWER", name: "조회" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const OPERATOR = { ...ME, permissions: ["STOCK_OPERATE"] };
+const ADJUSTER = { ...ME, permissions: ["STOCK_OPERATE", "STOCK_ADJUST"] };
+
+function line(id: string, lineNo: number, product: object, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    lineNo,
+    product,
+    quantity: 3,
+    movedQuantity: 0,
+    settledQuantity: 0,
+    remainingQuantity: 3,
+    note: "",
+    ...extra,
+  };
+}
+
+function loan(extra: Record<string, unknown> = {}) {
+  return {
+    id: LOAN,
+    loanNo: "LN-20261209-000001",
+    direction: "OUT",
+    partner: PARTNER,
+    settlementMethod: "RETURN_ORIGINAL",
+    dueDate: "2026-12-01",
+    overdueDays: 8,
+    status: "OPEN",
+    preCutover: false,
+    approval: { status: "PENDING" },
+    note: "",
+    lines: [line(L1, 1, UPS), line(L2, 2, PDU, { quantity: 2, remainingQuantity: 2 })],
+    changes: [
+      {
+        field: "partnerId",
+        oldValue: "한빛전자",
+        newValue: "버티브코리아",
+        changedBy: { name: "김재고" },
+        changedAt: "2026-12-09T01:00:00Z",
+      },
+      { field: "deleted", oldValue: "true", newValue: "false", changedAt: "2026-12-09T02:00:00Z" },
+      {
+        field: "approvalStatus",
+        oldValue: "PENDING",
+        newValue: "PENDING",
+        changedAt: "2026-12-09T03:00:00Z",
+      },
+    ],
+    createdAt: "2026-12-09T00:00:00Z",
+    updatedAt: "2026-12-09T03:00:00Z",
+    version: 4,
+    ...extra,
+  };
+}
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+  HttpResponse.json({ status, code, message, data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+
+let me: Record<string, unknown> = ME;
+let current: Record<string, unknown> = loan();
+let urls: URL[] = [];
+let sent: { method: string; path: string; body: unknown; key: string | null }[] = [];
+
+const server = setupServer(
+  ...layoutHandlers,
+  approverHandler,
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/loan", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([{ ...current, changes: undefined }]);
+  }),
+  http.get("*/api/v1/loan/:id", () => ok(current)),
+  http.get("*/api/v1/partner", () => page([PARTNER, OTHER])),
+  http.get("*/api/v1/product", () => page([UPS, PDU])),
+  http.get("*/api/v1/project", () => page([])),
+);
+
+/** 바꾸는 요청을 받아 둔다. respond가 없으면 지금 문서로 답한다. */
+function capture(method: "post" | "patch" | "delete", path: string, respond?: () => Response) {
+  server.use(
+    http[method](path, async ({ request }) => {
+      sent.push({
+        method,
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+        key: request.headers.get("Idempotency-Key"),
+      });
+      return respond ? respond() : ok(current);
+    }),
+  );
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  current = loan();
+  urls = [];
+  sent = [];
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+async function pick(
+  ui: ReturnType<typeof userEvent.setup>,
+  box: HTMLElement,
+  label: string,
+  option: RegExp,
+) {
+  await ui.click(within(box).getByRole("combobox", { name: label }));
+  await ui.click(await screen.findByRole("option", { name: option }));
+}
+
+describe("S-70 대차 목록", () => {
+  it("권한이 없어도 목록과 지난 날수를 보지만 만들기 버튼은 없다", async () => {
+    open("/stock/loans");
+    const table = await screen.findByRole("table", { name: "대차 목록" });
+    expect(await within(table).findByRole("link", { name: "LN-20261209-000001" })).toBeVisible();
+    expect(table).toHaveTextContent("8일 지남");
+    expect(table).toHaveTextContent("승인 대기");
+    expect(screen.queryByRole("link", { name: "대차 문서 만들기" })).not.toBeInTheDocument();
+  });
+
+  it("기한 지남·구분 조건을 주소에 담아 서버에 보낸다", async () => {
+    const ui = userEvent.setup();
+    open("/stock/loans");
+    await screen.findByRole("link", { name: "LN-20261209-000001" });
+    await ui.click(screen.getByRole("combobox", { name: "기한" }));
+    await ui.click(screen.getByRole("option", { name: "기한 지남" }));
+    await ui.click(screen.getByRole("combobox", { name: "구분" }));
+    await ui.click(screen.getByRole("option", { name: "대여" }));
+    await waitFor(() => {
+      const url = urls.at(-1)!;
+      expect(url.searchParams.get("overdue")).toBe("true");
+      expect(url.searchParams.get("direction")).toBe("OUT");
+    });
+  });
+});
+
+describe("S-71 대차 문서 만들기·수정", () => {
+  it("권한이 없으면 만들기 화면에 들어오지 못한다", async () => {
+    open("/stock/loans/new");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("대여는 승인자를 골라 만들고 상세로 간다", async () => {
+    me = OPERATOR;
+    capture("post", "*/api/v1/loan", () => ok(loan(), 201));
+    const ui = userEvent.setup();
+    const router = open("/stock/loans/new");
+    const form = await screen.findByRole("form", { name: "대차 문서 만들기" });
+    expect(within(form).queryByLabelText(/기준일 전 대차/)).not.toBeInTheDocument();
+    await ui.click(within(form).getByRole("combobox", { name: "구분" }));
+    await ui.click(screen.getByRole("option", { name: "대여" }));
+    await pick(ui, form, "상대 업체", /버티브코리아/);
+    await pick(ui, form, "제품", /UPS/);
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    expect(await within(form).findByText("승인자를 골라 주세요")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await pick(ui, form, "승인자", /박승인/);
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(sent[0]!.body).toEqual({
+      direction: "OUT",
+      partnerId: PARTNER.id,
+      settlementMethod: "RETURN_ORIGINAL",
+      reviewerId: APPROVERS[1]!.id,
+      lines: [{ productId: UPS.id, quantity: 1 }],
+    });
+    expect(sent[0]!.key).toBeNull();
+  });
+
+  it("STOCK_ADJUST는 기준일 전 대차를 승인자 없이 만든다", async () => {
+    me = ADJUSTER;
+    capture("post", "*/api/v1/loan", () => ok(loan(), 201));
+    const ui = userEvent.setup();
+    open("/stock/loans/new?direction=OUT");
+    const form = await screen.findByRole("form", { name: "대차 문서 만들기" });
+    expect(within(form).getByRole("combobox", { name: "승인자" })).toBeInTheDocument();
+    await ui.click(within(form).getByLabelText(/기준일 전 대차/));
+    expect(within(form).queryByRole("combobox", { name: "승인자" })).not.toBeInTheDocument();
+    await pick(ui, form, "상대 업체", /버티브코리아/);
+    await pick(ui, form, "제품", /PDU/);
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ direction: "OUT", preCutover: true });
+    expect(sent[0]!.body).not.toHaveProperty("reviewerId");
+  });
+
+  it("처리된 품목은 상대 업체·제품을 못 바꾸고, 품목을 바꾸면 승인자를 받아 폼 전체를 보낸다", async () => {
+    me = OPERATOR;
+    current = loan({ lines: [line(L1, 1, UPS, { movedQuantity: 2 }), line(L2, 2, PDU)] });
+    capture("patch", "*/api/v1/loan/:id");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/edit`);
+    const form = await screen.findByRole("form", { name: "대차 문서 수정" });
+    expect(within(form).getByRole("combobox", { name: "상대 업체" })).toBeDisabled();
+    const first = within(form).getByRole("group", { name: "1번 품목" });
+    expect(within(first).getByRole("combobox", { name: "제품" })).toBeDisabled();
+    expect(within(first).getByRole("button", { name: "1번 품목 빼기" })).toBeDisabled();
+    // 메모만 바꾸면 승인을 다시 받지 않는다.
+    expect(within(form).queryByRole("combobox", { name: "승인자" })).not.toBeInTheDocument();
+    const quantity = within(first).getByLabelText("수량");
+    await ui.clear(quantity);
+    await ui.type(quantity, "1");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(first).findByText("처리된 수량(2)보다 적을 수 없습니다")).toBeVisible();
+    await ui.clear(quantity);
+    await ui.type(quantity, "5");
+    await ui.click(within(form).getByRole("button", { name: "2번 품목 빼기" }));
+    await pick(ui, form, "승인자", /박승인/);
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      version: 4,
+      partnerId: PARTNER.id,
+      note: "",
+      reviewerId: APPROVERS[1]!.id,
+      lines: [{ id: L1, productId: UPS.id, quantity: 5, note: "" }],
+    });
+  });
+
+  it("서버의 품목 칸 오류를 그 줄에 붙인다", async () => {
+    me = OPERATOR;
+    current = loan({ direction: "IN", approval: undefined });
+    capture("patch", "*/api/v1/loan/:id", () =>
+      fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+        errors: [
+          { field: "lines[1].productId", code: "INACTIVE", message: "사용 중지된 제품입니다" },
+        ],
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/edit`);
+    const form = await screen.findByRole("form", { name: "대차 문서 수정" });
+    await ui.type(within(form).getByLabelText("메모"), "급함");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    const second = within(form).getByRole("group", { name: "2번 품목" });
+    expect((await within(second).findAllByText("사용 중지된 제품입니다")).length).toBeGreaterThan(
+      0,
+    );
+    expect(sent[0]!.body).not.toHaveProperty("reviewerId");
+  });
+});
+
+describe("S-72 대차 문서 상세", () => {
+  it("권한이 없으면 보기만 하고 변경 이력을 읽을 수 있게 보인다", async () => {
+    open(`/stock/loans/${LOAN}`);
+    expect(await screen.findByRole("heading", { name: "대여 LN-20261209-000001" })).toBeVisible();
+    const history = screen.getByRole("table", { name: "변경 이력" });
+    expect(history).toHaveTextContent("상대 업체한빛전자버티브코리아");
+    expect(history).toHaveTextContent("되살림");
+    expect(history).toHaveTextContent("승인 다시 요청");
+    expect(screen.queryByRole("link", { name: /수정/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /기한 바꾸기/ })).not.toBeInTheDocument();
+  });
+
+  it("기한을 사유·확인자와 함께 바꾸고, 같은 기한이면 날짜 칸에 오류를 보인다", async () => {
+    me = OPERATOR;
+    capture("post", "*/api/v1/loan/:id/due-date", () =>
+      fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+        errors: [{ field: "dueDate", code: "UNCHANGED", message: "지금 기한과 같습니다" }],
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    await pick(ui, dialog, "확인자", /박승인/);
+    await ui.type(within(dialog).getByLabelText(/사유/), "업체 요청");
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    expect(await within(dialog).findByText("지금 기한과 같습니다")).toBeVisible();
+    expect(sent[0]!.body).toEqual({
+      dueDate: "2026-12-01",
+      reason: "업체 요청",
+      reviewerId: APPROVERS[1]!.id,
+      version: 4,
+    });
+  });
+
+  it("반려된 대여는 승인을 다시 요청하고, 처리된 문서는 삭제 버튼이 없다", async () => {
+    me = OPERATOR;
+    current = loan({
+      approval: { status: "REJECTED" },
+      lines: [line(L1, 1, UPS, { settledQuantity: 1 })],
+    });
+    capture("post", "*/api/v1/loan/:id/approval-request");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    expect(await screen.findByText(/승인이 반려됐습니다/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /삭제/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "대여 LN-20261209-000001 승인 요청" }));
+    const dialog = screen.getByRole("dialog");
+    await pick(ui, dialog, "승인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "승인 요청" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ reviewerId: APPROVERS[1]!.id, version: 4 });
+  });
+
+  it("삭제하면 목록으로 가고, 지울 수 없으면 서버 문구를 보인다", async () => {
+    me = OPERATOR;
+    capture("delete", "*/api/v1/loan/:id", () => fail(409, "LOAN_HAS_HISTORY"));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(await screen.findByRole("button", { name: "대여 LN-20261209-000001 삭제" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(
+      await within(dialog).findByText("받거나 내보내거나 정산한 대차 문서는 삭제할 수 없습니다"),
+    ).toBeVisible();
+    expect(sent[0]!.body).toEqual({ version: 4 });
+  });
+});
+
+describe("S-96 삭제된 대차 문서", () => {
+  it("권한이 없으면 되살리기 버튼이 없다", async () => {
+    current = loan({ deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } });
+    open("/deleted-documents/loans");
+    const table = await screen.findByRole("table", { name: "삭제된 대차 문서" });
+    expect(await within(table).findByText("김재고")).toBeVisible();
+    expect(urls.at(-1)!.searchParams.get("deleted")).toBe("true");
+    expect(screen.queryByRole("button", { name: /되살리기/ })).not.toBeInTheDocument();
+  });
+
+  it("STOCK_OPERATE는 version을 보내 되살린다", async () => {
+    me = OPERATOR;
+    current = loan({ deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } });
+    capture("post", "*/api/v1/loan/:id/restore");
+    const ui = userEvent.setup();
+    open("/deleted-documents/loans");
+    await ui.click(await screen.findByRole("button", { name: "대여 LN-20261209-000001 되살리기" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toBe(`/api/v1/loan/${LOAN}/restore`);
+    expect(sent[0]!.body).toEqual({ version: 4 });
+  });
+});

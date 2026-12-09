@@ -6,6 +6,7 @@ import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
+import { LOANS_PATH } from "../loan/loans";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
 import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
@@ -58,7 +59,7 @@ const TYPE_LABELS: Record<string, string> = {
   COUNT_DIFFERENCE: "실사 차이",
   UNPLANNED_RECEIPT: "발주 없이 입고",
   SERIAL_CHANGE: "시리얼 변경",
-  LOAN_DUE_CHANGE: "대여 반납일 변경",
+  LOAN_DUE_CHANGE: "대차 기한 변경",
 };
 export const REQUEST_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) => ({
   value,
@@ -81,6 +82,7 @@ export function targetPath(target: TargetRef | undefined): string | undefined {
   if (target.type === "STOCK_COUNT") return `${STOCK_COUNTS_PATH}/${target.id}`;
   if (target.type === "PRODUCT") return `${PRODUCTS_PATH}/${target.id}`;
   if (target.type === "TRADE_DOCUMENT") return `${TRADE_DOCUMENTS_PATH}/${target.id}`;
+  if (target.type === "LOAN_DOCUMENT") return `${LOANS_PATH}/${target.id}`;
   return undefined;
 }
 

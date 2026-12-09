@@ -21,11 +21,14 @@ function useApprovers() {
  * 요청 알림이 간다. 처리는 APPROVE 권한자 누구나 한다. 본인도 고를 수 있다.
  */
 export function ApproverPicker({
+  label = "승인자",
   value,
   onChange,
   error,
   helperText,
 }: {
+  /** 사후 확인 요청이면 "확인자". */
+  label?: string;
   value: Approver | null;
   onChange: (value: Approver | null) => void;
   error?: boolean;
@@ -33,14 +36,14 @@ export function ApproverPicker({
 }) {
   const approvers = useApprovers();
   const me = useMe();
-  const label = (a: Approver) => (a.id === me.data?.id ? `${a.name} (나)` : (a.name ?? ""));
+  const optionLabel = (a: Approver) => (a.id === me.data?.id ? `${a.name} (나)` : (a.name ?? ""));
 
   return (
     <Autocomplete<Approver>
       value={value}
       onChange={(_, next) => onChange(next)}
       options={approvers.data ?? []}
-      getOptionLabel={label}
+      getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={approvers.isFetching}
       noOptionsText="승인 권한이 있는 계정이 없습니다"
@@ -49,7 +52,7 @@ export function ApproverPicker({
       renderInput={(params) => (
         <TextField
           {...params}
-          label="승인자"
+          label={label}
           required
           error={error}
           helperText={helperText ?? "고른 사람에게 요청 알림이 갑니다"}

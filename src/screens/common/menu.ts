@@ -22,6 +22,7 @@ import {
   UNPLANNED_RECEIPT_PATH,
 } from "../inventory/inventory";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
+import { DELETED_LOANS_PATH, LOANS_PATH } from "../loan/loans";
 import { PARTNERS_PATH } from "../partner/partners";
 import { CATEGORIES_PATH } from "../product/categories";
 import { BUNDLES_PATH } from "../product/bundles";
@@ -68,6 +69,7 @@ export const STOCK_HUB: Hub = {
   tabs: [
     { label: "재고", to: STOCK_PATH },
     { label: "장비", to: EQUIPMENT_PATH },
+    { label: "대차", to: LOANS_PATH, paths: [DELETED_LOANS_PATH] },
     { label: "처리 이력", to: TRANSACTIONS_PATH },
     { label: "실사", to: STOCK_COUNTS_PATH },
   ],
@@ -97,6 +99,12 @@ export const ADMIN_HUB: Hub = {
     { label: "기준일 전 납품 장비", to: PRE_CUTOVER_PATH, need: "STOCK_ADJUST" },
   ],
 };
+
+/** S-96 삭제된 문서의 탭: 거래 문서와 대차 문서. */
+export const DELETED_TABS: PageTab[] = [
+  { label: "거래 문서", to: DELETED_DOCUMENTS_PATH },
+  { label: "대차 문서", to: DELETED_LOANS_PATH },
+];
 
 export const HUBS: Hub[] = [PROJECT_HUB, STOCK_HUB, MASTER_HUB, ADMIN_HUB];
 

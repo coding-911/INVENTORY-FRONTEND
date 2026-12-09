@@ -1,0 +1,259 @@
+import { Button, Stack, TextField, Typography } from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { api } from "../../api/client";
+import { ApiError, unwrap } from "../../api/errors";
+import { afterLoanChange, loanKeys } from "../../api/invalidation";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { ApproverPicker, type Approver } from "../user/ApproverPicker";
+import { LOANS_PATH, type Loan } from "./loans";
+
+function useReload(id: string) {
+  const queryClient = useQueryClient();
+  return () => void queryClient.invalidateQueries({ queryKey: loanKeys.detail(id) });
+}
+
+/**
+ * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
+ * 간다(확인 전인 요청이 있으면 그 요청을 그대로 둔다).
+ */
+export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
+  const queryClient = useQueryClient();
+  const reload = useReload(loan.id!);
+  const [open, setOpen] = useState(false);
+  const [dueDate, setDueDate] = useState("");
+  const [reviewer, setReviewer] = useState<Approver | null>(null);
+  const change = useMutation({
+    mutationFn: async (reason: string) =>
+      unwrap(
+        await api.POST("/api/v1/loan/{id}/due-date", {
+          params: { path: { id: loan.id! } },
+          body: { dueDate, reason, reviewerId: reviewer?.id, version: loan.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterLoanChange(queryClient, loan.id);
+      setOpen(false);
+    },
+  });
+  const dateError =
+    change.error instanceof ApiError
+      ? change.error.fieldErrors.find((e) => e.field === "dueDate")?.message
+      : undefined;
+
+  function start() {
+    change.reset();
+    setDueDate(loan.dueDate ?? "");
+    setReviewer(null);
+    setOpen(true);
+  }
+
+  return (
+    <>
+      <Button variant="outlined" onClick={start} aria-label={`${title} 기한 바꾸기`}>
+        기한 바꾸기
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 기한 바꾸기`}
+        confirmLabel="기한 바꾸기"
+        reason={{ label: "사유", required: true }}
+        pending={change.isPending}
+        error={dateError ? undefined : change.error}
+        confirmDisabled={!dueDate || !reviewer}
+        onConfirm={(reason) => change.mutate(reason)}
+        onClose={() => setOpen(false)}
+        onReload={reload}
+      >
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <Typography>
+            지금 기한: {loan.dueDate ?? "없음"}. 기한은 바로 바뀌고, 고른 사람이 나중에 확인합니다.
+          </Typography>
+          <TextField
+            type="date"
+            label="새 기한"
+            required
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            error={!!dateError}
+            helperText={dateError}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+          <ApproverPicker
+            label="확인자"
+            value={reviewer}
+            onChange={setReviewer}
+            helperText="고른 사람에게 확인 요청 알림이 갑니다"
+          />
+        </Stack>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/** 대여 승인 요청 (STOCK_OPERATE). 반려됐거나 삭제·복구로 요청이 닫힌 대여만 다시 요청한다. */
+export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: string }) {
+  const queryClient = useQueryClient();
+  const reload = useReload(loan.id!);
+  const [open, setOpen] = useState(false);
+  const [reviewer, setReviewer] = useState<Approver | null>(null);
+  const request = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/v1/loan/{id}/approval-request", {
+          params: { path: { id: loan.id! } },
+          body: { reviewerId: reviewer?.id, version: loan.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterLoanChange(queryClient, loan.id);
+      setOpen(false);
+    },
+  });
+
+  function start() {
+    request.reset();
+    setReviewer(null);
+    setOpen(true);
+  }
+
+  return (
+    <>
+      <Button variant="contained" onClick={start} aria-label={`${title} 승인 요청`}>
+        승인 요청
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 승인 요청`}
+        confirmLabel="승인 요청"
+        pending={request.isPending}
+        error={request.error}
+        confirmDisabled={!reviewer}
+        onConfirm={() => request.mutate()}
+        onClose={() => setOpen(false)}
+        onReload={reload}
+      >
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <Typography>대여는 승인을 받아야 내보낼 수 있습니다.</Typography>
+          <ApproverPicker value={reviewer} onChange={setReviewer} />
+        </Stack>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/** 대차 문서 삭제 (STOCK_OPERATE). 받거나 내보내거나 정산한 문서는 지울 수 없다. 대기 중인 대여 승인 요청은 닫힌다. */
+export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const reload = useReload(loan.id!);
+  const [open, setOpen] = useState(false);
+  const remove = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.DELETE("/api/v1/loan/{id}", {
+          params: { path: { id: loan.id! } },
+          body: { version: loan.version! },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterLoanChange(queryClient, loan.id);
+      setOpen(false);
+      void navigate(LOANS_PATH, { replace: true });
+    },
+  });
+
+  return (
+    <>
+      <Button
+        color="error"
+        variant="outlined"
+        onClick={() => {
+          remove.reset();
+          setOpen(true);
+        }}
+        aria-label={`${title} 삭제`}
+      >
+        삭제
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 삭제`}
+        confirmLabel="삭제"
+        destructive
+        pending={remove.isPending}
+        error={remove.error}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setOpen(false)}
+        onReload={reload}
+      >
+        <Typography>
+          문서를 지웁니다. 지운 문서는 목록에 나오지 않고 삭제된 문서에서 되살릴 수 있습니다.
+          {loan.approval?.status === "PENDING" &&
+            " 대기 중인 승인 요청은 닫히고, 되살리면 다시 요청해야 합니다."}
+        </Typography>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/** 삭제된 대차 문서 되살리기 (STOCK_OPERATE). S-72와 S-96에서 쓴다. */
+export function RestoreLoanButton({
+  id,
+  version,
+  title,
+  onRestored,
+}: {
+  id: string;
+  version: number;
+  title: string;
+  onRestored?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const restore = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/v1/loan/{id}/restore", {
+          params: { path: { id } },
+          body: { version },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterLoanChange(queryClient, id);
+      setOpen(false);
+      onRestored?.();
+    },
+  });
+
+  return (
+    <>
+      <Button
+        size="small"
+        variant="outlined"
+        onClick={() => {
+          restore.reset();
+          setOpen(true);
+        }}
+        aria-label={`${title} 되살리기`}
+      >
+        되살리기
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={`${title} 되살리기`}
+        confirmLabel="되살리기"
+        pending={restore.isPending}
+        error={restore.error}
+        onConfirm={() => restore.mutate()}
+        onClose={() => setOpen(false)}
+      >
+        <Typography>
+          지우기 전 상태 그대로 목록에 다시 나옵니다. 삭제할 때 닫힌 대여 승인 요청은 다시 요청해야
+          합니다.
+        </Typography>
+      </ConfirmDialog>
+    </>
+  );
+}
