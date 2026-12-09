@@ -80,6 +80,11 @@ import { CATEGORIES_PATH } from "./screens/product/categories";
 import { ProjectDetailScreen } from "./screens/project/ProjectDetailScreen";
 import { ProjectListScreen } from "./screens/project/ProjectListScreen";
 import { DeletedDocumentsScreen } from "./screens/project/DeletedDocumentsScreen";
+import { DeletedLoansScreen } from "./screens/loan/DeletedLoansScreen";
+import { LoanDetailScreen } from "./screens/loan/LoanDetailScreen";
+import { LoanCreateScreen, LoanEditScreen } from "./screens/loan/LoanFormScreen";
+import { LoanListScreen } from "./screens/loan/LoanListScreen";
+import { DELETED_LOANS_PATH, LOAN_NEW_PATH, LOANS_PATH } from "./screens/loan/loans";
 import {
   comparisonPath,
   DELETED_DOCUMENTS_PATH,
@@ -183,6 +188,29 @@ export const routes: RouteObject[] = [
       { id: "S-35", path: comparisonPath(":id"), element: <PurchaseSalesComparisonScreen /> },
       // 모두 들어온다. 되살리기는 DOCUMENT_MANAGE가 있을 때만 보인다.
       { id: "S-96", path: DELETED_DOCUMENTS_PATH, element: <DeletedDocumentsScreen /> },
+      // 모두 들어온다. 되살리기는 STOCK_OPERATE가 있을 때만 보인다.
+      { id: "S-96-loan", path: DELETED_LOANS_PATH, element: <DeletedLoansScreen /> },
+      { id: "S-70", path: LOANS_PATH, element: <LoanListScreen /> },
+      {
+        id: "S-71",
+        path: LOAN_NEW_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <LoanCreateScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-71-edit",
+        path: `${LOANS_PATH}/:id/edit`,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <LoanEditScreen />
+          </Can>
+        ),
+      },
+      // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기는 STOCK_OPERATE가 있을 때만 보인다.
+      { id: "S-72", path: `${LOANS_PATH}/:id`, element: <LoanDetailScreen /> },
       { id: "S-50", path: ALLOCATIONS_PATH, element: <AllocationListScreen /> },
       {
         id: "S-51",

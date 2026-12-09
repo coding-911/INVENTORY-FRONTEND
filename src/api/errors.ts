@@ -98,6 +98,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ALLOCATED_TO_OTHER_PROJECT: "다른 프로젝트에 배정된 재고·장비입니다",
   // ALLOCATION_SHORTAGE는 넣지 않는다. 서버가 이유(수량이 모자람·배정된 장비)를 문구로 준다.
   // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태, 활성 배정)를 문구로 준다.
+  LOAN_HAS_HISTORY: "받거나 내보내거나 정산한 대차 문서는 삭제할 수 없습니다",
+  // LOAN_STATE_INVALID는 넣지 않는다. 서버가 이유(진행 중이 아님, 받은 문서의 상대 업체, 승인 상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
 

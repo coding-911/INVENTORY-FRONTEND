@@ -26,6 +26,7 @@ import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/i
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
+import { LOANS_PATH } from "../loan/loans";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
@@ -226,6 +227,13 @@ function DocumentsSection({ project }: { project: Project }) {
           aria-label={`${project.projectName} 매입·매출 비교`}
         >
           매입·매출 비교
+        </Button>
+        <Button
+          component={Link}
+          to={`${LOANS_PATH}?projectId=${project.id}`}
+          aria-label={`${project.projectName} 대차`}
+        >
+          대차
         </Button>
         {!project.isStock && (
           <Button

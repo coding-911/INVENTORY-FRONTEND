@@ -1,0 +1,261 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { Link, useParams } from "react-router";
+import { Can } from "../../auth/can";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { formatDateTime } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
+import { productLabel } from "../product/ProductPicker";
+import { PROJECTS_PATH, projectLabel } from "../project/projects";
+import {
+  ApprovalRequestButton,
+  DeleteLoanButton,
+  DueDateButton,
+  RestoreLoanButton,
+} from "./LoanActions";
+import { DueDate } from "./LoanListScreen";
+import {
+  approvalLabel,
+  approvalTone,
+  directionLabel,
+  lineMoved,
+  loanStatusLabel,
+  loanStatusTone,
+  loanTitle,
+  LOANS_PATH,
+  movedLabel,
+  settlementLabel,
+  useLoan,
+  type ApprovalStatus,
+  type Loan,
+  type LoanChange,
+} from "./loans";
+
+/**
+ * S-72 대차 문서 상세. 누구나 품목·처리 수량·변경 이력을 보고, STOCK_OPERATE는 진행 중인 문서를 고치고 기한을 바꾸고, 반려됐거나
+ * 요청이 닫힌 대여의 승인을 다시 요청하고, 처리가 없으면 지운다. 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작). 받기·
+ * 임시 설치·대여 출고·정산·대여료는 ⑱-2·⑱-3에서 더한다.
+ */
+export function LoanDetailScreen() {
+  const { id = "" } = useParams();
+  const loan = useLoan(id);
+  return (
+    <QueryState
+      query={loan}
+      notFound="없는 대차 문서입니다."
+      back={{ to: LOANS_PATH, label: "대차 목록" }}
+    >
+      {(data) => <LoanDetail loan={data} />}
+    </QueryState>
+  );
+}
+
+function LoanDetail({ loan }: { loan: Loan }) {
+  const deleted = !!loan.deletedAt;
+  const open = !deleted && loan.status === "OPEN";
+  const lines = loan.lines ?? [];
+  const title = loanTitle(loan);
+  const approval = loan.approval?.status;
+  const reRequest = open && (approval === "REQUIRED" || approval === "REJECTED");
+
+  return (
+    <Box sx={{ maxWidth: 1100 }}>
+      <PageHeader
+        back={{ to: LOANS_PATH, label: "대차 목록" }}
+        title={title}
+        status={
+          <StatusChip label={loanStatusLabel(loan.status)} tone={loanStatusTone(loan.status)} />
+        }
+        meta={`등록 ${formatDateTime(loan.createdAt)} ${loan.createdBy?.name ?? ""} · 마지막 수정 ${formatDateTime(loan.updatedAt)}`}
+        actions={
+          open && (
+            <Can need="STOCK_OPERATE">
+              {reRequest && <ApprovalRequestButton loan={loan} title={title} />}
+              <Button
+                variant="outlined"
+                component={Link}
+                to={`${LOANS_PATH}/${loan.id}/edit`}
+                aria-label={`${title} 수정`}
+              >
+                수정
+              </Button>
+              <DueDateButton loan={loan} title={title} />
+              {!lines.some(lineMoved) && <DeleteLoanButton loan={loan} title={title} />}
+            </Can>
+          )
+        }
+      />
+      {deleted && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Can need="STOCK_OPERATE">
+              <RestoreLoanButton id={loan.id!} version={loan.version!} title={title} />
+            </Can>
+          }
+        >
+          {formatDateTime(loan.deletedAt)}에 {loan.deletedBy?.name ?? ""}이(가) 지운 문서입니다.
+        </Alert>
+      )}
+      {!deleted && approval && approval !== "APPROVED" && (
+        <Alert severity={approval === "REJECTED" ? "error" : "info"} sx={{ mb: 2 }}>
+          {APPROVAL_TEXT[approval]}
+        </Alert>
+      )}
+
+      <DetailList label="대차 정보">
+        <DetailItem label="구분">
+          {directionLabel(loan.direction)}
+          {loan.preCutover ? " (기준일 전, 승인 없음)" : ""}
+        </DetailItem>
+        <DetailItem label="상대 업체">{loan.partner?.partnerName}</DetailItem>
+        <DetailItem label="프로젝트">
+          {loan.project && (
+            <Link to={`${PROJECTS_PATH}/${loan.project.id}`}>{projectLabel(loan.project)}</Link>
+          )}
+        </DetailItem>
+        <DetailItem label="정산 방식">{settlementLabel(loan.settlementMethod)}</DetailItem>
+        <DetailItem label="기한">
+          <DueDate dueDate={loan.dueDate} overdueDays={loan.overdueDays} />
+        </DetailItem>
+        {loan.approval && (
+          <DetailItem label="승인">
+            <StatusChip label={approvalLabel(approval)} tone={approvalTone(approval)} />
+            {loan.approval.approvedBy &&
+              ` ${loan.approval.approvedBy.name} · ${formatDateTime(loan.approval.approvedAt)}`}
+          </DetailItem>
+        )}
+        <DetailItem label="메모" wide>
+          {loan.note}
+        </DetailItem>
+      </DetailList>
+
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        품목
+      </Typography>
+      <TableContainer sx={{ mb: 3 }}>
+        <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>번호</TableCell>
+              <TableCell>제품</TableCell>
+              <TableCell align="right">수량</TableCell>
+              <TableCell align="right">{movedLabel(loan.direction)}</TableCell>
+              <TableCell align="right">정산</TableCell>
+              <TableCell align="right">정산 남음</TableCell>
+              <TableCell>메모</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {lines.map((line) => (
+              <TableRow key={line.id}>
+                <TableCell>{line.lineNo}</TableCell>
+                <TableCell>{productLabel(line.product)}</TableCell>
+                <TableCell align="right">{line.quantity}</TableCell>
+                <TableCell align="right">{line.movedQuantity}</TableCell>
+                <TableCell align="right">{line.settledQuantity}</TableCell>
+                <TableCell align="right">{line.remainingQuantity}</TableCell>
+                <TableCell>{line.note ?? ""}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Changes changes={loan.changes ?? []} />
+    </Box>
+  );
+}
+
+const APPROVAL_TEXT: Record<Exclude<ApprovalStatus, "APPROVED">, string> = {
+  REQUIRED: "승인 요청이 없습니다. 내보내려면 승인을 요청해 주세요.",
+  PENDING: "승인을 기다리고 있습니다. 승인되면 내보낼 수 있습니다.",
+  REJECTED: "승인이 반려됐습니다. 문서를 고치거나 승인을 다시 요청해 주세요.",
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  partnerId: "상대 업체",
+  projectId: "프로젝트",
+  note: "메모",
+  dueDate: "기한",
+  approvalStatus: "승인",
+  productId: "제품",
+  quantity: "수량",
+  lineNote: "품목 메모",
+  lineAdded: "품목 추가",
+  lineRemoved: "품목 빼기",
+};
+
+/** 이력 한 줄의 항목·전·후. 삭제·복구는 항목 이름만, 대기 중에 다시 요청한 승인은 "승인 다시 요청"으로 보인다. */
+function describe(change: LoanChange): { item: string; before: string; after: string } {
+  const line = change.lineNo ? `${change.lineNo}번 ` : "";
+  const text = (value: string | undefined) => {
+    if (!value) return "—";
+    return change.field === "approvalStatus" ? approvalLabel(value as ApprovalStatus) : value;
+  };
+  if (change.field === "deleted") {
+    return { item: change.newValue === "true" ? "삭제" : "되살림", before: "—", after: "—" };
+  }
+  const again = change.field === "approvalStatus" && change.oldValue === change.newValue;
+  return {
+    item: again ? "승인 다시 요청" : line + (FIELD_LABELS[change.field ?? ""] ?? change.field),
+    before: text(change.oldValue),
+    after: text(change.newValue),
+  };
+}
+
+/** 변경 이력: 만든 뒤 바뀐 항목, 승인 상태, 삭제·복구. 오래된 순. */
+function Changes({ changes }: { changes: LoanChange[] }) {
+  return (
+    <>
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        변경 이력
+      </Typography>
+      {changes.length === 0 ? (
+        <Typography color="text.secondary">바뀐 것이 없습니다.</Typography>
+      ) : (
+        <TableContainer>
+          <Table size="small" aria-label="변경 이력" sx={{ whiteSpace: "nowrap" }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>바꾼 때</TableCell>
+                <TableCell>항목</TableCell>
+                <TableCell>전</TableCell>
+                <TableCell>후</TableCell>
+                <TableCell>사유</TableCell>
+                <TableCell>바꾼 사람</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {changes.map((change, index) => {
+                const row = describe(change);
+                return (
+                  <TableRow key={index}>
+                    <TableCell>{formatDateTime(change.changedAt)}</TableCell>
+                    <TableCell>{row.item}</TableCell>
+                    <TableCell>{row.before}</TableCell>
+                    <TableCell>{row.after}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal" }}>{change.reason ?? ""}</TableCell>
+                    <TableCell>{change.changedBy?.name ?? ""}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </>
+  );
+}

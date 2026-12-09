@@ -932,6 +932,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["loanList"];
+        put?: never;
+        post: operations["loanCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["loanGet"];
+        put?: never;
+        post?: never;
+        delete: operations["loanDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["loanUpdate"];
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/approval-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanRequestApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanChangeDueDate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partner": {
         parameters: {
             query?: never;
@@ -1916,6 +1996,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseLoanDocumentResponse: {
+            code?: string;
+            data?: components["schemas"]["LoanDocumentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseLocationResponse: {
             code?: string;
             data?: components["schemas"]["LocationResponse"];
@@ -1967,6 +2055,14 @@ export interface components {
         ApiResponsePageResponseIntegrityResultResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseIntegrityResultResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseLoanDocumentResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseLoanDocumentResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -2203,6 +2299,13 @@ export interface components {
             /** Format: int32 */
             status?: number;
             warnings?: components["schemas"]["Warning"][];
+        };
+        Approval: {
+            /** Format: date-time */
+            approvedAt?: string;
+            approvedBy?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            status?: "REQUIRED" | "PENDING" | "APPROVED" | "REJECTED";
         };
         AvailableAllocationResponse: {
             /** Format: int64 */
@@ -2833,6 +2936,120 @@ export interface components {
             /** @enum {string} */
             stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
         };
+        LoanApprovalRequest: {
+            /** Format: uuid */
+            reviewerId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        LoanChangeResponse: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: components["schemas"]["UserRef"];
+            field?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            newValue?: string;
+            oldValue?: string;
+            reason?: string;
+        };
+        LoanCreateRequest: {
+            /** @enum {string} */
+            direction: "IN" | "OUT";
+            /** Format: date */
+            dueDate?: string;
+            lines: components["schemas"]["LoanLineRequest"][];
+            note?: string;
+            /** Format: uuid */
+            partnerId: string;
+            preCutover?: boolean;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: uuid */
+            reviewerId?: string;
+            /** @enum {string} */
+            settlementMethod: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+        };
+        LoanDocumentResponse: {
+            approval?: components["schemas"]["Approval"];
+            changes?: components["schemas"]["LoanChangeResponse"][];
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            /** Format: date-time */
+            deletedAt?: string;
+            deletedBy?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            direction?: "IN" | "OUT";
+            /** Format: date */
+            dueDate?: string;
+            /** Format: uuid */
+            id?: string;
+            lines?: components["schemas"]["LoanLineResponse"][];
+            loanNo?: string;
+            note?: string;
+            /** Format: int32 */
+            overdueDays?: number;
+            partner?: components["schemas"]["PartnerRef"];
+            preCutover?: boolean;
+            project?: components["schemas"]["ProjectRef"];
+            /** Format: uuid */
+            reviewRequestId?: string;
+            /** @enum {string} */
+            settlementMethod?: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+            /** @enum {string} */
+            status?: "OPEN" | "SETTLED" | "CANCELLED";
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        LoanDueDateRequest: {
+            /** Format: date */
+            dueDate: string;
+            reason: string;
+            /** Format: uuid */
+            reviewerId?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        LoanLineRequest: {
+            /** Format: uuid */
+            id?: string;
+            note?: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        LoanLineResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            /** Format: int32 */
+            movedQuantity?: number;
+            note?: string;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            remainingQuantity?: number;
+            /** Format: int32 */
+            settledQuantity?: number;
+        };
+        LoanUpdateRequest: {
+            lines: components["schemas"]["LoanLineRequest"][];
+            note?: string;
+            /** Format: uuid */
+            partnerId: string;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: uuid */
+            reviewerId?: string;
+            /** Format: int32 */
+            version: number;
+        };
         LocationCreateRequest: {
             locationCode: string;
             locationName: string;
@@ -2991,6 +3208,15 @@ export interface components {
         };
         PageResponseIntegrityResultResponse: {
             items?: components["schemas"]["IntegrityResultResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseLoanDocumentResponse: {
+            items?: components["schemas"]["LoanDocumentResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -5739,6 +5965,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseUnplannedReceiptResponse"];
+                };
+            };
+        };
+    };
+    loanList: {
+        parameters: {
+            query?: {
+                direction?: "IN" | "OUT";
+                partnerId?: string;
+                projectId?: string;
+                status?: ("OPEN" | "SETTLED" | "CANCELLED")[];
+                settlementMethod?: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+                overdue?: boolean;
+                productId?: string;
+                loanNo?: string;
+                deleted?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    loanUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanRequestApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanChangeDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanDueDateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanRestore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
                 };
             };
         };

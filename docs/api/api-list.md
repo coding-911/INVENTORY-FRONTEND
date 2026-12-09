@@ -151,6 +151,7 @@ API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | loan | 대차 문서 삭제 | DELETE | `/api/v1/loan/{id}` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581e39133d539c6182c21) |
 | loan | 대차 문서 복구 | POST | `/api/v1/loan/{id}/restore` | `STOCK_OPERATE` |  |  | INV-54 | [열기](https://app.notion.com/p/42ab82ca31e581c5b7a0f642dc7ecc57) |
 | loan | 대차 기한 바꾸기 | POST | `/api/v1/loan/{id}/due-date` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58158b3e5c5a4c6b12ecc) |
+| loan | 대여 승인 다시 요청 | POST | `/api/v1/loan/{id}/approval-request` | `STOCK_OPERATE` |  |  | INV-41 | [열기](https://app.notion.com/p/431b82ca31e58175bd26cb95cdca0e10) |
 | loan | 대여 출고 | POST | `/api/v1/loan/{id}/issue` | `STOCK_OPERATE` |  | ✓ | INV-35 | [열기](https://app.notion.com/p/421b82ca31e58171ac2cf8bb3c17789f) |
 | loan | 차입 받기 (차입 입고·직접 임시 설치) | POST | `/api/v1/loan/{id}/receive` | `STOCK_OPERATE` |  | ✓ | INV-40 | [열기](https://app.notion.com/p/421b82ca31e581438e74ea880414b3c8) |
 | loan | 대차 정산 (차입·대여 3가지 방식) | POST | `/api/v1/loan/{id}/settle` | `STOCK_OPERATE` |  | ✓ | INV-39, INV-77 | [열기](https://app.notion.com/p/421b82ca31e5812f8d55d53734b8ffe9) |

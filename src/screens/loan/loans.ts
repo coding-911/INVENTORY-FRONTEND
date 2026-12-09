@@ -1,0 +1,138 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { loanKeys } from "../../api/invalidation";
+import type { components, operations } from "../../api/schema";
+import { booleanOf, pageOf } from "../common/lists";
+import { DELETED_DOCUMENTS_PATH } from "../project/projects";
+import type { Tone } from "../common/DetailList";
+
+export type Loan = components["schemas"]["LoanDocumentResponse"];
+export type LoanLine = components["schemas"]["LoanLineResponse"];
+export type LoanChange = components["schemas"]["LoanChangeResponse"];
+export type LoanDirection = NonNullable<Loan["direction"]>;
+export type LoanStatus = NonNullable<Loan["status"]>;
+export type SettlementMethod = NonNullable<Loan["settlementMethod"]>;
+export type ApprovalStatus = NonNullable<NonNullable<Loan["approval"]>["status"]>;
+export type LoanListQuery = NonNullable<operations["loanList"]["parameters"]["query"]>;
+
+/** S-70 대차 목록 주소(재고 허브의 탭). 만들기는 LOAN_NEW_PATH, 상세(S-72)는 /{id}, 수정(S-71)은 /{id}/edit. */
+export const LOANS_PATH = "/stock/loans";
+export const LOAN_NEW_PATH = `${LOANS_PATH}/new`;
+/** S-96 삭제된 문서의 대차 탭. */
+export const DELETED_LOANS_PATH = `${DELETED_DOCUMENTS_PATH}/loans`;
+
+export const DIRECTIONS: { value: LoanDirection; label: string }[] = [
+  { value: "IN", label: "차입" },
+  { value: "OUT", label: "대여" },
+];
+
+export const LOAN_STATUSES: { value: LoanStatus; label: string }[] = [
+  { value: "OPEN", label: "진행 중" },
+  { value: "SETTLED", label: "정산 끝" },
+  { value: "CANCELLED", label: "취소" },
+];
+
+/** 정산 방식 (원장 규칙 13.1). 방향마다 하는 일이 반대라 설명을 따로 둔다. */
+export const SETTLEMENT_METHODS: { value: SettlementMethod; label: string; help: string }[] = [
+  { value: "IN_KIND", label: "현물", help: "같은 제품(다른 장비)으로 갚거나 돌려받는다" },
+  { value: "CONVERT", label: "거래 전환", help: "빌린 것을 사들이거나 빌려준 것을 판다" },
+  {
+    value: "RETURN_ORIGINAL",
+    label: "원물 반환",
+    help: "빌린 장비를 그대로 돌려주거나 돌려받는다",
+  },
+];
+
+const APPROVAL_STATUSES: { value: ApprovalStatus; label: string }[] = [
+  { value: "REQUIRED", label: "승인 요청 전" },
+  { value: "PENDING", label: "승인 대기" },
+  { value: "APPROVED", label: "승인됨" },
+  { value: "REJECTED", label: "반려" },
+];
+
+function labelOf<T extends string>(list: { value: T; label: string }[], value: T | undefined) {
+  return list.find((x) => x.value === value)?.label ?? value ?? "";
+}
+
+export const directionLabel = (v: LoanDirection | undefined) => labelOf(DIRECTIONS, v);
+export const loanStatusLabel = (v: LoanStatus | undefined) => labelOf(LOAN_STATUSES, v);
+export const settlementLabel = (v: SettlementMethod | undefined) => labelOf(SETTLEMENT_METHODS, v);
+export const approvalLabel = (v: ApprovalStatus | undefined) => labelOf(APPROVAL_STATUSES, v);
+
+export function loanStatusTone(v: LoanStatus | undefined): Tone {
+  return v === "OPEN" ? "active" : v === "SETTLED" ? "positive" : "negative";
+}
+
+export function approvalTone(v: ApprovalStatus | undefined): Tone {
+  switch (v) {
+    case "APPROVED":
+      return "positive";
+    case "PENDING":
+      return "active";
+    case "REJECTED":
+      return "negative";
+    default:
+      return "warning";
+  }
+}
+
+/** 화면 제목. 예: "대여 LN-20261209-000001". */
+export const loanTitle = (loan: Pick<Loan, "direction" | "loanNo">) =>
+  `${directionLabel(loan.direction)} ${loan.loanNo ?? ""}`.trim();
+
+/** 받았거나 내보냈거나 정산한 것이 있는 줄. 제품을 바꾸거나 뺄 수 없다. */
+export const lineMoved = (line: LoanLine) =>
+  (line.movedQuantity ?? 0) > 0 || (line.settledQuantity ?? 0) > 0;
+
+/** 줄일 수 있는 가장 작은 수량: 받은·내보낸 수량과 정산 수량 중 큰 것. */
+export const lineMinimum = (line: LoanLine) =>
+  Math.max(line.movedQuantity ?? 0, line.settledQuantity ?? 0);
+
+/** 받은(차입)·내보낸(대여) 수량의 이름. */
+export const movedLabel = (direction: LoanDirection | undefined) =>
+  direction === "OUT" ? "내보냄" : "받음";
+
+/** 정렬할 수 있는 항목 (API "대차 문서 목록"). 기본은 createdAt 내림차순. */
+export const LOAN_SORTABLE = ["createdAt", "loanNo", "dueDate"] as const;
+export type LoanSortField = (typeof LOAN_SORTABLE)[number];
+
+function oneOf<T extends string>(list: { value: T }[], value: string | null): T | undefined {
+  return list.find((x) => x.value === value)?.value;
+}
+
+/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */
+export function toLoanQuery(search: URLSearchParams): LoanListQuery {
+  const sort = search.get("sort");
+  return {
+    direction: oneOf(DIRECTIONS, search.get("direction")),
+    partnerId: search.get("partnerId") || undefined,
+    projectId: search.get("projectId") || undefined,
+    status: search
+      .getAll("status")
+      .filter((s): s is LoanStatus => LOAN_STATUSES.some((x) => x.value === s)),
+    settlementMethod: oneOf(SETTLEMENT_METHODS, search.get("settlementMethod")),
+    overdue: booleanOf(search.get("overdue")),
+    loanNo: search.get("loanNo") || undefined,
+    ...pageOf(search),
+    sort: sort ? [sort] : undefined,
+  };
+}
+
+export function useLoanList(query: LoanListQuery) {
+  return useQuery({
+    queryKey: loanKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/loan", { params: { query } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** 품목·변경 이력이 함께 온다. 삭제된 문서도 온다(deletedAt). */
+export function useLoan(id: string) {
+  return useQuery({
+    queryKey: loanKeys.detail(id),
+    queryFn: async () => unwrap(await api.GET("/api/v1/loan/{id}", { params: { path: { id } } })),
+    retry: false,
+    enabled: !!id,
+  });
+}
