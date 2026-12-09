@@ -175,11 +175,12 @@ export function toTransactionQuery(search: URLSearchParams): TransactionQuery {
   };
 }
 
-export function useStockList(query: StockQuery) {
+export function useStockList(query: StockQuery, enabled = true) {
   return useQuery({
     queryKey: inventoryKeys.stock(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/inventory/stock", { params: { query } })),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
