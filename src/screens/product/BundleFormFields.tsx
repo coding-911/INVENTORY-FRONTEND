@@ -134,23 +134,26 @@ export function BundleFormFields({
               sx={{ alignItems: "flex-start", flexWrap: "wrap", rowGap: 2 }}
             >
               {readOnly ? (
-                <Typography sx={{ minWidth: 260, pt: 2 }}>
+                <Typography sx={{ flex: 1, minWidth: 260, pt: 2 }}>
                   {productLabel(form.getValues(`components.${index}.product`))}
                 </Typography>
               ) : (
-                <Controller
-                  control={form.control}
-                  name={`components.${index}.product`}
-                  render={({ field, fieldState }) => (
-                    <ProductPicker
-                      label="제품"
-                      value={field.value}
-                      onChange={field.onChange}
-                      error={!!fieldState.error}
-                      helperText={fieldState.error?.message}
-                    />
-                  )}
-                />
+                // 제품 이름이 잘리지 않게 줄의 남은 너비를 다 쓴다.
+                <Box sx={{ flex: 1, minWidth: 260 }}>
+                  <Controller
+                    control={form.control}
+                    name={`components.${index}.product`}
+                    render={({ field, fieldState }) => (
+                      <ProductPicker
+                        label="제품"
+                        value={field.value}
+                        onChange={field.onChange}
+                        error={!!fieldState.error}
+                        helperText={fieldState.error?.message}
+                      />
+                    )}
+                  />
+                </Box>
               )}
               <TextField
                 label="세트당 수량"

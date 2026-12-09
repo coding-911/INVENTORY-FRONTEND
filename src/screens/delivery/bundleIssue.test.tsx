@@ -229,6 +229,9 @@ describe("S-63 구성 묶음 납품", () => {
     );
     const pending = await screen.findByRole("table", { name: "출고할 문서" });
     await ui.click(await within(pending).findByRole("link", { name: "SO-001" }));
+    // 묶음을 고르기 전에도 고른 문서가 보인다.
+    expect(await screen.findByRole("link", { name: "매출 SO-001" })).toBeInTheDocument();
+    expect(screen.getByText(/납품처 서울병원/)).toBeInTheDocument();
 
     // 구성품이 없는 묶음은 고를 수 없다. 사용 중인 묶음만 찾는다.
     await ui.click(await screen.findByRole("combobox", { name: "구성 묶음" }));

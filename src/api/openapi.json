@@ -7970,6 +7970,12 @@
           "bundle" : {
             "$ref" : "#/components/schemas/BundleRef"
           },
+          "bundleComponents" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Component"
+            }
+          },
           "bundleSetQuantity" : {
             "type" : "integer",
             "format" : "int32"
