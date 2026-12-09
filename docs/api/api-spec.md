@@ -242,7 +242,7 @@
 | `RECEIPT_EXCEEDS_REMAINING` | 발주 잔량보다 많이 연결. `details`에 잔량과 초과분 처리 방법 3가지 | INV-26, 8.2 |
 | `TRADE_LINE_MISMATCH` / `TRADE_LINE_CLOSED` | 문서 품목과 제품·구분이 다름 / 마감된 품목·완료·취소 문서 | INV-27·28 |
 | `LOAN_NO_PERMANENT_DELIVERY` | ③ 원물 반환 차입 장비를 납품 | INV-40 |
-| `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 장비, 출고 일부 취소. `details.reason`: `NOT_POSTED`(승인 대기·반려 묶음), `ALREADY_REVERSED`(`lineIds`), `REVERSAL_LINE`, `LATER_TRANSACTIONS`(`transactions`: id·transactionNo·transactionType), `WHOLE_TRANSACTION_ONLY`. 직납 회차 취소: `NOT_DIRECT`(창고 출고 회차), `ALREADY_REVERSED`, `RETURNED`(반품 받은 줄 있음), `EQUIPMENT_CHANGED`(`equipmentIds`: 납품 완료가 아닌 장비) | INV-10·11·12 |
+| `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 장비, 출고 일부 취소. `details.reason`: `NOT_POSTED`(승인 대기·반려 묶음), `ALREADY_REVERSED`(`lineIds`), `REVERSAL_LINE`, `LATER_TRANSACTIONS`(`transactions`: id·transactionNo·transactionType), `WHOLE_TRANSACTION_ONLY`(출고·고객 반품·교체해 주기·공급사 반품의 일부), `RETURNED`(반품 받은 출고), `TRADE_LINE_REMAINING`(되돌릴 문서 품목의 잔량 부족), `SUPPLIER_RETURNED`(공급사에 반품한 것보다 적게 남는 입고 취소). 직납 회차 취소: `NOT_DIRECT`(창고 출고 회차), `ALREADY_REVERSED`, `RETURNED`(반품 받은 줄 있음), `EQUIPMENT_CHANGED`(`equipmentIds`: 납품 완료가 아닌 장비) | INV-10·11·12 |
 | `OPENING_NOT_ALLOWED` | 기준일을 정하지 않음, 기준일과 다른 날짜, 첫 마감 뒤, 대차 문서 없는 타사·대여처 재고 | INV-58·60 |
 | `CUTOVER_LOCKED` | 초기 재고·기준일 이전 납품 장비가 있거나 마감된 달이 있어 기준일을 바꿀 수 없음 | INV-58 |
 | `INSPECTION_NOT_ALLOWED` | 불량 → 정상, 검수 대기·정상이 아닌 재고의 판정 | 5.2, #68 |
