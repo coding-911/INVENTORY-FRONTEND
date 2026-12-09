@@ -267,6 +267,47 @@ describe("S-63 구성 묶음 납품", () => {
     });
   });
 
+  it("세트 수를 바꾸면 고치지 않은 수량만 다시 채우고, 위치는 남긴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/bundle-issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    await screen.findByRole("combobox", { name: "구성 묶음" });
+    await pick(ui, document.body, "구성 묶음", /GXE3 GXE3 세트/);
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const quantity = () => within(cable).getByLabelText("내보낼 수량");
+    expect(quantity()).toHaveValue(4);
+    await pick(ui, cable, "위치", /^A-01/);
+
+    // 칸을 비우는 동안에도 품목 입력은 남고 보내기만 막는다.
+    await ui.clear(screen.getByLabelText("세트 수"));
+    expect(screen.getByRole("group", { name: "1번 품목" })).toBe(cable);
+    expect(screen.getByRole("button", { name: "출고" })).toBeDisabled();
+    await ui.type(screen.getByLabelText("세트 수"), "2");
+    expect(quantity()).toHaveValue(6);
+    expect(within(cable).getByRole("combobox", { name: "위치" })).toHaveValue(
+      "A-01 1층 선반 (본사 창고)",
+    );
+
+    // 직접 고친 수량은 세트 수를 바꿔도 남고, 넘치면 막는다.
+    await ui.clear(quantity());
+    await ui.type(quantity(), "5");
+    await setSets(ui, "1");
+    expect(quantity()).toHaveValue(5);
+    await ui.click(screen.getByRole("button", { name: "출고" }));
+    expect(await within(cable).findByText("세트 수량(4)보다 많습니다")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    // 수량 다시 채우기는 고친 수량도 세트 수에 맞춘다.
+    await ui.click(screen.getByRole("button", { name: "수량 다시 채우기" }));
+    expect(quantity()).toHaveValue(4);
+    await ui.click(screen.getByRole("button", { name: "출고" }));
+    await screen.findByText(/납품 DL-20261204-000001을\(를\) 만들었습니다/);
+    expect(posts[0]!.body).toMatchObject({
+      bundle: { bundleId: BUNDLE.id, setQuantity: 1 },
+      lines: [{ tradeLineId: LINE_CABLE, locationId: A01.id, quantity: 4 }],
+    });
+  });
+
   it("세트당 수량 × 세트 수보다 많이 넣으면 보내지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     open(`/stock/bundle-issue?documentId=${DOC_ID}`);

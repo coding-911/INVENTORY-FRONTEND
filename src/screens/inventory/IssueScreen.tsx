@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -47,10 +47,11 @@ import { ISSUE_TABS, useDeliveryList } from "../delivery/deliveries";
 
 export type IssueResult = components["schemas"]["IssueResponse"];
 
-/** 구성 묶음 납품(S-63): 고른 묶음과 세트 수. */
+/** 구성 묶음 납품(S-63): 고른 묶음과 세트 수. invalid면 세트 수 칸이 비었거나 잘못돼 보내지 않는다(setQuantity는 마지막 올바른 값). */
 export interface BundleIssue {
   bundle: Bundle;
   setQuantity: number;
+  invalid?: boolean;
 }
 
 /** 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다). 정정은 원래 출고를
@@ -76,6 +77,8 @@ const lineSchema = z
     original: z.custom<Equipment[]>(),
     /** 구성 묶음 납품이면 이 제품을 보낼 수 있는 최대 수(세트당 수량 × 세트 수, 같은 제품 품목 합계). */
     expected: z.number().nullable(),
+    /** 화면이 마지막으로 채운 수량. 수량이 이것과 같으면 사람이 고치지 않은 것으로 보고 세트 수가 바뀔 때 다시 채운다. */
+    filled: z.string(),
   })
   .superRefine((line, ctx) => {
     // 시리얼 제품은 고른 장비 수가 수량이다.
@@ -343,6 +346,15 @@ function IssueEntry({
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
+  const initialFill = fillQuantities(
+    lines.map((line) => ({
+      productId: line.product?.id ?? "",
+      remaining: line.remainingQuantity ?? 0,
+      serialManaged: serialManaged(line.product?.id),
+      fixed: null,
+    })),
+    bundle,
+  );
   const form = useForm<IssueForm>({
     resolver: zodResolver(issueSchema),
     defaultValues: {
@@ -350,9 +362,10 @@ function IssueEntry({
       place,
       referenceNo: correcting?.referenceNo ?? "",
       note: correcting?.note ?? "",
-      lines: bundlePrefill(lines, prefill, serialManaged, bundle).map(({ line, quantity }) => {
+      lines: lines.map((line, i) => {
         const before = prefill.get(line.id ?? "");
         const serial = serialManaged(line.product?.id);
+        const quantity = prefill.size > 0 ? "" : (initialFill[i] ?? "");
         return {
           tradeLineId: line.id ?? "",
           lineNo: line.lineNo ?? 0,
@@ -366,10 +379,19 @@ function IssueEntry({
           equipment: before?.equipment ?? [],
           original: before?.equipment ?? [],
           expected: expectedOf(bundle, line.product?.id),
+          filled: quantity,
         };
       }),
     },
   });
+  // 세트 수가 바뀌면 폼은 그대로 두고 보낼 수와, 사람이 고치지 않은 수량만 다시 채운다(위치·장비·고친 수량은 남는다).
+  const setQuantity = bundle?.setQuantity;
+  useEffect(() => {
+    if (!bundle || prefill.size > 0) return;
+    refill(form, bundle, false);
+    // bundle은 세트 수가 바뀔 때마다 새 객체라 세트 수로만 다시 채운다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setQuantity]);
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const [allLocation, setAllLocation] = useState<Location | null>(null);
 
@@ -437,7 +459,13 @@ function IssueEntry({
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
-      {bundle && <BundleSummary bundle={bundle} form={form} />}
+      {bundle && (
+        <BundleSummary
+          bundle={bundle}
+          form={form}
+          onRefill={prefill.size > 0 ? undefined : () => refill(form, bundle, true)}
+        />
+      )}
       {issue.isError && <IssueError error={issue.error} />}
       {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
@@ -494,7 +522,7 @@ function IssueEntry({
       ))}
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
-        <Button type="submit" variant="contained" disabled={issue.isPending}>
+        <Button type="submit" variant="contained" disabled={issue.isPending || !!bundle?.invalid}>
           {correcting ? "정정" : "출고"}
         </Button>
       </Box>
@@ -507,34 +535,77 @@ function expectedOf(bundle: BundleIssue | undefined, productId: string | undefin
   return component ? (component.quantityPerSet ?? 0) * bundle!.setQuantity : null;
 }
 
+interface FillLine {
+  productId: string;
+  remaining: number;
+  serialManaged: boolean;
+  /** 사람이 고친 수량(그대로 둔다). 없으면 null. */
+  fixed: string | null;
+}
+
 /**
- * 구성 묶음 납품이면 수량 제품의 수량을 세트당 수량 × 세트 수로 채운다. 같은 제품 품목이 여럿이면 앞 품목의 잔량부터 채운다. 시리얼
- * 제품은 장비를 골라야 해 비워 둔다. 정정은 원래 수량을 그대로 둔다.
+ * 구성 묶음 납품에서 수량 제품 품목에 채울 수량. 제품마다 세트당 수량 × 세트 수에서 고친 수량을 뺀 만큼을 나머지 품목에 앞 품목
+ * 잔량부터 채운다. 시리얼 제품은 장비를 골라야 해 비워 둔다. 묶음이 아니면 모두 비운다.
  */
-function bundlePrefill(
-  lines: TradeLine[],
-  prefill: Map<string, TradeLinePrefill>,
-  serialManaged: (productId: string | undefined) => boolean,
-  bundle: BundleIssue | undefined,
-): { line: TradeLine; quantity: string }[] {
+function fillQuantities(lines: FillLine[], bundle: BundleIssue | undefined): string[] {
   const left = new Map<string, number>();
+  for (const line of lines) {
+    const expected = expectedOf(bundle, line.productId);
+    if (expected !== null && !left.has(line.productId)) left.set(line.productId, expected);
+  }
+  for (const line of lines) {
+    if (line.fixed !== null && left.has(line.productId))
+      left.set(line.productId, left.get(line.productId)! - (Number(line.fixed) || 0));
+  }
   return lines.map((line) => {
-    const productId = line.product?.id ?? "";
-    const expected = expectedOf(bundle, productId);
-    if (expected === null || prefill.size > 0 || serialManaged(productId))
-      return { line, quantity: "" };
-    const want = left.get(productId) ?? expected;
-    const quantity = Math.min(want, line.remainingQuantity ?? 0);
-    left.set(productId, want - quantity);
-    return { line, quantity: quantity > 0 ? String(quantity) : "" };
+    if (line.fixed !== null) return line.fixed;
+    const want = left.get(line.productId);
+    if (want === undefined || line.serialManaged) return "";
+    const quantity = Math.max(0, Math.min(want, line.remaining));
+    left.set(line.productId, want - quantity);
+    return quantity > 0 ? String(quantity) : "";
   });
+}
+
+/**
+ * 세트 수에 맞춰 보낼 수(expected)를 바꾸고 수량을 다시 채운다. all이 아니면 사람이 고친 수량(채운 값과 다른 것)은 남긴다.
+ * 이미 한 번 보내려 했으면 검사를 다시 한다.
+ */
+function refill(form: UseFormReturn<IssueForm>, bundle: BundleIssue, all: boolean) {
+  const lines = form.getValues("lines");
+  const quantities = fillQuantities(
+    lines.map((line) => ({
+      productId: line.productId,
+      remaining: line.remaining,
+      serialManaged: line.serialManaged,
+      fixed: line.serialManaged || all || line.quantity === line.filled ? null : line.quantity,
+    })),
+    bundle,
+  );
+  lines.forEach((line, i) => {
+    form.setValue(`lines.${i}.expected`, expectedOf(bundle, line.productId));
+    if (line.serialManaged) return;
+    if (all || line.quantity === line.filled) {
+      form.setValue(`lines.${i}.quantity`, quantities[i]!);
+      form.setValue(`lines.${i}.filled`, quantities[i]!);
+    }
+  });
+  if (form.formState.isSubmitted) void form.trigger();
 }
 
 /**
  * 구성품마다 보낼 수(세트당 수량 × 세트 수)와 지금 넣은 수. 덜 보내면 "구성품 부족" 납품이 되고 덜 보낸 수량은 매출 잔량으로 남는다
  * (#90). 문서에 출고할 품목이 없는 구성품도 부족으로 센다.
  */
-function BundleSummary({ bundle, form }: { bundle: BundleIssue; form: UseFormReturn<IssueForm> }) {
+function BundleSummary({
+  bundle,
+  form,
+  onRefill,
+}: {
+  bundle: BundleIssue;
+  form: UseFormReturn<IssueForm>;
+  onRefill?: () => void;
+}) {
   const lines = useWatch({ control: form.control, name: "lines" });
   const sent = sentByProduct(lines);
   const rows = (bundle.bundle.components ?? []).map((c) => {
@@ -543,7 +614,16 @@ function BundleSummary({ bundle, form }: { bundle: BundleIssue; form: UseFormRet
   });
   const short = rows.filter((r) => r.sent < r.expected);
   return (
-    <Alert severity={short.length ? "warning" : "success"}>
+    <Alert
+      severity={short.length ? "warning" : "success"}
+      action={
+        onRefill && (
+          <Button color="inherit" size="small" onClick={onRefill}>
+            수량 다시 채우기
+          </Button>
+        )
+      }
+    >
       {bundleLabel(bundle.bundle)} {bundle.setQuantity}세트:{" "}
       {short.length
         ? '구성품이 모자라 "구성품 부족" 납품으로 남습니다. 덜 보낸 수량은 매출 잔량으로 남습니다.'

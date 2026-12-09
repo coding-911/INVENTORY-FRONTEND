@@ -10,7 +10,7 @@ import { BUNDLE_ISSUE_PATH, ISSUE_TABS } from "./deliveries";
 
 /**
  * S-63 구성 묶음 납품(세트 출고). 확정된 매출 문서를 고르고(주소 ?documentId=), 구성 묶음과 세트 수를 고르면 문서의 구성품 품목에
- * 세트당 수량 × 세트 수를 채운다. 위치·장비를 넣어 창고 출고(API "창고 출고"의 bundle)로 한 번에 내보낸다. 덜 보내면 "구성품
+ * 세트당 수량 × 세트 수를 채운다(세트 수를 바꾸면 직접 고치지 않은 수량만 다시 채운다). 위치·장비를 넣어 창고 출고(API "창고 출고"의 bundle)로 한 번에 내보낸다. 덜 보내면 "구성품
  * 부족" 납품이 되고 덜 보낸 수량은 잔량으로 남는다(#90).
  */
 export function BundleIssueScreen() {
@@ -52,6 +52,8 @@ function BundleChoice({
 }) {
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [sets, setSets] = useState("1");
+  // 칸을 지우고 다시 치는 동안에도 품목 입력은 마지막 올바른 세트 수로 남긴다(보내기만 막는다).
+  const [lastValid, setLastValid] = useState(1);
   const valid = /^[1-9]\d*$/.test(sets);
   return (
     <Stack spacing={2}>
@@ -66,7 +68,10 @@ function BundleChoice({
           type="number"
           sx={{ width: 120 }}
           value={sets}
-          onChange={(e) => setSets(e.target.value)}
+          onChange={(e) => {
+            setSets(e.target.value);
+            if (/^[1-9]\d*$/.test(e.target.value)) setLastValid(Number(e.target.value));
+          }}
           slotProps={{ htmlInput: { min: 1 } }}
           error={!valid}
           helperText={valid ? undefined : "1 이상"}
@@ -75,17 +80,15 @@ function BundleChoice({
       {bundle ? (
         <>
           <Typography variant="body2" color="text.secondary">
-            1세트: {componentsLabel(bundle.components)}. 묶음이나 세트 수를 바꾸면 품목 수량을 다시
-            채웁니다.
+            1세트: {componentsLabel(bundle.components)}. 세트 수를 바꾸면 직접 고치지 않은 수량만
+            다시 채우고, 묶음을 바꾸면 품목을 처음부터 다시 보입니다.
           </Typography>
-          {valid && (
-            <IssueForDocument
-              key={`${bundle.id}:${sets}`}
-              documentId={documentId}
-              bundle={{ bundle, setQuantity: Number(sets) }}
-              onDone={onDone}
-            />
-          )}
+          <IssueForDocument
+            key={bundle.id}
+            documentId={documentId}
+            bundle={{ bundle, setQuantity: lastValid, invalid: !valid }}
+            onDone={onDone}
+          />
         </>
       ) : (
         <Typography color="text.secondary">세트로 내보낼 구성 묶음을 고르세요.</Typography>
