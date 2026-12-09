@@ -5,7 +5,8 @@ import { login } from "./login";
 type Line = { id: string };
 
 // ⑯-2 스모크: S-24에서 구성 묶음을 만들고 고친 뒤 지운다. 다른 묶음으로 S-63 세트 출고를 하고, 구성품을 덜 보낸
-// 회차가 S-62에 "구성품 부족"으로 보이는지 본다. 재고 원장·납품은 지울 수 없어 만든 데이터가 남는다.
+// 회차가 S-62에 "구성품 부족"으로 보이는지 본다. 묶음을 사용 중지하고 구성을 바꾼 뒤에도 납품 때 구성으로 정정한다.
+// 재고 원장·납품은 지울 수 없어 만든 데이터가 남는다.
 test("S-23·S-24 구성 묶음 만들기·수정·삭제", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   await login(page);
@@ -46,7 +47,7 @@ test("S-23·S-24 구성 묶음 만들기·수정·삭제", async ({ page }) => {
   await expect(page).toHaveURL(/\/bundles$/);
 });
 
-test("S-63 세트 출고와 S-62 구성품 부족 표시", async ({ page }) => {
+test("S-63 세트 출고, S-62 구성품 부족 표시, 묶음이 바뀐 뒤 정정", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   const location = `E2E-BL${tag}`;
   const salesNo = `E2E-BSO-${tag}`;
@@ -164,4 +165,22 @@ test("S-63 세트 출고와 S-62 구성품 부족 표시", async ({ page }) => {
   await page.goto(`/bundles/${bundle.id}`);
   await expect(page.getByText("납품 기록 있음")).toBeVisible();
   await expect(page.getByRole("button", { name: `E2E-S${tag} 삭제` })).toHaveCount(0);
+
+  // 납품 뒤 배터리를 묶음에서 빼고 사용 중지해도, 정정은 납품 때 구성(배터리 포함)으로 연다.
+  const current = await call(page, "GET", `/api/v1/product/bundle/${bundle.id}`);
+  await call(page, "PATCH", `/api/v1/product/bundle/${bundle.id}`, {
+    version: current.version,
+    isActive: false,
+    components: [{ productId: cable.id, quantityPerSet: 2 }],
+  });
+  const deliveries = await call(page, "GET", `/api/v1/delivery?salesDocumentId=${sales.id}`);
+  const [delivery] = deliveries.items as { transactionId: string }[];
+  await page.goto(`/stock/transactions/${delivery!.transactionId}/correction`);
+  const correction = page.getByRole("form", { name: "창고 출고 정정" });
+  await expect(correction.getByText(`E2E 세트 배터리 ${tag}: 1 / 2 (1 부족)`)).toBeVisible();
+  await correction.getByRole("group", { name: "2번 품목" }).getByLabel("내보낼 수량").fill("2");
+  await correction.getByLabel(/정정 사유/).fill("배터리 1개 더 보냄");
+  await correction.getByRole("button", { name: "정정" }).click();
+  await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
+  await expect(page).not.toHaveURL(new RegExp(delivery!.transactionId));
 });

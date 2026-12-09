@@ -23,7 +23,7 @@ import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../commo
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
-import { bundleLabel, useBundle, type Bundle } from "../product/bundles";
+import { bundleLabel, type Bundle } from "../product/bundles";
 import {
   projectLabel,
   TRADE_DOCUMENTS_PATH,
@@ -232,17 +232,20 @@ export function IssueDone({ result, onNext }: { result: IssueResult; onNext: () 
 
 /**
  * 한 문서의 출고 입력. 구성 묶음 납품이면 그 묶음의 구성품 품목만 보인다. 정정은 원래 출고가 구성 묶음 납품이었으면 같은 묶음·세트
- * 수로 다시 낸다(묶음 정보가 빠지지 않게).
+ * 수와 납품 때 구성(Delivery.bundleComponents)으로 다시 낸다(묶음 정보가 빠지지 않게).
  */
 export function IssueForDocument({
   documentId,
   correcting,
   bundle: chosenBundle,
+  showDocument = true,
   onDone,
 }: {
   documentId: string;
   correcting?: StockTransaction;
   bundle?: BundleIssue;
+  /** false면 문서 한 줄({@link DocumentSummary})을 부모가 이미 보인다. */
+  showDocument?: boolean;
   onDone: (result: IssueResult) => void;
 }) {
   const document = useTradeDocument(documentId);
@@ -253,12 +256,14 @@ export function IssueForDocument({
   // 정정은 원래 출고의 납품 장소를 채운다(처리 묶음으로 회차를 찾는다).
   const original = useDeliveryList({ transactionId: correcting?.id, size: 1 }, !!correcting?.id);
   const originalDelivery = original.data?.items?.[0];
-  const originalBundleId = correcting ? (originalDelivery?.bundle?.id ?? "") : "";
-  const originalBundle = useBundle(originalBundleId, !!originalBundleId);
+  // 정정은 원래 회차에 남은 납품 때 구성으로 채운다. 묶음 구성이 그 뒤 바뀌었거나 사용 중지돼도 그대로다(서버도 이 구성으로 검사한다).
   const bundle: BundleIssue | undefined =
     chosenBundle ??
-    (originalBundle.data
-      ? { bundle: originalBundle.data, setQuantity: originalDelivery?.bundleSetQuantity ?? 1 }
+    (correcting && originalDelivery?.bundle
+      ? {
+          bundle: { ...originalDelivery.bundle, components: originalDelivery.bundleComponents },
+          setQuantity: originalDelivery.bundleSetQuantity ?? 1,
+        }
       : undefined);
   const components = new Set(bundle?.bundle.components?.map((c) => c.product?.id));
   const lines = (document.data?.lines ?? []).filter(
@@ -276,13 +281,10 @@ export function IssueForDocument({
   if (
     document.isPending ||
     products.some((p) => p.isPending) ||
-    (!!correcting && original.isPending) ||
-    (!!originalBundleId && originalBundle.isPending)
+    (!!correcting && original.isPending)
   )
     return <CircularProgress />;
   if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
-  if (originalBundle.isError)
-    return <Alert severity="error">{errorMessage(originalBundle.error)}</Alert>;
   const failed = products.find((p) => p.isError);
   if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
 
@@ -309,7 +311,6 @@ export function IssueForDocument({
   return (
     <IssueEntry
       document={doc}
-      title={title}
       lines={lines}
       serialManaged={(id) => serialManaged.get(id) ?? false}
       onDone={onDone}
@@ -317,13 +318,25 @@ export function IssueForDocument({
       prefill={prefill}
       place={originalDelivery?.place ?? ""}
       bundle={bundle}
+      showDocument={showDocument}
     />
+  );
+}
+
+/** 출고할 문서 한 줄: 문서 번호(문서 상세 링크) · 납품처 · 프로젝트. */
+export function DocumentSummary({ document }: { document: TradeDocument }) {
+  return (
+    <Typography>
+      <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>
+        {tradeTypeLabel(document.tradeType)} {document.documentNo ?? "(번호 없음)"}
+      </Link>{" "}
+      · 납품처 {document.partner?.partnerName} · {projectLabel(document.project)}
+    </Typography>
   );
 }
 
 function IssueEntry({
   document,
-  title,
   lines,
   serialManaged,
   onDone,
@@ -331,9 +344,9 @@ function IssueEntry({
   prefill,
   place,
   bundle,
+  showDocument,
 }: {
   document: TradeDocument;
-  title: string;
   lines: TradeLine[];
   serialManaged: (productId: string | undefined) => boolean;
   onDone: (result: IssueResult) => void;
@@ -341,6 +354,7 @@ function IssueEntry({
   prefill: Map<string, TradeLinePrefill>;
   place: string;
   bundle?: BundleIssue;
+  showDocument: boolean;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -455,10 +469,7 @@ function IssueEntry({
         })(e);
       }}
     >
-      <Typography>
-        <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
-        {document.partner?.partnerName} · {projectLabel(document.project)}
-      </Typography>
+      {showDocument && <DocumentSummary document={document} />}
       {bundle && (
         <BundleSummary
           bundle={bundle}

@@ -24,7 +24,8 @@ import {
   useBundleList,
   type BundleSortField,
 } from "./bundles";
-import { ProductPicker, type ProductChoice } from "./ProductPicker";
+import { ProductPicker } from "./ProductPicker";
+import { useProduct } from "./products";
 
 const COLUMNS: { label: string; sort?: BundleSortField }[] = [
   { label: "묶음 코드", sort: "bundleCode" },
@@ -42,7 +43,8 @@ export function BundleListScreen() {
   const query = toBundleQuery(search);
   const list = useBundleList(query);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const [product, setProduct] = useState<ProductChoice | null>(null);
+  // 주소의 들어간 제품 조건은 제품 상세로 이름을 붙인다(새로고침·뒤로 가기에도 칸에 보이게).
+  const product = useProduct(query.productId ?? "", !!query.productId);
   const [sortField, sortDir] = (query.sort?.[0] ?? "bundleCode,asc").split(",");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -69,7 +71,6 @@ export function BundleListScreen() {
           hasFilters(search)
             ? () => {
                 setKeyword("");
-                setProduct(null);
                 setSearch(clearedSearch(search));
               }
             : undefined
@@ -83,11 +84,8 @@ export function BundleListScreen() {
         <ProductPicker
           label="들어간 제품"
           includeInactive
-          value={product ?? (query.productId ? { id: query.productId } : null)}
-          onChange={(next) => {
-            setProduct(next);
-            update({ productId: next?.id });
-          }}
+          value={query.productId ? (product.data ?? { id: query.productId }) : null}
+          onChange={(next) => update({ productId: next?.id })}
         />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="bundle-active-filter">상태</InputLabel>

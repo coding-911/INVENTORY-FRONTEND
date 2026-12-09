@@ -2338,6 +2338,7 @@ export interface components {
         };
         DeliveryResponse: {
             bundle?: components["schemas"]["BundleRef"];
+            bundleComponents?: components["schemas"]["Component"][];
             /** Format: int32 */
             bundleSetQuantity?: number;
             cancelReason?: string;

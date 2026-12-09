@@ -1,11 +1,18 @@
-import { Box, Button, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { IssueDone, IssueForDocument, type IssueResult } from "../inventory/IssueScreen";
+import { errorMessage } from "../../api/errors";
+import {
+  DocumentSummary,
+  IssueDone,
+  IssueForDocument,
+  type IssueResult,
+} from "../inventory/IssueScreen";
 import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { BundlePicker } from "../product/BundlePicker";
 import { componentsLabel, type Bundle } from "../product/bundles";
+import { useTradeDocument } from "../project/projects";
 import { BUNDLE_ISSUE_PATH, ISSUE_TABS } from "./deliveries";
 
 /**
@@ -42,7 +49,7 @@ export function BundleIssueScreen() {
   );
 }
 
-/** 묶음과 세트 수를 고른다. 바꾸면 품목 입력을 새로 채운다. */
+/** 고른 문서를 보이고 묶음과 세트 수를 고른다. 바꾸면 품목 입력을 새로 채운다. */
 function BundleChoice({
   documentId,
   onDone,
@@ -55,8 +62,11 @@ function BundleChoice({
   // 칸을 지우고 다시 치는 동안에도 품목 입력은 마지막 올바른 세트 수로 남긴다(보내기만 막는다).
   const [lastValid, setLastValid] = useState(1);
   const valid = /^[1-9]\d*$/.test(sets);
+  const document = useTradeDocument(documentId);
   return (
     <Stack spacing={2}>
+      {document.isError && <Alert severity="error">{errorMessage(document.error)}</Alert>}
+      {document.data && <DocumentSummary document={document.data} />}
       <Stack
         direction="row"
         spacing={2}
@@ -87,6 +97,7 @@ function BundleChoice({
             key={bundle.id}
             documentId={documentId}
             bundle={{ bundle, setQuantity: lastValid, invalid: !valid }}
+            showDocument={false}
             onDone={onDone}
           />
         </>

@@ -74,6 +74,9 @@ const server = setupServer(
     const found = bundles.find((b) => b.id === params.id);
     return found ? ok(found) : fail(404, "NOT_FOUND");
   }),
+  http.get("*/api/v1/product/:id", ({ params }) =>
+    ok([UPS, BATTERY].find((p) => p.id === params.id)),
+  ),
   http.get("*/api/v1/product", ({ request }) => {
     urls.push(new URL(request.url));
     return page([UPS, BATTERY]);
@@ -147,6 +150,14 @@ describe("S-23 구성 묶음 목록", () => {
     expect(last.get("keyword")).toBe("GX");
     expect(last.get("isActive")).toBe("false");
     expect(last.get("productId")).toBe(BATTERY.id);
+  });
+
+  it("주소로 연 들어간 제품 조건은 칸에 제품 이름으로 보인다", async () => {
+    open(`/bundles?productId=${BATTERY.id}`);
+    await screen.findByRole("table", { name: "구성 묶음 목록" });
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "들어간 제품" })).toHaveValue("09990001 배터리"),
+    );
   });
 
   it("MASTER_MANAGE가 없으면 만들기 화면을 보여 주지 않는다", async () => {

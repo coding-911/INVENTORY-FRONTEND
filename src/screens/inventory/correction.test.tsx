@@ -97,6 +97,8 @@ const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: it
 let me: Record<string, unknown> = ME;
 let detail: Record<string, unknown> = TRANSFER;
 let doc: Record<string, unknown> = {};
+const DELIVERY = { id: "dl-1", deliveryNo: "DL-001", place: "본관 3층" };
+let delivery: Record<string, unknown> = DELIVERY;
 let posts: { url: string; body: unknown }[] = [];
 
 const server = setupServer(
@@ -114,11 +116,7 @@ const server = setupServer(
   http.get("*/api/v1/equipment", () => page([])),
   http.get("*/api/v1/project/trade-document/:id", () => ok(doc)),
   http.get("*/api/v1/delivery", ({ request }) =>
-    page(
-      new URL(request.url).searchParams.get("transactionId") === TX
-        ? [{ id: "dl-1", deliveryNo: "DL-001", place: "본관 3층" }]
-        : [],
-    ),
+    page(new URL(request.url).searchParams.get("transactionId") === TX ? [delivery] : []),
   ),
   http.post("*/api/v1/*/correction", async ({ request }) => {
     posts.push({ url: new URL(request.url).pathname, body: await request.json() });
@@ -132,6 +130,7 @@ afterEach(() => {
   me = ME;
   detail = TRANSFER;
   doc = {};
+  delivery = DELIVERY;
   posts = [];
 });
 afterAll(() => server.close());
@@ -367,6 +366,64 @@ describe("S-60 창고 출고 정정", () => {
       tradeDocumentId: DOC_ID,
       place: "본관 3층",
       lines: [{ tradeLineId: TRADE_LINE, locationId: A01.id, quantity: 1, equipmentIds: [E1.id] }],
+    });
+  });
+});
+
+describe("S-60 구성 묶음 납품 정정", () => {
+  it("납품 때 구성으로 채우고 같은 묶음·세트 수로 보낸다(지금 묶음은 읽지 않는다)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const cableLine = "0195f0b2-0000-7000-8000-0000000003e2";
+    const fanLine = "0195f0b2-0000-7000-8000-0000000003e3";
+    const FAN = {
+      ...CABLE,
+      id: "0195f0b2-0000-7000-8000-0000000000b4",
+      itemCode: "09990003",
+      productName: "팬",
+    };
+    detail = tx("ISSUE", [line(CABLE, A01, -3, { tradeLineId: cableLine })], {
+      source: { type: "TRADE_DOCUMENT", id: DOC_ID },
+    });
+    const tradeLine = (id: string, lineNo: number, product: typeof UPS, quantity: number) => ({
+      id,
+      lineNo,
+      product: ref(product),
+      route: "WAREHOUSE",
+      quantity,
+      remainingQuantity: quantity,
+    });
+    doc = {
+      id: DOC_ID,
+      tradeType: "SALES",
+      status: "CONFIRMED",
+      documentNo: "SO-001",
+      lines: [tradeLine(cableLine, 1, CABLE, 1), tradeLine(fanLine, 2, FAN, 2)],
+    };
+    // 납품 뒤 묶음에서 케이블이 빠졌어도 회차에는 납품 때 구성(케이블 ×4)이 남아 있다. 팬은 묶음에 없던 품목이다.
+    delivery = {
+      ...DELIVERY,
+      bundle: {
+        id: "0195f0b2-0000-7000-8000-0000000007b1",
+        bundleCode: "GXE3",
+        bundleName: "GXE3 세트",
+      },
+      bundleSetQuantity: 1,
+      componentShortage: true,
+      bundleComponents: [{ product: ref(CABLE), quantityPerSet: 4 }],
+    };
+    const ui = userEvent.setup();
+    open(`/stock/transactions/${TX}/correction`);
+
+    const form = await screen.findByRole("form", { name: "창고 출고 정정" });
+    expect(within(form).getByText(/09990001 전원 케이블: 3 \/ 4 \(1 부족\)/)).toBeInTheDocument();
+    expect(within(form).queryByText(/팬/)).not.toBeInTheDocument();
+    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "수량 정정");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      bundle: { bundleId: "0195f0b2-0000-7000-8000-0000000007b1", setQuantity: 1 },
+      lines: [{ tradeLineId: cableLine, locationId: A01.id, quantity: 3 }],
     });
   });
 });
