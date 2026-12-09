@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -201,15 +201,14 @@ const SERVER_FIELDS: Record<string, keyof DocumentForm> = {
   partnerId: "partner",
 };
 
-function DocumentFormBody({
-  initial,
-  document,
-  back,
-}: {
+function DocumentFormBody(props: {
   initial: DocumentForm;
   document?: TradeDocument;
   back?: { to: string; label: string };
 }) {
+  // 폼을 연 때의 문서를 붙잡는다. 화면에 돌아올 때 다시 받아 온 문서의 version을 쓰면 다른 사람이 먼저 고친 것을
+  // 충돌 없이 덮어쓴다. "다시 불러오기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
+  const [{ initial, document, back }, setBase] = useState(props);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const canCorrect = useCan("RECORD_CORRECT");
@@ -266,9 +265,12 @@ function DocumentFormBody({
 
   async function reload() {
     save.reset();
-    if (document) {
-      await queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(document.id!) });
-    }
+    if (!document) return;
+    await queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(document.id!) });
+    const fresh = queryClient.getQueryData<TradeDocument>(tradeDocumentKeys.detail(document.id!));
+    if (!fresh) return;
+    setBase({ initial: toForm(fresh), document: fresh, back });
+    form.reset(toForm(fresh));
   }
 
   const title = editing

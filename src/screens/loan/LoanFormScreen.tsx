@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -196,7 +197,10 @@ function lineFieldLabel(field: string): string {
   return field === "lines" ? "품목" : field;
 }
 
-function LoanFormBody({ initial, loan }: { initial: LoanForm; loan?: Loan }) {
+function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
+  // 폼을 연 때의 문서를 붙잡는다. 화면에 돌아올 때 다시 받아 온 문서의 version을 쓰면 다른 사람이 먼저 고친 것을
+  // 충돌 없이 덮어쓴다. "다시 불러오기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
+  const [{ initial, loan }, setBase] = useState(props);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const canAdjust = useCan("STOCK_ADJUST");
@@ -253,7 +257,12 @@ function LoanFormBody({ initial, loan }: { initial: LoanForm; loan?: Loan }) {
 
   async function reload() {
     save.reset();
-    if (loan) await queryClient.invalidateQueries({ queryKey: loanKeys.detail(loan.id!) });
+    if (!loan) return;
+    await queryClient.invalidateQueries({ queryKey: loanKeys.detail(loan.id!) });
+    const fresh = queryClient.getQueryData<Loan>(loanKeys.detail(loan.id!));
+    if (!fresh) return;
+    setBase({ initial: toForm(fresh), loan: fresh });
+    form.reset(toForm(fresh));
   }
 
   const title = editing ? `${loanTitle(loan)} 수정` : "대차 문서 만들기";
