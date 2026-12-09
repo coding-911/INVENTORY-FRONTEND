@@ -8,10 +8,13 @@ import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../del
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
 import { CLOSING_PATH } from "../inventory/closing";
 import {
+  DISPOSAL_PATH,
   INSPECTION_PATH,
   ISSUE_PATH,
   OPENING_PATH,
   RECEIPT_PATH,
+  REPAIR_IN_PATH,
+  REPAIR_OUT_PATH,
   STOCK_PATH,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
@@ -132,6 +135,14 @@ export const SHORTCUTS: Shortcut[] = [
     byDefault: "STOCK_OPERATE",
   },
   { key: "allocate", label: "배정하기", to: ALLOCATION_NEW_PATH, need: "STOCK_OPERATE" },
+  {
+    key: "repair",
+    label: "수리",
+    to: REPAIR_OUT_PATH,
+    paths: [REPAIR_IN_PATH],
+    need: "STOCK_OPERATE",
+  },
+  { key: "disposal", label: "폐기 요청", to: DISPOSAL_PATH, need: "STOCK_OPERATE" },
   {
     key: "document",
     label: "거래 문서 등록",

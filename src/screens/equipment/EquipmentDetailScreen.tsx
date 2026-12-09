@@ -18,9 +18,16 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { allocationPath, useAllocationList } from "../allocation/allocations";
 import { deliveryPath } from "../delivery/deliveries";
-import { ownerLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
+import {
+  DISPOSAL_PATH,
+  ownerLabel,
+  REPAIR_IN_PATH,
+  REPAIR_OUT_PATH,
+  TRANSACTIONS_PATH,
+} from "../inventory/inventory";
 import { projectLabel } from "../project/projects";
 import { EquipmentEditDialog } from "./EquipmentEditDialog";
+import { FIELD_REPAIRABLE, FieldRepairDialog } from "./FieldRepairDialog";
 import {
   EQUIPMENT_PATH,
   equipmentStatusLabel,
@@ -33,12 +40,15 @@ import {
 /**
  * S-46 장비 상세. 장비 한 대의 위치·상태·소유·메모와 이력을 보고, 시리얼·메모를 고친다. 이력은 처리
  * 날짜순이다. 활성 배정이 있으면 배정된 프로젝트를 보여 준다(출고할 수 있는 프로젝트가 정해져 있다).
- * 현장 수리, 보증은 뒤 묶음에서 더한다.
+ * 상태에 맞는 처리(수리 보내기·받기, 폐기 요청)를 이 장비로 채워 열고, 고객에게 나가 있는 장비는 현장 수리를
+ * 기록한다(STOCK_OPERATE). 타사 소유 장비는 수리·폐기 화면이 자사 소유만 다루므로 버튼을 두지 않는다. 보증은
+ * 뒤 묶음에서 더한다.
  */
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
   const equipment = useEquipment(id);
   const [editing, setEditing] = useState(false);
+  const [fieldRepair, setFieldRepair] = useState({ open: false, key: 0 });
   const allocations = useAllocationList({ equipmentId: id, status: ["ACTIVE"], page: 1, size: 1 });
   const allocation = allocations.data?.items?.[0];
 
@@ -66,6 +76,42 @@ export function EquipmentDetailScreen() {
                   처리 이력 보기
                 </Button>
                 <Can need="STOCK_OPERATE">
+                  {e.ownerType === "OWN" &&
+                    (e.status === "IN_STOCK" || e.status === "DEFECTIVE") && (
+                      <Button
+                        variant="outlined"
+                        component={Link}
+                        to={`${REPAIR_OUT_PATH}?equipment=${e.id}`}
+                      >
+                        수리 보내기
+                      </Button>
+                    )}
+                  {e.ownerType === "OWN" && e.status === "IN_REPAIR" && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${REPAIR_IN_PATH}?equipment=${e.id}`}
+                    >
+                      수리 받기
+                    </Button>
+                  )}
+                  {e.ownerType === "OWN" && e.status === "DEFECTIVE" && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${DISPOSAL_PATH}?equipment=${e.id}`}
+                    >
+                      폐기 요청
+                    </Button>
+                  )}
+                  {FIELD_REPAIRABLE.includes(e.status ?? "") && (
+                    <Button
+                      variant="outlined"
+                      onClick={() => setFieldRepair((f) => ({ open: true, key: f.key + 1 }))}
+                    >
+                      현장 수리 기록
+                    </Button>
+                  )}
                   <Button variant="outlined" onClick={() => setEditing(true)}>
                     시리얼·메모 수정
                   </Button>
@@ -101,6 +147,14 @@ export function EquipmentDetailScreen() {
               </DetailItem>
             )}
           </DetailList>
+          {fieldRepair.key > 0 && (
+            <FieldRepairDialog
+              key={fieldRepair.key}
+              open={fieldRepair.open}
+              equipment={e}
+              onClose={() => setFieldRepair((f) => ({ ...f, open: false }))}
+            />
+          )}
           <EquipmentEditDialog
             key={e.version}
             open={editing}

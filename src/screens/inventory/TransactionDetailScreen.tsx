@@ -1,5 +1,6 @@
 import {
   Box,
+  Alert,
   Button,
   Stack,
   Table,
@@ -27,6 +28,7 @@ import {
   reasonCodeLabel,
   signed,
   type StockTransaction,
+  REPAIR_IN_PATH,
   TRANSACTIONS_PATH,
   transactionStatusLabel,
   transactionTypeLabel,
@@ -91,6 +93,7 @@ export function TransactionDetailScreen() {
   const canReverse = useCan(isOpening ? ["STOCK_OPERATE", "STOCK_ADJUST"] : "STOCK_OPERATE");
   const canCorrect = useCanCorrect(t);
   const canAdjust = useCan("STOCK_ADJUST");
+  const canRepairIn = useCan("STOCK_OPERATE");
   // 마감된 달의 처리는 취소·정정이 막히므로(PERIOD_CLOSED) 그 버튼 대신 재고 조정을 보인다.
   const closings = usePeriodClosings();
   const closed = isClosedMonth(closings.data?.periods, t?.businessDate);
@@ -111,7 +114,9 @@ export function TransactionDetailScreen() {
             status={
               <StatusChip
                 label={transactionStatusLabel(t.status)}
-                tone={t.status === "POSTED" ? "positive" : "neutral"}
+                tone={
+                  t.status === "POSTED" ? "positive" : t.status === "DRAFT" ? "warning" : "neutral"
+                }
               />
             }
             actions={
@@ -126,6 +131,17 @@ export function TransactionDetailScreen() {
                     재고 조정
                   </Button>
                 )}
+                {canRepairIn &&
+                  t.transactionType === "REPAIR_OUT" &&
+                  reversibleLines(t).length > 0 && (
+                    <Button
+                      variant="outlined"
+                      component={Link}
+                      to={`${REPAIR_IN_PATH}?source=${t.id}`}
+                    >
+                      수리 받기
+                    </Button>
+                  )}
                 {!closed && canReverse && reversibleLines(t).length > 0 && (
                   <Button
                     variant="outlined"
@@ -138,6 +154,17 @@ export function TransactionDetailScreen() {
               </>
             }
           />
+          {t.status === "DRAFT" && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              승인 대기 중입니다. 승인자가 승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한
+              줄입니다.
+            </Alert>
+          )}
+          {t.status === "REJECTED" && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              반려된 요청입니다. 재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.
+            </Alert>
+          )}
           <DetailList label="처리 정보">
             <DetailItem label="유형">{transactionTypeLabel(t.transactionType)}</DetailItem>
             <DetailItem label="처리 날짜">{t.businessDate}</DetailItem>

@@ -40,15 +40,20 @@ import { PreCutoverScreen } from "./screens/equipment/PreCutoverScreen";
 import { InspectionScreen } from "./screens/inventory/InspectionScreen";
 import { IssueScreen } from "./screens/inventory/IssueScreen";
 import {
+  DISPOSAL_PATH,
   INSPECTION_PATH,
   ISSUE_PATH,
   OPENING_PATH,
   RECEIPT_PATH,
+  REPAIR_IN_PATH,
+  REPAIR_OUT_PATH,
   STOCK_PATH,
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
   UNPLANNED_RECEIPT_PATH,
 } from "./screens/inventory/inventory";
+import { DisposalScreen } from "./screens/inventory/DisposalScreen";
+import { RepairInScreen, RepairOutScreen } from "./screens/inventory/RepairScreens";
 import { AdjustmentScreen, adjustmentPath } from "./screens/inventory/AdjustmentScreen";
 import { CLOSING_PATH } from "./screens/inventory/closing";
 import { ClosingScreen } from "./screens/inventory/ClosingScreen";
@@ -207,6 +212,33 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <TransferScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-66",
+        path: REPAIR_OUT_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <RepairOutScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-66-in",
+        path: REPAIR_IN_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <RepairInScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-68",
+        path: DISPOSAL_PATH,
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <DisposalScreen />
           </Can>
         ),
       },

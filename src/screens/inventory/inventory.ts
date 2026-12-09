@@ -30,6 +30,9 @@ export const ISSUE_PATH = "/stock/issue";
 export const TRANSFER_PATH = "/stock/transfer";
 export const INSPECTION_PATH = "/stock/inspection";
 export const TRANSACTIONS_PATH = "/stock/transactions";
+export const REPAIR_OUT_PATH = "/stock/repair-out";
+export const REPAIR_IN_PATH = "/stock/repair-in";
+export const DISPOSAL_PATH = "/stock/disposal";
 export const OPENING_PATH = "/admin/opening";
 
 /** 재고 상태 4종 (재고 원장 처리 규칙 2절). */
@@ -106,9 +109,15 @@ export function transactionTypeLabel(value: string | undefined): string {
   return TRANSACTION_TYPE_LABELS[value as TransactionType] ?? value ?? "";
 }
 
-/** 처리 묶음 상태. 지금은 확정(POSTED)만 생긴다. */
+const TRANSACTION_STATUS_LABELS: Record<string, string> = {
+  POSTED: "확정",
+  DRAFT: "승인 대기",
+  REJECTED: "반려",
+};
+
+/** 처리 묶음 상태. 승인이 필요한 처리(폐기)는 승인 대기 → 확정 또는 반려. */
 export function transactionStatusLabel(value: string | undefined): string {
-  return value === "POSTED" ? "확정" : (value ?? "");
+  return TRANSACTION_STATUS_LABELS[value ?? ""] ?? value ?? "";
 }
 
 export function ownerLabel(ownerType: string | undefined, partnerName?: string): string {
@@ -211,6 +220,12 @@ export function useCutover() {
     queryFn: async () => unwrap(await api.GET("/api/v1/inventory/cutover")),
   });
 }
+
+/** "수리" 탭: 수리 보내기 | 수리 받기 (S-66, STOCK_OPERATE). */
+export const REPAIR_TABS: PageTab[] = [
+  { label: "수리 보내기", to: REPAIR_OUT_PATH },
+  { label: "수리 받기", to: REPAIR_IN_PATH },
+];
 
 /** "입고" 메뉴의 탭: 발주 입고(S-41) | 발주 없이 입고(S-42). 둘 다 STOCK_OPERATE 화면이다. */
 export const RECEIPT_TABS: PageTab[] = [

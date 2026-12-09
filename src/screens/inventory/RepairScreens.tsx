@@ -1,0 +1,748 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Box,
+  Button,
+  FormControl,
+  FormHelperText,
+  IconButton,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+import type { ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { afterStockMove } from "../../api/invalidation";
+import { PageHeader, PageTabs } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
+import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { serialLabel, useEquipment, type Equipment } from "../equipment/equipment";
+import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { LocationPicker } from "../warehouse/LocationPicker";
+import type { Location } from "../warehouse/warehouses";
+import {
+  REPAIR_TABS,
+  STOCK_PATH,
+  TRANSACTIONS_PATH,
+  useTransaction,
+  type StockTransaction,
+} from "./inventory";
+import { reversibleLines } from "./ReversalDialog";
+
+// S-66 수리 보내기·받기 (재고 원장 처리 규칙 5.4). 장비 상세(S-46)에서 장비를, 수리 보낸 처리(S-49)에서
+// 원래 처리를 주소(?equipment=, ?source=)로 넘겨 채워 연다.
+
+/** 장비 하나 → 그 장비의 제품 고르기 값(시리얼 장비라 시리얼 제품이다). */
+export function productOfEquipment(e: Equipment): ProductChoice {
+  return {
+    id: e.product?.id,
+    itemCode: e.product?.itemCode,
+    productName: e.product?.productName,
+    serialManaged: true,
+  };
+}
+
+/** 장비의 지금 위치 → 위치 고르기 값(고르기에 필요한 칸만 있다). */
+export const locationOfEquipment = (e: Equipment) => (e.currentLocation ?? null) as Location | null;
+
+/** 주소의 equipment=id 장비를 읽는다. 없으면 바로 children(undefined). */
+export function WithPrefillEquipment({
+  children,
+}: {
+  children: (equipment: Equipment | undefined) => ReactNode;
+}) {
+  const [search] = useSearchParams();
+  const id = search.get("equipment") ?? "";
+  if (!id) return <>{children(undefined)}</>;
+  return <PrefillEquipment id={id}>{children}</PrefillEquipment>;
+}
+
+function PrefillEquipment({
+  id,
+  children,
+}: {
+  id: string;
+  children: (equipment: Equipment | undefined) => ReactNode;
+}) {
+  const equipment = useEquipment(id);
+  return (
+    <QueryState
+      query={equipment}
+      notFound="없는 장비입니다."
+      back={{ to: STOCK_PATH, label: "재고" }}
+    >
+      {(e) => children(e)}
+    </QueryState>
+  );
+}
+
+const quantityOk = (value: string) => /^[1-9]\d*$/.test(value);
+
+// ── 수리 보내기 ─────────────────────────────────────────────────────────────
+
+const outLineSchema = z
+  .object({
+    product: z.custom<ProductChoice | null>(),
+    from: z.custom<Location | null>(),
+    stockCondition: z.enum(["AVAILABLE", "DEFECTIVE"]),
+    quantity: z.string(),
+    equipment: z.custom<Equipment[]>(),
+  })
+  .superRefine((line, ctx) => {
+    if (!line.product)
+      ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
+    if (!line.from)
+      ctx.addIssue({ code: "custom", path: ["from"], message: "보낼 위치를 골라 주세요" });
+    if (line.product?.serialManaged) {
+      if (line.equipment.length === 0)
+        ctx.addIssue({ code: "custom", path: ["equipment"], message: "보낼 장비를 골라 주세요" });
+    } else if (!quantityOk(line.quantity)) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    }
+  });
+
+const outSchema = z
+  .object({
+    businessDate: z.string().min(1, "처리 날짜를 넣어 주세요"),
+    repairLocation: z.custom<Location | null>(),
+    note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
+    lines: z.array(outLineSchema).min(1),
+  })
+  .superRefine((form, ctx) => {
+    if (!form.repairLocation)
+      ctx.addIssue({ code: "custom", path: ["repairLocation"], message: "수리처를 골라 주세요" });
+  });
+type OutForm = z.infer<typeof outSchema>;
+type OutLine = OutForm["lines"][number];
+
+const EMPTY_OUT_LINE: OutLine = {
+  product: null,
+  from: null,
+  stockCondition: "DEFECTIVE",
+  quantity: "1",
+  equipment: [],
+};
+
+function outDefaults(e: Equipment | undefined): OutForm {
+  const line: OutLine = e
+    ? {
+        product: productOfEquipment(e),
+        from: locationOfEquipment(e),
+        stockCondition: e.status === "IN_STOCK" ? "AVAILABLE" : "DEFECTIVE",
+        quantity: "1",
+        equipment: [e],
+      }
+    : EMPTY_OUT_LINE;
+  return { businessDate: today(), repairLocation: null, note: "", lines: [line] };
+}
+
+/**
+ * S-66 수리 보내기. 자사 창고의 정상·불량 재고를 수리처(외부 위치, 유형 수리처)에 수리 중으로 옮긴다. 회사
+ * 자산은 그대로다. 시리얼 제품은 보낼 장비를 고른다. 끝나면 만든 처리 묶음(S-49)으로 간다.
+ */
+export function RepairOutScreen() {
+  return <WithPrefillEquipment>{(e) => <RepairOutForm equipment={e} />}</WithPrefillEquipment>;
+}
+
+function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  const form = useForm<OutForm>({
+    resolver: zodResolver(outSchema),
+    defaultValues: outDefaults(equipment),
+  });
+  const lines = useFieldArray({ control: form.control, name: "lines" });
+
+  const send = useMutation({
+    mutationFn: async (values: OutForm) =>
+      unwrap(
+        await api.POST("/api/v1/inventory/repair-out", {
+          params: { header: { "Idempotency-Key": idempotency.key } },
+          body: {
+            businessDate: values.businessDate,
+            repairLocationId: values.repairLocation!.id!,
+            note: values.note.trim() || undefined,
+            lines: values.lines.map((line) => {
+              const serial = line.product?.serialManaged === true;
+              return {
+                productId: line.product!.id!,
+                fromLocationId: line.from!.id!,
+                stockCondition: line.stockCondition,
+                quantity: serial ? line.equipment.length : Number(line.quantity),
+                equipmentIds: serial ? line.equipment.map((e) => e.id!) : undefined,
+              };
+            }),
+          },
+        }),
+      ),
+    onSuccess: async (transaction) => {
+      idempotency.renew();
+      await afterStockMove(queryClient);
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+    },
+    onError: idempotency.afterError,
+  });
+
+  return (
+    <Box sx={{ maxWidth: 1200 }}>
+      <PageHeader title="수리" />
+      <PageTabs label="수리" tabs={REPAIR_TABS} />
+      <Stack
+        component="form"
+        noValidate
+        spacing={2}
+        aria-label="수리 보내기"
+        onSubmit={form.handleSubmit((values) => send.mutate(values))}
+      >
+        {send.isError && <WorkError error={send.error} />}
+        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+          <Controller
+            control={form.control}
+            name="businessDate"
+            render={({ field, fieldState }) => (
+              <BusinessDateField
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+          <Controller
+            control={form.control}
+            name="repairLocation"
+            render={({ field, fieldState }) => (
+              <LocationPicker
+                label="수리처"
+                types={["REPAIR"]}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        </Stack>
+        {lines.fields.map((item, index) => (
+          <RepairOutLineFields
+            key={item.id}
+            form={form}
+            index={index}
+            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
+          />
+        ))}
+        <Box>
+          <Button onClick={() => lines.append(EMPTY_OUT_LINE)}>줄 추가</Button>
+        </Box>
+        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <Stack direction="row" spacing={1}>
+          <Button type="submit" variant="contained" disabled={send.isPending}>
+            수리 보내기
+          </Button>
+          <Button component={Link} to={STOCK_PATH}>
+            취소
+          </Button>
+        </Stack>
+      </Stack>
+    </Box>
+  );
+}
+
+function RepairOutLineFields({
+  form,
+  index,
+  onRemove,
+}: {
+  form: UseFormReturn<OutForm>;
+  index: number;
+  onRemove?: () => void;
+}) {
+  const n = index + 1;
+  const product = form.watch(`lines.${index}.product`);
+  const from = form.watch(`lines.${index}.from`);
+  const condition = form.watch(`lines.${index}.stockCondition`);
+  // 제품·위치·상태가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다.
+  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      >
+        <Controller
+          control={form.control}
+          name={`lines.${index}.product`}
+          render={({ field, fieldState }) => (
+            <ProductPicker
+              value={field.value}
+              onChange={(next) => {
+                field.onChange(next);
+                clearEquipment();
+              }}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        <Controller
+          control={form.control}
+          name={`lines.${index}.from`}
+          render={({ field, fieldState }) => (
+            <LocationPicker
+              label="보낼 위치"
+              types={["INTERNAL"]}
+              value={field.value}
+              onChange={(next) => {
+                field.onChange(next);
+                clearEquipment();
+              }}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        <Controller
+          control={form.control}
+          name={`lines.${index}.stockCondition`}
+          render={({ field }) => (
+            <FormControl sx={{ minWidth: 130 }}>
+              <InputLabel id={`repair-condition-${index}`}>상태</InputLabel>
+              <Select
+                labelId={`repair-condition-${index}`}
+                label="상태"
+                value={field.value}
+                onChange={(e) => {
+                  field.onChange(e.target.value);
+                  clearEquipment();
+                }}
+              >
+                <MenuItem value="DEFECTIVE">불량</MenuItem>
+                <MenuItem value="AVAILABLE">정상</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+        />
+        {product?.serialManaged ? (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.equipment`}
+            render={({ field, fieldState }) => (
+              <Box>
+                <EquipmentPicker
+                  label="보낼 장비"
+                  productId={product.id}
+                  locationId={from?.id}
+                  stockCondition={condition}
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
+                />
+                <FormHelperText>{field.value.length}대</FormHelperText>
+              </Box>
+            )}
+          />
+        ) : (
+          <TextField
+            label="수량"
+            type="number"
+            sx={{ width: 110 }}
+            slotProps={{ htmlInput: { min: 1 } }}
+            {...form.register(`lines.${index}.quantity`)}
+            error={!!form.formState.errors.lines?.[index]?.quantity}
+            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
+          />
+        )}
+        {onRemove && (
+          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
+            ✕
+          </IconButton>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+// ── 수리 받기 ─────────────────────────────────────────────────────────────
+
+const inLineSchema = z
+  .object({
+    product: z.custom<ProductChoice | null>(),
+    quantity: z.string(),
+    equipment: z.custom<Equipment[]>(),
+    /** 장비 id → 다른 시리얼로 돌아왔을 때 그 시리얼. */
+    newSerials: z.custom<Record<string, string>>(),
+  })
+  .superRefine((line, ctx) => {
+    if (!line.product)
+      ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
+    if (line.product?.serialManaged) {
+      if (line.equipment.length === 0)
+        ctx.addIssue({ code: "custom", path: ["equipment"], message: "받을 장비를 골라 주세요" });
+    } else if (!quantityOk(line.quantity)) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    }
+  });
+
+const inSchema = z
+  .object({
+    businessDate: z.string().min(1, "처리 날짜를 넣어 주세요"),
+    repairLocation: z.custom<Location | null>(),
+    to: z.custom<Location | null>(),
+    note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
+    lines: z.array(inLineSchema).min(1),
+  })
+  .superRefine((form, ctx) => {
+    if (!form.repairLocation)
+      ctx.addIssue({ code: "custom", path: ["repairLocation"], message: "수리처를 골라 주세요" });
+    if (!form.to)
+      ctx.addIssue({ code: "custom", path: ["to"], message: "받을 위치를 골라 주세요" });
+  });
+type InForm = z.infer<typeof inSchema>;
+type InLine = InForm["lines"][number];
+
+const EMPTY_IN_LINE: InLine = { product: null, quantity: "1", equipment: [], newSerials: {} };
+
+/**
+ * 수리 보낸 처리의 아직 취소되지 않은 들어간 줄(수리처 +)로 받을 줄을 채운다. 시리얼 장비는 장비마다
+ * 줄이 있어 제품별로 모은다. 지금 수리처에 없는 장비는 서버가 막는다(EQUIPMENT_STATE_INVALID).
+ */
+function sourceLines(t: StockTransaction): { repair: Location | null; lines: InLine[] } {
+  const arrived = reversibleLines(t).filter((l) => (l.quantityDelta ?? 0) > 0);
+  const byProduct = new Map<string, InLine>();
+  for (const l of arrived) {
+    const id = l.product?.id ?? "";
+    const line = byProduct.get(id) ?? {
+      product: {
+        id,
+        itemCode: l.itemCodeSnapshot,
+        productName: l.productNameSnapshot,
+        serialManaged: !!l.equipment,
+      },
+      quantity: "0",
+      equipment: [],
+      newSerials: {},
+    };
+    line.quantity = String(Number(line.quantity) + (l.quantityDelta ?? 0));
+    if (l.equipment) {
+      line.equipment = [
+        ...line.equipment,
+        { id: l.equipment.id, serialNo: l.equipment.serialNo } as Equipment,
+      ];
+    }
+    byProduct.set(id, line);
+  }
+  return {
+    repair: (arrived[0]?.location ?? null) as Location | null,
+    lines: [...byProduct.values()],
+  };
+}
+
+function inDefaults(source: StockTransaction | undefined, e: Equipment | undefined): InForm {
+  const base = { businessDate: today(), to: null, note: "" };
+  if (source) {
+    const { repair, lines } = sourceLines(source);
+    return { ...base, repairLocation: repair, lines: lines.length ? lines : [EMPTY_IN_LINE] };
+  }
+  if (e) {
+    return {
+      ...base,
+      repairLocation: locationOfEquipment(e),
+      lines: [{ product: productOfEquipment(e), quantity: "1", equipment: [e], newSerials: {} }],
+    };
+  }
+  return { ...base, repairLocation: null, lines: [EMPTY_IN_LINE] };
+}
+
+/**
+ * S-66 수리 받기. 수리처의 수리 중 재고를 자사 창고에 검수 대기로 받는다. 수리처 재고보다 많이 받을 수
+ * 없다(STOCK_INSUFFICIENT). 다른 시리얼로 돌아온 장비는 새 시리얼을 넣는다: 새 장비가 들어오고 원래 장비는
+ * 교체됨으로 끝나며 보증을 넘겨받는다. 수리 보낸 처리(S-49)에서 열면 그 처리를 출처로 남긴다.
+ */
+export function RepairInScreen() {
+  const [search] = useSearchParams();
+  const sourceId = search.get("source") ?? "";
+  if (sourceId) return <RepairInFromSource id={sourceId} />;
+  return (
+    <WithPrefillEquipment>
+      {(e) => <RepairInForm source={undefined} equipment={e} />}
+    </WithPrefillEquipment>
+  );
+}
+
+function RepairInFromSource({ id }: { id: string }) {
+  const transaction = useTransaction(id);
+  return (
+    <QueryState
+      query={transaction}
+      notFound="없는 처리입니다."
+      back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
+    >
+      {(t) => <RepairInForm source={t} equipment={undefined} />}
+    </QueryState>
+  );
+}
+
+function RepairInForm({
+  source,
+  equipment,
+}: {
+  source: StockTransaction | undefined;
+  equipment: Equipment | undefined;
+}) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  const form = useForm<InForm>({
+    resolver: zodResolver(inSchema),
+    defaultValues: inDefaults(source, equipment),
+  });
+  const lines = useFieldArray({ control: form.control, name: "lines" });
+  const repair = useWatch({ control: form.control, name: "repairLocation" });
+
+  const receive = useMutation({
+    mutationFn: async (values: InForm) =>
+      unwrap(
+        await api.POST("/api/v1/inventory/repair-in", {
+          params: { header: { "Idempotency-Key": idempotency.key } },
+          body: {
+            businessDate: values.businessDate,
+            repairLocationId: values.repairLocation!.id!,
+            toLocationId: values.to!.id!,
+            sourceTransactionId: source?.id,
+            note: values.note.trim() || undefined,
+            lines: values.lines.map((line) => {
+              const serial = line.product?.serialManaged === true;
+              return {
+                productId: line.product!.id!,
+                quantity: serial ? line.equipment.length : Number(line.quantity),
+                equipment: serial
+                  ? line.equipment.map((e) => ({
+                      equipmentId: e.id!,
+                      newSerialNo: line.newSerials[e.id!]?.trim() || undefined,
+                    }))
+                  : undefined,
+              };
+            }),
+          },
+        }),
+      ),
+    onSuccess: async (transaction) => {
+      idempotency.renew();
+      await afterStockMove(queryClient);
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+    },
+    onError: idempotency.afterError,
+  });
+
+  return (
+    <Box sx={{ maxWidth: 1200 }}>
+      <PageHeader title="수리" />
+      <PageTabs label="수리" tabs={REPAIR_TABS} />
+      {source && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          수리 보낸 처리{" "}
+          <Link to={`${TRANSACTIONS_PATH}/${source.id}`}>{source.transactionNo}</Link>에서 받습니다.
+          이 처리가 출처로 남습니다.
+        </Alert>
+      )}
+      <Stack
+        component="form"
+        noValidate
+        spacing={2}
+        aria-label="수리 받기"
+        onSubmit={form.handleSubmit((values) => receive.mutate(values))}
+      >
+        {receive.isError && <WorkError error={receive.error} />}
+        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+          <Controller
+            control={form.control}
+            name="businessDate"
+            render={({ field, fieldState }) => (
+              <BusinessDateField
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+          <Controller
+            control={form.control}
+            name="repairLocation"
+            render={({ field, fieldState }) => (
+              <LocationPicker
+                label="수리처"
+                types={["REPAIR"]}
+                value={field.value}
+                onChange={(next) => {
+                  field.onChange(next);
+                  // 다른 수리처의 장비는 고를 수 없으니 비운다.
+                  form.getValues("lines").forEach((_, i) => {
+                    form.setValue(`lines.${i}.equipment`, []);
+                    form.setValue(`lines.${i}.newSerials`, {});
+                  });
+                }}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+          <Controller
+            control={form.control}
+            name="to"
+            render={({ field, fieldState }) => (
+              <LocationPicker
+                label="받을 위치"
+                types={["INTERNAL"]}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message ?? "검수 대기로 들어옵니다"}
+              />
+            )}
+          />
+        </Stack>
+        {lines.fields.map((item, index) => (
+          <RepairInLineFields
+            key={item.id}
+            form={form}
+            index={index}
+            repairLocationId={repair?.id}
+            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
+          />
+        ))}
+        <Box>
+          <Button onClick={() => lines.append(EMPTY_IN_LINE)}>줄 추가</Button>
+        </Box>
+        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <Stack direction="row" spacing={1}>
+          <Button type="submit" variant="contained" disabled={receive.isPending}>
+            수리 받기
+          </Button>
+          <Button component={Link} to={source ? `${TRANSACTIONS_PATH}/${source.id}` : STOCK_PATH}>
+            취소
+          </Button>
+        </Stack>
+      </Stack>
+    </Box>
+  );
+}
+
+function RepairInLineFields({
+  form,
+  index,
+  repairLocationId,
+  onRemove,
+}: {
+  form: UseFormReturn<InForm>;
+  index: number;
+  repairLocationId: string | undefined;
+  onRemove?: () => void;
+}) {
+  const n = index + 1;
+  const product = form.watch(`lines.${index}.product`);
+  const equipment = form.watch(`lines.${index}.equipment`);
+  const newSerials = form.watch(`lines.${index}.newSerials`);
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      >
+        <Controller
+          control={form.control}
+          name={`lines.${index}.product`}
+          render={({ field, fieldState }) => (
+            <ProductPicker
+              value={field.value}
+              onChange={(next) => {
+                field.onChange(next);
+                form.setValue(`lines.${index}.equipment`, []);
+                form.setValue(`lines.${index}.newSerials`, {});
+              }}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+        {product?.serialManaged ? (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.equipment`}
+            render={({ field, fieldState }) => (
+              <Box>
+                <EquipmentPicker
+                  label="받을 장비"
+                  productId={product.id}
+                  locationId={repairLocationId}
+                  stockCondition="IN_REPAIR"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
+                />
+                <FormHelperText>{field.value.length}대</FormHelperText>
+              </Box>
+            )}
+          />
+        ) : (
+          <TextField
+            label="수량"
+            type="number"
+            sx={{ width: 110 }}
+            slotProps={{ htmlInput: { min: 1 } }}
+            {...form.register(`lines.${index}.quantity`)}
+            error={!!form.formState.errors.lines?.[index]?.quantity}
+            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
+          />
+        )}
+        {onRemove && (
+          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
+            ✕
+          </IconButton>
+        )}
+      </Stack>
+      {product?.serialManaged && equipment.length > 0 && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            다른 시리얼로 돌아온 장비만 새 시리얼을 넣습니다. 원래 장비는 교체됨으로 끝나고 새
+            장비가 보증을 넘겨받습니다.
+          </Typography>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+            {equipment.map((e) => (
+              <TextField
+                key={e.id}
+                size="small"
+                label={`${serialLabel(e.serialNo)} 새 시리얼`}
+                value={newSerials[e.id!] ?? ""}
+                onChange={(ev) =>
+                  form.setValue(`lines.${index}.newSerials`, {
+                    ...newSerials,
+                    [e.id!]: ev.target.value,
+                  })
+                }
+                slotProps={{ htmlInput: { maxLength: 100 } }}
+              />
+            ))}
+          </Stack>
+        </Box>
+      )}
+    </Paper>
+  );
+}

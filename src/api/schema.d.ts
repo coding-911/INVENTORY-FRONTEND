@@ -452,6 +452,22 @@ export interface paths {
         patch: operations["equipmentUpdate"];
         trace?: never;
     };
+    "/api/v1/equipment/{id}/field-repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["equipmentFieldRepair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/adjustment": {
         parameters: {
             query?: never;
@@ -482,6 +498,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["cutoverSet"];
+        trace?: never;
+    };
+    "/api/v1/inventory/disposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disposalRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/inventory/inspection-result": {
@@ -590,6 +622,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["periodClosingReopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/repair-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["repairRepairIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/repair-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["repairRepairOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1708,6 +1772,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseDisposalResponse: {
+            code?: string;
+            data?: components["schemas"]["DisposalResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseEquipmentEventResponse: {
+            code?: string;
+            data?: components["schemas"]["EquipmentEventResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["EquipmentResponse"];
@@ -2400,6 +2480,27 @@ export interface components {
         DirectSerial: {
             serialNo?: string;
         };
+        DisposalLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        DisposalRequest: {
+            lines: components["schemas"]["DisposalLine"][];
+            note?: string;
+            reason: string;
+            /** Format: uuid */
+            reviewerId?: string;
+        };
+        DisposalResponse: {
+            /** Format: uuid */
+            reviewRequestId?: string;
+            transaction?: components["schemas"]["StockTransactionResponse"];
+        };
         EquipmentEventResponse: {
             /** Format: date */
             businessDate?: string;
@@ -2464,6 +2565,11 @@ export interface components {
             serialNo?: string;
             /** Format: int32 */
             version: number;
+        };
+        FieldRepairRequest: {
+            /** Format: date */
+            businessDate: string;
+            note: string;
         };
         InspectionCorrectionRequest: {
             /** Format: date */
@@ -3210,6 +3316,52 @@ export interface components {
             /** Format: int32 */
             quantity?: number;
         };
+        RepairInLine: {
+            equipment?: components["schemas"]["ReturnedEquipment"][];
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        RepairInRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["RepairInLine"][];
+            note?: string;
+            /** Format: uuid */
+            repairLocationId: string;
+            /** Format: uuid */
+            sourceTransactionId?: string;
+            /** Format: uuid */
+            toLocationId: string;
+        };
+        RepairOutLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            fromLocationId: string;
+            /** Format: uuid */
+            ownerPartnerId?: string;
+            /** @enum {string} */
+            ownerType?: "OWN" | "THIRD_PARTY";
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            stockCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
+        RepairOutRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["RepairOutLine"][];
+            note?: string;
+            /** Format: uuid */
+            repairLocationId: string;
+        };
         Return: {
             /** Format: uuid */
             deliveryLineId?: string;
@@ -3220,6 +3372,11 @@ export interface components {
             returnDate?: string;
             /** Format: uuid */
             transactionId?: string;
+        };
+        ReturnedEquipment: {
+            /** Format: uuid */
+            equipmentId: string;
+            newSerialNo?: string;
         };
         ReversalRequest: {
             lineIds?: string[];
@@ -4614,6 +4771,32 @@ export interface operations {
             };
         };
     };
+    equipmentFieldRepair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldRepairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseEquipmentEventResponse"];
+                };
+            };
+        };
+    };
     adjustmentAdjust: {
         parameters: {
             query?: never;
@@ -4680,6 +4863,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCutoverResponse"];
+                };
+            };
+        };
+    };
+    disposalRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisposalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDisposalResponse"];
                 };
             };
         };
@@ -4860,6 +5069,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePeriodClosingResponse"];
+                };
+            };
+        };
+    };
+    repairRepairIn: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairInRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    repairRepairOut: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairOutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };

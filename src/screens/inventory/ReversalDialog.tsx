@@ -30,7 +30,8 @@ import {
 
 /** 아직 취소되지 않은 줄. 취소 줄(REVERSAL)은 다시 취소할 수 없다. */
 export function reversibleLines(t: StockTransaction): LedgerLine[] {
-  if (t.transactionType === "REVERSAL") return [];
+  // 승인 대기·반려 묶음은 원장에 없어 취소할 것이 없다(서버 NOT_POSTED).
+  if (t.transactionType === "REVERSAL" || t.status !== "POSTED") return [];
   const reversed = new Set(t.reversedBy?.map((r) => r.lineNo));
   return (t.lines ?? []).filter((l) => !reversed.has(l.lineNo));
 }
