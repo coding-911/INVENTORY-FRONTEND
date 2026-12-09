@@ -3158,6 +3158,202 @@
         "tags" : [ "product-controller" ]
       }
     },
+    "/api/v1/product/bundle" : {
+      "get" : {
+        "operationId" : "bundleList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "isActive",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "default" : [ "bundleCode,ASC" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseBundleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bundle-controller" ]
+      },
+      "post" : {
+        "operationId" : "bundleCreate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BundleCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBundleResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "bundle-controller" ]
+      }
+    },
+    "/api/v1/product/bundle/{id}" : {
+      "delete" : {
+        "operationId" : "bundleDelete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BundleDeleteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bundle-controller" ]
+      },
+      "get" : {
+        "operationId" : "bundleGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBundleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bundle-controller" ]
+      },
+      "patch" : {
+        "operationId" : "bundleUpdate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BundleUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBundleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bundle-controller" ]
+      }
+    },
     "/api/v1/product/category" : {
       "get" : {
         "operationId" : "categoryList",
@@ -5714,6 +5910,30 @@
           }
         }
       },
+      "ApiResponseBundleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/BundleResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseCategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -6220,6 +6440,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/NotificationReadResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponsePageResponseBundleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseBundleResponse"
           },
           "message" : {
             "type" : "string"
@@ -7051,6 +7295,139 @@
           }
         }
       },
+      "BundleComponentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantityPerSet" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "productId", "quantityPerSet" ]
+      },
+      "BundleCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bundleCode" : {
+            "type" : "string",
+            "maxLength" : 30,
+            "minLength" : 0
+          },
+          "bundleName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "components" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BundleComponentRequest"
+            }
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bundleCode", "bundleName", "components" ]
+      },
+      "BundleDeleteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "BundleRef" : {
+        "type" : "object",
+        "properties" : {
+          "bundleCode" : {
+            "type" : "string"
+          },
+          "bundleName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BundleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bundleCode" : {
+            "type" : "string"
+          },
+          "bundleName" : {
+            "type" : "string"
+          },
+          "components" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Component"
+            }
+          },
+          "hasHistory" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "isActive" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "BundleUpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bundleCode" : {
+            "type" : "string",
+            "maxLength" : 30,
+            "minLength" : 0,
+            "pattern" : "(?s).*\\S.*"
+          },
+          "bundleName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0,
+            "pattern" : "(?s).*\\S.*"
+          },
+          "components" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BundleComponentRequest"
+            }
+          },
+          "isActive" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
+      },
       "Category" : {
         "type" : "object",
         "properties" : {
@@ -7246,6 +7623,18 @@
             "format" : "int32"
           },
           "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Component" : {
+        "type" : "object",
+        "properties" : {
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantityPerSet" : {
             "type" : "integer",
             "format" : "int32"
           }
@@ -7578,8 +7967,18 @@
       "DeliveryResponse" : {
         "type" : "object",
         "properties" : {
+          "bundle" : {
+            "$ref" : "#/components/schemas/BundleRef"
+          },
+          "bundleSetQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "cancelReason" : {
             "type" : "string"
+          },
+          "componentShortage" : {
+            "type" : "boolean"
           },
           "customer" : {
             "$ref" : "#/components/schemas/PartnerRef"
@@ -8052,9 +8451,27 @@
           }
         }
       },
+      "IssueBundle" : {
+        "type" : "object",
+        "properties" : {
+          "bundleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "setQuantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "bundleId", "setQuantity" ]
+      },
       "IssueCorrectionRequest" : {
         "type" : "object",
         "properties" : {
+          "bundle" : {
+            "$ref" : "#/components/schemas/IssueBundle"
+          },
           "businessDate" : {
             "type" : "string",
             "format" : "date"
@@ -8141,6 +8558,9 @@
       "IssueRequest" : {
         "type" : "object",
         "properties" : {
+          "bundle" : {
+            "$ref" : "#/components/schemas/IssueBundle"
+          },
           "businessDate" : {
             "type" : "string",
             "format" : "date"
@@ -8733,6 +9153,29 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          }
+        }
+      },
+      "PageResponseBundleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BundleResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

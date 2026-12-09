@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 166개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (49개)
@@ -134,7 +134,6 @@ API 166개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | allocation | 배정 다른 프로젝트로 옮기기 | POST | `/api/v1/allocation/{id}/move` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e5810c9682d9dddd2693ab) |
 | allocation | 배정 해제 | POST | `/api/v1/allocation/{id}/release` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581b9be54cff9fb0f3c9a) |
 | delivery | 납품 현황 (회차 목록) | GET | `/api/v1/delivery` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f4b0f2c4ffdcc6bcbc) |
-| delivery | 구성 묶음 납품 (세트 출고) | POST | `/api/v1/delivery/bundle` | `STOCK_OPERATE` |  | ✓ | INV-07, INV-35 | [열기](https://app.notion.com/p/421b82ca31e581628bd9d1f0f9bfccb2) |
 | delivery | 고객 반품 받기 | POST | `/api/v1/delivery/customer-return` | `STOCK_OPERATE` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581469f12db808f5ef068) |
 | delivery | 현장 직납 기록 (차입 직납 포함) | POST | `/api/v1/delivery/direct` | `STOCK_OPERATE` |  | ✓ | INV-26, INV-40 | [열기](https://app.notion.com/p/421b82ca31e5811abf2ff7e3dd61fd16) |
 | delivery | 교체해 주기 (회수 + 대체품 출고) | POST | `/api/v1/delivery/exchange` | `STOCK_OPERATE` |  | ✓ | INV-07 | [열기](https://app.notion.com/p/421b82ca31e5818db327ffd30ada0fa6) |

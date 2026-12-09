@@ -171,6 +171,14 @@ const WAREHOUSE = {
   transactionId: TX,
   version: 0,
   lines: [{ ...DIRECT.lines[0]!, purchaseLine: undefined }],
+  // 구성 묶음 2세트를 구성품을 덜 보내 납품했다(S-63).
+  bundle: {
+    id: "0195f0b2-0000-7000-8000-0000000007b1",
+    bundleCode: "GXE3",
+    bundleName: "GXE3 세트",
+  },
+  bundleSetQuantity: 2,
+  componentShortage: true,
 };
 const SUMMARY = {
   lines: [
@@ -429,6 +437,29 @@ describe("S-62 납품 현황", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "모든 문서 보기" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
     expect(screen.queryByRole("table", { name: "품목별 납품 진행" })).not.toBeInTheDocument();
+  });
+});
+
+describe("S-62 구성품 부족 표시", () => {
+  it("구성 묶음 납품은 묶음·세트 수를 보이고, 덜 보낸 회차는 구성품 부족으로 표시한다", async () => {
+    open("/deliveries");
+    const table = await screen.findByRole("table", { name: "납품 회차 목록" });
+    const row = (await within(table).findByRole("link", { name: "DL-20261203-000001" })).closest(
+      "tr",
+    )!;
+    expect(within(row).getByText("창고 출고 · 묶음 GXE3 ×2")).toBeInTheDocument();
+    expect(within(row).getByText("구성품 부족")).toBeInTheDocument();
+    const direct = within(table).getByRole("link", { name: "DL-20261204-000002" }).closest("tr")!;
+    expect(within(direct).queryByText("구성품 부족")).not.toBeInTheDocument();
+  });
+
+  it("회차 상세에 묶음 링크와 구성품 부족을 보인다", async () => {
+    open(`/deliveries/${WAREHOUSE_ID}`);
+    expect(await screen.findByRole("link", { name: "GXE3 GXE3 세트" })).toHaveAttribute(
+      "href",
+      "/bundles/0195f0b2-0000-7000-8000-0000000007b1",
+    );
+    expect(screen.getByText("구성품 부족")).toBeInTheDocument();
   });
 });
 
