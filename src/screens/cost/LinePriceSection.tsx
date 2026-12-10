@@ -12,12 +12,14 @@ import {
 } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { productLabel } from "../product/ProductPicker";
 import type { TradeDocument } from "../project/projects";
+import { costChangesOf } from "./costChanges";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
 import {
@@ -105,6 +107,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
               ` · 단가 없는 품목 ${prices.data.missingCount}개`}
           </Typography>
         )}
+        <Link to={costChangesOf("tradeDocumentId", document.id!)}>금액 변경 이력</Link>
       </Stack>
       {prices.isError && <Alert severity="error">{errorMessage(prices.error)}</Alert>}
       {prices.data && (

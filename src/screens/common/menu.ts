@@ -4,6 +4,7 @@ import { CHANGES_PATH } from "../admin/changes";
 import { INTEGRITY_PATH } from "../admin/integrity";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
+import { COST_CHANGES_PATH } from "../cost/costChanges";
 import { CURRENCIES_PATH } from "../cost/currencies";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
@@ -94,6 +95,7 @@ export const ADMIN_HUB: Hub = {
     { label: "월 마감", to: CLOSING_PATH, anyOf: ["CLOSING", "STOCK_ADJUST"] },
     { label: "정합성 점검", to: INTEGRITY_PATH, need: "AUDIT_VIEW" },
     { label: "변경 이력", to: CHANGES_PATH, need: "AUDIT_VIEW" },
+    { label: "금액 변경 이력", to: COST_CHANGES_PATH, need: "COST_VIEW" },
     { label: "사용자", to: USERS_PATH, need: "USER_MANAGE" },
     { label: "역할", to: ROLES_PATH, need: "USER_MANAGE" },
     { label: "통화", to: CURRENCIES_PATH, need: "MASTER_MANAGE" },

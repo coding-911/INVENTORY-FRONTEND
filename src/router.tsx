@@ -3,6 +3,8 @@ import { createBrowserRouter, type RouteObject } from "react-router";
 import { Can } from "./auth/can";
 import { CHANGES_PATH } from "./screens/admin/changes";
 import { ChangeHistoryScreen } from "./screens/admin/ChangeHistoryScreen";
+import { COST_CHANGES_PATH } from "./screens/cost/costChanges";
+import { CostChangeScreen } from "./screens/cost/CostChangeScreen";
 import { INTEGRITY_PATH } from "./screens/admin/integrity";
 import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
 import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
@@ -488,6 +490,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="AUDIT_VIEW" otherwise={noPermission}>
             <ChangeHistoryScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-87",
+        path: COST_CHANGES_PATH,
+        element: (
+          <Can need="COST_VIEW" otherwise={noPermission}>
+            <CostChangeScreen />
           </Can>
         ),
       },

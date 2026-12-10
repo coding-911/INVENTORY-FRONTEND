@@ -1,0 +1,601 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { Link } from "react-router";
+import { z } from "zod";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterExtraCostChange } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { setFieldErrors } from "../common/forms";
+import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
+import { LOANS_PATH, loanTitle } from "../loan/loans";
+import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
+import { costChangesOf } from "./costChanges";
+import { KRW, useCurrencies } from "./currencies";
+import {
+  EXTRA_COST_BASES,
+  EXTRA_COST_TYPES,
+  extraCostTypeLabel,
+  useExtraCosts,
+  type ExtraCost,
+  type ExtraCostBasis,
+  type ExtraCostType,
+} from "./extraCosts";
+import { AMOUNT, checkExchangeRate } from "./PriceDialog";
+import { formatAmount, periodLabel } from "./prices";
+
+const PAGE_SIZE = 20;
+
+/**
+ * S-36 부대비용 (COST_VIEW, 가이드 K2). 프로젝트 상세(S-31) 안의 칸이다. 운송·설치·차입 대여료·기타 비용을 비용 발생일이
+ * 늦은 것부터 보고 원화 합계를 본다. DOCUMENT_MANAGE 그리고 COST_EDIT이면 넣고 고치고 지운다(고치기·삭제는 사유, #92).
+ * 귀속월이 마감된 비용은 바꿀 수 없고, 마감된 달로는 새로 넣을 수도 없다(#103, INV-85). 대여료(차입)는 빌려 온 대차
+ * 문서를 고른다(빌려준 대차의 대여료는 S-72).
+ */
+export function ExtraCostSection({ project }: { project: Project }) {
+  const [page, setPage] = useState(1);
+  const costs = useExtraCosts({ projectId: project.id!, page, size: PAGE_SIZE });
+  const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]);
+  const [target, setTarget] = useState<ExtraCost>();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const items = costs.data?.items ?? [];
+  const name = project.projectName ?? "";
+
+  return (
+    <section aria-label="부대비용">
+      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          부대비용
+        </Typography>
+        {costs.data && (
+          <Typography color="text.secondary" sx={{ flexGrow: 1 }}>
+            합계 {formatAmount(costs.data.totalKrw)}원 · {costs.data.totalCount}건
+          </Typography>
+        )}
+        <Button
+          component={Link}
+          to={costChangesOf("projectId", project.id!)}
+          aria-label={`${name} 금액 변경 이력`}
+        >
+          금액 변경 이력
+        </Button>
+        {canEdit && (
+          <Button
+            variant="outlined"
+            onClick={() => {
+              setTarget(undefined);
+              setEditing(true);
+            }}
+            aria-label={`${name} 부대비용 넣기`}
+          >
+            부대비용 넣기
+          </Button>
+        )}
+      </Stack>
+      {costs.isError && <Alert severity="error">{errorMessage(costs.error)}</Alert>}
+      {costs.data && (
+        <TableContainer>
+          <Table size="small" aria-label="부대비용" sx={{ whiteSpace: "nowrap" }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>비용 발생일</TableCell>
+                <TableCell>종류</TableCell>
+                <TableCell align="right">금액</TableCell>
+                <TableCell>통화</TableCell>
+                <TableCell align="right">환율</TableCell>
+                <TableCell align="right">원화 금액</TableCell>
+                <TableCell>연결 문서</TableCell>
+                <TableCell>귀속월</TableCell>
+                <TableCell>메모</TableCell>
+                {canEdit && <TableCell />}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {items.map((cost) => {
+                const label = `${cost.costDate} ${extraCostTypeLabel(cost.costType)}`;
+                return (
+                  <TableRow key={cost.id}>
+                    <TableCell>{cost.costDate}</TableCell>
+                    <TableCell>{extraCostTypeLabel(cost.costType)}</TableCell>
+                    <TableCell align="right">{formatAmount(cost.amount)}</TableCell>
+                    <TableCell>{cost.currency}</TableCell>
+                    <TableCell align="right">
+                      {cost.currency === KRW
+                        ? ""
+                        : `${formatAmount(cost.exchangeRate)} (${cost.exchangeRateDate})`}
+                    </TableCell>
+                    <TableCell align="right">{formatAmount(cost.amountKrw)}</TableCell>
+                    <TableCell>
+                      <LinkedDocuments cost={cost} />
+                    </TableCell>
+                    <TableCell>{periodLabel(cost)}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal", minWidth: 120 }}>
+                      {cost.note ?? ""}
+                    </TableCell>
+                    {canEdit && (
+                      <TableCell>
+                        {!cost.locked && (
+                          <>
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setTarget(cost);
+                                setEditing(true);
+                              }}
+                              aria-label={`${label} 부대비용 고치기`}
+                            >
+                              고치기
+                            </Button>
+                            <Button
+                              size="small"
+                              color="error"
+                              onClick={() => {
+                                setTarget(cost);
+                                setDeleting(true);
+                              }}
+                              aria-label={`${label} 부대비용 삭제`}
+                            >
+                              삭제
+                            </Button>
+                          </>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+              {items.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={canEdit ? 10 : 9}>넣은 부대비용이 없습니다.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+          {(costs.data.totalCount ?? 0) > PAGE_SIZE && (
+            <TablePagination
+              component="div"
+              count={costs.data.totalCount ?? 0}
+              page={page - 1}
+              rowsPerPage={PAGE_SIZE}
+              rowsPerPageOptions={[PAGE_SIZE]}
+              onPageChange={(_, next) => setPage(next + 1)}
+            />
+          )}
+        </TableContainer>
+      )}
+      <ExtraCostDialog
+        open={editing}
+        project={project}
+        cost={target}
+        onClose={() => setEditing(false)}
+      />
+      <DeleteExtraCostDialog open={deleting} cost={target} onClose={() => setDeleting(false)} />
+    </section>
+  );
+}
+
+function LinkedDocuments({ cost }: { cost: ExtraCost }) {
+  return (
+    <Stack direction="row" spacing={1}>
+      {cost.tradeDocument && (
+        <Link to={`${TRADE_DOCUMENTS_PATH}/${cost.tradeDocument.id}`}>
+          {cost.tradeDocument.documentNo}
+        </Link>
+      )}
+      {cost.loanDocument && (
+        <Link to={`${LOANS_PATH}/${cost.loanDocument.id}`}>
+          {loanTitle({
+            loanNo: cost.loanDocument.loanNo,
+            direction: cost.loanDocument.direction as LoanChoice["direction"],
+          })}
+        </Link>
+      )}
+    </Stack>
+  );
+}
+
+interface ExtraCostValues {
+  costType: string;
+  costDate: string;
+  amount: string;
+  currency: string;
+  exchangeRate: string;
+  exchangeRateDate: string;
+  tradeDocumentId: string;
+  loan: LoanChoice | null;
+  note: string;
+  attributionBasis: string;
+  attributionDate: string;
+  reason: string;
+}
+
+function schemaOf(editing: boolean) {
+  return z
+    .object({
+      costType: z.string().min(1, "종류를 골라 주세요"),
+      costDate: z.string().min(1, "비용 발생일을 넣어 주세요"),
+      amount: z.string().trim().regex(AMOUNT, "0 이상의 숫자를 넣어 주세요"),
+      currency: z.string().min(1, "통화를 골라 주세요"),
+      exchangeRate: z.string().trim(),
+      exchangeRateDate: z.string(),
+      tradeDocumentId: z.string(),
+      loan: z.custom<LoanChoice | null>(),
+      note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
+      attributionBasis: z.string(),
+      attributionDate: z.string(),
+      reason: z.string().trim(),
+    })
+    .superRefine((v, ctx) => {
+      checkExchangeRate(v, ctx);
+      if (v.costType === "RENTAL" && !v.loan) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["loan"],
+          message: "대여료는 빌려 온 대차 문서를 골라 주세요",
+        });
+      }
+      if (v.attributionBasis === "MANUAL" && !v.attributionDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["attributionDate"],
+          message: "귀속일을 넣어 주세요",
+        });
+      }
+      if (editing && !v.reason) {
+        ctx.addIssue({ code: "custom", path: ["reason"], message: "사유를 넣어 주세요" });
+      }
+    });
+}
+
+function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
+  const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
+  return {
+    costType: cost?.costType ?? "SHIPPING",
+    costDate: cost?.costDate ?? "",
+    amount: plain(cost?.amount),
+    currency: cost?.currency ?? KRW,
+    exchangeRate: cost && cost.currency !== KRW ? plain(cost.exchangeRate) : "",
+    exchangeRateDate: cost?.exchangeRateDate ?? "",
+    tradeDocumentId: cost?.tradeDocument?.id ?? "",
+    loan: cost?.loanDocument
+      ? {
+          id: cost.loanDocument.id,
+          loanNo: cost.loanDocument.loanNo,
+          direction: cost.loanDocument.direction as LoanChoice["direction"],
+        }
+      : null,
+    note: cost?.note ?? "",
+    attributionBasis: cost?.attributionBasis ?? "COST_DATE",
+    attributionDate: cost?.attributionDate ?? "",
+    reason: "",
+  };
+}
+
+/**
+ * 부대비용 넣기·고치기 대화상자. 고치기는 값 전체를 보낸다(빠진 칸은 비운다). 거래 문서는 이 프로젝트의 문서만 고르고,
+ * 대차 문서는 대여료(차입)일 때만 빌려 온 진행 중·정산 끝 문서에서 고른다.
+ */
+function ExtraCostDialog({
+  open,
+  project,
+  cost,
+  onClose,
+}: {
+  open: boolean;
+  project: Project;
+  cost: ExtraCost | undefined;
+  onClose: () => void;
+}) {
+  const editing = !!cost;
+  const initial = useMemo(() => initialOf(cost), [cost]);
+  const schema = useMemo(() => schemaOf(editing), [editing]);
+  const form = useForm<ExtraCostValues>({ resolver: zodResolver(schema), values: initial });
+  const currencies = useCurrencies(true);
+  const queryClient = useQueryClient();
+  const currency = useWatch({ control: form.control, name: "currency" });
+  const basis = useWatch({ control: form.control, name: "attributionBasis" });
+  const costType = useWatch({ control: form.control, name: "costType" });
+  const codes = [
+    ...new Set([KRW, ...(currencies.data ?? []).map((c) => c.code!), initial.currency]),
+  ].filter(Boolean);
+  const documents = (project.documents ?? []).filter(
+    (d) => d.status !== "CANCELLED" || d.id === initial.tradeDocumentId,
+  );
+  const title = editing ? "부대비용 고치기" : "부대비용 넣기";
+
+  const save = useMutation({
+    mutationFn: async (values: ExtraCostValues) => {
+      const foreign = values.currency !== KRW;
+      const body = {
+        costType: values.costType as ExtraCostType,
+        costDate: values.costDate,
+        amount: values.amount.trim(),
+        currency: values.currency,
+        exchangeRate: foreign ? values.exchangeRate.trim() : undefined,
+        exchangeRateDate: foreign ? values.exchangeRateDate : undefined,
+        tradeDocumentId: values.tradeDocumentId || undefined,
+        loanDocumentId: values.costType === "RENTAL" ? values.loan?.id : undefined,
+        note: values.note.trim() || undefined,
+        attributionBasis: values.attributionBasis as ExtraCostBasis,
+        attributionDate: values.attributionBasis === "MANUAL" ? values.attributionDate : undefined,
+      };
+      const result = cost
+        ? unwrap(
+            await api.PATCH("/api/v1/cost/extra-cost/{id}", {
+              params: { path: { id: cost.id! } },
+              body: { ...body, version: cost.version!, reason: values.reason.trim() },
+            }),
+          )
+        : unwrap(
+            await api.POST("/api/v1/cost/extra-cost", {
+              body: { ...body, projectId: project.id! },
+            }),
+          );
+      await afterExtraCostChange(queryClient);
+      return result;
+    },
+    onSuccess: () => close(),
+    onError: (error) => {
+      setFieldErrors(form, error);
+      // 대차 문서 오류는 loanDocumentId로 온다.
+      const loan =
+        error instanceof ApiError && error.fieldErrors.find((e) => e.field === "loanDocumentId");
+      if (loan) form.setError("loan", { message: loan.message });
+    },
+  });
+  const { errors } = form.formState;
+
+  function close() {
+    save.reset();
+    form.reset();
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>
+        <Stack
+          component="form"
+          id="extra-cost-form"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          aria-label={title}
+          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+        >
+          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          <Stack direction="row" spacing={2}>
+            <Controller
+              control={form.control}
+              name="costType"
+              render={({ field }) => (
+                <TextField select label="종류" {...field} sx={{ flex: 1 }}>
+                  {EXTRA_COST_TYPES.map((t) => (
+                    <MenuItem key={t.value} value={t.value}>
+                      {t.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+            <TextField
+              label="비용 발생일"
+              type="date"
+              {...form.register("costDate")}
+              slotProps={{ inputLabel: { shrink: true } }}
+              error={!!errors.costDate}
+              helperText={errors.costDate?.message}
+              sx={{ flex: 1 }}
+            />
+          </Stack>
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label="금액"
+              {...form.register("amount")}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
+              error={!!errors.amount}
+              helperText={errors.amount?.message ?? "원래 통화 기준, 부가세 제외"}
+              sx={{ flex: 2 }}
+            />
+            <Controller
+              control={form.control}
+              name="currency"
+              render={({ field }) => (
+                <TextField select label="통화" {...field} sx={{ flex: 1 }}>
+                  {codes.map((code) => (
+                    <MenuItem key={code} value={code}>
+                      {code}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          </Stack>
+          {currency !== KRW && (
+            <Stack direction="row" spacing={2}>
+              <TextField
+                label="환율 (원)"
+                {...form.register("exchangeRate")}
+                slotProps={{ htmlInput: { inputMode: "decimal" } }}
+                error={!!errors.exchangeRate}
+                helperText={errors.exchangeRate?.message ?? `1 ${currency}의 원화 값`}
+                sx={{ flex: 1 }}
+              />
+              <TextField
+                label="환율 기준일"
+                type="date"
+                {...form.register("exchangeRateDate")}
+                slotProps={{ inputLabel: { shrink: true } }}
+                error={!!errors.exchangeRateDate}
+                helperText={errors.exchangeRateDate?.message}
+                sx={{ flex: 1 }}
+              />
+            </Stack>
+          )}
+          {costType === "RENTAL" && (
+            <Controller
+              control={form.control}
+              name="loan"
+              render={({ field }) => (
+                <LoanPicker
+                  label="빌려 온 대차 문서"
+                  direction="IN"
+                  statuses={["OPEN", "SETTLED"]}
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={!!errors.loan}
+                  helperText={errors.loan?.message}
+                />
+              )}
+            />
+          )}
+          <Controller
+            control={form.control}
+            name="tradeDocumentId"
+            render={({ field }) => (
+              <TextField
+                select
+                label="연결 거래 문서"
+                {...field}
+                error={!!errors.tradeDocumentId}
+                helperText={errors.tradeDocumentId?.message ?? "이 프로젝트의 문서. 없어도 됩니다"}
+              >
+                <MenuItem value="">연결하지 않음</MenuItem>
+                {documents.map((d) => (
+                  <MenuItem key={d.id} value={d.id}>
+                    {d.documentNo} · {tradeTypeLabel(d.tradeType)}
+                    {d.partner?.partnerName ? ` · ${d.partner.partnerName}` : ""}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          />
+          <TextField
+            label="메모"
+            multiline
+            minRows={2}
+            {...form.register("note")}
+            error={!!errors.note}
+            helperText={errors.note?.message}
+          />
+          <Stack direction="row" spacing={2}>
+            <Controller
+              control={form.control}
+              name="attributionBasis"
+              render={({ field }) => (
+                <TextField
+                  select
+                  label="귀속 기준"
+                  {...field}
+                  helperText="금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                  sx={{ flex: 1 }}
+                >
+                  {EXTRA_COST_BASES.map((b) => (
+                    <MenuItem key={b.value} value={b.value}>
+                      {b.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+            {basis === "MANUAL" && (
+              <TextField
+                label="귀속일"
+                type="date"
+                {...form.register("attributionDate")}
+                slotProps={{ inputLabel: { shrink: true } }}
+                error={!!errors.attributionDate}
+                helperText={errors.attributionDate?.message}
+                sx={{ flex: 1 }}
+              />
+            )}
+          </Stack>
+          {editing && (
+            <TextField
+              label="사유"
+              {...form.register("reason")}
+              error={!!errors.reason}
+              helperText={errors.reason?.message ?? "넣은 비용을 고치는 사유. 이력에 남습니다"}
+            />
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close}>취소</Button>
+        <Button type="submit" form="extra-cost-form" variant="contained" disabled={save.isPending}>
+          저장
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function DeleteExtraCostDialog({
+  open,
+  cost,
+  onClose,
+}: {
+  open: boolean;
+  cost: ExtraCost | undefined;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: async (reason: string) => {
+      unwrap(
+        await api.DELETE("/api/v1/cost/extra-cost/{id}", {
+          params: { path: { id: cost!.id! } },
+          body: { version: cost!.version!, reason },
+        }),
+      );
+      await afterExtraCostChange(queryClient);
+    },
+    onSuccess: () => close(),
+  });
+
+  function close() {
+    remove.reset();
+    onClose();
+  }
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title="부대비용 삭제"
+      confirmLabel="삭제"
+      destructive
+      reason={{ label: "사유", required: true }}
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={(reason) => remove.mutate(reason)}
+      onClose={close}
+    >
+      {cost &&
+        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount)} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
+    </ConfirmDialog>
+  );
+}

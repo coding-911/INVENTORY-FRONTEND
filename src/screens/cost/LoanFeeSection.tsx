@@ -1,0 +1,208 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterLoanFeeChange } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { DetailItem, DetailList } from "../common/DetailList";
+import type { Loan } from "../loan/loans";
+import { PROJECTS_PATH, projectLabel } from "../project/projects";
+import { costChangesOf } from "./costChanges";
+import { KRW } from "./currencies";
+import {
+  extraCostTypeLabel,
+  LOAN_FEE_BASES,
+  useExtraCosts,
+  useLoanFee,
+  type LoanFee,
+  type LoanFeeBasis,
+} from "./extraCosts";
+import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
+import { formatAmount } from "./prices";
+
+const basisLabel = (v: LoanFeeBasis | undefined) =>
+  LOAN_FEE_BASES.find((b) => b.value === v)?.label ?? "";
+
+/** 귀속월과 잠김. 마지막 정산일 기준인데 정산 전이면 귀속월이 없다. */
+function feePeriod(fee: LoanFee): string {
+  if (!fee.attributionPeriod) return "정산 전";
+  return fee.locked ? `${fee.attributionPeriod} (마감)` : fee.attributionPeriod;
+}
+
+function initialOf(fee: LoanFee | undefined): PriceValues {
+  const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
+  return {
+    amount: plain(fee?.amount),
+    currency: fee?.currency ?? KRW,
+    exchangeRate: fee?.amount && fee.currency !== KRW ? plain(fee.exchangeRate) : "",
+    exchangeRateDate: fee?.exchangeRateDate ?? "",
+    taxType: "",
+    note: "",
+    attributionBasis: fee?.attributionBasis ?? "SETTLED_DATE",
+    attributionDate: fee?.attributionDate ?? "",
+    reason: "",
+  };
+}
+
+/**
+ * S-72 대여료 (빌려준 대차, COST_VIEW, 가이드 K2·INV-68). 받을 대여료 금액·통화·환율과 귀속월을 본다. STOCK_OPERATE 그리고
+ * COST_EDIT이면 취소되지 않은 대차에 넣고 고치고 비운다(넣은 것을 바꾸거나 비우면 사유). 귀속 기준은 마지막 정산일(기본)·기한·
+ * 직접 고름이고, 귀속월이 마감된 대여료는 바꿀 수 없다(#103, INV-85).
+ */
+export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
+  const fee = useLoanFee(loan.id!);
+  const canEdit = useCan(["STOCK_OPERATE", "COST_EDIT"]) && loan.status !== "CANCELLED";
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const current = fee.data?.amount ? fee.data : undefined;
+  const initial = useMemo(() => initialOf(current), [current]);
+
+  async function save(values: PriceValues, clear: boolean) {
+    const result = unwrap(
+      await api.PATCH("/api/v1/cost/loan-fee/{loanDocumentId}", {
+        params: { path: { loanDocumentId: loan.id! } },
+        body: clear
+          ? { version: current?.version, reason: values.reason.trim() || undefined }
+          : {
+              amount: values.amount.trim(),
+              ...termsOf(values),
+              attributionBasis: values.attributionBasis as LoanFeeBasis,
+              version: current?.version,
+              reason: values.reason.trim() || undefined,
+            },
+      }),
+    );
+    await afterLoanFeeChange(queryClient, loan.id!);
+    return result;
+  }
+
+  return (
+    <Box component="section" aria-label="대여료" sx={{ mb: 3 }}>
+      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          대여료
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Link to={costChangesOf("targetId", loan.id!)}>대여료 변경 이력</Link>
+        {canEdit && fee.data && !current?.locked && (
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setOpen(true)}
+            aria-label={`${title} 대여료 ${current ? "고치기" : "넣기"}`}
+          >
+            {current ? "고치기" : "넣기"}
+          </Button>
+        )}
+      </Stack>
+      {fee.isError && <Alert severity="error">{errorMessage(fee.error)}</Alert>}
+      {fee.data &&
+        (current ? (
+          <DetailList label="대여료">
+            <DetailItem label="금액">
+              {formatAmount(current.amount)} {current.currency}
+              {current.currency !== KRW &&
+                ` (환율 ${formatAmount(current.exchangeRate)}, ${current.exchangeRateDate})`}
+            </DetailItem>
+            <DetailItem label="원화 금액">{formatAmount(current.amountKrw)}원</DetailItem>
+            <DetailItem label="귀속 기준">
+              {basisLabel(current.attributionBasis)}
+              {current.attributionBasis === "MANUAL" && ` ${current.attributionDate}`}
+            </DetailItem>
+            <DetailItem label="귀속월">{feePeriod(current)}</DetailItem>
+          </DetailList>
+        ) : (
+          <Typography color="text.secondary">넣은 대여료가 없습니다.</Typography>
+        ))}
+      <PriceDialog
+        open={open}
+        title={`대여료 ${current ? "고치기" : "넣기"}`}
+        summary={`${title} · 기한 ${loan.dueDate ?? "없음"}`}
+        amountLabel="대여료"
+        initial={initial}
+        hasPrice={!!current}
+        reasonRequired={!!current}
+        bases={LOAN_FEE_BASES}
+        onSave={save}
+        onClose={() => setOpen(false)}
+      />
+    </Box>
+  );
+}
+
+/**
+ * S-72 대여료 비용 (빌려 온 대차, COST_VIEW). 이 차입에 연결한 대여료·기타 부대비용과 원화 합계를 본다. 넣고 고치는 것은
+ * 그 비용의 프로젝트 화면(S-36)에서 한다.
+ */
+export function LoanRentalCostSection({ loan }: { loan: Loan }) {
+  const costs = useExtraCosts({ loanDocumentId: loan.id!, page: 1, size: 50 });
+  const items = costs.data?.items ?? [];
+  return (
+    <Box component="section" aria-label="대여료 비용" sx={{ mb: 3 }}>
+      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          대여료 비용
+        </Typography>
+        {costs.data && (
+          <Typography color="text.secondary">합계 {formatAmount(costs.data.totalKrw)}원</Typography>
+        )}
+      </Stack>
+      {costs.isError && <Alert severity="error">{errorMessage(costs.error)}</Alert>}
+      {costs.data &&
+        (items.length === 0 ? (
+          <Typography color="text.secondary">
+            이 차입에 연결한 비용이 없습니다. 대여료는 프로젝트 화면의 부대비용에서 넣습니다.
+          </Typography>
+        ) : (
+          <TableContainer>
+            <Table size="small" aria-label="대여료 비용" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>비용 발생일</TableCell>
+                  <TableCell>종류</TableCell>
+                  <TableCell align="right">금액</TableCell>
+                  <TableCell align="right">원화 금액</TableCell>
+                  <TableCell>프로젝트</TableCell>
+                  <TableCell>메모</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {items.map((cost) => (
+                  <TableRow key={cost.id}>
+                    <TableCell>{cost.costDate}</TableCell>
+                    <TableCell>{extraCostTypeLabel(cost.costType)}</TableCell>
+                    <TableCell align="right">
+                      {formatAmount(cost.amount)} {cost.currency}
+                    </TableCell>
+                    <TableCell align="right">{formatAmount(cost.amountKrw)}</TableCell>
+                    <TableCell>
+                      {cost.project && (
+                        <Link to={`${PROJECTS_PATH}/${cost.project.id}`}>
+                          {projectLabel(cost.project)}
+                        </Link>
+                      )}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: "normal" }}>{cost.note ?? ""}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        ))}
+    </Box>
+  );
+}
