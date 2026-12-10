@@ -7,7 +7,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import {
+  APPROVERS,
+  approverHandler,
+  layoutHandlers,
+  periodClosingHandler,
+} from "../../test-handlers";
 
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
 const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
@@ -21,6 +26,14 @@ const E1 = "0195f0b2-0000-7000-8000-00000000e001";
 const PARTNER = { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" };
 const UPS = { id: "0195f0b2-0000-7000-8000-0000000000f1", itemCode: "0123", productName: "UPS" };
 const PDU = { id: "0195f0b2-0000-7000-8000-0000000000f2", itemCode: "0456", productName: "PDU" };
+/** 동급 모델 후보: 시리얼 관리 제품. */
+const UPS2 = {
+  id: "0195f0b2-0000-7000-8000-0000000000f3",
+  itemCode: "0789",
+  productName: "UPS 신형",
+  serialManaged: true,
+  isActive: true,
+};
 const A01 = {
   id: "0195f0b2-0000-7000-8000-000000000101",
   locationCode: "A-01",
@@ -98,7 +111,9 @@ let sent: { path: string; body: unknown; key: string | null }[] = [];
 const server = setupServer(
   ...layoutHandlers,
   periodClosingHandler,
+  approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/product", () => page([UPS2])),
   http.get("*/api/v1/loan/:id", () => ok(current)),
   http.get("*/api/v1/product/:id", ({ params }) =>
     ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: serial && params.id === UPS.id }),
@@ -142,12 +157,18 @@ const server = setupServer(
 function capture(path: string) {
   server.use(
     http.post(path, async ({ request }) => {
+      const body = (await request.json()) as { reviewerId?: string };
       sent.push({
         path: new URL(request.url).pathname,
-        body: await request.json(),
+        body,
         key: request.headers.get("Idempotency-Key"),
       });
-      return ok({ settlementIds: [S1], transaction: { id: TX } }, 201);
+      return ok(
+        body.reviewerId
+          ? { settlementIds: [S1], reviewRequestId: S2 }
+          : { settlementIds: [S1], transaction: { id: TX } },
+        201,
+      );
     }),
   );
 }
@@ -249,6 +270,42 @@ describe("S-72 대차 문서 상세의 정산", () => {
     expect(sent[0]?.key).toBeTruthy();
   });
 
+  it("동급 모델 정산은 승인 대기·반려로 보이고 승인하면 처리된다고 알린다", async () => {
+    current = loan({
+      settlementMethod: "IN_KIND",
+      settlements: [
+        {
+          id: S1,
+          lineNo: 1,
+          product: UPS2,
+          quantity: 1,
+          method: "IN_KIND",
+          status: "PENDING_APPROVAL",
+          settledDate: "2026-12-10",
+          createdAt: "2026-12-10T01:00:00Z",
+        },
+        {
+          id: S2,
+          lineNo: 1,
+          product: UPS2,
+          quantity: 1,
+          method: "IN_KIND",
+          status: "REJECTED",
+          cancelReason: "모델 다름",
+          settledDate: "2026-12-09",
+          createdAt: "2026-12-09T01:00:00Z",
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}`);
+    const table = await screen.findByRole("table", { name: "정산 기록" });
+    expect(within(table).getAllByText(/0789 UPS 신형 \(동급 모델\)/)).toHaveLength(2);
+    expect(within(table).getByText("승인하면 처리")).toBeVisible();
+    expect(within(table).getByText("승인 대기")).toBeVisible();
+    expect(within(table).getByText(/모델 다름/)).toBeVisible();
+    expect(within(table).queryByText("재고 없음")).not.toBeInTheDocument();
+  });
+
   it("정산할 수량이 없으면 정산 버튼이 없고 화면도 막는다", async () => {
     me = OPERATOR;
     current = loan({ lines: [line(L1, 1, UPS, { movedQuantity: 1, settledQuantity: 1 })] });
@@ -333,6 +390,81 @@ describe("S-72-settle 대차 정산", () => {
     const form = await screen.findByRole("form", { name: "대차 정산" });
     expect(within(form).getByRole("link", { name: "PO-0001" })).toBeVisible();
     expect(within(form).queryByRole("combobox", { name: "매입 문서" })).not.toBeInTheDocument();
+  });
+
+  it("차입 상환은 동급 모델을 고르면 승인자를 골라 승인 요청한다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    capture("*/api/v1/loan/:id/settle");
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "동급 모델 (보내는 제품)", /0789/);
+    await pick(ui, ups, "나가는 위치", /A-01/);
+    // 보내는 제품이 시리얼 제품이라 그 제품의 장비를 고른다.
+    await pick(ui, ups, "장비", /SN-1/);
+    const equipment = urls.findLast((u) => u.pathname.endsWith("/equipment"));
+    expect(equipment?.searchParams.get("productId")).toBe(UPS2.id);
+    expect(within(form).getByText(/이 정산 전체를 승인 요청합니다/)).toBeVisible();
+    await ui.click(within(form).getByRole("button", { name: "승인 요청" }));
+    expect(await within(form).findByText("승인자를 골라 주세요")).toBeVisible();
+    expect(sent).toHaveLength(0);
+
+    await pick(ui, form, "승인자", /박승인/);
+    await ui.click(within(form).getByRole("button", { name: "승인 요청" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(sent[0]?.body).toMatchObject({
+      reviewerId: APPROVERS[1]!.id,
+      lines: [
+        {
+          loanLineId: L1,
+          quantity: 1,
+          fromLocationId: A01.id,
+          equipmentIds: [E1],
+          settledProductId: UPS2.id,
+        },
+      ],
+    });
+  });
+
+  it("대여 현물 회수는 받는 동급 모델이 시리얼 제품이면 받은 시리얼을 넣는다", async () => {
+    me = OPERATOR;
+    current = loan({ direction: "OUT", settlementMethod: "IN_KIND" });
+    open(`/stock/loans/${LOAN}/settle`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    expect(within(ups).queryByLabelText(/받은 시리얼/)).not.toBeInTheDocument();
+    await pick(ui, ups, "동급 모델 (받는 제품)", /0789/);
+    expect(within(ups).getByLabelText(/받은 시리얼/)).toBeVisible();
+    // 내보낸 것은 대차 품목의 제품(시리얼 아님)이라 수량으로 넣는다.
+    expect(within(ups).getByLabelText("정산 수량")).toBeVisible();
+  });
+
+  it("승인 대기 중인 동급 모델 정산이 있으면 그 수량을 빼고 같은 모델만 정산한다", async () => {
+    me = OPERATOR;
+    current = loan({
+      settlementMethod: "IN_KIND",
+      settlements: [
+        {
+          id: S1,
+          lineNo: 1,
+          product: UPS2,
+          quantity: 1,
+          method: "IN_KIND",
+          status: "PENDING_APPROVAL",
+          settledDate: "2026-12-10",
+          createdAt: "2026-12-10T01:00:00Z",
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    expect(within(ups).getByText(/승인 대기 1/)).toBeVisible();
+    expect(within(form).getByText(/승인 대기 중인 동급 모델 정산이 있어/)).toBeVisible();
+    expect(within(ups).queryByRole("combobox", { name: /동급 모델/ })).not.toBeInTheDocument();
   });
 
   it("대여 현물 회수는 대여 중인 장비를 고르고 받은 시리얼을 받을 위치로 넣는다", async () => {

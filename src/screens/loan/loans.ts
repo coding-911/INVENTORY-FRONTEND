@@ -95,9 +95,22 @@ export const lineMinimum = (line: LoanLine) =>
 export const movableQuantity = (line: LoanLine) =>
   Math.max(0, (line.quantity ?? 0) - (line.movedQuantity ?? 0));
 
-/** 정산할 수 있는 수량: 받은·내보낸 수량 − 정산 수량 (#89). */
-export const settlableQuantity = (line: LoanLine) =>
-  Math.max(0, (line.movedQuantity ?? 0) - (line.settledQuantity ?? 0));
+/** 동급 모델이라 승인을 기다리는 정산 수량(재고·정산 수량에 아직 반영되지 않음). */
+export const pendingQuantity = (loan: Loan, line: LoanLine) =>
+  (loan.settlements ?? [])
+    .filter((s) => s.status === "PENDING_APPROVAL" && s.lineNo === line.lineNo)
+    .reduce((sum, s) => sum + (s.quantity ?? 0), 0);
+
+/** 정산할 수 있는 수량: 받은·내보낸 수량 − 정산 수량 − 승인 대기 수량 (#89). */
+export const settlableQuantity = (loan: Loan, line: LoanLine) =>
+  Math.max(
+    0,
+    (line.movedQuantity ?? 0) - (line.settledQuantity ?? 0) - pendingQuantity(loan, line),
+  );
+
+/** 승인 대기 중인 동급 모델 정산이 있는지(문서마다 하나). */
+export const hasPendingSettlement = (loan: Loan) =>
+  (loan.settlements ?? []).some((s) => s.status === "PENDING_APPROVAL");
 
 /** S-72에서 여는 대차 이동·정산 화면. */
 export const loanReceivePath = (id: string) => `${LOANS_PATH}/${id}/receive`;

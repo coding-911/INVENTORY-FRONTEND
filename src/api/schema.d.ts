@@ -3198,6 +3198,8 @@ export interface components {
             /** Format: int32 */
             quantity: number;
             serialNos?: string[];
+            /** Format: uuid */
+            settledProductId?: string;
             /** @enum {string} */
             stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
             /** Format: uuid */
@@ -3211,9 +3213,13 @@ export interface components {
             lines: components["schemas"]["LoanSettleLine"][];
             note?: string;
             /** Format: uuid */
+            reviewerId?: string;
+            /** Format: uuid */
             tradeDocumentId?: string;
         };
         LoanSettleResponse: {
+            /** Format: uuid */
+            reviewRequestId?: string;
             settlementIds?: string[];
             transaction?: components["schemas"]["StockTransactionResponse"];
         };
