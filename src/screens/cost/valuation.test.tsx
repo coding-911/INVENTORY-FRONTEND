@@ -1,0 +1,139 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+
+const UPS = "0195f0b2-0000-7000-8000-0000000000c1";
+const CABLE = "0195f0b2-0000-7000-8000-0000000000c2";
+const WH = { id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" };
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김비용",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "R", name: "역할" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+
+const VALUATION = {
+  asOfDate: "2026-12-10",
+  totalKrw: "12500000.00",
+  unknownQuantity: 3,
+  items: [
+    {
+      product: { id: UPS, itemCode: "0123", productName: "UPS 10K", categoryName: "UPS" },
+      quantity: 5,
+      movingAverageKrw: "2500000.0000",
+      amountKrw: "12500000.00",
+      unknownQuantity: 0,
+    },
+    {
+      product: { id: CABLE, itemCode: "0456", productName: "케이블", categoryName: "부품" },
+      quantity: 3,
+      amountKrw: "0.00",
+      unknownQuantity: 3,
+    },
+  ],
+  page: 1,
+  size: 50,
+  totalCount: 2,
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+
+let me: Record<string, unknown> = ME;
+let urls: URL[] = [];
+
+const server = setupServer(
+  ...layoutHandlers,
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/product/category", () =>
+    ok([{ id: "0195f0b2-0000-7000-8000-0000000000b1", name: "UPS" }]),
+  ),
+  http.get("*/api/v1/warehouse", () => ok({ items: [WH], page: 1, size: 200, totalCount: 1 })),
+  http.get("*/api/v1/cost/stock-valuation", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok(VALUATION);
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  urls = [];
+});
+afterAll(() => server.close());
+
+function open(path: string, ...permissions: string[]) {
+  me = { ...ME, permissions };
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("S-86 창고 재고 평가액", () => {
+  it("COST_VIEW가 없으면 화면을 열지 않고 재고 허브에 금액 탭이 없다", async () => {
+    open("/stock/valuation", "STOCK_OPERATE");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "금액" })).not.toBeInTheDocument();
+    expect(urls).toHaveLength(0);
+  });
+
+  it("합계·제품별 평균과 평가액을 보고, 단가 모르는 수량은 따로 알린다", async () => {
+    open("/stock/valuation", "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "재고 평가액" });
+    await within(table).findByRole("link", { name: "0123" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("0123UPS 10KUPS52,500,00012,500,000");
+    expect(within(rows[1]!).getByRole("link", { name: "0123" })).toHaveAttribute(
+      "href",
+      `/products/${UPS}`,
+    );
+    expect(rows[2]).toHaveTextContent("0456케이블부품3—03");
+    expect(screen.getByText("2026-12-10 평가액 합계 12,500,000원")).toBeInTheDocument();
+    expect(
+      screen.getByText(/단가를 모르는 재고 3개는 평가액에 넣지 않았습니다/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "금액" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("기준일·검색어·창고를 주소에 담아 보낸다", async () => {
+    const user = userEvent.setup();
+    const router = open("/stock/valuation", "COST_VIEW");
+    await screen.findByRole("table", { name: "재고 평가액" });
+
+    await user.type(screen.getByLabelText("Item Code·제품명"), "UPS{Enter}");
+    await user.click(screen.getByLabelText("창고"));
+    await user.click(await screen.findByRole("option", { name: "본사 창고" }));
+    fireEvent.change(screen.getByLabelText("기준일"), { target: { value: "2026-11-30" } });
+
+    await waitFor(() => {
+      const last = urls.at(-1)!;
+      expect(last.searchParams.get("keyword")).toBe("UPS");
+      expect(last.searchParams.get("warehouseId")).toBe(WH.id);
+      expect(last.searchParams.get("asOfDate")).toBe("2026-11-30");
+    });
+    expect(router.state.location.search).toContain("asOfDate=2026-11-30");
+  });
+
+  it("제품 하나로 열면 그 제품만 부르고 전체로 돌아갈 수 있다", async () => {
+    const user = userEvent.setup();
+    open(`/stock/valuation?productId=${UPS}`, "COST_VIEW");
+    await user.click(await screen.findByRole("button", { name: "모든 제품 보기" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("productId")).toBeNull());
+    expect(urls[0]!.searchParams.get("productId")).toBe(UPS);
+  });
+});

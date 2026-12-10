@@ -5,6 +5,8 @@ import { CHANGES_PATH } from "./screens/admin/changes";
 import { ChangeHistoryScreen } from "./screens/admin/ChangeHistoryScreen";
 import { COST_CHANGES_PATH } from "./screens/cost/costChanges";
 import { CostChangeScreen } from "./screens/cost/CostChangeScreen";
+import { StockValuationScreen } from "./screens/cost/StockValuationScreen";
+import { VALUATION_PATH } from "./screens/cost/valuation";
 import { INTEGRITY_PATH } from "./screens/admin/integrity";
 import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
 import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
@@ -291,6 +293,15 @@ export const routes: RouteObject[] = [
       // 모두 들어온다. 수량 바꾸기·옮기기·해제는 STOCK_OPERATE가 있을 때만 보인다.
       { id: "S-50-detail", path: allocationPath(":id"), element: <AllocationDetailScreen /> },
       { id: "S-40", path: STOCK_PATH, element: <StockListScreen /> },
+      {
+        id: "S-86",
+        path: VALUATION_PATH,
+        element: (
+          <Can need="COST_VIEW" otherwise={noPermission}>
+            <StockValuationScreen />
+          </Can>
+        ),
+      },
       {
         id: "S-41",
         path: RECEIPT_PATH,
