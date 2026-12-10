@@ -43,9 +43,12 @@ import {
   LOANS_PATH,
   movedLabel,
   loanSettlePath,
+  loanMethodPath,
+  methodChangeable,
   pendingQuantity,
   settlableQuantity,
   settlementLabel,
+  type SettlementMethod,
   settlementStatusLabel,
   settlementStatusTone,
   useLoan,
@@ -59,7 +62,8 @@ import {
  * S-72 대차 문서 상세. 누구나 품목·처리 수량·변경 이력을 보고, STOCK_OPERATE는 진행 중인 문서를 고치고 기한을 바꾸고, 반려됐거나
  * 요청이 닫힌 대여의 승인을 다시 요청하고, 처리가 없으면 지운다. 차입은 받기(S-72-receive)와 원물 반환이면 임시 설치
  * (S-72-temp-install), 승인된 대여는 내보내기(S-72-issue)를 연다. 기준일 전 대차는 STOCK_ADJUST가 이 품목에 연결해 초기 재고를
- * 넣는다(S-84, INV-60). 받거나 내보낸 것이 남아 있으면 정산(S-72-settle)을 열고, 정산 기록을 보여 주며 재고 없이 한 정산은
+ * 넣는다(S-84, INV-60). 받거나 내보낸 것이 남아 있으면 정산(S-72-settle)을 열고, 정산 전이면 STOCK_OPERATE 그리고
+ * RECORD_CORRECT가 정산 방식 바꾸기(S-72-method)를 연다. 정산 기록을 보여 주며 재고 없이 한 정산은
  * 여기서 취소한다(재고가 움직인 정산은 처리 이력에서). 이 대차의 처리는 처리 이력(S-48)을 출처 문서 조건으로 연다. 삭제된
  * 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
  */
@@ -155,6 +159,18 @@ function LoanDetail({ loan }: { loan: Loan }) {
                 <DueDateButton loan={loan} title={title} />
                 {!lines.some(lineMoved) && <DeleteLoanButton loan={loan} title={title} />}
               </Can>
+              {methodChangeable(loan) && (
+                <Can need={["STOCK_OPERATE", "RECORD_CORRECT"]}>
+                  <Button
+                    variant="outlined"
+                    component={Link}
+                    to={loanMethodPath(loan.id!)}
+                    aria-label={`${title} 정산 방식 바꾸기`}
+                  >
+                    정산 방식 바꾸기
+                  </Button>
+                </Can>
+              )}
               {loan.preCutover && movable && (
                 <Can need="STOCK_ADJUST">
                   <Button
@@ -403,6 +419,7 @@ const FIELD_LABELS: Record<string, string> = {
   projectId: "프로젝트",
   note: "메모",
   dueDate: "기한",
+  settlementMethod: "정산 방식",
   approvalStatus: "승인",
   productId: "제품",
   quantity: "수량",
@@ -416,7 +433,9 @@ function describe(change: LoanChange): { item: string; before: string; after: st
   const line = change.lineNo ? `${change.lineNo}번 ` : "";
   const text = (value: string | undefined) => {
     if (!value) return "—";
-    return change.field === "approvalStatus" ? approvalLabel(value as ApprovalStatus) : value;
+    if (change.field === "approvalStatus") return approvalLabel(value as ApprovalStatus);
+    if (change.field === "settlementMethod") return settlementLabel(value as SettlementMethod);
+    return value;
   };
   if (change.field === "deleted") {
     return { item: change.newValue === "true" ? "삭제" : "되살림", before: "—", after: "—" };

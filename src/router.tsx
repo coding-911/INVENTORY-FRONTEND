@@ -84,6 +84,7 @@ import { DeletedLoansScreen } from "./screens/loan/DeletedLoansScreen";
 import { LoanDetailScreen } from "./screens/loan/LoanDetailScreen";
 import { LoanCreateScreen, LoanEditScreen } from "./screens/loan/LoanFormScreen";
 import { LoanListScreen } from "./screens/loan/LoanListScreen";
+import { LoanMethodScreen } from "./screens/loan/LoanMethodScreen";
 import {
   LoanIssueScreen,
   LoanReceiveScreen,
@@ -94,6 +95,7 @@ import {
   DELETED_LOANS_PATH,
   LOAN_NEW_PATH,
   loanIssuePath,
+  loanMethodPath,
   loanReceivePath,
   LOANS_PATH,
   loanSettlePath,
@@ -223,7 +225,7 @@ export const routes: RouteObject[] = [
           </Can>
         ),
       },
-      // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기·받기·내보내기·임시 설치·정산·정산 취소는 STOCK_OPERATE가 있을 때만 보인다.
+      // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기·받기·내보내기·임시 설치·정산·정산 취소는 STOCK_OPERATE가 있을 때만, 정산 방식 바꾸기는 STOCK_OPERATE 그리고 RECORD_CORRECT가 있을 때만 보인다.
       { id: "S-72", path: `${LOANS_PATH}/:id`, element: <LoanDetailScreen /> },
       {
         id: "S-72-receive",
@@ -258,6 +260,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <LoanSettleScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-72-method",
+        path: loanMethodPath(":id"),
+        element: (
+          <Can need={["STOCK_OPERATE", "RECORD_CORRECT"]} otherwise={noPermission}>
+            <LoanMethodScreen />
           </Can>
         ),
       },
