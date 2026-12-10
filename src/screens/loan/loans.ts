@@ -112,11 +112,19 @@ export const settlableQuantity = (loan: Loan, line: LoanLine) =>
 export const hasPendingSettlement = (loan: Loan) =>
   (loan.settlements ?? []).some((s) => s.status === "PENDING_APPROVAL");
 
+/** 정산 방식을 바꿀 수 있는지: 진행 중이고 정산한 수량·승인 대기 정산이 없다(INV-43). */
+export const methodChangeable = (loan: Loan) =>
+  !loan.deletedAt &&
+  loan.status === "OPEN" &&
+  !hasPendingSettlement(loan) &&
+  (loan.lines ?? []).every((l) => (l.settledQuantity ?? 0) === 0);
+
 /** S-72에서 여는 대차 이동·정산 화면. */
 export const loanReceivePath = (id: string) => `${LOANS_PATH}/${id}/receive`;
 export const loanIssuePath = (id: string) => `${LOANS_PATH}/${id}/issue`;
 export const loanTempInstallPath = (id: string) => `${LOANS_PATH}/${id}/temp-install`;
 export const loanSettlePath = (id: string) => `${LOANS_PATH}/${id}/settle`;
+export const loanMethodPath = (id: string) => `${LOANS_PATH}/${id}/settlement-method`;
 
 /**
  * 방향 × 정산 방식 = 정산 종류 (원장 규칙 13.8). 차입: ① 상환·② 전환·③ 반환, 대여: ① 현물 회수·② 전환·③ 회수.

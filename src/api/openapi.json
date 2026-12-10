@@ -3529,6 +3529,51 @@
         "tags" : [ "loan-controller" ]
       }
     },
+    "/api/v1/loan/{id}/settlement-method" : {
+      "post" : {
+        "operationId" : "loanChangeSettlementMethod",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanSettlementMethodRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLoanDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
     "/api/v1/loan/{id}/settlements/{settlementId}/cancel" : {
       "post" : {
         "operationId" : "loanCancelSettlement",
@@ -10492,6 +10537,44 @@
           }
         }
       },
+      "LoanSettlementMethodRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SiteDeliveryLine"
+            }
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "settlementMethod" : {
+            "type" : "string",
+            "enum" : [ "IN_KIND", "CONVERT", "RETURN_ORIGINAL" ]
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "reason", "settlementMethod", "version" ]
+      },
       "LoanSettlementResponse" : {
         "type" : "object",
         "properties" : {
@@ -12707,6 +12790,32 @@
           }
         },
         "required" : [ "reason" ]
+      },
+      "SiteDeliveryLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "locationId", "quantity", "tradeLineId" ]
       },
       "SourceRef" : {
         "type" : "object",

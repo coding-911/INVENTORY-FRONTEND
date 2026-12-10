@@ -1060,6 +1060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loan/{id}/settlement-method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanChangeSettlementMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loan/{id}/settlements/{settlementId}/cancel": {
         parameters: {
             query?: never;
@@ -3223,6 +3239,20 @@ export interface components {
             settlementIds?: string[];
             transaction?: components["schemas"]["StockTransactionResponse"];
         };
+        LoanSettlementMethodRequest: {
+            /** Format: date */
+            businessDate?: string;
+            lines?: components["schemas"]["SiteDeliveryLine"][];
+            note?: string;
+            place?: string;
+            reason: string;
+            /** @enum {string} */
+            settlementMethod: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+            /** Format: uuid */
+            tradeDocumentId?: string;
+            /** Format: int32 */
+            version: number;
+        };
         LoanSettlementResponse: {
             cancelReason?: string;
             /** Format: date-time */
@@ -4023,6 +4053,15 @@ export interface components {
         };
         SettlementCancelRequest: {
             reason: string;
+        };
+        SiteDeliveryLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            locationId: string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: uuid */
+            tradeLineId: string;
         };
         SourceRef: {
             /** Format: uuid */
@@ -6500,6 +6539,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseLoanSettleResponse"];
+                };
+            };
+        };
+    };
+    loanChangeSettlementMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanSettlementMethodRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
                 };
             };
         };

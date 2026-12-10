@@ -499,6 +499,18 @@ export function afterLoanSettle(queryClient: QueryClient, id: string) {
 }
 
 /**
+ * 정산 방식 바꾸기: 대차 문서·목록(변경 이력). 임시 설치를 납품으로 바꿨으면 창고 출고와 같은 것(재고·처리 이력·장비,
+ * 매출 문서 처리 수량·잔량, 프로젝트, 납품 현황)도.
+ */
+export function afterLoanMethodChange(queryClient: QueryClient, id: string, delivered: boolean) {
+  return Promise.all([
+    afterLoanChange(queryClient, id),
+    delivered ? afterLoanSettle(queryClient, id) : undefined,
+    delivered ? queryClient.invalidateQueries({ queryKey: deliveryKeys.all }) : undefined,
+  ]);
+}
+
+/**
  * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자·실사 담당자에게 알림이 생긴다. 자기
  * 요청일 수 있다). 실사 차이를 승인하면 실사 조정이 기록되므로 실사와 재고·처리 이력·장비도, 반려하면 실사가
  * 진행 중으로 돌아가므로 실사도. 폐기는 승인하면 재고·장비가, 반려해도 승인 대기 묶음의 상태가 바뀐다. 대여 승인·반려는 대차
