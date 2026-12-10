@@ -102,7 +102,7 @@ describe("S-86 창고 재고 평가액", () => {
       "href",
       `/products/${UPS}`,
     );
-    expect(rows[2]).toHaveTextContent("0456케이블부품3—03");
+    expect(rows[2]).toHaveTextContent("0456케이블부품3——3");
     expect(screen.getByText("2026-12-10 평가액 합계 12,500,000원")).toBeInTheDocument();
     expect(
       screen.getByText(/단가를 모르는 재고 3개는 평가액에 넣지 않았습니다/),
@@ -127,6 +127,13 @@ describe("S-86 창고 재고 평가액", () => {
       expect(last.searchParams.get("asOfDate")).toBe("2026-11-30");
     });
     expect(router.state.location.search).toContain("asOfDate=2026-11-30");
+  });
+
+  it("미래 기준일은 부르지 않고 칸에 알린다", async () => {
+    open("/stock/valuation?asOfDate=2999-01-01", "COST_VIEW");
+    expect(await screen.findByText("기준일은 오늘까지 고릅니다")).toBeInTheDocument();
+    expect(screen.queryByText(/평가액 합계/)).not.toBeInTheDocument();
+    expect(urls).toHaveLength(0);
   });
 
   it("제품 하나로 열면 그 제품만 부르고 전체로 돌아갈 수 있다", async () => {

@@ -26,8 +26,10 @@ export function toValuationQuery(search: URLSearchParams): StockValuationQuery {
   };
 }
 
-export function useStockValuation(query: StockValuationQuery) {
+/** enabled가 거짓이면(미래 기준일) 부르지 않는다. 서버도 400을 주지만 다시 시도할 일이 아니다. */
+export function useStockValuation(query: StockValuationQuery, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: valuationKeys.list(query),
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/cost/stock-valuation", { params: { query } })),
