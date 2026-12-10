@@ -102,7 +102,7 @@ test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리�
   await close.getByRole("textbox", { name: "사유" }).fill("E2E 마감");
   await close.getByRole("button", { name: "마감" }).click();
   await expect(close).toBeHidden();
-  await expect(page.getByRole("table", { name: "품목" })).toContainText("E2E 마감");
+  await expect(page.getByRole("table", { name: "품목", exact: true })).toContainText("E2E 마감");
 
   // 거래처 상세: 공급사도 문서로 연결된 프로젝트가 보인다.
   await page.goto(`/partners/${supplier.id}`);

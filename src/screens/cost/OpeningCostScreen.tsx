@@ -160,7 +160,9 @@ export function OpeningCostScreen() {
       >
         {items.map((cost) => {
           const priced = !!cost.unitCost;
-          const label = `${cost.product?.itemCode ?? ""}${cost.equipment ? ` ${cost.equipment.serialNo ?? ""}` : ""}`;
+          // 시리얼을 모르는 장비도 장비 줄이다. 빈칸 대신 "미확인"으로 보여 수량 줄과 구분한다.
+          const serial = cost.equipment ? (cost.equipment.serialNo ?? "미확인") : "";
+          const label = `${cost.product?.itemCode ?? ""}${serial ? ` ${serial}` : ""}`;
           return (
             <TableRow key={cost.ledgerEntryId}>
               <TableCell>{cost.businessDate}</TableCell>
@@ -172,7 +174,7 @@ export function OpeningCostScreen() {
               </TableCell>
               <TableCell>{cost.location?.locationName}</TableCell>
               <TableCell>{conditionLabel(cost.stockCondition)}</TableCell>
-              <TableCell>{cost.equipment?.serialNo ?? ""}</TableCell>
+              <TableCell>{serial}</TableCell>
               <TableCell align="right">{cost.quantity}</TableCell>
               {priced ? (
                 <>

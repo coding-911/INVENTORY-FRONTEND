@@ -86,7 +86,7 @@ test("S-72 차입 받기 → S-51 차입 상환 배정 → 처리 취소", async
 
   // 받은 수량이 문서에 보이고, 상환 배정하기로 그 차입을 미리 고른 배정 화면을 연다.
   await page.goto(`/stock/loans/${loan.id}`);
-  await expect(page.getByRole("table", { name: "품목" })).toContainText("2");
+  await expect(page.getByRole("table", { name: "품목", exact: true })).toContainText("2");
   await page.getByRole("link", { name: `${title} 상환 배정하기` }).click();
   await expect(page.getByRole("radio", { name: "차입 상환" })).toBeChecked();
   await expect(page.getByRole("combobox", { name: "차입 문서" })).toHaveValue(new RegExp(loanNo));

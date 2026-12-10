@@ -89,7 +89,7 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   await expect(detail(page, "유형")).toHaveText("입고");
 
   await page.goto(`/trade-documents/${document.id}`);
-  const lines = page.getByRole("table", { name: "품목" });
+  const lines = page.getByRole("table", { name: "품목", exact: true });
   await expect(lines.getByRole("row").nth(1)).toContainText("2"); // 케이블 잔량 2
   // 잔량이 남았으니 S-41 입고할 문서 목록에서 찾아 다시 고를 수 있다.
   await page.goto("/stock/receipt");

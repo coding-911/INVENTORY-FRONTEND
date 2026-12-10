@@ -97,7 +97,7 @@ test("S-49 입고 처리 취소", async ({ page }) => {
 
   // 발주 잔량이 돌아오고, 장비는 입고 취소가 된다.
   await page.goto(`/trade-documents/${purchase.id}`);
-  const lines = page.getByRole("table", { name: "품목" });
+  const lines = page.getByRole("table", { name: "품목", exact: true });
   await expect(lines.getByRole("row").nth(1)).toContainText("3");
   await page.goto(`/equipment?serialNo=${serial}`);
   await expect(page.getByRole("row", { name: new RegExp(serial) })).toContainText("입고 취소");

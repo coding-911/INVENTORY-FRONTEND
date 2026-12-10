@@ -363,6 +363,14 @@ describe("S-84-cost 초기 단가", () => {
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("missing")).toBe("true"));
   });
 
+  it("시리얼을 모르는 장비 줄은 시리얼 칸에 미확인으로 보인다", async () => {
+    openings = [{ ...OPENING, equipment: { id: E2, serialNo: null } }];
+    open("/admin/opening/costs", "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
+    const table = await screen.findByRole("table", { name: "초기 단가" });
+    expect(await within(table).findByText("미확인")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "0123 미확인 초기 단가 넣기" })).toBeInTheDocument();
+  });
+
   it("넣을 때는 사유 없이, 고칠 때는 사유와 version을 보낸다", async () => {
     openings = [
       OPENING,
