@@ -462,6 +462,7 @@ function LineFields({
               stockCondition={condition}
               status={equipmentStatus}
               owner={owner}
+              loanLineIds={kind === "REPAY" ? undefined : (loan.lines ?? []).map((l) => l.id!)}
               value={value.equipment}
               onChange={(next) => onChange({ equipment: next })}
               error={!!error}

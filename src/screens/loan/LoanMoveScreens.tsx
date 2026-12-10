@@ -438,6 +438,7 @@ function OutLineFields({
   error,
   hint,
   owner,
+  loanLineIds,
   onChange,
 }: {
   line: OutLine;
@@ -445,6 +446,7 @@ function OutLineFields({
   error?: string;
   hint: string;
   owner: EquipmentOwner;
+  loanLineIds?: string[];
   onChange: (change: Partial<OutValue>) => void;
 }) {
   return (
@@ -470,6 +472,7 @@ function OutLineFields({
               locationId={value.from?.id}
               stockCondition="AVAILABLE"
               owner={owner}
+              loanLineIds={loanLineIds}
               value={value.equipment}
               onChange={(next) => onChange({ equipment: next })}
               error={!!error}
@@ -720,6 +723,7 @@ function TempInstallForm({
           error={checked ? out.errorOf(line) : undefined}
           hint="비우면 옮기지 않습니다"
           owner={{ ownerType: "THIRD_PARTY", ownerPartnerId: loan.partner?.id }}
+          loanLineIds={(loan.lines ?? []).map((l) => l.id!)}
           onChange={(change) => out.update(line, change)}
         />
       ))}

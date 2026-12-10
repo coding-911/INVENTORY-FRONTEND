@@ -5320,6 +5320,7 @@ export interface operations {
                 projectId?: string;
                 deliveredPartnerId?: string;
                 originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY" | "DIRECT_DELIVERY";
+                loanLineId?: string[];
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

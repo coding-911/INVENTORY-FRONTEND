@@ -1474,6 +1474,17 @@
             "enum" : [ "LEDGER", "PRE_CUTOVER_DELIVERY", "DIRECT_DELIVERY" ]
           }
         }, {
+          "in" : "query",
+          "name" : "loanLineId",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
