@@ -114,7 +114,9 @@ export function CostChangeScreen() {
             </Button>
           }
         >
-          {SCOPE_TEXT[scope]}의 변경 이력만 봅니다.
+          {scope === "targetId" && items[0]?.targetLabel
+            ? `${costTargetLabel(items[0].targetType)} ${items[0].targetLabel}의 변경 이력만 봅니다.`
+            : `${SCOPE_TEXT[scope]}의 변경 이력만 봅니다.`}
         </Alert>
       )}
 
