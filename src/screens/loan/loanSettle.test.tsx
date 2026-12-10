@@ -356,6 +356,7 @@ describe("S-72-settle 대차 정산", () => {
     await pick(ui, ups, "장비", /SN-1/);
     const equipment = urls.find((u) => u.pathname.endsWith("/equipment"));
     expect(equipment?.searchParams.getAll("status")).toEqual(["LOANED_OUT"]);
+    expect(equipment?.searchParams.getAll("loanLineId")).toEqual([L1, L2]);
     await ui.type(within(ups).getByLabelText(/받은 시리얼/), "NEW-1");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     await waitFor(() => expect(sent).toHaveLength(1));

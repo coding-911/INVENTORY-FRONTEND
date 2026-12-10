@@ -30,6 +30,9 @@ function optionLabel(e: Equipment): string {
  * owner를 주면 그 소유의 장비만 보인다(대여 출고는 자사, 임시 설치는 빌려준 업체). 서버도 같은 것을 검사한다.
  *
  * status를 주면 재고 상태 대신 그 장비 상태로 찾는다(대여처의 "대여 중", 고객사 현장의 "임시 설치").
+ *
+ * loanLineIds를 주면 그 대차 품목들로 받거나 내보낸 장비만 찾는다(대차 정산·임시 설치). 같은 업체의 다른 대차
+ * 장비가 같은 자리에 있어도 섞이지 않는다. 서버도 같은 것을 검사한다(LOAN_MISMATCH).
  */
 export function EquipmentPicker({
   label,
@@ -44,6 +47,7 @@ export function EquipmentPicker({
   projectId,
   owner,
   status: equipmentStatus,
+  loanLineIds,
 }: {
   label: string;
   productId?: string;
@@ -57,6 +61,7 @@ export function EquipmentPicker({
   projectId?: string;
   owner?: EquipmentOwner;
   status?: EquipmentStatus;
+  loanLineIds?: string[];
 }) {
   const ready = Boolean(productId && locationId);
   const status = equipmentStatus ?? STATUS_OF_CONDITION[stockCondition];
@@ -65,6 +70,7 @@ export function EquipmentPicker({
       productId,
       locationId,
       status: status ? [status] : undefined,
+      loanLineId: loanLineIds,
       size: MAX_OPTIONS,
       sort: ["serialNo,asc"],
     },

@@ -345,14 +345,16 @@ describe("S-72-temp-install 임시 설치", () => {
     });
   });
 
-  it("시리얼 제품은 빌려준 업체 소유 장비만 고른다", async () => {
+  it("시리얼 제품은 이 대차로 받은 빌려준 업체 소유 장비만 고른다", async () => {
     me = OPERATOR;
+    let equipmentUrl: URL | undefined;
     server.use(
       http.get("*/api/v1/product/:id", ({ params }) =>
         ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: params.id === UPS.id }),
       ),
-      http.get("*/api/v1/equipment", () =>
-        page([
+      http.get("*/api/v1/equipment", ({ request }) => {
+        equipmentUrl = new URL(request.url);
+        return page([
           {
             id: "0195f0b2-0000-7000-8000-00000000e001",
             serialNo: "SN-LENT",
@@ -366,8 +368,8 @@ describe("S-72-temp-install 임시 설치", () => {
             ownerType: "THIRD_PARTY",
             ownerPartner: { id: "0195f0b2-0000-7000-8000-0000000000e9", partnerName: "다른 업체" },
           },
-        ]),
-      ),
+        ]);
+      }),
     );
     const ui = userEvent.setup();
     open(`/stock/loans/${LOAN}/temp-install`);
@@ -378,6 +380,7 @@ describe("S-72-temp-install 임시 설치", () => {
     expect(await screen.findByRole("option", { name: "SN-LENT" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "SN-OWN" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "SN-OTHER" })).not.toBeInTheDocument();
+    expect(equipmentUrl?.searchParams.getAll("loanLineId")).toEqual([L1, L2]);
   });
 
   it("아직 받은 것이 없으면 임시 설치 버튼이 없고 화면도 막는다", async () => {
