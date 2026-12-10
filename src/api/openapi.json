@@ -1002,6 +1002,158 @@
         "tags" : [ "currency-controller" ]
       }
     },
+    "/api/v1/cost/opening-cost" : {
+      "get" : {
+        "operationId" : "openingCostList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "missing",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseOpeningCostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "opening-cost-controller" ]
+      },
+      "patch" : {
+        "operationId" : "openingCostChange",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpeningCostRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListOpeningCostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "opening-cost-controller" ]
+      }
+    },
+    "/api/v1/cost/trade-document/{id}/line-price" : {
+      "get" : {
+        "operationId" : "linePriceGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentPricesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "line-price-controller" ]
+      },
+      "patch" : {
+        "operationId" : "linePriceChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinePriceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseTradeDocumentPricesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "line-price-controller" ]
+      }
+    },
     "/api/v1/delivery" : {
       "get" : {
         "operationId" : "deliveryList",
@@ -7373,6 +7525,33 @@
           }
         }
       },
+      "ApiResponseListOpeningCostResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningCostResponse"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseListPermissionResponse" : {
         "type" : "object",
         "properties" : {
@@ -7726,6 +7905,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/PageResponseLocationResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponsePageResponseOpeningCostResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseOpeningCostResponse"
           },
           "message" : {
             "type" : "string"
@@ -8278,6 +8481,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/StockTransactionResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseTradeDocumentPricesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TradeDocumentPricesResponse"
           },
           "message" : {
             "type" : "string"
@@ -10169,6 +10396,119 @@
         },
         "required" : [ "countedQuantity" ]
       },
+      "LinePriceLine" : {
+        "type" : "object",
+        "properties" : {
+          "attributionBasis" : {
+            "type" : "string",
+            "enum" : [ "DOCUMENT_DATE", "FULFILLED_DATE", "MANUAL" ]
+          },
+          "attributionDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "currency" : {
+            "type" : "string",
+            "pattern" : "[A-Z]{3}"
+          },
+          "exchangeRate" : {
+            "type" : "string",
+            "example" : "1"
+          },
+          "exchangeRateDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "taxType" : {
+            "type" : "string",
+            "enum" : [ "TAXABLE", "ZERO_RATED", "EXEMPT" ]
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "unitPrice" : {
+            "type" : "string",
+            "example" : "1500000"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "tradeLineId" ]
+      },
+      "LinePriceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LinePriceLine"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines" ]
+      },
+      "LinePriceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "attributionBasis" : {
+            "type" : "string",
+            "enum" : [ "DOCUMENT_DATE", "FULFILLED_DATE", "MANUAL" ]
+          },
+          "attributionDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "attributionPeriod" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "exchangeRate" : {
+            "type" : "string"
+          },
+          "exchangeRateDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "taxType" : {
+            "type" : "string",
+            "enum" : [ "TAXABLE", "ZERO_RATED", "EXEMPT" ]
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "unitPrice" : {
+            "type" : "string"
+          },
+          "unitPriceKrw" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "LineView" : {
         "type" : "object",
         "properties" : {
@@ -11159,6 +11499,142 @@
         },
         "required" : [ "businessDate", "lines", "reason" ]
       },
+      "OpeningCostLine" : {
+        "type" : "object",
+        "properties" : {
+          "attributionBasis" : {
+            "type" : "string",
+            "enum" : [ "CUTOVER_DATE", "MANUAL" ]
+          },
+          "attributionDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "currency" : {
+            "type" : "string",
+            "pattern" : "[A-Z]{3}"
+          },
+          "exchangeRate" : {
+            "type" : "string",
+            "example" : "1"
+          },
+          "exchangeRateDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "ledgerEntryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "unitCost" : {
+            "type" : "string",
+            "example" : "650000"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "ledgerEntryId" ]
+      },
+      "OpeningCostRequest" : {
+        "type" : "object",
+        "properties" : {
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningCostLine"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines" ]
+      },
+      "OpeningCostResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "attributionBasis" : {
+            "type" : "string",
+            "enum" : [ "CUTOVER_DATE", "MANUAL" ]
+          },
+          "attributionDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "attributionPeriod" : {
+            "type" : "string"
+          },
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "equipment" : {
+            "$ref" : "#/components/schemas/EquipmentRef"
+          },
+          "exchangeRate" : {
+            "type" : "string"
+          },
+          "exchangeRateDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "ledgerEntryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/LocationRef"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stockCondition" : {
+            "type" : "string"
+          },
+          "transactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "transactionNo" : {
+            "type" : "string"
+          },
+          "unitCost" : {
+            "type" : "string"
+          },
+          "unitCostKrw" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "OpeningLine" : {
         "type" : "object",
         "properties" : {
@@ -11355,6 +11831,29 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/LocationResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PageResponseOpeningCostResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningCostResponse"
             }
           },
           "page" : {
@@ -13481,6 +13980,28 @@
           }
         },
         "required" : [ "documentDate", "lines", "partnerId", "projectId", "tradeType" ]
+      },
+      "TradeDocumentPricesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LinePriceResponse"
+            }
+          },
+          "missingCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalAmountKrw" : {
+            "type" : "string"
+          }
+        }
       },
       "TradeDocumentRef" : {
         "type" : "object",

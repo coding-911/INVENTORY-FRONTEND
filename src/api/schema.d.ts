@@ -292,6 +292,38 @@ export interface paths {
         patch: operations["currencyUpdate"];
         trace?: never;
     };
+    "/api/v1/cost/opening-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["openingCostList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["openingCostChange"];
+        trace?: never;
+    };
+    "/api/v1/cost/trade-document/{id}/line-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["linePriceGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["linePriceChange"];
+        trace?: never;
+    };
     "/api/v1/delivery": {
         parameters: {
             query?: never;
@@ -2091,6 +2123,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseListOpeningCostResponse: {
+            code?: string;
+            data?: components["schemas"]["OpeningCostResponse"][];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseListPermissionResponse: {
             code?: string;
             data?: components["schemas"]["PermissionResponse"][];
@@ -2206,6 +2246,14 @@ export interface components {
         ApiResponsePageResponseLocationResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseLocationResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseOpeningCostResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseOpeningCostResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -2390,6 +2438,14 @@ export interface components {
         ApiResponseStockTransactionResponse: {
             code?: string;
             data?: components["schemas"]["StockTransactionResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseTradeDocumentPricesResponse: {
+            code?: string;
+            data?: components["schemas"]["TradeDocumentPricesResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -3078,6 +3134,52 @@ export interface components {
             /** @enum {string} */
             stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
         };
+        LinePriceLine: {
+            /** @enum {string} */
+            attributionBasis?: "DOCUMENT_DATE" | "FULFILLED_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            currency?: string;
+            /** @example 1 */
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** @enum {string} */
+            taxType?: "TAXABLE" | "ZERO_RATED" | "EXEMPT";
+            /** Format: uuid */
+            tradeLineId: string;
+            /** @example 1500000 */
+            unitPrice?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        LinePriceRequest: {
+            lines: components["schemas"]["LinePriceLine"][];
+            reason?: string;
+        };
+        LinePriceResponse: {
+            amountKrw?: string;
+            /** @enum {string} */
+            attributionBasis?: "DOCUMENT_DATE" | "FULFILLED_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            attributionPeriod?: string;
+            currency?: string;
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            locked?: boolean;
+            /** @enum {string} */
+            taxType?: "TAXABLE" | "ZERO_RATED" | "EXEMPT";
+            /** Format: uuid */
+            tradeLineId?: string;
+            unitPrice?: string;
+            unitPriceKrw?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         LineView: {
             /** Format: int32 */
             bookQuantity?: number;
@@ -3446,6 +3548,59 @@ export interface components {
             note?: string;
             reason: string;
         };
+        OpeningCostLine: {
+            /** @enum {string} */
+            attributionBasis?: "CUTOVER_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            currency?: string;
+            /** @example 1 */
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            ledgerEntryId: string;
+            note?: string;
+            /** @example 650000 */
+            unitCost?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        OpeningCostRequest: {
+            lines: components["schemas"]["OpeningCostLine"][];
+            reason?: string;
+        };
+        OpeningCostResponse: {
+            amountKrw?: string;
+            /** @enum {string} */
+            attributionBasis?: "CUTOVER_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            attributionPeriod?: string;
+            /** Format: date */
+            businessDate?: string;
+            currency?: string;
+            equipment?: components["schemas"]["EquipmentRef"];
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            ledgerEntryId?: string;
+            location?: components["schemas"]["LocationRef"];
+            locked?: boolean;
+            note?: string;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            stockCondition?: string;
+            /** Format: uuid */
+            transactionId?: string;
+            transactionNo?: string;
+            unitCost?: string;
+            unitCostKrw?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         OpeningLine: {
             /** Format: uuid */
             loanLineId?: string;
@@ -3520,6 +3675,15 @@ export interface components {
         };
         PageResponseLocationResponse: {
             items?: components["schemas"]["LocationResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseOpeningCostResponse: {
+            items?: components["schemas"]["OpeningCostResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -4291,6 +4455,14 @@ export interface components {
             projectId: string;
             /** @enum {string} */
             tradeType: "PURCHASE" | "SALES" | "PRE_ORDER";
+        };
+        TradeDocumentPricesResponse: {
+            /** Format: uuid */
+            documentId?: string;
+            lines?: components["schemas"]["LinePriceResponse"][];
+            /** Format: int32 */
+            missingCount?: number;
+            totalAmountKrw?: string;
         };
         TradeDocumentRef: {
             documentNo?: string;
@@ -5137,6 +5309,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCurrencyResponse"];
+                };
+            };
+        };
+    };
+    openingCostList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                missing?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseOpeningCostResponse"];
+                };
+            };
+        };
+    };
+    openingCostChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningCostRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListOpeningCostResponse"];
+                };
+            };
+        };
+    };
+    linePriceGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentPricesResponse"];
+                };
+            };
+        };
+    };
+    linePriceChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinePriceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseTradeDocumentPricesResponse"];
                 };
             };
         };
