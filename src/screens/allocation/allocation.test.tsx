@@ -578,6 +578,9 @@ describe("S-51 차입 상환 배정 (원장 규칙 13.5)", () => {
     const owners = await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
     expect(within(owners).getByLabelText("자사 고르기")).toBeChecked();
     expect(within(owners).queryByLabelText("타사(한빛전자) 고르기")).not.toBeInTheDocument();
+    expect(screen.getByText(/배정 가능 수량 합계/)).toHaveTextContent(
+      "배정 가능 수량 합계: 3 (자사 소유)",
+    );
     await ui.type(screen.getByLabelText("수량"), "2");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     await waitFor(() => expect(sent).toHaveLength(1));

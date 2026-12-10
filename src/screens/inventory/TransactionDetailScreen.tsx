@@ -37,12 +37,13 @@ import {
 import { adjustmentPath } from "./AdjustmentScreen";
 import { isClosedMonth, usePeriodClosings } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
+import { LOANS_PATH } from "../loan/loans";
 import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
  * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
- * 그 번호), 거래 문서면 그 문서로 간다. 없으면 null.
+ * 그 번호), 거래 문서·대차 문서면 그 문서로 간다. 없으면 null.
  */
 function sourceLinks(t: StockTransaction) {
   const id = t.source?.id;
@@ -70,6 +71,12 @@ function sourceLinks(t: StockTransaction) {
     links.push(
       <Link key="source" to={`${PROJECTS_PATH}/${id}`}>
         프로젝트 보기
+      </Link>,
+    );
+  } else if (t.source?.type === "LOAN_DOCUMENT" && id) {
+    links.push(
+      <Link key="source" to={`${LOANS_PATH}/${id}`}>
+        대차 문서 보기
       </Link>,
     );
   } else if (t.source?.type === "TRADE_DOCUMENT" && id) {

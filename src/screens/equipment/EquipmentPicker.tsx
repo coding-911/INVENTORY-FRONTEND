@@ -4,6 +4,10 @@ import { STATUS_OF_CONDITION, useEquipmentList, type Equipment } from "./equipme
 
 const MAX_OPTIONS = 200;
 
+/** 고를 장비의 소유. 자사, 또는 그 업체 소유(타사). */
+export type EquipmentOwner =
+  { ownerType: "OWN" } | { ownerType: "THIRD_PARTY"; ownerPartnerId?: string };
+
 /** 미확인 시리얼 장비끼리도 구별되게 id 끝 6자리를 붙인다. */
 function optionLabel(e: Equipment): string {
   return e.serialNo ?? `미확인 시리얼 · ${e.id?.slice(-6) ?? ""}`;
@@ -17,6 +21,8 @@ function optionLabel(e: Equipment): string {
  *
  * projectId(출고)를 주면 그 제품의 활성 장비 배정을 함께 읽는다. 이 프로젝트에 배정된 장비를 앞에 두고,
  * 다른 프로젝트에 배정된 장비는 어디에 배정됐는지 보이며 고를 수 없다(서버는 ALLOCATED_TO_OTHER_PROJECT).
+ *
+ * owner를 주면 그 소유의 장비만 보인다(대여 출고는 자사, 임시 설치는 빌려준 업체). 서버도 같은 것을 검사한다.
  */
 export function EquipmentPicker({
   label,
@@ -29,6 +35,7 @@ export function EquipmentPicker({
   helperText,
   original = [],
   projectId,
+  owner,
 }: {
   label: string;
   productId?: string;
@@ -40,6 +47,7 @@ export function EquipmentPicker({
   helperText?: string;
   original?: Equipment[];
   projectId?: string;
+  owner?: EquipmentOwner;
 }) {
   const ready = Boolean(productId && locationId);
   const status = STATUS_OF_CONDITION[stockCondition];
@@ -65,7 +73,13 @@ export function EquipmentPicker({
   const allocatedHere = (e: Equipment) =>
     allocationOf.get(e.id ?? "")?.target?.project?.id === projectId;
   const allocatedElsewhere = (e: Equipment) => allocationOf.has(e.id ?? "") && !allocatedHere(e);
-  const stocked = (list.data?.items ?? []).filter((e) => !original.some((o) => o.id === e.id));
+  const owned = (e: Equipment) =>
+    !owner ||
+    (e.ownerType === owner.ownerType &&
+      (owner.ownerType === "OWN" || e.ownerPartner?.id === owner.ownerPartnerId));
+  const stocked = (list.data?.items ?? []).filter(
+    (e) => owned(e) && !original.some((o) => o.id === e.id),
+  );
 
   return (
     <Autocomplete<Equipment, true>

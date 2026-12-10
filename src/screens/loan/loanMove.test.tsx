@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -343,6 +343,54 @@ describe("S-72-temp-install 임시 설치", () => {
       siteLocationId: SITE.id,
       lines: [{ productId: PDU.id, fromLocationId: A01.id, quantity: 1 }],
     });
+  });
+
+  it("시리얼 제품은 빌려준 업체 소유 장비만 고른다", async () => {
+    me = OPERATOR;
+    server.use(
+      http.get("*/api/v1/product/:id", ({ params }) =>
+        ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: params.id === UPS.id }),
+      ),
+      http.get("*/api/v1/equipment", () =>
+        page([
+          {
+            id: "0195f0b2-0000-7000-8000-00000000e001",
+            serialNo: "SN-LENT",
+            ownerType: "THIRD_PARTY",
+            ownerPartner: PARTNER,
+          },
+          { id: "0195f0b2-0000-7000-8000-00000000e002", serialNo: "SN-OWN", ownerType: "OWN" },
+          {
+            id: "0195f0b2-0000-7000-8000-00000000e003",
+            serialNo: "SN-OTHER",
+            ownerType: "THIRD_PARTY",
+            ownerPartner: { id: "0195f0b2-0000-7000-8000-0000000000e9", partnerName: "다른 업체" },
+          },
+        ]),
+      ),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/temp-install`);
+    const form = await screen.findByRole("form", { name: "임시 설치" });
+    const ups = within(form).getByRole("group", { name: /UPS/ });
+    await pick(ui, ups, "출발 위치", /A-01/);
+    await ui.click(within(ups).getByRole("combobox", { name: "장비" }));
+    expect(await screen.findByRole("option", { name: "SN-LENT" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "SN-OWN" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "SN-OTHER" })).not.toBeInTheDocument();
+  });
+
+  it("아직 받은 것이 없으면 임시 설치 버튼이 없고 화면도 막는다", async () => {
+    me = OPERATOR;
+    current = loan({
+      lines: [line(L1, 1, UPS, { movedQuantity: 0 }), line(L2, 2, PDU, { movedQuantity: 0 })],
+    });
+    open(`/stock/loans/${LOAN}`);
+    expect(await screen.findByRole("link", { name: /받기$/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /임시 설치$/ })).not.toBeInTheDocument();
+    cleanup();
+    open(`/stock/loans/${LOAN}/temp-install`);
+    expect(await screen.findByText(/아직 받은 품목이 없습니다/)).toBeInTheDocument();
   });
 
   it("원물 반환이 아닌 차입은 임시 설치하지 않는다", async () => {
