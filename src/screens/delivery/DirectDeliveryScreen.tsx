@@ -4,7 +4,10 @@ import {
   Box,
   Button,
   CircularProgress,
+  FormControlLabel,
   Paper,
+  Radio,
+  RadioGroup,
   Stack,
   TextField,
   Typography,
@@ -31,6 +34,7 @@ import {
 } from "../project/projects";
 import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
 import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
+import { LoanLinePicker, type LoanLineChoice } from "../loan/LoanPicker";
 
 /** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
 function serialsOf(text: string): string[] {
@@ -51,7 +55,10 @@ const lineSchema = z
     ordered: z.number(),
     remaining: z.number(),
     serialManaged: z.boolean(),
+    /** 받은 곳: 공급사 발주 품목, 또는 빌려준 업체의 대차 품목(차입 직납). */
+    source: z.enum(["PURCHASE", "LOAN"]),
     purchase: z.custom<PurchaseChoice | null>(),
+    loan: z.custom<LoanLineChoice | null>(),
     quantity: z.string(),
     serials: z.string(),
   })
@@ -69,7 +76,17 @@ const lineSchema = z
         message: `매출 잔량(${line.remaining})보다 많습니다`,
       });
     }
-    if (!line.purchase) {
+    if (line.source === "LOAN") {
+      if (!line.loan) {
+        ctx.addIssue({ code: "custom", path: ["loan"], message: "대차 품목을 골라 주세요" });
+      } else if (quantity > line.loan.movable) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["quantity"],
+          message: `대차 남은 수량(${line.loan.movable})보다 많습니다`,
+        });
+      }
+    } else if (!line.purchase) {
       ctx.addIssue({ code: "custom", path: ["purchase"], message: "발주 품목을 골라 주세요" });
     } else if (quantity > line.purchase.remaining) {
       ctx.addIssue({
@@ -111,8 +128,9 @@ type DirectForm = z.infer<typeof directSchema>;
 /**
  * S-61 현장 직납. 공급사에서 고객사 현장으로 바로 간 물건을 기록한다. 확정 매출 문서를 고르고(주소 ?documentId=),
  * 직납 경로 품목마다 공급사 발주 품목과 현장에서 받은 수량을 넣는다. 창고 재고는 바뀌지 않고(INV-34) 매출·발주
- * 처리 수량이 오른다. 시리얼 제품은 시리얼을 넣으면 납품 완료 장비로 남는다(모르면 비워 미확인). 차입 직납은
- * 대차 묶음에서 더한다.
+ * 처리 수량이 오른다. 시리얼 제품은 시리얼을 넣으면 납품 완료 장비로 남는다(모르면 비워 미확인). 빌려 온 물건이
+ * 고객사로 바로 갔으면 발주 대신 차입 문서의 품목을 고른다(차입 직납: 대차 품목의 받은 수량이 오르고 장비는 빌려준
+ * 업체 소유로 남는다). 원물 반환 차입은 납품이 아니라 차입 받기(현장)로 기록한다(INV-40).
  */
 export function DirectDeliveryScreen() {
   const [search] = useSearchParams();
@@ -243,7 +261,9 @@ function DirectEntry({
         ordered: line.quantity ?? 0,
         remaining: line.remainingQuantity ?? 0,
         serialManaged: serialManaged(line.product?.id),
+        source: "PURCHASE",
         purchase: null,
+        loan: null,
         quantity: "",
         serials: "",
       })),
@@ -266,7 +286,8 @@ function DirectEntry({
               const serials = serialsOf(line.serials);
               return {
                 salesLineId: line.salesLineId,
-                purchaseLineId: line.purchase!.lineId,
+                purchaseLineId: line.source === "PURCHASE" ? line.purchase!.lineId : undefined,
+                loanLineId: line.source === "LOAN" ? line.loan!.lineId : undefined,
                 quantity,
                 // 시리얼 제품은 수량만큼 보낸다. 넣지 않은 칸은 미확인 장비가 된다.
                 serials: line.serialManaged
@@ -324,8 +345,9 @@ function DirectEntry({
         />
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        현장에서 받은 품목만 공급사 발주 품목과 수량을 넣습니다. 창고 재고는 바뀌지 않고, 매출·발주
-        품목의 처리 수량이 오릅니다. 비워 둔 품목은 기록하지 않습니다.
+        현장에서 받은 품목만 공급사 발주 품목(빌려 온 것이면 차입 문서의 품목)과 수량을 넣습니다.
+        창고 재고는 바뀌지 않고, 매출·발주(대차) 품목의 처리 수량이 오릅니다. 비워 둔 품목은
+        기록하지 않습니다.
       </Typography>
       {linesError && <Alert severity="error">{linesError}</Alert>}
       {fields.fields.map((item, index) => (
@@ -358,17 +380,48 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
       >
         <Controller
           control={form.control}
-          name={`lines.${index}.purchase`}
-          render={({ field, fieldState }) => (
-            <PurchaseLinePicker
-              productId={values.productId}
+          name={`lines.${index}.source`}
+          render={({ field }) => (
+            <RadioGroup
+              row
               value={field.value}
-              onChange={field.onChange}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
+              onChange={(e) => field.onChange(e.target.value)}
+              aria-label={`${values.lineNo}번 품목 받은 곳`}
+            >
+              <FormControlLabel value="PURCHASE" control={<Radio />} label="공급사 발주" />
+              <FormControlLabel value="LOAN" control={<Radio />} label="차입" />
+            </RadioGroup>
           )}
         />
+        {values.source === "LOAN" ? (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.loan`}
+            render={({ field, fieldState }) => (
+              <LoanLinePicker
+                productId={values.productId}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        ) : (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.purchase`}
+            render={({ field, fieldState }) => (
+              <PurchaseLinePicker
+                productId={values.productId}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        )}
         <TextField
           label="받은 수량"
           type="number"

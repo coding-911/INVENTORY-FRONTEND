@@ -6,6 +6,9 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
   Stack,
   TextField,
 } from "@mui/material";
@@ -16,9 +19,10 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
+import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { usedWord, type Allocation } from "./allocations";
 
-// S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트로 옮기기, 해제. 활성 배정만 된다.
+// S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트·차입 상환으로 옮기기, 해제. 활성 배정만 된다.
 // 모두 중복 요청 키와 받은 version을 보낸다. 사유는 이력에 남는다(비워도 된다).
 
 export type AllocationAction = "change" | "move" | "release";
@@ -220,8 +224,9 @@ export function ChangeDialog({
 }
 
 /**
- * 다른 프로젝트로 옮기기. 남은 수량 안에서 옮길 수량을 정한다(비우면 남은 전부, 장비 배정은 그 장비). 같은 출처·소유·
- * 장비로 새 배정이 생기고, 전부 옮기면 원래 배정은 해제된다. 배정 가능 수량은 바뀌지 않는다.
+ * 다른 대상으로 옮기기. 다른 프로젝트나 ① 현물로 갚을 차입의 상환(자사 소유 배정만, H6)으로 옮긴다. 남은 수량 안에서 옮길
+ * 수량을 정한다(비우면 남은 전부, 장비 배정은 그 장비). 같은 출처·소유·장비로 새 배정이 생기고, 전부 옮기면 원래 배정은
+ * 해제된다. 배정 가능 수량은 바뀌지 않는다.
  */
 export function MoveDialog({
   open,
@@ -237,16 +242,24 @@ export function MoveDialog({
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [project, setProject] = useState<ProjectChoice | null>(null);
+  const [repay, setRepay] = useState(false);
+  const [loan, setLoan] = useState<LoanChoice | null>(null);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const byEquipment = !!allocation.equipment;
   const remaining = allocation.remainingQuantity ?? 0;
-  const projectError = !project
-    ? "옮길 프로젝트를 골라 주세요"
-    : project.id === allocation.target?.project?.id
-      ? "지금 배정된 프로젝트입니다"
-      : undefined;
+  const projectError = repay
+    ? !loan
+      ? "옮길 차입 문서를 골라 주세요"
+      : loan.id === allocation.target?.loanDocument?.id
+        ? "지금 배정된 차입 상환입니다"
+        : undefined
+    : !project
+      ? "옮길 프로젝트를 골라 주세요"
+      : project.id === allocation.target?.project?.id
+        ? "지금 배정된 프로젝트입니다"
+        : undefined;
   const quantityError =
     quantity === ""
       ? undefined
@@ -262,7 +275,8 @@ export function MoveDialog({
         await api.POST("/api/v1/allocation/{id}/move", {
           params: { path: { id: allocation.id! }, header: { "Idempotency-Key": idempotency.key } },
           body: {
-            projectId: project!.id!,
+            projectId: repay ? undefined : project!.id!,
+            loanDocumentId: repay ? loan!.id! : undefined,
             quantity: quantity === "" ? undefined : Number(quantity),
             reason: reason.trim() || undefined,
             version: allocation.version!,
@@ -281,7 +295,7 @@ export function MoveDialog({
   return (
     <ActionDialog
       open={open}
-      title="다른 프로젝트로 옮기기"
+      title="다른 대상으로 옮기기"
       allocationId={allocation.id!}
       action="옮기기"
       pending={move.isPending}
@@ -293,20 +307,48 @@ export function MoveDialog({
       }}
       onExited={() => {
         setProject(null);
+        setRepay(false);
+        setLoan(null);
         setQuantity("");
         setReason("");
         setChecked(false);
         move.reset();
       }}
     >
-      <ProjectPicker
-        label="옮길 프로젝트"
-        noStock
-        value={project}
-        onChange={setProject}
-        error={checked && !!projectError}
-        helperText={checked ? projectError : undefined}
-      />
+      <RadioGroup
+        row
+        value={repay ? "repay" : "project"}
+        onChange={(e) => setRepay(e.target.value === "repay")}
+        aria-label="옮길 대상"
+      >
+        <FormControlLabel value="project" control={<Radio />} label="프로젝트" />
+        <FormControlLabel
+          value="repay"
+          control={<Radio />}
+          label="차입 상환"
+          disabled={allocation.ownerType != null && allocation.ownerType !== "OWN"}
+        />
+      </RadioGroup>
+      {repay ? (
+        <LoanPicker
+          label="옮길 차입 문서"
+          direction="IN"
+          methods={["IN_KIND"]}
+          value={loan}
+          onChange={setLoan}
+          error={checked && !!projectError}
+          helperText={checked && projectError ? projectError : "현물로 갚을 진행 중인 차입"}
+        />
+      ) : (
+        <ProjectPicker
+          label="옮길 프로젝트"
+          noStock
+          value={project}
+          onChange={setProject}
+          error={checked && !!projectError}
+          helperText={checked ? projectError : undefined}
+        />
+      )}
       {!byEquipment && (
         <TextField
           label="옮길 수량"

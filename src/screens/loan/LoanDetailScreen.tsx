@@ -11,6 +11,8 @@ import {
   Typography,
 } from "@mui/material";
 import { Link, useParams } from "react-router";
+import { OPENING_PATH } from "../inventory/inventory";
+import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
@@ -30,7 +32,11 @@ import {
   approvalTone,
   directionLabel,
   lineMoved,
+  loanIssuePath,
+  loanReceivePath,
   loanStatusLabel,
+  loanTempInstallPath,
+  movableQuantity,
   loanStatusTone,
   loanTitle,
   LOANS_PATH,
@@ -44,8 +50,9 @@ import {
 
 /**
  * S-72 대차 문서 상세. 누구나 품목·처리 수량·변경 이력을 보고, STOCK_OPERATE는 진행 중인 문서를 고치고 기한을 바꾸고, 반려됐거나
- * 요청이 닫힌 대여의 승인을 다시 요청하고, 처리가 없으면 지운다. 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작). 받기·
- * 임시 설치·대여 출고·정산·대여료는 ⑱-2·⑱-3에서 더한다.
+ * 요청이 닫힌 대여의 승인을 다시 요청하고, 처리가 없으면 지운다. 차입은 받기(S-72-receive)와 원물 반환이면 임시 설치
+ * (S-72-temp-install), 승인된 대여는 내보내기(S-72-issue)를 연다. 기준일 전 대차는 STOCK_ADJUST가 이 품목에 연결해 초기 재고를
+ * 넣는다(S-84, INV-60). 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작). 정산·대여료는 ⑱-3에서 더한다.
  */
 export function LoanDetailScreen() {
   const { id = "" } = useParams();
@@ -68,6 +75,9 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const title = loanTitle(loan);
   const approval = loan.approval?.status;
   const reRequest = open && (approval === "REQUIRED" || approval === "REJECTED");
+  const movable = lines.some((l) => movableQuantity(l) > 0);
+  const borrowed = loan.direction === "IN";
+  const issuable = !borrowed && (loan.preCutover || approval === "APPROVED");
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -80,19 +90,63 @@ function LoanDetail({ loan }: { loan: Loan }) {
         meta={`등록 ${formatDateTime(loan.createdAt)} ${loan.createdBy?.name ?? ""} · 마지막 수정 ${formatDateTime(loan.updatedAt)}`}
         actions={
           open && (
-            <Can need="STOCK_OPERATE">
-              {reRequest && <ApprovalRequestButton loan={loan} title={title} />}
-              <Button
-                variant="outlined"
-                component={Link}
-                to={`${LOANS_PATH}/${loan.id}/edit`}
-                aria-label={`${title} 수정`}
-              >
-                수정
-              </Button>
-              <DueDateButton loan={loan} title={title} />
-              {!lines.some(lineMoved) && <DeleteLoanButton loan={loan} title={title} />}
-            </Can>
+            <>
+              <Can need="STOCK_OPERATE">
+                {borrowed && movable && (
+                  <Button
+                    variant="contained"
+                    component={Link}
+                    to={loanReceivePath(loan.id!)}
+                    aria-label={`${title} 받기`}
+                  >
+                    받기
+                  </Button>
+                )}
+                {borrowed && loan.settlementMethod === "RETURN_ORIGINAL" && (
+                  <Button
+                    variant="outlined"
+                    component={Link}
+                    to={loanTempInstallPath(loan.id!)}
+                    aria-label={`${title} 임시 설치`}
+                  >
+                    임시 설치
+                  </Button>
+                )}
+                {issuable && movable && (
+                  <Button
+                    variant="contained"
+                    component={Link}
+                    to={loanIssuePath(loan.id!)}
+                    aria-label={`${title} 내보내기`}
+                  >
+                    내보내기
+                  </Button>
+                )}
+                {reRequest && <ApprovalRequestButton loan={loan} title={title} />}
+                <Button
+                  variant="outlined"
+                  component={Link}
+                  to={`${LOANS_PATH}/${loan.id}/edit`}
+                  aria-label={`${title} 수정`}
+                >
+                  수정
+                </Button>
+                <DueDateButton loan={loan} title={title} />
+                {!lines.some(lineMoved) && <DeleteLoanButton loan={loan} title={title} />}
+              </Can>
+              {loan.preCutover && movable && (
+                <Can need="STOCK_ADJUST">
+                  <Button
+                    variant="outlined"
+                    component={Link}
+                    to={`${OPENING_PATH}?loanId=${loan.id}`}
+                    aria-label={`${title} 초기 재고 넣기`}
+                  >
+                    초기 재고 넣기
+                  </Button>
+                </Can>
+              )}
+            </>
           )
         }
       />
@@ -173,6 +227,28 @@ function LoanDetail({ loan }: { loan: Loan }) {
           </TableBody>
         </Table>
       </TableContainer>
+
+      {borrowed && loan.settlementMethod === "IN_KIND" && !deleted && (
+        <Box sx={{ mb: 3, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
+          <Typography>
+            현물로 갚을 물량은 차입 상환에 배정해 두면 다른 프로젝트가 쓰지 않습니다.
+          </Typography>
+          <Link to={`${ALLOCATIONS_PATH}?loanDocumentId=${loan.id}`}>상환 배정 보기</Link>
+          {open && (
+            <Can need="STOCK_OPERATE">
+              <Button
+                size="small"
+                variant="outlined"
+                component={Link}
+                to={`${ALLOCATION_NEW_PATH}?loanDocumentId=${loan.id}`}
+                aria-label={`${title} 상환 배정하기`}
+              >
+                상환 배정하기
+              </Button>
+            </Can>
+          )}
+        </Box>
+      )}
 
       <Changes changes={loan.changes ?? []} />
     </Box>

@@ -99,6 +99,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // ALLOCATION_SHORTAGE는 넣지 않는다. 서버가 이유(수량이 모자람·배정된 장비)를 문구로 준다.
   // PROJECT_STATUS_BLOCKED·TRADE_DOCUMENT_STATE_INVALID는 넣지 않는다. 서버가 이유(어떤 문서·상태, 활성 배정)를 문구로 준다.
   LOAN_HAS_HISTORY: "받거나 내보내거나 정산한 대차 문서는 삭제할 수 없습니다",
+  LOAN_EXCEEDS_REMAINING: "대차 품목의 남은 수량을 넘습니다",
+  LOAN_NO_PERMANENT_DELIVERY:
+    "원물 반환(③) 방식으로 빌린 장비는 납품할 수 없습니다. 임시 설치만 할 수 있습니다",
   // LOAN_STATE_INVALID는 넣지 않는다. 서버가 이유(진행 중이 아님, 받은 문서의 상대 업체, 승인 상태)를 문구로 준다.
   INTERNAL_ERROR: "서버 오류가 발생했습니다",
 };
@@ -195,6 +198,15 @@ function withDetails(code: string | undefined, message: string, details: unknown
     case "ALLOCATION_EXCEEDS_REMAINING":
       return typeof d.plannableQuantity === "number"
         ? `${message} (지금 예정 배정 가능 ${d.plannableQuantity})`
+        : message;
+    case "LOAN_EXCEEDS_REMAINING":
+      return typeof d.remainingQuantity === "number" && typeof d.requested === "number"
+        ? `${message} (${d.lineNo}번 품목 남은 ${d.remainingQuantity}, 요청 ${d.requested})`
+        : message;
+    case "LOAN_NO_PERMANENT_DELIVERY":
+      // 수량 제품: 그 업체 소유 재고 중 ③ 차입에서 받고 정산하지 않은 만큼은 남겨 둬야 한다.
+      return typeof d.heldQuantity === "number" && typeof d.returnOriginalQuantity === "number"
+        ? `${message} (그 업체 소유 재고 ${d.heldQuantity} 중 원물 반환 차입분 ${d.returnOriginalQuantity})`
         : message;
     case "STOCK_INSUFFICIENT":
     case "STOCK_NEGATIVE_ON_PAST_DATE": {

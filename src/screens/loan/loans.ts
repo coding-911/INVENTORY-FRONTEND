@@ -89,6 +89,15 @@ export const lineMoved = (line: LoanLine) =>
 export const lineMinimum = (line: LoanLine) =>
   Math.max(line.movedQuantity ?? 0, line.settledQuantity ?? 0);
 
+/** 더 받거나 내보낼 수 있는 수량: 수량 − 받은·내보낸 수량. */
+export const movableQuantity = (line: LoanLine) =>
+  Math.max(0, (line.quantity ?? 0) - (line.movedQuantity ?? 0));
+
+/** S-72에서 여는 대차 이동 화면. */
+export const loanReceivePath = (id: string) => `${LOANS_PATH}/${id}/receive`;
+export const loanIssuePath = (id: string) => `${LOANS_PATH}/${id}/issue`;
+export const loanTempInstallPath = (id: string) => `${LOANS_PATH}/${id}/temp-install`;
+
 /** 받은(차입)·내보낸(대여) 수량의 이름. */
 export const movedLabel = (direction: LoanDirection | undefined) =>
   direction === "OUT" ? "내보냄" : "받음";

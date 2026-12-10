@@ -22,12 +22,16 @@ import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
 import { ProjectPicker } from "../project/ProjectPicker";
-import { projectLabel, PROJECTS_PATH, useProject } from "../project/projects";
+import { useProject } from "../project/projects";
+import { LoanPicker } from "../loan/LoanPicker";
+import { useLoan } from "../loan/loans";
 import {
   ALLOCATION_NEW_PATH,
   ALLOCATION_SOURCES,
   ALLOCATION_STATUSES,
   allocationPath,
+  targetLabel,
+  targetPath,
   allocationStatusLabel,
   allocationStatusText,
   allocationStatusTone,
@@ -42,7 +46,7 @@ import { AllocationSourceText, AllocationSummaryLine } from "./AllocationParts";
 
 const COLUMNS = [
   { label: "배정 일시", sort: "createdAt" },
-  { label: "프로젝트", sort: "projectCode" },
+  { label: "배정 대상", sort: "projectCode" },
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명" },
   { label: "출처" },
@@ -55,7 +59,7 @@ const COLUMNS = [
 ];
 
 /**
- * S-50 배정 현황. 프로젝트·제품·상태·출처로 배정을 찾는다. 상태를 고르지 않으면 활성만 본다. 조건은 주소에 담는다.
+ * S-50 배정 현황. 프로젝트·차입 상환(대차 문서)·제품·상태·출처로 배정을 찾는다. 상태를 고르지 않으면 활성만 본다. 조건은 주소에 담는다.
  * 표 위에 조건에 맞는 활성 배정의 남은 수량을 출처별로 보인다(상태 조건과 상관없이 활성만).
  * 배정 일시를 누르면 상세(이력, 수량 바꾸기·옮기기·해제)로 간다.
  */
@@ -65,6 +69,7 @@ export function AllocationListScreen() {
   const list = useAllocationList(query);
   // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
   const project = useProject(query.projectId ?? "");
+  const loan = useLoan(query.loanDocumentId ?? "");
   const product = useProduct(query.productId ?? "", !!query.productId);
   const statuses = query.status ?? [];
   const [sortField, sortDir] = (query.sort?.[0] ?? "createdAt,desc").split(",");
@@ -80,6 +85,7 @@ export function AllocationListScreen() {
 
   const newSearch = new URLSearchParams();
   if (query.projectId) newSearch.set("projectId", query.projectId);
+  if (query.loanDocumentId) newSearch.set("loanDocumentId", query.loanDocumentId);
   if (query.productId) newSearch.set("productId", query.productId);
 
   return (
@@ -106,6 +112,16 @@ export function AllocationListScreen() {
           noStock
           value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
           onChange={(p) => update({ projectId: p?.id })}
+        />
+        <LoanPicker
+          label="차입 상환"
+          direction="IN"
+          value={
+            query.loanDocumentId
+              ? (loan.data ?? { id: query.loanDocumentId, direction: "IN" })
+              : null
+          }
+          onChange={(l) => update({ loanDocumentId: l?.id })}
         />
         <ProductPicker
           includeInactive
@@ -178,9 +194,7 @@ export function AllocationListScreen() {
               <Link to={allocationPath(a.id!)}>{formatDateTime(a.createdAt)}</Link>
             </TableCell>
             <TableCell>
-              <Link to={`${PROJECTS_PATH}/${a.target?.project?.id}`}>
-                {projectLabel(a.target?.project)}
-              </Link>
+              <Link to={targetPath(a.target)}>{targetLabel(a.target)}</Link>
             </TableCell>
             <TableCell>{a.product?.itemCode}</TableCell>
             <TableCell>{a.product?.productName}</TableCell>

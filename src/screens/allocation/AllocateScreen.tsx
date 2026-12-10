@@ -30,6 +30,8 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useProject } from "../project/projects";
+import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
+import { useLoan } from "../loan/loans";
 import {
   ALLOCATIONS_PATH,
   allocationPath,
@@ -44,6 +46,7 @@ import { PageHeader } from "../common/PageHeader";
 
 const FIELD_LABELS: Record<string, string> = {
   projectId: "프로젝트",
+  loanDocumentId: "차입 상환",
   productId: "제품",
   ownerType: "소유",
   ownerPartnerId: "소유 업체",
@@ -65,7 +68,8 @@ function equipmentLabel(e: AvailableEquipment): string {
  * S-51 배정하기 (STOCK_OPERATE). 제품을 고르면 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정)과 배정할 수
  * 있는 장비를 보여 준다. 수량으로 배정하면 소유를 고르고, 시리얼 제품은 장비 한 대를 골라 배정할 수도 있다(수량 1,
  * 소유는 장비를 따른다). 발주 예정으로 고르면 아직 받지 않은 확정 발주 품목(창고 경유)에 예정 배정한다(규칙 #88,
- * 발주 잔량 − 예정 배정까지). 진행 중인 스탁이 아닌 프로젝트에만 배정한다. 주소의 projectId·productId로 미리 채운다.
+ * 발주 잔량 − 예정 배정까지). 진행 중인 스탁이 아닌 프로젝트에 배정하거나, ① 현물로 갚을 진행 중인 차입의 상환에 자사
+ * 재고를 배정한다(원장 규칙 13.5). 주소의 projectId·loanDocumentId·productId로 미리 채운다.
  */
 export function AllocateScreen() {
   const [search] = useSearchParams();
@@ -73,6 +77,10 @@ export function AllocateScreen() {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const presetProject = useProject(search.get("projectId") ?? "");
+  const presetLoan = useLoan(search.get("loanDocumentId") ?? "");
+  const [repay, setRepay] = useState(!!search.get("loanDocumentId"));
+  const [loanChoice, setLoanChoice] = useState<LoanChoice | null>();
+  const loan = loanChoice === undefined ? (presetLoan.data ?? null) : loanChoice;
   const presetProduct = useProduct(search.get("productId") ?? "", !!search.get("productId"));
 
   // undefined면 아직 고르지 않아 주소의 값을 쓴다.
@@ -90,7 +98,11 @@ export function AllocateScreen() {
   const [checked, setChecked] = useState(false);
 
   const available = useAvailable(product?.id);
-  const owners = available.data?.owners ?? [];
+  // 차입 상환은 자사 소유로만 갚는다(OWN_ONLY).
+  const owners = (available.data?.owners ?? []).filter((o) => !repay || o.ownerType === "OWN");
+  const equipmentOptions = (available.data?.equipment ?? []).filter(
+    (e) => !repay || e.ownerType === "OWN",
+  );
   // 배정할 수 있는 소유가 하나뿐이면 그것을 고른 것으로 본다.
   const open = owners.filter((o) => (o.availableQuantity ?? 0) > 0);
   const ownerValue = owner || (open.length === 1 && open[0] ? ownerKey(open[0]) : "");
@@ -105,7 +117,14 @@ export function AllocateScreen() {
     ? chosenCandidate && plannableQuantity(chosenCandidate)
     : chosenOwner?.availableQuantity;
 
-  const projectError = project ? undefined : "프로젝트를 골라 주세요";
+  const projectError = repay
+    ? loan
+      ? undefined
+      : "차입 문서를 골라 주세요"
+    : project
+      ? undefined
+      : "프로젝트를 골라 주세요";
+  const target = repay ? { loanDocumentId: loan?.id } : { projectId: project?.id };
   const productError = product ? undefined : "제품을 골라 주세요";
   const ownerError = planned || equipmentMode || chosenOwner ? undefined : "소유를 골라 주세요";
   const candidateError = !planned || chosenCandidate ? undefined : "발주 품목을 골라 주세요";
@@ -127,7 +146,7 @@ export function AllocateScreen() {
             await api.POST("/api/v1/allocation/planned", {
               params: { header: { "Idempotency-Key": idempotency.key } },
               body: {
-                projectId: project!.id!,
+                ...target,
                 sourceTradeLineId: chosenCandidate!.tradeLine!.id!,
                 quantity: Number(quantity),
                 note: note.trim() || undefined,
@@ -139,13 +158,13 @@ export function AllocateScreen() {
               params: { header: { "Idempotency-Key": idempotency.key } },
               body: equipmentMode
                 ? {
-                    projectId: project!.id!,
+                    ...target,
                     productId: product!.id!,
                     equipmentId: equipment!.equipment!.id!,
                     note: note.trim() || undefined,
                   }
                 : {
-                    projectId: project!.id!,
+                    ...target,
                     productId: product!.id!,
                     ownerType: chosenOwner!.ownerType,
                     ownerPartnerId: chosenOwner!.ownerPartner?.id,
@@ -186,14 +205,43 @@ export function AllocateScreen() {
       )}
       <Paper sx={{ p: 2 }}>
         <Stack spacing={2}>
+          <RadioGroup
+            row
+            value={repay ? "repay" : "project"}
+            onChange={(e) => {
+              setRepay(e.target.value === "repay");
+              setOwner("");
+              setEquipment(null);
+            }}
+            aria-label="배정 대상"
+          >
+            <FormControlLabel value="project" control={<Radio />} label="프로젝트" />
+            <FormControlLabel value="repay" control={<Radio />} label="차입 상환" />
+          </RadioGroup>
           <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
-            <ProjectPicker
-              noStock
-              value={project}
-              onChange={setProjectChoice}
-              error={checked && !!projectError}
-              helperText={checked ? projectError : "진행 중인 프로젝트에만 배정합니다"}
-            />
+            {repay ? (
+              <LoanPicker
+                label="차입 문서"
+                direction="IN"
+                methods={["IN_KIND"]}
+                value={loan}
+                onChange={setLoanChoice}
+                error={checked && !!projectError}
+                helperText={
+                  checked && projectError
+                    ? projectError
+                    : "현물로 갚을 진행 중인 차입. 자사 재고로만 갚습니다"
+                }
+              />
+            ) : (
+              <ProjectPicker
+                noStock
+                value={project}
+                onChange={setProjectChoice}
+                error={checked && !!projectError}
+                helperText={checked ? projectError : "진행 중인 프로젝트에만 배정합니다"}
+              />
+            )}
             <ProductPicker
               value={product}
               onChange={changeProduct}
@@ -297,7 +345,7 @@ export function AllocateScreen() {
                 <Autocomplete<AvailableEquipment>
                   value={equipment}
                   onChange={(_, next) => setEquipment(next)}
-                  options={available.data.equipment ?? []}
+                  options={equipmentOptions}
                   getOptionLabel={equipmentLabel}
                   getOptionKey={(o) => o.equipment?.id ?? ""}
                   isOptionEqualToValue={(o, v) => o.equipment?.id === v.equipment?.id}

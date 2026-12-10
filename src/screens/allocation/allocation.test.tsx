@@ -535,6 +535,110 @@ describe("S-51 배정하기", () => {
   });
 });
 
+describe("S-51 차입 상환 배정 (원장 규칙 13.5)", () => {
+  const LOAN = {
+    id: "0195f0b2-0000-7000-8000-0000000000e1",
+    loanNo: "LN-20261210-000001",
+    direction: "IN",
+    partner: PARTNER,
+    settlementMethod: "IN_KIND",
+    status: "OPEN",
+    lines: [],
+  };
+  const ORIGINAL = {
+    ...LOAN,
+    id: "0195f0b2-0000-7000-8000-0000000000e2",
+    loanNo: "LN-20261210-000002",
+    settlementMethod: "RETURN_ORIGINAL",
+  };
+  function loans() {
+    server.use(
+      http.get("*/api/v1/loan", ({ request }) => {
+        urls.push(new URL(request.url));
+        return page([LOAN, ORIGINAL]);
+      }),
+      http.get("*/api/v1/loan/:id", () => ok(LOAN)),
+    );
+  }
+
+  it("주소의 차입 문서로 열고 자사 소유만 골라 loanDocumentId로 배정한다", async () => {
+    loginWith("STOCK_OPERATE");
+    loans();
+    capture("post", "*/api/v1/allocation", () => ok({ ...A1_DETAIL, id: A2_ID }, 201));
+    open(`/allocations/new?loanDocumentId=${LOAN.id}`);
+    const ui = userEvent.setup();
+    expect(await screen.findByRole("radio", { name: "차입 상환" })).toBeChecked();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "차입 문서" })).toHaveValue(
+        "차입 LN-20261210-000001 · 한빛전자 · 현물",
+      ),
+    );
+    await ui.click(screen.getByRole("combobox", { name: "제품" }));
+    await ui.click(await screen.findByRole("option", { name: /UPS 3kVA/ }));
+    const owners = await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    expect(within(owners).getByLabelText("자사 고르기")).toBeChecked();
+    expect(within(owners).queryByLabelText("타사(한빛전자) 고르기")).not.toBeInTheDocument();
+    await ui.type(screen.getByLabelText("수량"), "2");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      loanDocumentId: LOAN.id,
+      productId: UPS.id,
+      ownerType: "OWN",
+      quantity: 2,
+    });
+  });
+
+  it("현물 상환 차입만 고를 수 있다", async () => {
+    loginWith("STOCK_OPERATE");
+    loans();
+    open("/allocations/new");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("radio", { name: "차입 상환" }));
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    expect(screen.getByText("차입 문서를 골라 주세요")).toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "차입 문서" }));
+    expect(await screen.findByRole("option", { name: /LN-20261210-000002/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    const search = urls.find((u) => u.pathname === "/api/v1/loan")!.searchParams;
+    expect(search.get("direction")).toBe("IN");
+    expect(search.getAll("status")).toEqual(["OPEN"]);
+  });
+
+  it("다른 대상으로 옮기기에서 차입 상환으로 옮긴다", async () => {
+    loginWith("STOCK_OPERATE");
+    loans();
+    capture("post", "*/api/v1/allocation/:id/move", () =>
+      ok(
+        {
+          from: { ...A1, status: "RELEASED", remainingQuantity: 0, version: 1 },
+          to: {
+            ...A1,
+            id: A2_ID,
+            target: { type: "LOAN_REPAY", loanDocument: { id: LOAN.id, loanNo: LOAN.loanNo } },
+          },
+        },
+        201,
+      ),
+    );
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 옮기기/ }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("radio", { name: "차입 상환" }));
+    await ui.click(within(dialog).getByRole("combobox", { name: "옮길 차입 문서" }));
+    await ui.click(await screen.findByRole("option", { name: /LN-20261210-000001/ }));
+    await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ loanDocumentId: LOAN.id, version: 0 });
+    expect(
+      await screen.findByText(/차입 상환 LN-20261210-000001에 5개를 옮겼습니다/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("S-51 발주 예정 배정 (#88)", () => {
   it("예정 배정할 수 있는 발주 품목을 보이고, 하나뿐인 품목을 골라 잔량 − 예정 배정까지 배정한다", async () => {
     loginWith("STOCK_OPERATE");

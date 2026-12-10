@@ -1,0 +1,710 @@
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  FormControl,
+  FormHelperText,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterLoanMove, productKeys } from "../../api/invalidation";
+import { PageHeader } from "../common/PageHeader";
+import { QueryState } from "../common/QueryState";
+import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import type { Equipment } from "../equipment/equipment";
+import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
+import { productLabel } from "../product/ProductPicker";
+import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
+import { LocationPicker } from "../warehouse/LocationPicker";
+import type { Location } from "../warehouse/warehouses";
+import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
+
+const POSITIVE = /^[1-9]\d*$/;
+
+/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
+function serialsOf(text: string): string[] {
+  return text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. */
+function LoanMoveFrame({
+  title,
+  children,
+}: {
+  title: string;
+  children: (loan: Loan, serialManaged: (productId?: string) => boolean) => ReactNode;
+}) {
+  const { id = "" } = useParams();
+  const loan = useLoan(id);
+  const ids = [...new Set((loan.data?.lines ?? []).map((l) => l.product?.id ?? ""))];
+  const products = useQueries({
+    queries: ids.map((pid) => ({
+      queryKey: productKeys.detail(pid),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id: pid } } })),
+    })),
+  });
+  const back = { to: `${LOANS_PATH}/${id}`, label: "대차 문서" };
+  return (
+    <QueryState query={loan} notFound="없는 대차 문서입니다." back={back}>
+      {(data) => {
+        if (products.some((p) => p.isPending)) return <CircularProgress />;
+        const failed = products.find((p) => p.isError);
+        if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
+        const serial = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+        return (
+          <Box sx={{ maxWidth: 1200 }}>
+            <PageHeader back={back} title={`${loanTitle(data)} ${title}`} />
+            <Typography sx={{ mb: 2 }}>
+              상대 업체 {data.partner?.partnerName}
+              {data.project &&
+                ` · 프로젝트 ${data.project.projectCode} ${data.project.projectName}`}
+            </Typography>
+            {children(data, (pid) => serial.get(pid) ?? false)}
+          </Box>
+        );
+      }}
+    </QueryState>
+  );
+}
+
+/** 이동할 수 없는 문서의 안내. 서버도 같은 것을 막는다(LOAN_STATE_INVALID). */
+function blocked(loan: Loan, kind: "receive" | "issue" | "tempInstall"): string | undefined {
+  if (loan.deletedAt || loan.status !== "OPEN") return "진행 중인 문서만 처리할 수 있습니다.";
+  if (kind === "issue") {
+    if (loan.direction !== "OUT") return "대여 문서만 내보냅니다.";
+    if (!loan.preCutover && loan.approval?.status !== "APPROVED") {
+      return "승인된 대여만 내보낼 수 있습니다.";
+    }
+  } else if (loan.direction !== "IN") {
+    return "차입 문서만 받거나 임시 설치합니다.";
+  } else if (kind === "tempInstall" && loan.settlementMethod !== "RETURN_ORIGINAL") {
+    return "원물 반환 방식의 차입만 임시 설치합니다. 다른 방식은 출고·직납으로 납품합니다.";
+  }
+  if (kind !== "tempInstall" && !(loan.lines ?? []).some((l) => movableQuantity(l) > 0)) {
+    return "남은 수량이 있는 품목이 없습니다.";
+  }
+  return undefined;
+}
+
+/** 보낸 줄(lines[i])을 화면의 품목 번호로 바꿔 오류를 보여 준다. */
+function lineFieldLabel(sent: { label: string }[]) {
+  return (field: string) => {
+    const match = /^lines\[(\d+)]/.exec(field);
+    return match ? (sent[Number(match[1])]?.label ?? field) : (FIELD_LABELS[field] ?? field);
+  };
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  locationId: "받는 위치",
+  projectId: "프로젝트",
+  toLocationId: "대여처 위치",
+  siteLocationId: "고객사 현장",
+  businessDate: "처리 날짜",
+};
+
+function useLoanMove<T>(loan: Loan, post: (key: string) => Promise<{ id?: string } | undefined>) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  return useMutation<{ id?: string } | undefined, Error, T>({
+    mutationFn: () => post(idempotency.key),
+    onSuccess: async (transaction) => {
+      idempotency.renew();
+      await afterLoanMove(queryClient, loan.id!);
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+    },
+    onError: idempotency.afterError,
+  });
+}
+
+function Actions({ pending, label, loanId }: { pending: boolean; label: string; loanId: string }) {
+  return (
+    <Stack direction="row" spacing={1}>
+      <Button type="submit" variant="contained" disabled={pending}>
+        {label}
+      </Button>
+      <Button component={Link} to={`${LOANS_PATH}/${loanId}`}>
+        취소
+      </Button>
+    </Stack>
+  );
+}
+
+// ───────────────────────────── 차입 받기 ─────────────────────────────
+
+interface ReceiveLine {
+  quantity: string;
+  condition: Exclude<StockCondition, "IN_REPAIR">;
+  serials: string;
+}
+
+/**
+ * S-72-receive 차입 받기. 빌려 온 물건을 그 업체 소유로 자사 창고에 받는다. 원물 반환(③)은 상대 업체가 고객사로 바로
+ * 보낸 경우 고객사 현장으로 받아 임시 설치로 남긴다(프로젝트 필수, 정상 상태, #71·INV-40). 품목마다 이번에 받은 수량을
+ * 넣고(비우면 받지 않음) 남은 수량까지 받는다. 시리얼 제품은 수량만큼 시리얼(모르면 비워 미확인).
+ */
+export function LoanReceiveScreen() {
+  return (
+    <LoanMoveFrame title="받기">
+      {(loan, serialManaged) => {
+        const reason = blocked(loan, "receive");
+        return reason ? (
+          <Alert severity="info">{reason}</Alert>
+        ) : (
+          <ReceiveForm loan={loan} serialManaged={serialManaged} />
+        );
+      }}
+    </LoanMoveFrame>
+  );
+}
+
+function ReceiveForm({
+  loan,
+  serialManaged,
+}: {
+  loan: Loan;
+  serialManaged: (productId?: string) => boolean;
+}) {
+  const site = loan.settlementMethod === "RETURN_ORIGINAL";
+  const lines = (loan.lines ?? []).filter((l) => movableQuantity(l) > 0);
+  const [businessDate, setBusinessDate] = useState(today());
+  const [location, setLocation] = useState<Location | null>(null);
+  const [project, setProject] = useState<ProjectChoice | null>(loan.project ?? null);
+  const [note, setNote] = useState("");
+  const [values, setValues] = useState<Record<string, ReceiveLine>>({});
+  const [checked, setChecked] = useState(false);
+  const toSite = location?.locationType === "CUSTOMER_SITE";
+  const valueOf = (line: LoanLine): ReceiveLine =>
+    values[line.id!] ?? { quantity: "", condition: "AVAILABLE", serials: "" };
+  const update = (line: LoanLine, change: Partial<ReceiveLine>) =>
+    setValues((prev) => ({ ...prev, [line.id!]: { ...valueOf(line), ...change } }));
+
+  const lineError = (line: LoanLine): string | undefined => {
+    const v = valueOf(line);
+    if (v.quantity.trim() === "") return undefined;
+    if (!POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
+    if (Number(v.quantity) > movableQuantity(line)) {
+      return `남은 수량(${movableQuantity(line)})보다 많습니다`;
+    }
+    if (serialManaged(line.product?.id)) {
+      const serials = serialsOf(v.serials);
+      if (serials.length > Number(v.quantity)) return "시리얼이 수량보다 많습니다";
+      if (new Set(serials).size !== serials.length) return "같은 시리얼이 두 번 있습니다";
+    }
+    return undefined;
+  };
+  const chosen = lines.filter((l) => valueOf(l).quantity.trim() !== "");
+  const locationError = location ? undefined : "받는 위치를 골라 주세요";
+  const projectError = toSite && !project ? "현장으로 받으면 프로젝트를 골라 주세요" : undefined;
+  const linesError = chosen.length ? undefined : "받은 수량을 하나 이상 넣어 주세요";
+  const invalid = locationError ?? projectError ?? linesError ?? lines.map(lineError).find(Boolean);
+  const sent = chosen.map((l) => ({ label: `${l.lineNo}번 품목`, line: l }));
+
+  const receive = useLoanMove(loan, async (key) =>
+    unwrap(
+      await api.POST("/api/v1/loan/{id}/receive", {
+        params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
+        body: {
+          businessDate,
+          locationId: location!.id!,
+          projectId: toSite ? project?.id : undefined,
+          note: note.trim() || undefined,
+          lines: chosen.map((line) => {
+            const v = valueOf(line);
+            const quantity = Number(v.quantity);
+            const serials = serialsOf(v.serials);
+            return {
+              loanLineId: line.id!,
+              stockCondition: toSite ? "AVAILABLE" : v.condition,
+              quantity,
+              serials: serialManaged(line.product?.id)
+                ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+                : undefined,
+            };
+          }),
+        },
+      }),
+    ),
+  );
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="차입 받기"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setChecked(true);
+        if (!invalid) receive.mutate(undefined);
+      }}
+    >
+      {receive.isError && <WorkError error={receive.error} fieldLabel={lineFieldLabel(sent)} />}
+      {checked && linesError && <Alert severity="error">{linesError}</Alert>}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <LocationPicker
+          label="받는 위치"
+          types={site ? ["INTERNAL", "CUSTOMER_SITE"] : ["INTERNAL"]}
+          value={location}
+          onChange={setLocation}
+          error={checked && !!locationError}
+          helperText={
+            checked && locationError
+              ? locationError
+              : site
+                ? "고객사로 바로 갔으면 고객사 현장을 고릅니다(임시 설치)"
+                : "자사 창고 위치"
+          }
+        />
+        {toSite && (
+          <ProjectPicker
+            value={project}
+            onChange={setProject}
+            error={checked && !!projectError}
+            helperText={checked && projectError ? projectError : "임시 설치한 프로젝트"}
+          />
+        )}
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        받은 품목만 수량을 넣습니다. 그 업체 소유로 들어오고, 대차 품목의 받은 수량이 오릅니다.
+      </Typography>
+      {lines.map((line) => {
+        const v = valueOf(line);
+        const error = checked ? lineError(line) : undefined;
+        return (
+          <Paper
+            key={line.id}
+            variant="outlined"
+            sx={{ p: 2 }}
+            role="group"
+            aria-label={`${line.lineNo}번 품목`}
+          >
+            <Typography sx={{ mb: 1 }}>
+              {line.lineNo}. {productLabel(line.product)} · 수량 {line.quantity} · 남은{" "}
+              <b>{movableQuantity(line)}</b>
+            </Typography>
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+            >
+              <TextField
+                label="받은 수량"
+                type="number"
+                sx={{ width: 140 }}
+                value={v.quantity}
+                onChange={(e) => update(line, { quantity: e.target.value })}
+                error={!!error}
+                helperText={error}
+                slotProps={{ htmlInput: { min: 1, max: movableQuantity(line) } }}
+              />
+              {!toSite && (
+                <FormControl sx={{ minWidth: 130 }}>
+                  <InputLabel id={`condition-${line.id}`}>상태</InputLabel>
+                  <Select
+                    labelId={`condition-${line.id}`}
+                    label="상태"
+                    value={v.condition}
+                    onChange={(e) =>
+                      update(line, { condition: e.target.value as ReceiveLine["condition"] })
+                    }
+                  >
+                    {STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR").map((c) => (
+                      <MenuItem key={c.value} value={c.value}>
+                        {c.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+              {serialManaged(line.product?.id) && (
+                <TextField
+                  label="시리얼 (한 줄에 하나)"
+                  multiline
+                  minRows={2}
+                  sx={{ minWidth: 240 }}
+                  value={v.serials}
+                  onChange={(e) => update(line, { serials: e.target.value })}
+                  helperText="모르는 시리얼은 비워 두면 미확인으로 넣습니다"
+                />
+              )}
+            </Stack>
+          </Paper>
+        );
+      })}
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Actions pending={receive.isPending} label="받기" loanId={loan.id!} />
+    </Stack>
+  );
+}
+
+// ─────────────────────── 대여 출고·임시 설치 (창고에서 꺼냄) ───────────────────────
+
+interface OutLine {
+  key: string;
+  label: string;
+  productId: string;
+  serial: boolean;
+  /** 대여 출고는 남은 수량까지. 임시 설치는 서버가 재고로 검사한다. */
+  max?: number;
+  loanLineId?: string;
+}
+
+interface OutValue {
+  from: Location | null;
+  quantity: string;
+  equipment: Equipment[];
+}
+
+const EMPTY_OUT: OutValue = { from: null, quantity: "", equipment: [] };
+
+function useOutLines(lines: OutLine[]) {
+  const [values, setValues] = useState<Record<string, OutValue>>({});
+  const valueOf = (line: OutLine) => values[line.key] ?? EMPTY_OUT;
+  const update = (line: OutLine, change: Partial<OutValue>) =>
+    setValues((prev) => ({ ...prev, [line.key]: { ...valueOf(line), ...change } }));
+  const quantityOf = (line: OutLine) => {
+    const v = valueOf(line);
+    return line.serial ? v.equipment.length : v.quantity.trim() === "" ? 0 : Number(v.quantity);
+  };
+  const chosen = lines.filter((l) =>
+    l.serial ? valueOf(l).equipment.length > 0 : valueOf(l).quantity.trim() !== "",
+  );
+  const errorOf = (line: OutLine): string | undefined => {
+    if (!chosen.includes(line)) return undefined;
+    const v = valueOf(line);
+    if (!v.from) return "출발 위치를 골라 주세요";
+    if (!line.serial && !POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
+    if (line.max != null && quantityOf(line) > line.max) {
+      return `남은 수량(${line.max})보다 많습니다`;
+    }
+    return undefined;
+  };
+  const body = () =>
+    chosen.map((line) => {
+      const v = valueOf(line);
+      return {
+        fromLocationId: v.from!.id!,
+        quantity: quantityOf(line),
+        equipmentIds: line.serial ? v.equipment.map((e) => e.id!) : undefined,
+      };
+    });
+  return { valueOf, update, chosen, errorOf, body };
+}
+
+function OutLineFields({
+  line,
+  value,
+  error,
+  hint,
+  onChange,
+}: {
+  line: OutLine;
+  value: OutValue;
+  error?: string;
+  hint: string;
+  onChange: (change: Partial<OutValue>) => void;
+}) {
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={line.label}>
+      <Typography sx={{ mb: 1 }}>{line.label}</Typography>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      >
+        <LocationPicker
+          label="출발 위치"
+          types={["INTERNAL"]}
+          value={value.from}
+          onChange={(next) => onChange({ from: next, equipment: [] })}
+          error={!!error && !value.from}
+        />
+        {line.serial ? (
+          <Box>
+            <EquipmentPicker
+              label="장비"
+              productId={line.productId}
+              locationId={value.from?.id}
+              stockCondition="AVAILABLE"
+              value={value.equipment}
+              onChange={(next) => onChange({ equipment: next })}
+              error={!!error}
+              helperText={error ?? hint}
+            />
+            <FormHelperText>{value.equipment.length}대</FormHelperText>
+          </Box>
+        ) : (
+          <TextField
+            label="수량"
+            type="number"
+            sx={{ width: 120 }}
+            value={value.quantity}
+            onChange={(e) => onChange({ quantity: e.target.value })}
+            error={!!error}
+            helperText={error ?? hint}
+            slotProps={{ htmlInput: { min: 1, max: line.max } }}
+          />
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+/**
+ * S-72-issue 대여 출고. 승인된 대여(기준일 전 대차는 승인 없음)의 품목을 자사 창고의 자사 소유 정상 재고에서 빌려 가는
+ * 업체의 대여처 위치로 내보낸다(INV-41). 자사 소유는 그대로이고 장비는 "대여 중"이 된다. 품목마다 남은 수량까지, 비우면
+ * 내보내지 않는다.
+ */
+export function LoanIssueScreen() {
+  return (
+    <LoanMoveFrame title="내보내기">
+      {(loan, serialManaged) => {
+        const reason = blocked(loan, "issue");
+        return reason ? (
+          <Alert severity="info">{reason}</Alert>
+        ) : (
+          <IssueForm loan={loan} serialManaged={serialManaged} />
+        );
+      }}
+    </LoanMoveFrame>
+  );
+}
+
+function IssueForm({
+  loan,
+  serialManaged,
+}: {
+  loan: Loan;
+  serialManaged: (productId?: string) => boolean;
+}) {
+  const lines: OutLine[] = (loan.lines ?? [])
+    .filter((l) => movableQuantity(l) > 0)
+    .map((l) => ({
+      key: l.id!,
+      label: `${l.lineNo}. ${productLabel(l.product)} · 수량 ${l.quantity} · 남은 ${movableQuantity(l)}`,
+      productId: l.product?.id ?? "",
+      serial: serialManaged(l.product?.id),
+      max: movableQuantity(l),
+      loanLineId: l.id,
+    }));
+  const out = useOutLines(lines);
+  const [businessDate, setBusinessDate] = useState(today());
+  const [to, setTo] = useState<Location | null>(null);
+  const [note, setNote] = useState("");
+  const [checked, setChecked] = useState(false);
+  const toError = to ? undefined : "대여처 위치를 골라 주세요";
+  const linesError = out.chosen.length ? undefined : "내보낼 품목을 하나 이상 넣어 주세요";
+  const invalid = toError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
+  const sent = out.chosen.map((l) => ({ label: l.label.split(" · ")[0] ?? l.label }));
+
+  const issue = useLoanMove(loan, async (key) =>
+    unwrap(
+      await api.POST("/api/v1/loan/{id}/issue", {
+        params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
+        body: {
+          businessDate,
+          toLocationId: to!.id!,
+          note: note.trim() || undefined,
+          lines: out.body().map((b, i) => ({ ...b, loanLineId: out.chosen[i]!.loanLineId! })),
+        },
+      }),
+    ),
+  );
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="대여 출고"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setChecked(true);
+        if (!invalid) issue.mutate(undefined);
+      }}
+    >
+      {issue.isError && <WorkError error={issue.error} fieldLabel={lineFieldLabel(sent)} />}
+      {checked && linesError && <Alert severity="error">{linesError}</Alert>}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <LocationPicker
+          label="대여처 위치"
+          types={["LOAN_OUT"]}
+          partnerId={loan.partner?.id}
+          value={to}
+          onChange={setTo}
+          error={checked && !!toError}
+          helperText={
+            checked && toError
+              ? toError
+              : `${loan.partner?.partnerName ?? ""}의 대여처 위치(창고 관리에서 만듭니다)`
+          }
+        />
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        자사 창고의 정상 재고에서 내보냅니다. 자사 소유는 그대로이고 대차 품목의 내보낸 수량이
+        오릅니다.
+      </Typography>
+      {lines.map((line) => (
+        <OutLineFields
+          key={line.key}
+          line={line}
+          value={out.valueOf(line)}
+          error={checked ? out.errorOf(line) : undefined}
+          hint="비우면 내보내지 않습니다"
+          onChange={(change) => out.update(line, change)}
+        />
+      ))}
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Actions pending={issue.isPending} label="내보내기" loanId={loan.id!} />
+    </Stack>
+  );
+}
+
+/**
+ * S-72-temp-install 빌려 온 장비 임시 설치. 원물 반환(③) 차입으로 받아 자사 창고에 있는 물건을 고객사 현장으로 옮겨
+ * 임시 설치한다(INV-40). 그 업체 소유는 그대로이고 받은 수량도 바뀌지 않는다. 장비는 이 대차로 받은 것만 된다(서버가
+ * 검사). 제품마다 하나씩, 비우면 옮기지 않는다.
+ */
+export function TempInstallScreen() {
+  return (
+    <LoanMoveFrame title="임시 설치">
+      {(loan, serialManaged) => {
+        const reason = blocked(loan, "tempInstall");
+        return reason ? (
+          <Alert severity="info">{reason}</Alert>
+        ) : (
+          <TempInstallForm loan={loan} serialManaged={serialManaged} />
+        );
+      }}
+    </LoanMoveFrame>
+  );
+}
+
+function TempInstallForm({
+  loan,
+  serialManaged,
+}: {
+  loan: Loan;
+  serialManaged: (productId?: string) => boolean;
+}) {
+  const products = new Map((loan.lines ?? []).map((l) => [l.product?.id ?? "", l.product]));
+  const lines: OutLine[] = [...products].map(([productId, product]) => ({
+    key: productId,
+    label: productLabel(product),
+    productId,
+    serial: serialManaged(productId),
+  }));
+  const out = useOutLines(lines);
+  const [businessDate, setBusinessDate] = useState(today());
+  const [project, setProject] = useState<ProjectChoice | null>(loan.project ?? null);
+  const [site, setSite] = useState<Location | null>(null);
+  const [note, setNote] = useState("");
+  const [checked, setChecked] = useState(false);
+  const projectError = project ? undefined : "프로젝트를 골라 주세요";
+  const siteError = site ? undefined : "고객사 현장을 골라 주세요";
+  const linesError = out.chosen.length ? undefined : "옮길 장비·수량을 하나 이상 넣어 주세요";
+  const invalid = projectError ?? siteError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
+  const sent = out.chosen.map((l) => ({ label: l.label }));
+
+  const install = useLoanMove(loan, async (key) =>
+    unwrap(
+      await api.POST("/api/v1/loan/{id}/temp-install", {
+        params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
+        body: {
+          businessDate,
+          projectId: project!.id!,
+          siteLocationId: site!.id!,
+          note: note.trim() || undefined,
+          lines: out.body().map((b, i) => ({ ...b, productId: out.chosen[i]!.productId })),
+        },
+      }),
+    ),
+  );
+
+  return (
+    <Stack
+      component="form"
+      noValidate
+      spacing={2}
+      aria-label="임시 설치"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setChecked(true);
+        if (!invalid) install.mutate(undefined);
+      }}
+    >
+      {install.isError && <WorkError error={install.error} fieldLabel={lineFieldLabel(sent)} />}
+      {checked && linesError && <Alert severity="error">{linesError}</Alert>}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <ProjectPicker
+          value={project}
+          onChange={setProject}
+          error={checked && !!projectError}
+          helperText={checked ? projectError : undefined}
+        />
+        <LocationPicker
+          label="고객사 현장"
+          types={["CUSTOMER_SITE"]}
+          value={site}
+          onChange={setSite}
+          error={checked && !!siteError}
+          helperText={checked ? siteError : undefined}
+        />
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        이 대차로 받아 창고에 있는 것만 옮깁니다. 돌려줘야 하는 물건이라 납품이 아니라 임시 설치로
+        남고, 받은 수량은 그대로입니다.
+      </Typography>
+      {lines.map((line) => (
+        <OutLineFields
+          key={line.key}
+          line={line}
+          value={out.valueOf(line)}
+          error={checked ? out.errorOf(line) : undefined}
+          hint="비우면 옮기지 않습니다"
+          onChange={(change) => out.update(line, change)}
+        />
+      ))}
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Actions pending={install.isPending} label="임시 설치" loanId={loan.id!} />
+    </Stack>
+  );
+}

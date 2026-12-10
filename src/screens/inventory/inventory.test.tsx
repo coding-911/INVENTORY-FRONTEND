@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -475,6 +475,66 @@ describe("S-84 초기 재고 넣기", () => {
     expect(within(line).getByRole("combobox", { name: "상태" })).toHaveTextContent("수리 중");
     await ui.click(within(line).getByRole("combobox", { name: "상태" }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["수리 중"]);
+  });
+
+  it("INV60 기준일 전 차입에 연결해 그 업체 소유로 넣는다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    const date = daysBefore(today(), 3);
+    cutover = { cutoverDate: date, locked: false, version: 1 };
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000e1";
+    const LINE = "0195f0b2-0000-7000-8000-0000000000e2";
+    const lender = { id: "0195f0b2-0000-7000-8000-0000000000e3", partnerName: "버티브코리아" };
+    let borrowed: Record<string, unknown> = {
+      id: LOAN,
+      loanNo: "LN-20261130-000001",
+      direction: "IN",
+      partner: lender,
+      settlementMethod: "IN_KIND",
+      status: "OPEN",
+      preCutover: true,
+      lines: [{ id: LINE, lineNo: 1, product: CABLE, quantity: 5, movedQuantity: 1 }],
+    };
+    server.use(
+      http.get("*/api/v1/loan/:id", () => ok(borrowed)),
+      http.get("*/api/v1/product/:id", () => ok(CABLE)),
+    );
+    capture("*/api/v1/inventory/opening");
+    const router = open(`/admin/opening?loanId=${LOAN}`);
+    const ui = userEvent.setup();
+    expect(await screen.findByText(/버티브코리아의 재고를 넣습니다/)).toBeInTheDocument();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    expect(within(line).queryByRole("combobox", { name: "제품" })).not.toBeInTheDocument();
+    await ui.click(within(line).getByRole("combobox", { name: "대차 품목" }));
+    await ui.click(await screen.findByRole("option", { name: /전원 케이블 · 남은 4/ }));
+    await pick(ui, line, "위치", /^A-01/);
+    const quantity = within(line).getByLabelText("수량");
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
+    await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(posts[0]!.body).toEqual({
+      businessDate: date,
+      lines: [
+        {
+          productId: CABLE.id,
+          locationId: A01.id,
+          stockCondition: "AVAILABLE",
+          quantity: 2,
+          ownerType: "THIRD_PARTY",
+          ownerPartnerId: lender.id,
+          loanLineId: LINE,
+        },
+      ],
+    });
+
+    // 기준일 전 대차가 아니면 연결하지 않는다.
+    borrowed = { ...borrowed, preCutover: false };
+    cleanup();
+    open(`/admin/opening?loanId=${LOAN}`);
+    expect(
+      await screen.findByText(/기준일 전 대차가 아니라 초기 재고를 연결할 수 없습니다/),
+    ).toBeInTheDocument();
   });
 
   it("서버가 막은 이유를 그대로 보여 준다", async () => {

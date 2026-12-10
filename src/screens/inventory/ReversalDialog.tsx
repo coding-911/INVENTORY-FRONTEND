@@ -245,6 +245,13 @@ function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void
           주세요.
         </Alert>
       );
+    case "LOAN_SETTLED":
+      return (
+        <Alert severity="error">
+          이 처리로 받거나 내보낸 대차 품목을 이미 정산해 취소할 수 없습니다. 정산을 먼저 취소해
+          주세요.
+        </Alert>
+      );
     case "TRADE_LINE_REMAINING":
       return (
         <Alert severity="error">

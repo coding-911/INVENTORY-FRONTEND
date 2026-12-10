@@ -1,6 +1,5 @@
 import { Autocomplete, TextField, Typography } from "@mui/material";
-import { useAllocationList, type Allocation } from "../allocation/allocations";
-import { projectLabel } from "../project/projects";
+import { targetLabel, useAllocationList, type Allocation } from "../allocation/allocations";
 import { STATUS_OF_CONDITION, useEquipmentList, type Equipment } from "./equipment";
 
 const MAX_OPTIONS = 200;
@@ -93,7 +92,7 @@ export function EquipmentPicker({
               <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
                 {allocatedHere(option)
                   ? "이 프로젝트 배정"
-                  : `${projectLabel(allocation.target?.project)} 배정`}
+                  : `${targetLabel(allocation.target)} 배정`}
               </Typography>
             )}
           </li>
