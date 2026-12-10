@@ -22,6 +22,8 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { Can } from "../../auth/can";
+import { OPENING_COSTS_PATH } from "../cost/prices";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
@@ -110,7 +112,8 @@ const EMPTY_LINE: LineForm = {
 /**
  * S-84 초기 재고 넣기. 기준일을 정하고(STOCK_ADJUST), 기준일 날짜로 자사 재고를 넣는다(확정 사항 #53,
  * INV-58). 초기 재고를 넣으면 기준일은 잠긴다. 타사 소유·대여처·고객사 현장 재고는 기준일 전 대차 문서 상세(S-72)의
- * "초기 재고 넣기"로 열어(?loanId=) 그 대차 품목에 연결해 넣는다(대차 문서 하나씩, INV-60). 초기 단가는 금액 묶음에서 더한다.
+ * "초기 재고 넣기"로 열어(?loanId=) 그 대차 품목에 연결해 넣는다(대차 문서 하나씩, INV-60). 초기 단가는 COST_VIEW에게
+ * "초기 단가"(S-84-cost)로 보인다.
  */
 export function OpeningScreen() {
   const cutover = useCutover();
@@ -121,7 +124,16 @@ export function OpeningScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <PageHeader title="초기 재고" />
+      <PageHeader
+        title="초기 재고"
+        actions={
+          <Can need="COST_VIEW">
+            <Button variant="outlined" component={Link} to={OPENING_COSTS_PATH}>
+              초기 단가
+            </Button>
+          </Can>
+        }
+      />
       <HubTabs hub={ADMIN_HUB} />
 
       {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}

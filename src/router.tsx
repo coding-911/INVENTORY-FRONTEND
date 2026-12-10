@@ -68,6 +68,8 @@ import { AdjustmentScreen, adjustmentPath } from "./screens/inventory/Adjustment
 import { CLOSING_PATH } from "./screens/inventory/closing";
 import { ClosingScreen } from "./screens/inventory/ClosingScreen";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
+import { OpeningCostScreen } from "./screens/cost/OpeningCostScreen";
+import { OPENING_COSTS_PATH } from "./screens/cost/prices";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
 import { StockCountDetailScreen } from "./screens/inventory/StockCountDetailScreen";
 import { StockCountListScreen } from "./screens/inventory/StockCountListScreen";
@@ -437,6 +439,16 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_ADJUST" otherwise={noPermission}>
             <OpeningScreen />
+          </Can>
+        ),
+      },
+      // 초기 단가는 보기 COST_VIEW, 넣기·고치기는 STOCK_ADJUST 그리고 COST_EDIT(INV-74).
+      {
+        id: "S-84-cost",
+        path: OPENING_COSTS_PATH,
+        element: (
+          <Can need="COST_VIEW" otherwise={noPermission}>
+            <OpeningCostScreen />
           </Can>
         ),
       },

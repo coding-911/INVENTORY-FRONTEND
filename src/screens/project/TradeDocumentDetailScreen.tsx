@@ -48,11 +48,13 @@ import {
 } from "./TradeDocumentActions";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
+import { LinePriceSection } from "../cost/LinePriceSection";
 
 /**
  * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출로
- * 복사하고, CLOSING은 품목 잔량을 마감한다. 단가는 cost 묶음에서, 증빙 첨부는 5단계에서 더한다. 삭제된
- * 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
+ * 복사하고, CLOSING은 품목 잔량을 마감한다. COST_VIEW는 품목 단가를 보고, DOCUMENT_MANAGE 그리고 COST_EDIT은
+ * 넣고 고친다(LinePriceSection). 증빙 첨부는 5단계에서 더한다. 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과
+ * 같은 동작). 삭제된 문서의 단가는 보이지 않는다.
  */
 export function TradeDocumentDetailScreen() {
   const { id = "" } = useParams();
@@ -298,6 +300,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {!deleted && (
+        <Can need="COST_VIEW">
+          <LinePriceSection document={document} title={title} />
+        </Can>
+      )}
       <ReleasedAllocationsDialog
         open={releasedOpen}
         released={released.items}

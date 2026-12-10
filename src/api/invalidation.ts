@@ -70,6 +70,27 @@ export function afterCurrencyChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: currencyKeys.all });
 }
 
+/**
+ * 단가(COST_VIEW 전용 조회). 거래 문서 품목 단가는 문서마다, 초기 재고 단가는 조건마다 둔다. 귀속월(마지막 처리일)·
+ * 잠김·단가 없는 품목이 문서 수정·재고 처리·납품·월 마감으로 바뀌므로 그때마다 all을 무효화한다.
+ */
+export const priceKeys = {
+  all: ["cost", "price"] as const,
+  document: (id: string) => ["cost", "price", "document", id] as const,
+  openings: ["cost", "price", "opening"] as const,
+  openingList: (params: object) => ["cost", "price", "opening", params] as const,
+};
+
+/** 거래 문서 품목 단가 넣기·고치기·비우기: 그 문서의 단가. */
+export function afterLinePriceChange(queryClient: QueryClient, documentId: string) {
+  return queryClient.invalidateQueries({ queryKey: priceKeys.document(documentId) });
+}
+
+/** 초기 재고 단가 넣기·고치기·비우기: 초기 재고 단가 목록. */
+export function afterOpeningCostChange(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: priceKeys.openings });
+}
+
 export const categoryKeys = {
   all: ["product", "category"] as const,
   list: (isActive?: boolean) => ["product", "category", { isActive }] as const,
@@ -242,6 +263,8 @@ export function afterStockMove(queryClient: QueryClient, opening = false) {
     queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
     queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
     opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
+    // 초기 재고 단가 목록(줄이 생기거나 취소된다)과 품목 단가의 마지막 처리일 귀속월.
+    queryClient.invalidateQueries({ queryKey: priceKeys.all }),
   ]);
 }
 
@@ -287,6 +310,8 @@ export function afterDirectDelivery(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["project"] }),
     queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
     queryClient.invalidateQueries({ queryKey: loanKeys.all }),
+    // 납품 회차가 품목 단가의 마지막 처리일을 바꾼다.
+    queryClient.invalidateQueries({ queryKey: priceKeys.all }),
   ]);
 }
 
@@ -431,6 +456,8 @@ export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) 
     queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
     queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
     queryClient.invalidateQueries({ queryKey: comparisonKeys.all }),
+    // 문서 일자·품목이 단가의 귀속월·단가 없는 품목 수를 바꾼다.
+    id ? queryClient.invalidateQueries({ queryKey: priceKeys.document(id) }) : undefined,
   ]);
 }
 
@@ -571,10 +598,14 @@ export function afterIntegrityRun(queryClient: QueryClient) {
 
 /**
  * 월 마감·해제: 월 마감 목록. 마감은 직전에 점검을 다시 돌리므로(실패해도 결과는 남는다) 점검 결과와 알림도.
- * 처리 상세의 "재고 조정" 버튼도 마감 목록을 본다.
+ * 처리 상세의 "재고 조정" 버튼도 마감 목록을 본다. 단가의 잠김도 바뀐다.
  */
 export function afterPeriodChange(queryClient: QueryClient) {
-  return afterIntegrityRun(queryClient);
+  return Promise.all([
+    afterIntegrityRun(queryClient),
+    // 단가의 잠김(귀속월 마감)이 바뀐다.
+    queryClient.invalidateQueries({ queryKey: priceKeys.all }),
+  ]);
 }
 
 /**

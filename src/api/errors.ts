@@ -19,6 +19,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   PASSWORD_MISMATCH: "현재 비밀번호가 맞지 않습니다",
   CURRENCY_CODE_DUPLICATE: "이미 있는 통화입니다",
   CURRENCY_KRW_REQUIRED: "원화는 끌 수 없습니다",
+  CURRENCY_INACTIVE: "사용하지 않는 통화입니다",
+  EXCHANGE_RATE_INVALID: "환율이 맞지 않습니다. 원화는 1, 외화는 0보다 커야 합니다",
   CATEGORY_CODE_DUPLICATE: "이미 있는 품목군 코드입니다",
   CATEGORY_IN_USE: "이 품목군의 제품이 있어 삭제할 수 없습니다",
   PRODUCT_ITEM_CODE_DUPLICATE: "이미 있는 Item Code입니다",

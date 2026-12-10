@@ -279,6 +279,8 @@
 - 금액 필드는 `COST_VIEW` 권한자에게만 보낸다. 권한이 없으면 null이 아니라 필드 자체를 뺀다(INV-83). 금액 넣기·고치기는 그 영역 권한과 `COST_EDIT`을 함께 가진 사람만(권한 매트릭스 1.4).
 - 금액은 문자열(1.7). 합계·마진은 원화 환산(KRW) 기준, 품목 줄마다 원 단위 반올림 후 합계.
 - 금액 변경은 cost_changes에 남고(#91), 단가·대여료·초기 재고 단가의 비우기는 행 삭제(#92).
+- 거래 문서 품목 단가·초기 재고 단가는 거래 문서·원장 응답에 넣지 않고 `COST_VIEW` 전용 조회(`GET /api/v1/cost/trade-document/{id}/line-price`, `GET /api/v1/cost/opening-cost`)로 준다.
+- 단가 쓰기 요청의 줄은 그 단가의 값 전체다(빠진 항목은 비운다). 이미 있는 단가는 받은 `version`을 함께 보낸다(없던 단가는 생략). 넣은 단가를 바꾸거나 비울 때 사유가 필요하다(거래 문서는 작성 중이 아닐 때).
 
 | 코드 | 언제 | 관련 |
 |---|---|---|
@@ -373,7 +375,9 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 
 | 객체 | 필드 |
 |---|---|
-| `LinePrice` | tradeLineId, unitPrice, currency, exchangeRate, exchangeRateDate, unitPriceKrw, amountKrw, taxType |
+| `TradeDocumentPrices` | documentId, totalAmountKrw(단가가 있는 품목 합계), missingCount(단가가 없는 품목 수), lines[`LinePrice`, 빼지 않은 품목 전부, 줄 번호 순] |
+| `LinePrice` | tradeLineId, lineNo, unitPrice, currency, exchangeRate, exchangeRateDate, unitPriceKrw, amountKrw, taxType(`TAXABLE`·`ZERO_RATED`·`EXEMPT`), attributionBasis(`DOCUMENT_DATE`·`FULFILLED_DATE`·`MANUAL`), attributionDate, attributionPeriod(`"2026-11"`, 마지막 처리일 기준인데 처리가 없으면 null), locked(귀속월 마감), version. 단가가 없는 품목은 tradeLineId·lineNo 외 null |
+| `OpeningCost` | ledgerEntryId, transactionId, transactionNo, businessDate, product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, stockCondition, equipment{id, serialNo} 또는 null, quantity, unitCost, currency, exchangeRate, exchangeRateDate, unitCostKrw, amountKrw, note, attributionBasis(`CUTOVER_DATE`·`MANUAL`), attributionDate, attributionPeriod, locked, version. 단가가 없으면 금액 항목 null |
 | `ExtraCost` | id, project, costType(`SHIPPING`·`INSTALL`·`RENTAL`·`OTHER`), amount, currency, exchangeRate, exchangeRateDate, amountKrw, costDate, tradeDocument, loanDocument, note, version |
 | `ProjectMargin` | planned{salesKrw, costKrw, extraCostKrw, marginKrw, marginRate}, actual{…}, warnings[], products[{product, purchase, sales, actualCost{basis, unknownQuantity}, marginKrw}] |
 | `Warranty` | equipment{id, serialNo, product, status, deliveredPartner, project}, status(`CONFIRMED`·`UNKNOWN`), startDate, endDate, basis(`DELIVERY`·`MANUFACTURER`·`PURCHASE`·`MANUAL`), inheritedFrom{equipmentId, serialNo}, note, changes[](상세 조회), version |

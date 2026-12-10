@@ -1,0 +1,230 @@
+import {
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  TableCell,
+  TableRow,
+  TextField,
+} from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { afterOpeningCostChange } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { clearedSearch, hasFilters, nextSearch, pageOf } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { conditionLabel, OPENING_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { KRW } from "./currencies";
+import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
+import {
+  formatAmount,
+  OPENING_COST_BASES,
+  periodLabel,
+  useOpeningCosts,
+  type OpeningCost,
+  type OpeningCostBasis,
+} from "./prices";
+
+const COLUMNS = [
+  { label: "기준일" },
+  { label: "처리 번호" },
+  { label: "제품" },
+  { label: "위치" },
+  { label: "상태" },
+  { label: "시리얼" },
+  { label: "수량", align: "right" as const },
+  { label: "단가", align: "right" as const },
+  { label: "통화" },
+  { label: "원화 단가", align: "right" as const },
+  { label: "금액 (원)", align: "right" as const },
+  { label: "평가 근거" },
+  { label: "귀속월" },
+];
+
+function initialOf(cost: OpeningCost | undefined): PriceValues {
+  const priced = !!cost?.unitCost;
+  return {
+    amount: priced ? formatAmount(cost.unitCost).replaceAll(",", "") : "",
+    currency: (priced && cost.currency) || KRW,
+    exchangeRate:
+      priced && cost.currency !== KRW ? formatAmount(cost.exchangeRate).replaceAll(",", "") : "",
+    exchangeRateDate: cost?.exchangeRateDate ?? "",
+    taxType: "",
+    note: cost?.note ?? "",
+    attributionBasis: cost?.attributionBasis ?? "CUTOVER_DATE",
+    attributionDate: cost?.attributionDate ?? "",
+    reason: "",
+  };
+}
+
+/**
+ * S-84-cost 초기 단가 (COST_VIEW, 가이드 N3, #81). 초기 재고(자사, 취소되지 않음) 줄마다 평가 단가를 보고, STOCK_ADJUST
+ * 그리고 COST_EDIT이면 넣고 고치고 비운다(INV-74). 단가가 없는 재고가 나가면 원가 "미확인"이라 "단가 없는 줄만"으로
+ * 찾는다. 귀속월이 마감된 단가는 바꿀 수 없다(#103, INV-85).
+ */
+export function OpeningCostScreen() {
+  const [search, setSearch] = useSearchParams();
+  const { page, size } = pageOf(search);
+  const missing = search.get("missing") === "true";
+  const query = {
+    keyword: search.get("keyword") ?? undefined,
+    missing: missing || undefined,
+    page,
+    size,
+  };
+  const list = useOpeningCosts(query);
+  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const canEdit = useCan(["STOCK_ADJUST", "COST_EDIT"]);
+  const queryClient = useQueryClient();
+  const [target, setTarget] = useState<OpeningCost>();
+  const [open, setOpen] = useState(false);
+  const initial = useMemo(() => initialOf(target), [target]);
+  const hasPrice = !!target?.unitCost;
+
+  function update(changes: Record<string, string | undefined>, keepPage = false) {
+    setSearch(nextSearch(search, changes, keepPage));
+  }
+
+  async function save(values: PriceValues, clear: boolean) {
+    const result = unwrap(
+      await api.PATCH("/api/v1/cost/opening-cost", {
+        body: {
+          lines: [
+            clear
+              ? { ledgerEntryId: target!.ledgerEntryId!, version: target!.version }
+              : {
+                  ledgerEntryId: target!.ledgerEntryId!,
+                  unitCost: values.amount.trim(),
+                  ...termsOf(values),
+                  note: values.note.trim() || undefined,
+                  attributionBasis: values.attributionBasis as OpeningCostBasis,
+                  version: target!.version,
+                },
+          ],
+          reason: values.reason.trim() || undefined,
+        },
+      }),
+    );
+    await afterOpeningCostChange(queryClient);
+    return result;
+  }
+
+  const items = list.data?.items ?? [];
+  const columns = canEdit ? [...COLUMNS, { label: "" }] : COLUMNS;
+  return (
+    <Box>
+      <PageHeader back={{ to: OPENING_PATH, label: "초기 재고" }} title="초기 단가" />
+      <FilterBar
+        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
+      >
+        <TextField
+          label="Item Code, 제품명, 시리얼"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          sx={{ minWidth: 260 }}
+        />
+        <FormControlLabel
+          label="단가 없는 줄만"
+          control={
+            <Checkbox
+              checked={missing}
+              onChange={(e) => update({ missing: e.target.checked ? "true" : undefined })}
+            />
+          }
+        />
+      </FilterBar>
+      <ListTable
+        label="초기 단가"
+        columns={columns}
+        query={list}
+        rowCount={items.length}
+        empty="조건에 맞는 초기 재고가 없습니다."
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page,
+          size,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {items.map((cost) => {
+          const priced = !!cost.unitCost;
+          const label = `${cost.product?.itemCode ?? ""}${cost.equipment ? ` ${cost.equipment.serialNo ?? ""}` : ""}`;
+          return (
+            <TableRow key={cost.ledgerEntryId}>
+              <TableCell>{cost.businessDate}</TableCell>
+              <TableCell>
+                <Link to={`${TRANSACTIONS_PATH}/${cost.transactionId}`}>{cost.transactionNo}</Link>
+              </TableCell>
+              <TableCell>
+                {cost.product?.itemCode} {cost.product?.productName}
+              </TableCell>
+              <TableCell>{cost.location?.locationName}</TableCell>
+              <TableCell>{conditionLabel(cost.stockCondition)}</TableCell>
+              <TableCell>{cost.equipment?.serialNo ?? ""}</TableCell>
+              <TableCell align="right">{cost.quantity}</TableCell>
+              {priced ? (
+                <>
+                  <TableCell align="right">{formatAmount(cost.unitCost)}</TableCell>
+                  <TableCell>{cost.currency}</TableCell>
+                  <TableCell align="right">{formatAmount(cost.unitCostKrw)}</TableCell>
+                  <TableCell align="right">{formatAmount(cost.amountKrw)}</TableCell>
+                  <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
+                    {cost.note ?? ""}
+                  </TableCell>
+                  <TableCell>{periodLabel(cost)}</TableCell>
+                </>
+              ) : (
+                <TableCell colSpan={6} sx={{ color: "text.secondary" }}>
+                  단가 없음
+                </TableCell>
+              )}
+              {canEdit && (
+                <TableCell>
+                  {!(priced && cost.locked) && (
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setTarget(cost);
+                        setOpen(true);
+                      }}
+                      aria-label={`${label} 초기 단가 ${priced ? "고치기" : "넣기"}`}
+                    >
+                      {priced ? "고치기" : "넣기"}
+                    </Button>
+                  )}
+                </TableCell>
+              )}
+            </TableRow>
+          );
+        })}
+      </ListTable>
+      <PriceDialog
+        open={open}
+        title={`초기 단가 ${hasPrice ? "고치기" : "넣기"}`}
+        summary={`${target?.product?.itemCode ?? ""} ${target?.product?.productName ?? ""}${
+          target?.equipment ? ` · 시리얼 ${target.equipment.serialNo ?? "미확인"}` : ""
+        } · ${target?.location?.locationName ?? ""} · 수량 ${target?.quantity ?? ""}`}
+        amountLabel="평가 단가"
+        initial={initial}
+        hasPrice={hasPrice}
+        reasonRequired={hasPrice}
+        bases={OPENING_COST_BASES}
+        extra="note"
+        onSave={save}
+        onClose={() => setOpen(false)}
+      />
+    </Box>
+  );
+}

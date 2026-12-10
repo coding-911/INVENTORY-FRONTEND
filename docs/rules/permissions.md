@@ -158,7 +158,7 @@
 
 | API | 메서드·경로 | 조건 |
 |---|---|---|
-| 금액 변경 이력, 부대비용 목록·상세, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
+| 금액 변경 이력, 부대비용 목록·상세, 거래 문서 품목 단가, 초기 재고 단가 목록, 프로젝트 금액·마진, 창고 재고 평가액 | `GET /api/v1/cost/change`, `/cost/extra-cost…`, `/cost/trade-document/{id}/line-price`, `/cost/opening-cost`, `/cost/project/{projectId}/margin`, `/cost/stock-valuation` | `COST_VIEW` |
 | 부대비용 넣기·고치기·삭제, 거래 문서 품목 단가 | `POST·PATCH·DELETE /api/v1/cost/extra-cost…`, `PATCH /cost/trade-document/{id}/line-price` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` |
 | 대여료 | `PATCH /api/v1/cost/loan-fee/{loanDocumentId}` | `STOCK_OPERATE` 그리고 `COST_EDIT` |
 | 초기 재고 단가 | `PATCH /api/v1/cost/opening-cost` | `STOCK_ADJUST` 그리고 `COST_EDIT` (INV-74) |
@@ -167,7 +167,7 @@
 
 ### 3.4 응답에 금액 필드가 섞이는 API
 
-호출은 기본 조건(모두)이고, `COST_VIEW`가 없으면 금액 필드를 빼고 응답한다(INV-83, 개발 컨벤션 3절). 거래 문서 목록, 거래 문서 상세, 대차 문서 상세(대여료).
+호출은 기본 조건(모두)이고, `COST_VIEW`가 없으면 금액 필드를 빼고 응답한다(INV-83, 개발 컨벤션 3절). 대차 문서 상세(대여료). 거래 문서 품목 단가는 거래 문서 응답에 넣지 않고 3.3절의 `COST_VIEW` 전용 조회로 준다.
 
 ## 4. 같은 API 안에서 권한에 따라 달라지는 규칙
 

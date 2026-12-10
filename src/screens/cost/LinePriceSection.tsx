@@ -1,0 +1,199 @@
+import {
+  Alert,
+  Button,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { api } from "../../api/client";
+import { errorMessage, unwrap } from "../../api/errors";
+import { afterLinePriceChange } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { productLabel } from "../product/ProductPicker";
+import type { TradeDocument } from "../project/projects";
+import { KRW } from "./currencies";
+import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
+import {
+  formatAmount,
+  LINE_PRICE_BASES,
+  periodLabel,
+  taxTypeLabel,
+  useLinePrices,
+  type LinePrice,
+  type LinePriceBasis,
+  type TaxType,
+} from "./prices";
+
+type TradeLine = NonNullable<TradeDocument["lines"]>[number];
+
+function initialOf(price: LinePrice | undefined): PriceValues {
+  return {
+    amount: price?.unitPrice ? formatAmount(price.unitPrice).replaceAll(",", "") : "",
+    currency: price?.currency ?? KRW,
+    exchangeRate:
+      price?.exchangeRate && price.currency !== KRW
+        ? formatAmount(price.exchangeRate).replaceAll(",", "")
+        : "",
+    exchangeRateDate: price?.exchangeRateDate ?? "",
+    taxType: price?.taxType ?? "",
+    note: "",
+    attributionBasis: price?.attributionBasis ?? "DOCUMENT_DATE",
+    attributionDate: price?.attributionDate ?? "",
+    reason: "",
+  };
+}
+
+/**
+ * S-34 품목 단가 (COST_VIEW, 가이드 K1). 품목마다 원래 통화 단가·원화 환산 금액·귀속월을 보고, DOCUMENT_MANAGE 그리고
+ * COST_EDIT이면 넣고 고치고 비운다. 작성 중·확정·완료 문서에서 되고 취소 문서는 보기만 한다(#73, INV-67). 귀속월이
+ * 마감된 단가는 바꿀 수 없다(#103, INV-85). 단가는 거래 문서 응답에 없고 이 칸에서만 읽는다(INV-83).
+ */
+export function LinePriceSection({ document, title }: { document: TradeDocument; title: string }) {
+  const prices = useLinePrices(document.id!);
+  const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]) && document.status !== "CANCELLED";
+  const queryClient = useQueryClient();
+  // 대화상자 대상은 열림 상태와 따로 둔다(닫히는 동안 내용이 비지 않게).
+  const [target, setTarget] = useState<{ line: TradeLine; price?: LinePrice }>();
+  const [open, setOpen] = useState(false);
+  const initial = useMemo(() => initialOf(target?.price), [target]);
+  const lines = new Map((document.lines ?? []).map((line) => [line.id, line]));
+  const hasPrice = !!target?.price?.unitPrice;
+
+  async function save(values: PriceValues, clear: boolean) {
+    const price = target!.price;
+    const result = unwrap(
+      await api.PATCH("/api/v1/cost/trade-document/{id}/line-price", {
+        params: { path: { id: document.id! } },
+        body: {
+          lines: [
+            !clear
+              ? {
+                  tradeLineId: target!.line.id!,
+                  unitPrice: values.amount.trim(),
+                  ...termsOf(values),
+                  taxType: (values.taxType || undefined) as TaxType | undefined,
+                  attributionBasis: values.attributionBasis as LinePriceBasis,
+                  version: price?.version,
+                }
+              : { tradeLineId: target!.line.id!, version: price?.version },
+          ],
+          reason: values.reason.trim() || undefined,
+        },
+      }),
+    );
+    await afterLinePriceChange(queryClient, document.id!);
+    return result;
+  }
+
+  return (
+    <section aria-label="단가">
+      <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, mb: 1, gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          단가
+        </Typography>
+        {prices.data && (
+          <Typography color="text.secondary">
+            합계 {formatAmount(prices.data.totalAmountKrw)}원
+            {(prices.data.missingCount ?? 0) > 0 &&
+              ` · 단가 없는 품목 ${prices.data.missingCount}개`}
+          </Typography>
+        )}
+      </Stack>
+      {prices.isError && <Alert severity="error">{errorMessage(prices.error)}</Alert>}
+      {prices.data && (
+        <TableContainer>
+          <Table size="small" aria-label="품목 단가" sx={{ whiteSpace: "nowrap" }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>번호</TableCell>
+                <TableCell>제품</TableCell>
+                <TableCell align="right">수량</TableCell>
+                <TableCell align="right">단가</TableCell>
+                <TableCell>통화</TableCell>
+                <TableCell align="right">환율</TableCell>
+                <TableCell align="right">원화 단가</TableCell>
+                <TableCell align="right">금액 (원)</TableCell>
+                <TableCell>과세</TableCell>
+                <TableCell>귀속월</TableCell>
+                {canEdit && <TableCell />}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(prices.data.lines ?? []).map((price) => {
+                const line = lines.get(price.tradeLineId);
+                const priced = !!price.unitPrice;
+                return (
+                  <TableRow key={price.tradeLineId}>
+                    <TableCell>{price.lineNo}</TableCell>
+                    <TableCell>{productLabel(line?.product)}</TableCell>
+                    <TableCell align="right">{line?.quantity}</TableCell>
+                    {priced ? (
+                      <>
+                        <TableCell align="right">{formatAmount(price.unitPrice)}</TableCell>
+                        <TableCell>{price.currency}</TableCell>
+                        <TableCell align="right">
+                          {price.currency === KRW
+                            ? ""
+                            : `${formatAmount(price.exchangeRate)} (${price.exchangeRateDate})`}
+                        </TableCell>
+                        <TableCell align="right">{formatAmount(price.unitPriceKrw)}</TableCell>
+                        <TableCell align="right">{formatAmount(price.amountKrw)}</TableCell>
+                        <TableCell>{taxTypeLabel(price.taxType)}</TableCell>
+                        <TableCell>{periodLabel(price)}</TableCell>
+                      </>
+                    ) : (
+                      <TableCell colSpan={7} sx={{ color: "text.secondary" }}>
+                        단가 없음
+                      </TableCell>
+                    )}
+                    {canEdit && (
+                      <TableCell>
+                        {line && !(priced && price.locked) && (
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setTarget({ line, price: priced ? price : undefined });
+                              setOpen(true);
+                            }}
+                            aria-label={`${title} ${price.lineNo}번 단가 ${priced ? "고치기" : "넣기"}`}
+                          >
+                            {priced ? "고치기" : "넣기"}
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+              {(prices.data.lines ?? []).length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={canEdit ? 11 : 10}>품목이 없습니다.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+      <PriceDialog
+        open={open}
+        title={`${target?.line.lineNo ?? ""}번 품목 단가 ${hasPrice ? "고치기" : "넣기"}`}
+        summary={`${productLabel(target?.line.product)} · 수량 ${target?.line.quantity ?? ""}`}
+        amountLabel="단가"
+        initial={initial}
+        hasPrice={hasPrice}
+        reasonRequired={hasPrice && document.status !== "DRAFT"}
+        bases={LINE_PRICE_BASES}
+        extra="taxType"
+        onSave={save}
+        onClose={() => setOpen(false)}
+      />
+    </section>
+  );
+}
