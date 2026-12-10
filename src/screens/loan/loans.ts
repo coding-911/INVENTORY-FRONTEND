@@ -10,6 +10,8 @@ import type { Tone } from "../common/DetailList";
 export type Loan = components["schemas"]["LoanDocumentResponse"];
 export type LoanLine = components["schemas"]["LoanLineResponse"];
 export type LoanChange = components["schemas"]["LoanChangeResponse"];
+export type LoanSettlement = components["schemas"]["LoanSettlementResponse"];
+export type SettlementStatus = NonNullable<LoanSettlement["status"]>;
 export type LoanDirection = NonNullable<Loan["direction"]>;
 export type LoanStatus = NonNullable<Loan["status"]>;
 export type SettlementMethod = NonNullable<Loan["settlementMethod"]>;
@@ -93,10 +95,63 @@ export const lineMinimum = (line: LoanLine) =>
 export const movableQuantity = (line: LoanLine) =>
   Math.max(0, (line.quantity ?? 0) - (line.movedQuantity ?? 0));
 
-/** S-72에서 여는 대차 이동 화면. */
+/** 정산할 수 있는 수량: 받은·내보낸 수량 − 정산 수량 (#89). */
+export const settlableQuantity = (line: LoanLine) =>
+  Math.max(0, (line.movedQuantity ?? 0) - (line.settledQuantity ?? 0));
+
+/** S-72에서 여는 대차 이동·정산 화면. */
 export const loanReceivePath = (id: string) => `${LOANS_PATH}/${id}/receive`;
 export const loanIssuePath = (id: string) => `${LOANS_PATH}/${id}/issue`;
 export const loanTempInstallPath = (id: string) => `${LOANS_PATH}/${id}/temp-install`;
+export const loanSettlePath = (id: string) => `${LOANS_PATH}/${id}/settle`;
+
+/**
+ * 방향 × 정산 방식 = 정산 종류 (원장 규칙 13.8). 차입: ① 상환·② 전환·③ 반환, 대여: ① 현물 회수·② 전환·③ 회수.
+ */
+export type SettlementKind =
+  "REPAY" | "CONVERT_BORROWED" | "RETURN_BORROWED" | "SETTLE_LENT" | "CONVERT_LENT" | "RETURN_LENT";
+
+export function settlementKind(loan: Pick<Loan, "direction" | "settlementMethod">): SettlementKind {
+  const borrowed = loan.direction === "IN";
+  switch (loan.settlementMethod) {
+    case "CONVERT":
+      return borrowed ? "CONVERT_BORROWED" : "CONVERT_LENT";
+    case "RETURN_ORIGINAL":
+      return borrowed ? "RETURN_BORROWED" : "RETURN_LENT";
+    default:
+      return borrowed ? "REPAY" : "SETTLE_LENT";
+  }
+}
+
+export const SETTLEMENT_KIND_LABELS: Record<SettlementKind, string> = {
+  REPAY: "상환",
+  CONVERT_BORROWED: "매입 전환",
+  RETURN_BORROWED: "반환",
+  SETTLE_LENT: "현물 회수",
+  CONVERT_LENT: "매출 전환",
+  RETURN_LENT: "회수",
+};
+
+const SETTLEMENT_STATUSES: { value: SettlementStatus; label: string }[] = [
+  { value: "PENDING_APPROVAL", label: "승인 대기" },
+  { value: "POSTED", label: "확정" },
+  { value: "REJECTED", label: "반려" },
+  { value: "CANCELLED", label: "취소" },
+];
+
+export const settlementStatusLabel = (v: SettlementStatus | undefined) =>
+  labelOf(SETTLEMENT_STATUSES, v);
+
+export function settlementStatusTone(v: SettlementStatus | undefined): Tone {
+  switch (v) {
+    case "POSTED":
+      return "positive";
+    case "PENDING_APPROVAL":
+      return "active";
+    default:
+      return "negative";
+  }
+}
 
 /** 받은(차입)·내보낸(대여) 수량의 이름. */
 export const movedLabel = (direction: LoanDirection | undefined) =>
@@ -136,7 +191,7 @@ export function useLoanList(query: LoanListQuery) {
   });
 }
 
-/** 품목·변경 이력이 함께 온다. 삭제된 문서도 온다(deletedAt). */
+/** 품목·변경 이력·정산 기록·전환한 거래 문서가 함께 온다. 삭제된 문서도 온다(deletedAt). */
 export function useLoan(id: string) {
   return useQuery({
     queryKey: loanKeys.detail(id),

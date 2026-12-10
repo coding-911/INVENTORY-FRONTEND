@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 168개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (49개)
@@ -120,7 +120,7 @@ API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | user | 승인자 목록 | GET | `/api/v1/user/approver` | 모두 |  |  |  | [열기](https://app.notion.com/p/42cb82ca31e58154bd3ef3fb25c94a2a) |
 | user | 재고 담당자 목록 | GET | `/api/v1/user/stock-operator` | 모두 |  |  |  | [열기](https://app.notion.com/p/42fb82ca31e58133997bd439540f31bf) |
 
-## 3단계 (43개)
+## 3단계 (45개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -154,7 +154,8 @@ API 165개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | loan | 대여 승인 다시 요청 | POST | `/api/v1/loan/{id}/approval-request` | `STOCK_OPERATE` |  |  | INV-41 | [열기](https://app.notion.com/p/431b82ca31e58175bd26cb95cdca0e10) |
 | loan | 대여 출고 | POST | `/api/v1/loan/{id}/issue` | `STOCK_OPERATE` |  | ✓ | INV-35 | [열기](https://app.notion.com/p/421b82ca31e58171ac2cf8bb3c17789f) |
 | loan | 차입 받기 (차입 입고·직접 임시 설치) | POST | `/api/v1/loan/{id}/receive` | `STOCK_OPERATE` |  | ✓ | INV-40 | [열기](https://app.notion.com/p/421b82ca31e581438e74ea880414b3c8) |
-| loan | 대차 정산 (차입·대여 3가지 방식) | POST | `/api/v1/loan/{id}/settle` | `STOCK_OPERATE` |  | ✓ | INV-39, INV-77 | [열기](https://app.notion.com/p/421b82ca31e5812f8d55d53734b8ffe9) |
+| loan | 대차 정산 (차입·대여 3가지 방식) | POST | `/api/v1/loan/{id}/settle` | `STOCK_OPERATE` |  | ✓ | INV-39, INV-76, INV-77 | [열기](https://app.notion.com/p/421b82ca31e5812f8d55d53734b8ffe9) |
+| loan | 정산 취소 (재고 없이 한 전환) | POST | `/api/v1/loan/{id}/settlements/{settlementId}/cancel` | `STOCK_OPERATE` |  | ✓ | INV-76 | [열기](https://app.notion.com/p/432b82ca31e581dabf83ed5e1ec32343) |
 | loan | 정산 방식 바꾸기 | POST | `/api/v1/loan/{id}/settlement-method` | `STOCK_OPERATE` 그리고 `RECORD_CORRECT` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e581d68df7cc02d06ecd61) |
 | loan | 빌려 온 장비 임시 설치 | POST | `/api/v1/loan/{id}/temp-install` | `STOCK_OPERATE` |  | ✓ | INV-40 | [열기](https://app.notion.com/p/421b82ca31e58143bd10c511521b34c2) |
 | product | 구성 묶음 목록 | GET | `/api/v1/product/bundle` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581be97a4c5748ef5c78e) |

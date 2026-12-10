@@ -11,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Link, useParams } from "react-router";
-import { OPENING_PATH } from "../inventory/inventory";
+import { OPENING_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
@@ -19,12 +19,13 @@ import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
-import { PROJECTS_PATH, projectLabel } from "../project/projects";
+import { PROJECTS_PATH, projectLabel, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ApprovalRequestButton,
   DeleteLoanButton,
   DueDateButton,
   RestoreLoanButton,
+  SettlementCancelButton,
 } from "./LoanActions";
 import { DueDate } from "./LoanListScreen";
 import {
@@ -41,18 +42,25 @@ import {
   loanTitle,
   LOANS_PATH,
   movedLabel,
+  loanSettlePath,
+  settlableQuantity,
   settlementLabel,
+  settlementStatusLabel,
+  settlementStatusTone,
   useLoan,
   type ApprovalStatus,
   type Loan,
   type LoanChange,
+  type LoanSettlement,
 } from "./loans";
 
 /**
  * S-72 대차 문서 상세. 누구나 품목·처리 수량·변경 이력을 보고, STOCK_OPERATE는 진행 중인 문서를 고치고 기한을 바꾸고, 반려됐거나
  * 요청이 닫힌 대여의 승인을 다시 요청하고, 처리가 없으면 지운다. 차입은 받기(S-72-receive)와 원물 반환이면 임시 설치
  * (S-72-temp-install), 승인된 대여는 내보내기(S-72-issue)를 연다. 기준일 전 대차는 STOCK_ADJUST가 이 품목에 연결해 초기 재고를
- * 넣는다(S-84, INV-60). 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작). 정산·대여료는 ⑱-3에서 더한다.
+ * 넣는다(S-84, INV-60). 받거나 내보낸 것이 남아 있으면 정산(S-72-settle)을 열고, 정산 기록을 보여 주며 재고 없이 한 정산은
+ * 여기서 취소한다(재고가 움직인 정산은 처리 이력에서). 이 대차의 처리는 처리 이력(S-48)을 출처 문서 조건으로 연다. 삭제된
+ * 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
  */
 export function LoanDetailScreen() {
   const { id = "" } = useParams();
@@ -79,6 +87,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const received = lines.some((l) => (l.movedQuantity ?? 0) > 0);
   const borrowed = loan.direction === "IN";
   const issuable = !borrowed && (loan.preCutover || approval === "APPROVED");
+  const settlable = lines.some((l) => settlableQuantity(l) > 0);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -121,6 +130,16 @@ function LoanDetail({ loan }: { loan: Loan }) {
                     aria-label={`${title} 내보내기`}
                   >
                     내보내기
+                  </Button>
+                )}
+                {settlable && (
+                  <Button
+                    variant="contained"
+                    component={Link}
+                    to={loanSettlePath(loan.id!)}
+                    aria-label={`${title} 정산`}
+                  >
+                    정산
                   </Button>
                 )}
                 {reRequest && <ApprovalRequestButton loan={loan} title={title} />}
@@ -251,8 +270,110 @@ function LoanDetail({ loan }: { loan: Loan }) {
         </Box>
       )}
 
+      <Settlements loan={loan} />
+
       <Changes changes={loan.changes ?? []} />
     </Box>
+  );
+}
+
+/** 정산 기록: 정산할 때마다 품목별(장비는 한 대씩) 한 줄. 취소한 것도 사유와 함께 남는다. */
+function Settlements({ loan }: { loan: Loan }) {
+  const settlements = loan.settlements ?? [];
+  return (
+    <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: 1, display: "flex", gap: 2, alignItems: "baseline", flexWrap: "wrap" }}>
+        <Typography variant="h6" component="h2">
+          정산 기록
+        </Typography>
+        <Link to={`${TRANSACTIONS_PATH}?sourceId=${loan.id}`}>이 대차의 처리 이력 보기</Link>
+        {loan.convertedTradeDocument && (
+          <Typography>
+            전환 문서{" "}
+            <Link to={`${TRADE_DOCUMENTS_PATH}/${loan.convertedTradeDocument.id}`}>
+              {loan.convertedTradeDocument.documentNo}
+            </Link>
+          </Typography>
+        )}
+      </Box>
+      {settlements.length === 0 ? (
+        <Typography color="text.secondary">정산한 것이 없습니다.</Typography>
+      ) : (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            재고가 움직인 정산은 그 처리를 열어 처리 묶음 전체를 취소합니다.
+          </Typography>
+          <TableContainer>
+            <Table size="small" aria-label="정산 기록" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>정산 날짜</TableCell>
+                  <TableCell>품목</TableCell>
+                  <TableCell>장비</TableCell>
+                  <TableCell align="right">수량</TableCell>
+                  <TableCell>처리</TableCell>
+                  <TableCell>거래 문서</TableCell>
+                  <TableCell>상태</TableCell>
+                  <TableCell>메모</TableCell>
+                  <TableCell>등록</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {settlements.map((s) => (
+                  <SettlementRow key={s.id} loan={loan} settlement={s} />
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </>
+      )}
+    </Box>
+  );
+}
+
+function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSettlement }) {
+  const serial = s.equipment ? (s.equipment.serialNo ?? "미확인 시리얼") : "";
+  const label = `${s.lineNo}번 품목 ${s.settledDate}${serial ? ` ${serial}` : ""}`;
+  const cancellable = s.status === "POSTED" && !s.transaction && !loan.deletedAt;
+  return (
+    <TableRow>
+      <TableCell>{s.settledDate}</TableCell>
+      <TableCell>
+        {s.lineNo}. {productLabel(s.product)}
+      </TableCell>
+      <TableCell>{serial}</TableCell>
+      <TableCell align="right">{s.quantity}</TableCell>
+      <TableCell>
+        {s.transaction ? (
+          <Link to={`${TRANSACTIONS_PATH}/${s.transaction.id}`}>{s.transaction.transactionNo}</Link>
+        ) : (
+          "재고 없음"
+        )}
+      </TableCell>
+      <TableCell>
+        {s.tradeDocument && (
+          <Link to={`${TRADE_DOCUMENTS_PATH}/${s.tradeDocument.id}`}>
+            {s.tradeDocument.documentNo}
+          </Link>
+        )}
+      </TableCell>
+      <TableCell sx={{ whiteSpace: "normal" }}>
+        <StatusChip label={settlementStatusLabel(s.status)} tone={settlementStatusTone(s.status)} />
+        {s.cancelReason && ` ${s.cancelReason}`}
+      </TableCell>
+      <TableCell sx={{ whiteSpace: "normal" }}>{s.note ?? ""}</TableCell>
+      <TableCell>
+        {formatDateTime(s.createdAt)} {s.createdBy?.name ?? ""}
+      </TableCell>
+      <TableCell>
+        {cancellable && (
+          <Can need="STOCK_OPERATE">
+            <SettlementCancelButton loan={loan} settlement={s} label={label} />
+          </Can>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 

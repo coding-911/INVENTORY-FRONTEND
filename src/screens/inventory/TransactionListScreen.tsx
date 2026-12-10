@@ -77,11 +77,12 @@ const ID_FILTERS = [
   { key: "productId", label: "제품" },
   { key: "locationId", label: "위치" },
   { key: "equipmentId", label: "장비" },
+  { key: "sourceId", label: "출처 문서" },
 ];
 
 /**
  * S-48 처리 이력. 처리 묶음별(view 없음)과 품목별 줄(view=line)로 본다. 조건은 둘이 같고 주소에
- * 담는다. 기본 정렬은 처리 날짜 최신순. 장비 상세(S-46)에서 equipmentId 조건으로 들어온다.
+ * 담는다. 기본 정렬은 처리 날짜 최신순. 장비 상세(S-46)에서 equipmentId, 대차 상세(S-72)에서 sourceId(출처 문서) 조건으로 들어온다.
  */
 export function TransactionListScreen() {
   const [search, setSearch] = useSearchParams();

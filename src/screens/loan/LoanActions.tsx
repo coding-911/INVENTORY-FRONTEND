@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterLoanChange, loanKeys } from "../../api/invalidation";
+import { afterLoanChange, afterLoanSettle, loanKeys } from "../../api/invalidation";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { useIdempotencyKey } from "../common/work";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
-import { LOANS_PATH, type Loan } from "./loans";
+import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
 
 function useReload(id: string) {
   const queryClient = useQueryClient();
@@ -252,6 +253,76 @@ export function RestoreLoanButton({
         <Typography>
           지우기 전 상태 그대로 목록에 다시 나옵니다. 삭제할 때 닫힌 대여 승인 요청은 다시 요청해야
           합니다.
+        </Typography>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/**
+ * 정산 취소 (STOCK_OPERATE). 재고 없이 한 정산(이미 납품한 것의 매입 전환)만 여기서 취소한다. 재고가 움직인 정산은 그 처리를
+ * 처리 이력에서 취소한다(서버는 REVERSAL_NOT_ALLOWED). 정산 수량·문서 상태·거래 문서 처리 수량이 되돌아간다.
+ */
+export function SettlementCancelButton({
+  loan,
+  settlement,
+  label,
+}: {
+  loan: Loan;
+  settlement: LoanSettlement;
+  label: string;
+}) {
+  const queryClient = useQueryClient();
+  const reload = useReload(loan.id!);
+  const idempotency = useIdempotencyKey();
+  const [open, setOpen] = useState(false);
+  const cancel = useMutation({
+    mutationFn: async (reason: string) =>
+      unwrap(
+        await api.POST("/api/v1/loan/{id}/settlements/{settlementId}/cancel", {
+          params: {
+            path: { id: loan.id!, settlementId: settlement.id! },
+            header: { "Idempotency-Key": idempotency.key },
+          },
+          body: { reason },
+        }),
+      ),
+    onSuccess: async () => {
+      idempotency.renew();
+      await afterLoanSettle(queryClient, loan.id!);
+      setOpen(false);
+    },
+    onError: idempotency.afterError,
+  });
+
+  return (
+    <>
+      <Button
+        size="small"
+        onClick={() => {
+          cancel.reset();
+          setOpen(true);
+        }}
+        aria-label={`${label} 정산 취소`}
+      >
+        정산 취소
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={`${label} 정산 취소`}
+        confirmLabel="정산 취소"
+        reason={{ label: "사유", required: true }}
+        pending={cancel.isPending}
+        error={cancel.error}
+        onConfirm={(reason) => cancel.mutate(reason)}
+        onClose={() => setOpen(false)}
+        onReload={reload}
+      >
+        <Typography sx={{ pt: 1 }}>
+          {settlement.settledDate}에 정산한 {settlement.quantity}개를 되돌립니다. 정산 수량이 줄고
+          {settlement.tradeDocument
+            ? ` ${settlement.tradeDocument.documentNo}의 처리 수량도 줄어듭니다.`
+            : ""}
         </Typography>
       </ConfirmDialog>
     </>

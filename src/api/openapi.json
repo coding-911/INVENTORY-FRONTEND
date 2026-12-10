@@ -2653,6 +2653,14 @@
             "type" : "string"
           }
         }, {
+          "in" : "query",
+          "name" : "sourceId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -2768,6 +2776,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }, {
           "description" : "One-based page index (1..N)",
@@ -3437,6 +3453,104 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLoanDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
+    "/api/v1/loan/{id}/settle" : {
+      "post" : {
+        "operationId" : "loanSettle",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanSettleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLoanSettleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
+    "/api/v1/loan/{id}/settlements/{settlementId}/cancel" : {
+      "post" : {
+        "operationId" : "loanCancelSettlement",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "settlementId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SettlementCancelRequest"
               }
             }
           },
@@ -7208,6 +7322,30 @@
           }
         }
       },
+      "ApiResponseLoanSettleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LoanSettleResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseLocationResponse" : {
         "type" : "object",
         "properties" : {
@@ -8634,6 +8772,21 @@
         },
         "required" : [ "version" ]
       },
+      "ConvertedDocumentRef" : {
+        "type" : "object",
+        "properties" : {
+          "documentNo" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "tradeType" : {
+            "type" : "string"
+          }
+        }
+      },
       "CopyLineRequest" : {
         "type" : "object",
         "properties" : {
@@ -9955,6 +10108,9 @@
               "$ref" : "#/components/schemas/LoanChangeResponse"
             }
           },
+          "convertedTradeDocument" : {
+            "$ref" : "#/components/schemas/ConvertedDocumentRef"
+          },
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -10013,6 +10169,12 @@
           "settlementMethod" : {
             "type" : "string",
             "enum" : [ "IN_KIND", "CONVERT", "RETURN_ORIGINAL" ]
+          },
+          "settlements" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanSettlementResponse"
+            }
           },
           "status" : {
             "type" : "string",
@@ -10217,6 +10379,159 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          }
+        }
+      },
+      "LoanSettleLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "loanLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "serialNos" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 100,
+              "minLength" : 0
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "loanLineId", "quantity" ]
+      },
+      "LoanSettleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanSettleLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "tradeDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines" ]
+      },
+      "LoanSettleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "settlementIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/StockTransactionResponse"
+          }
+        }
+      },
+      "LoanSettlementResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cancelReason" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "equipment" : {
+            "$ref" : "#/components/schemas/EquipmentRef"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "IN_KIND", "CONVERT", "RETURN_ORIGINAL" ]
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "settledDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_APPROVAL", "POSTED", "REJECTED", "CANCELLED" ]
+          },
+          "tradeDocument" : {
+            "$ref" : "#/components/schemas/ConvertedDocumentRef"
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/LoanTransactionRef"
+          }
+        }
+      },
+      "LoanTransactionRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "transactionNo" : {
+            "type" : "string"
           }
         }
       },
@@ -12358,6 +12673,17 @@
             "type" : "string"
           }
         }
+      },
+      "SettlementCancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reason" ]
       },
       "SourceRef" : {
         "type" : "object",
