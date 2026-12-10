@@ -304,6 +304,9 @@ describe("S-72 대차 문서 상세의 정산", () => {
     expect(within(table).getByText("승인 대기")).toBeVisible();
     expect(within(table).getByText(/모델 다름/)).toBeVisible();
     expect(within(table).queryByText("재고 없음")).not.toBeInTheDocument();
+    // 품목 표의 정산 칸에 승인 대기 수량을 함께 보인다(반려는 세지 않는다).
+    const lines = screen.getByRole("table", { name: "품목" });
+    expect(within(lines).getByText(/0 · 승인 대기 1/)).toBeVisible();
   });
 
   it("정산할 수량이 없으면 정산 버튼이 없고 화면도 막는다", async () => {
