@@ -372,6 +372,22 @@ export interface paths {
         patch: operations["openingCostChange"];
         trace?: never;
     };
+    "/api/v1/cost/stock-valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockValuationGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/trade-document/{id}/line-price": {
         parameters: {
             query?: never;
@@ -2539,6 +2555,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseStockValuationResponse: {
+            code?: string;
+            data?: components["schemas"]["StockValuationResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseTradeDocumentPricesResponse: {
             code?: string;
             data?: components["schemas"]["TradeDocumentPricesResponse"];
@@ -4650,6 +4674,20 @@ export interface components {
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
         };
+        StockValuationResponse: {
+            /** Format: date */
+            asOfDate?: string;
+            items?: components["schemas"]["ValuationItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+            totalKrw?: string;
+            /** Format: int32 */
+            unknownQuantity?: number;
+        };
         SupplierReturnLine: {
             equipmentIds?: string[];
             /** Format: uuid */
@@ -4943,6 +4981,22 @@ export interface components {
             roleId?: string;
             /** Format: int32 */
             version: number;
+        };
+        ValuationItem: {
+            amountKrw?: string;
+            movingAverageKrw?: string;
+            product?: components["schemas"]["ValuationProduct"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            unknownQuantity?: number;
+        };
+        ValuationProduct: {
+            categoryName?: string;
+            /** Format: uuid */
+            id?: string;
+            itemCode?: string;
+            productName?: string;
         };
         VersionReasonRequest: {
             reason?: string;
@@ -5837,6 +5891,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListOpeningCostResponse"];
+                };
+            };
+        };
+    };
+    stockValuationGet: {
+        parameters: {
+            query?: {
+                asOfDate?: string;
+                categoryId?: string;
+                productId?: string;
+                warehouseId?: string;
+                keyword?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockValuationResponse"];
                 };
             };
         };

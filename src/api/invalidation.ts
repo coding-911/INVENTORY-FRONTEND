@@ -91,6 +91,14 @@ export const costChangeKeys = {
   list: (params: object) => ["cost", "change", params] as const,
 };
 
+/**
+ * S-86 창고 재고 평가액. 재고 처리·단가 수정마다 바뀌지만 조회 화면만 쓰므로 처리 뒤 무효화하지 않는다(열 때 다시
+ * 읽는다).
+ */
+export const valuationKeys = {
+  list: (params: object) => ["cost", "valuation", params] as const,
+};
+
 /** 거래 문서 품목 단가 넣기·고치기·비우기: 그 문서의 단가. */
 export function afterLinePriceChange(queryClient: QueryClient, documentId: string) {
   return queryClient.invalidateQueries({ queryKey: priceKeys.document(documentId) });

@@ -6,6 +6,7 @@ import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { COST_CHANGES_PATH } from "../cost/costChanges";
 import { CURRENCIES_PATH } from "../cost/currencies";
+import { VALUATION_PATH } from "../cost/valuation";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
@@ -74,6 +75,7 @@ export const STOCK_HUB: Hub = {
     { label: "대차", to: LOANS_PATH, paths: [DELETED_LOANS_PATH] },
     { label: "처리 이력", to: TRANSACTIONS_PATH },
     { label: "실사", to: STOCK_COUNTS_PATH },
+    { label: "금액", to: VALUATION_PATH, need: "COST_VIEW" },
   ],
 };
 

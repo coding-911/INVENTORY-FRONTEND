@@ -1481,6 +1481,95 @@
         "tags" : [ "opening-cost-controller" ]
       }
     },
+    "/api/v1/cost/stock-valuation" : {
+      "get" : {
+        "operationId" : "stockValuationGet",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "asOfDate",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "categoryId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "warehouseId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockValuationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-valuation-controller" ]
+      }
+    },
     "/api/v1/cost/trade-document/{id}/line-price" : {
       "get" : {
         "operationId" : "linePriceGet",
@@ -8982,6 +9071,30 @@
           }
         }
       },
+      "ApiResponseStockValuationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StockValuationResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseTradeDocumentPricesResponse" : {
         "type" : "object",
         "properties" : {
@@ -14685,6 +14798,40 @@
           }
         }
       },
+      "StockValuationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "asOfDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ValuationItem"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalKrw" : {
+            "type" : "string"
+          },
+          "unknownQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "SupplierReturnLine" : {
         "type" : "object",
         "properties" : {
@@ -15459,6 +15606,46 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "ValuationItem" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "movingAverageKrw" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ValuationProduct"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unknownQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ValuationProduct" : {
+        "type" : "object",
+        "properties" : {
+          "categoryName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "itemCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          }
+        }
       },
       "VersionReasonRequest" : {
         "type" : "object",
