@@ -279,13 +279,16 @@
 - 금액 필드는 `COST_VIEW` 권한자에게만 보낸다. 권한이 없으면 null이 아니라 필드 자체를 뺀다(INV-83). 금액 넣기·고치기는 그 영역 권한과 `COST_EDIT`을 함께 가진 사람만(권한 매트릭스 1.4).
 - 금액은 문자열(1.7). 합계·마진은 원화 환산(KRW) 기준, 품목 줄마다 원 단위 반올림 후 합계.
 - 금액 변경은 cost_changes에 남고(#91), 단가·대여료·초기 재고 단가의 비우기는 행 삭제(#92).
-- 거래 문서 품목 단가·초기 재고 단가는 거래 문서·원장 응답에 넣지 않고 `COST_VIEW` 전용 조회(`GET /api/v1/cost/trade-document/{id}/line-price`, `GET /api/v1/cost/opening-cost`)로 준다.
-- 단가 쓰기 요청의 줄은 그 단가의 값 전체다(빠진 항목은 비운다). 이미 있는 단가는 받은 `version`을 함께 보낸다(없던 단가는 생략). 넣은 단가를 바꾸거나 비울 때 사유가 필요하다(거래 문서는 작성 중이 아닐 때).
+- 거래 문서 품목 단가·초기 재고 단가·대여료는 거래 문서·원장·대차 응답에 넣지 않고 `COST_VIEW` 전용 조회(`GET /api/v1/cost/trade-document/{id}/line-price`, `GET /api/v1/cost/opening-cost`, `GET /api/v1/cost/loan-fee/{loanDocumentId}`)로 준다.
+- 단가 쓰기 요청의 줄은 그 단가의 값 전체다(빠진 항목은 비운다). 이미 있는 단가는 받은 `version`을 함께 보낸다(없던 단가는 생략). 넣은 단가를 바꾸거나 비울 때 사유가 필요하다(거래 문서는 작성 중이 아닐 때). 대여료도 같다.
+- 부대비용·대여료는 금액(단가 아님)이라 통화의 소수 자리(원화 0, 달러 2)까지만 받고(넘으면 `VALIDATION_FAILED` field `amount`), 원화 환산은 원 단위 반올림. 부대비용 고치기는 프로젝트 외 값 전체를 보내고, 바뀐 것이 있으면 사유가 필요하다. 삭제는 본문 {version, reason}(사유 필수).
+- 귀속월 마감(#103): 부대비용은 마감된 달로 넣기도 막고, 대여료는 마지막 정산일 기준인데 정산 전이면 귀속월이 없어 잠기지 않는다.
+- 금액 변경 이력(`GET /api/v1/cost/change`)은 단가·부대비용·대여료·초기 재고 단가의 기록만 준다. 통합 변경 이력(`GET /api/v1/admin/change`)에는 섞지 않는다.
 
 | 코드 | 언제 | 관련 |
 |---|---|---|
 | `CURRENCY_INACTIVE` / `EXCHANGE_RATE_INVALID` | 켜지 않은 통화 / 원화인데 환율이 1이 아님, 환율 ≤ 0 | K4, P3 |
-| `RENTAL_LOAN_REQUIRED` | 대여료 부대비용에 차입 대차 문서가 없음 | INV-82 |
+| `RENTAL_LOAN_REQUIRED` | 대여료 부대비용에 빌려 온(차입) 대차 문서가 없음(빌려준 문서도 안 됨) | INV-82 |
 | `WARRANTY_DATE_ORDER` | 보증 만료일이 시작일보다 앞선다. (외화인데 환율 기준일이 없으면 `VALIDATION_FAILED`, INV-84) | L1 |
 
 ### 1.13 ID는 UUID (2026-11-23)
@@ -378,6 +381,9 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `TradeDocumentPrices` | documentId, totalAmountKrw(단가가 있는 품목 합계), missingCount(단가가 없는 품목 수), lines[`LinePrice`, 빼지 않은 품목 전부, 줄 번호 순] |
 | `LinePrice` | tradeLineId, lineNo, unitPrice, currency, exchangeRate, exchangeRateDate, unitPriceKrw, amountKrw, taxType(`TAXABLE`·`ZERO_RATED`·`EXEMPT`), attributionBasis(`DOCUMENT_DATE`·`FULFILLED_DATE`·`MANUAL`), attributionDate, attributionPeriod(`"2026-11"`, 마지막 처리일 기준인데 처리가 없으면 null), locked(귀속월 마감), version. 단가가 없는 품목은 tradeLineId·lineNo 외 null |
 | `OpeningCost` | ledgerEntryId, transactionId, transactionNo, businessDate, product{id, itemCode, productName}, location{id, locationCode, locationName, locationType}, stockCondition, equipment{id, serialNo} 또는 null, quantity, unitCost, currency, exchangeRate, exchangeRateDate, unitCostKrw, amountKrw, note, attributionBasis(`CUTOVER_DATE`·`MANUAL`), attributionDate, attributionPeriod, locked, version. 단가가 없으면 금액 항목 null |
+| `ExtraCost` | id, project{id, projectCode, projectName}, costType(`SHIPPING`·`INSTALL`·`RENTAL`·`OTHER`), amount, currency, exchangeRate, exchangeRateDate, amountKrw, costDate, tradeDocument{id, documentNo, tradeType} 또는 null, loanDocument{id, loanNo, direction} 또는 null, note, attributionBasis(`COST_DATE`·`MANUAL`), attributionDate, attributionPeriod, locked, version. 목록 `data`는 페이지 목록(1.7)에 totalKrw(조건에 맞는 전체 원화 합계)를 더한다 |
+| `LoanFee` | loanDocumentId, amount, currency, exchangeRate, exchangeRateDate, amountKrw, attributionBasis(`SETTLED_DATE`·`DUE_DATE`·`MANUAL`), attributionDate, attributionPeriod(마지막 정산일 기준인데 정산 전이면 null), locked, version. 넣지 않았으면 loanDocumentId 외 null |
+| `CostChange` | id, targetType(`LINE_PRICE`·`EXTRA_COST`·`LOAN_FEE`·`OPENING_COST`), targetId, targetLabel(예: "PO-1 1번 · 0123 UPS", "P-2026-000001 · 운송 · 2026-12-10"), link{type(`TRADE_DOCUMENT`·`PROJECT`·`LOAN`·`STOCK_TRANSACTION`), id} 또는 null, field, oldValue, newValue, reason, changedBy{id, name}, changedAt. 바꾼 시각이 늦은 것부터 |
 | `ExtraCost` | id, project, costType(`SHIPPING`·`INSTALL`·`RENTAL`·`OTHER`), amount, currency, exchangeRate, exchangeRateDate, amountKrw, costDate, tradeDocument, loanDocument, note, version |
 | `ProjectMargin` | planned{salesKrw, costKrw, extraCostKrw, marginKrw, marginRate}, actual{…}, warnings[], products[{product, purchase, sales, actualCost{basis, unknownQuantity}, marginKrw}] |
 | `Warranty` | equipment{id, serialNo, product, status, deliveredPartner, project}, status(`CONFIRMED`·`UNKNOWN`), startDate, endDate, basis(`DELIVERY`·`MANUFACTURER`·`PURCHASE`·`MANUAL`), inheritedFrom{equipmentId, serialNo}, note, changes[](상세 조회), version |

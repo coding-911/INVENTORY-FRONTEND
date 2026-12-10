@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cost/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["costChangeList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/currency": {
         parameters: {
             query?: never;
@@ -290,6 +306,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["currencyUpdate"];
+        trace?: never;
+    };
+    "/api/v1/cost/extra-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["extraCostList"];
+        put?: never;
+        post: operations["extraCostCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cost/extra-cost/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["extraCostGet"];
+        put?: never;
+        post?: never;
+        delete: operations["extraCostDelete"];
+        options?: never;
+        head?: never;
+        patch: operations["extraCostUpdate"];
+        trace?: never;
+    };
+    "/api/v1/cost/loan-fee/{loanDocumentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["loanFeeGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["loanFeeChange"];
         trace?: never;
     };
     "/api/v1/cost/opening-cost": {
@@ -2075,6 +2139,22 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseExtraCostListResponse: {
+            code?: string;
+            data?: components["schemas"]["ExtraCostListResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseExtraCostResponse: {
+            code?: string;
+            data?: components["schemas"]["ExtraCostResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseIntegrityRunResponse: {
             code?: string;
             data?: components["schemas"]["IntegrityRunResponse"];
@@ -2163,6 +2243,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseLoanFeeResponse: {
+            code?: string;
+            data?: components["schemas"]["LoanFeeResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseLoanSettleResponse: {
             code?: string;
             data?: components["schemas"]["LoanSettleResponse"];
@@ -2214,6 +2302,14 @@ export interface components {
         ApiResponsePageResponseChangeHistoryResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseChangeHistoryResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseCostChangeResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseCostChangeResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -2719,6 +2815,34 @@ export interface components {
             correction?: components["schemas"]["StockTransactionResponse"];
             reversal?: components["schemas"]["StockTransactionResponse"];
         };
+        CostChangeResponse: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: components["schemas"]["UserRef"];
+            field?: string;
+            /** Format: uuid */
+            id?: string;
+            link?: components["schemas"]["Link"];
+            newValue?: string;
+            oldValue?: string;
+            reason?: string;
+            /** Format: uuid */
+            targetId?: string;
+            targetLabel?: string;
+            targetType?: string;
+        };
+        CostLoanDocumentRef: {
+            direction?: string;
+            /** Format: uuid */
+            id?: string;
+            loanNo?: string;
+        };
+        CostTradeDocumentRef: {
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            tradeType?: string;
+        };
         CurrencyCreateRequest: {
             code: string;
             isActive?: boolean;
@@ -2975,6 +3099,91 @@ export interface components {
             /** Format: date */
             startDate: string;
         };
+        ExtraCostListResponse: {
+            items?: components["schemas"]["ExtraCostResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+            totalKrw?: string;
+        };
+        ExtraCostRequest: {
+            /** @example 150000 */
+            amount: string;
+            /** @enum {string} */
+            attributionBasis?: "COST_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            /** Format: date */
+            costDate: string;
+            /** @enum {string} */
+            costType: "SHIPPING" | "INSTALL" | "RENTAL" | "OTHER";
+            currency?: string;
+            /** @example 1 */
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            loanDocumentId?: string;
+            note?: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            tradeDocumentId?: string;
+        };
+        ExtraCostResponse: {
+            amount?: string;
+            amountKrw?: string;
+            /** @enum {string} */
+            attributionBasis?: "COST_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            attributionPeriod?: string;
+            /** Format: date */
+            costDate?: string;
+            /** @enum {string} */
+            costType?: "SHIPPING" | "INSTALL" | "RENTAL" | "OTHER";
+            currency?: string;
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            id?: string;
+            loanDocument?: components["schemas"]["CostLoanDocumentRef"];
+            locked?: boolean;
+            note?: string;
+            project?: components["schemas"]["ProjectRef"];
+            tradeDocument?: components["schemas"]["CostTradeDocumentRef"];
+            /** Format: int32 */
+            version?: number;
+        };
+        ExtraCostUpdateRequest: {
+            /** @example 150000 */
+            amount: string;
+            /** @enum {string} */
+            attributionBasis?: "COST_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            /** Format: date */
+            costDate: string;
+            /** @enum {string} */
+            costType: "SHIPPING" | "INSTALL" | "RENTAL" | "OTHER";
+            currency?: string;
+            /** @example 1 */
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            loanDocumentId?: string;
+            note?: string;
+            reason?: string;
+            /** Format: uuid */
+            tradeDocumentId?: string;
+            /** Format: int32 */
+            version: number;
+        };
         FieldRepairRequest: {
             /** Format: date */
             businessDate: string;
@@ -3201,6 +3410,11 @@ export interface components {
             /** @enum {string} */
             stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
         };
+        Link: {
+            /** Format: uuid */
+            id?: string;
+            type?: string;
+        };
         LoanApprovalRequest: {
             /** Format: uuid */
             reviewerId?: string;
@@ -3284,6 +3498,40 @@ export interface components {
             reviewerId?: string;
             /** Format: int32 */
             version: number;
+        };
+        LoanFeeRequest: {
+            /** @example 300000 */
+            amount?: string;
+            /** @enum {string} */
+            attributionBasis?: "SETTLED_DATE" | "DUE_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            currency?: string;
+            /** @example 1 */
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            reason?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        LoanFeeResponse: {
+            amount?: string;
+            amountKrw?: string;
+            /** @enum {string} */
+            attributionBasis?: "SETTLED_DATE" | "DUE_DATE" | "MANUAL";
+            /** Format: date */
+            attributionDate?: string;
+            attributionPeriod?: string;
+            currency?: string;
+            exchangeRate?: string;
+            /** Format: date */
+            exchangeRateDate?: string;
+            /** Format: uuid */
+            loanDocumentId?: string;
+            locked?: boolean;
+            /** Format: int32 */
+            version?: number;
         };
         LoanIssueLine: {
             equipmentIds?: string[];
@@ -3639,6 +3887,15 @@ export interface components {
         };
         PageResponseChangeHistoryResponse: {
             items?: components["schemas"]["ChangeHistoryResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseCostChangeResponse: {
+            items?: components["schemas"]["CostChangeResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -4687,6 +4944,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        VersionReasonRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
         VersionRequest: {
             /** Format: int32 */
             version: number;
@@ -5241,6 +5503,40 @@ export interface operations {
             };
         };
     };
+    costChangeList: {
+        parameters: {
+            query?: {
+                targetType?: "LINE_PRICE" | "EXTRA_COST" | "LOAN_FEE" | "OPENING_COST";
+                targetId?: string;
+                tradeDocumentId?: string;
+                projectId?: string;
+                changedBy?: string;
+                changedFrom?: string;
+                changedTo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseCostChangeResponse"];
+                };
+            };
+        };
+    };
     currencyList: {
         parameters: {
             query?: {
@@ -5309,6 +5605,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCurrencyResponse"];
+                };
+            };
+        };
+    };
+    extraCostList: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                costType?: "SHIPPING" | "INSTALL" | "RENTAL" | "OTHER";
+                loanDocumentId?: string;
+                tradeDocumentId?: string;
+                costDateFrom?: string;
+                costDateTo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseExtraCostListResponse"];
+                };
+            };
+        };
+    };
+    extraCostCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtraCostRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseExtraCostResponse"];
+                };
+            };
+        };
+    };
+    extraCostGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseExtraCostResponse"];
+                };
+            };
+        };
+    };
+    extraCostDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    extraCostUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtraCostUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseExtraCostResponse"];
+                };
+            };
+        };
+    };
+    loanFeeGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loanDocumentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanFeeResponse"];
+                };
+            };
+        };
+    };
+    loanFeeChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loanDocumentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanFeeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanFeeResponse"];
                 };
             };
         };

@@ -79,11 +79,31 @@ export const priceKeys = {
   document: (id: string) => ["cost", "price", "document", id] as const,
   openings: ["cost", "price", "opening"] as const,
   openingList: (params: object) => ["cost", "price", "opening", params] as const,
+  /** 부대비용 목록(조건마다). 귀속월 잠김이 월 마감으로 바뀐다. */
+  extras: ["cost", "price", "extra"] as const,
+  extraList: (params: object) => ["cost", "price", "extra", params] as const,
+  /** 빌려준 대차의 대여료. 마지막 정산일·기한 기준 귀속월이 정산·기한 바꾸기로 바뀐다. */
+  loanFee: (loanId: string) => ["cost", "price", "loan-fee", loanId] as const,
+};
+
+/** S-87 금액 변경 이력. S-94처럼 조회 화면만 쓰므로 처리 뒤 무효화하지 않는다(열 때 다시 읽는다). */
+export const costChangeKeys = {
+  list: (params: object) => ["cost", "change", params] as const,
 };
 
 /** 거래 문서 품목 단가 넣기·고치기·비우기: 그 문서의 단가. */
 export function afterLinePriceChange(queryClient: QueryClient, documentId: string) {
   return queryClient.invalidateQueries({ queryKey: priceKeys.document(documentId) });
+}
+
+/** 부대비용 넣기·고치기·삭제: 부대비용 목록(프로젝트·대차 화면의 칸). */
+export function afterExtraCostChange(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: priceKeys.extras });
+}
+
+/** 대여료 넣기·고치기·비우기: 그 대차의 대여료. */
+export function afterLoanFeeChange(queryClient: QueryClient, loanId: string) {
+  return queryClient.invalidateQueries({ queryKey: priceKeys.loanFee(loanId) });
 }
 
 /** 초기 재고 단가 넣기·고치기·비우기: 초기 재고 단가 목록. */
@@ -479,12 +499,13 @@ export const loanKeys = {
 
 /**
  * 대차 문서 만들기·수정·삭제·복구·기한 바꾸기·대여 승인 요청: 대차 목록과 그 상세. 대여·상대 업체·품목이 바뀌거나 기한을 바꾸면
- * 승인·확인 요청이 생기거나 닫히므로 대기함도. 재고는 바뀌지 않는다.
+ * 승인·확인 요청이 생기거나 닫히므로 대기함도. 기한 기준 대여료는 귀속월이 바뀐다. 재고는 바뀌지 않는다.
  */
 export function afterLoanChange(queryClient: QueryClient, id?: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: loanKeys.lists }),
     id ? queryClient.invalidateQueries({ queryKey: loanKeys.detail(id) }) : undefined,
+    id ? queryClient.invalidateQueries({ queryKey: priceKeys.loanFee(id) }) : undefined,
     queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
   ]);
 }

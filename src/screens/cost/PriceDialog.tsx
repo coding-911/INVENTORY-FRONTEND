@@ -20,10 +20,32 @@ import { KRW, useCurrencies } from "./currencies";
 import { priceFieldErrors, TAX_TYPES } from "./prices";
 
 // 단가는 0 이상, 정수 15자리·소수 4자리, 환율은 0보다 크고 정수 12자리·소수 6자리 (요청 검사와 같다).
-const AMOUNT = /^\d{1,15}(\.\d{1,4})?$/;
+export const AMOUNT = /^\d{1,15}(\.\d{1,4})?$/;
 const RATE = /^\d{1,12}(\.\d{1,6})?$/;
 
-/** 대화상자 칸. 거래 문서 단가는 과세 구분, 초기 재고 단가는 평가 근거(note)를 쓴다. */
+/** 외화면 환율과 환율 기준일이 있어야 한다(#94). 단가·부대비용·대여료 폼이 같이 쓴다. */
+export function checkExchangeRate(
+  v: { currency: string; exchangeRate: string; exchangeRateDate: string },
+  ctx: z.RefinementCtx,
+) {
+  if (v.currency === KRW) return;
+  if (!RATE.test(v.exchangeRate) || Number(v.exchangeRate) <= 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["exchangeRate"],
+      message: "0보다 큰 환율을 소수 여섯째 자리까지 넣어 주세요",
+    });
+  }
+  if (!v.exchangeRateDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["exchangeRateDate"],
+      message: "환율 기준일을 넣어 주세요",
+    });
+  }
+}
+
+/** 대화상자 칸. 거래 문서 단가는 과세 구분, 초기 재고 단가는 평가 근거(note)를 쓰고, 대여료는 둘 다 없다. */
 export interface PriceValues {
   amount: string;
   currency: string;
@@ -50,22 +72,7 @@ function schemaOf(reasonRequired: boolean) {
       reason: z.string().trim(),
     })
     .superRefine((v, ctx) => {
-      if (v.currency !== KRW) {
-        if (!RATE.test(v.exchangeRate) || Number(v.exchangeRate) <= 0) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["exchangeRate"],
-            message: "0보다 큰 환율을 소수 여섯째 자리까지 넣어 주세요",
-          });
-        }
-        if (!v.exchangeRateDate) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["exchangeRateDate"],
-            message: "환율 기준일을 넣어 주세요",
-          });
-        }
-      }
+      checkExchangeRate(v, ctx);
       if (v.attributionBasis === "MANUAL" && !v.attributionDate) {
         ctx.addIssue({
           code: "custom",
@@ -80,7 +87,7 @@ function schemaOf(reasonRequired: boolean) {
 }
 
 /**
- * 단가 넣기·고치기·비우기 대화상자 (S-34 품목 단가, S-84-cost 초기 단가). 원래 통화 단가와 통화, 외화면 환율과
+ * 단가 넣기·고치기·비우기 대화상자 (S-34 품목 단가, S-84-cost 초기 단가, S-72 대여료). 원래 통화 단가와 통화, 외화면 환율과
  * 환율 기준일(#94), 귀속 기준(#103)을 넣는다. 보낸 값이 그 단가의 전체라(빠진 칸은 비운다) 지금 값으로 채워 연다.
  * 넣은 단가를 바꾸거나 비울 때 사유가 필요하면 `reasonRequired`. 저장(`onSave(values, false)`)·비우기
  * (`onSave(values, true)`, 사유만 쓴다)는 부른 화면이 요청을 만든다.
@@ -106,7 +113,7 @@ export function PriceDialog({
   hasPrice: boolean;
   reasonRequired: boolean;
   bases: { value: string; label: string }[];
-  extra: "taxType" | "note";
+  extra?: "taxType" | "note";
   onSave: (values: PriceValues, clear: boolean) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -219,7 +226,7 @@ export function PriceDialog({
                 </TextField>
               )}
             />
-          ) : (
+          ) : extra === "note" ? (
             <TextField
               label="평가 근거"
               multiline
@@ -228,7 +235,7 @@ export function PriceDialog({
               error={!!errors.note}
               helperText={errors.note?.message}
             />
-          )}
+          ) : null}
           <Stack direction="row" spacing={2}>
             <Controller
               control={form.control}
@@ -267,7 +274,8 @@ export function PriceDialog({
               {...form.register("reason")}
               error={!!errors.reason}
               helperText={
-                errors.reason?.message ?? "넣은 단가를 바꾸거나 비우는 사유. 이력에 남습니다"
+                errors.reason?.message ??
+                `넣은 ${amountLabel}를 바꾸거나 비우는 사유. 이력에 남습니다`
               }
             />
           )}

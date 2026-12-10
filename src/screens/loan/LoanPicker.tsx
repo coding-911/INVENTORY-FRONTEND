@@ -18,6 +18,7 @@ import {
   useLoanList,
   type Loan,
   type LoanDirection,
+  type LoanStatus,
   type SettlementMethod,
 } from "./loans";
 
@@ -30,7 +31,7 @@ const loanLabel = (loan: LoanChoice) =>
   `${loanTitle(loan)}${loan.partner?.partnerName ? ` · ${loan.partner.partnerName}` : ""} · ${settlementLabel(loan.settlementMethod)}`;
 
 /**
- * 대차 문서 고르기 (공통 부품 "고르기"). 진행 중인 문서를 대차 번호로 찾고 최근 것부터 20개 보여 준다. direction·productId로
+ * 대차 문서 고르기 (공통 부품 "고르기"). 진행 중인(statuses) 문서를 대차 번호로 찾고 최근 것부터 20개 보여 준다. direction·productId로
  * 좁히고, methods에 없는 정산 방식의 문서는 보이되 고를 수 없다(왜 안 되는지 보이게).
  */
 export function LoanPicker({
@@ -38,6 +39,7 @@ export function LoanPicker({
   direction,
   productId,
   methods,
+  statuses = ["OPEN"],
   value,
   onChange,
   disabled,
@@ -46,6 +48,7 @@ export function LoanPicker({
 }: {
   label?: string;
   direction: LoanDirection;
+  statuses?: LoanStatus[];
   productId?: string;
   methods?: SettlementMethod[];
   value: LoanChoice | null;
@@ -65,7 +68,7 @@ export function LoanPicker({
   const list = useLoanList({
     direction,
     productId,
-    status: ["OPEN"],
+    status: statuses,
     loanNo: keyword || undefined,
     page: 1,
     size: 20,
@@ -89,7 +92,11 @@ export function LoanPicker({
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}
       disabled={disabled}
-      noOptionsText="진행 중인 대차 문서가 없습니다"
+      noOptionsText={
+        statuses.length === 1 && statuses[0] === "OPEN"
+          ? "진행 중인 대차 문서가 없습니다"
+          : "고를 대차 문서가 없습니다"
+      }
       loadingText="찾는 중…"
       sx={{ minWidth: 320 }}
       renderInput={(params) => (

@@ -28,6 +28,7 @@ import { Can, useCan } from "../../auth/can";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
 import { LOANS_PATH } from "../loan/loans";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
+import { ExtraCostSection } from "../cost/ExtraCostSection";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
@@ -58,7 +59,7 @@ type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
 /**
  * S-31 프로젝트 상세. 누구나 보고, DOCUMENT_MANAGE는 이름·고객사·메모·상태를 고치고 지운다. 스탁이 아니면
- * 활성 배정을 보여 준다. 납품 진행과 금액·마진은 그 묶음에서 더한다.
+ * 활성 배정을 보여 준다. COST_VIEW는 부대비용(S-36)을 본다. 금액·마진은 그 묶음에서 더한다.
  */
 export function ProjectDetailScreen() {
   const { id = "" } = useParams();
@@ -125,6 +126,10 @@ function ProjectDetail({ project }: { project: Project }) {
           <ProjectAllocations project={project} />
         </>
       )}
+      <Can need="COST_VIEW">
+        <Divider sx={{ my: 4 }} />
+        <ExtraCostSection project={project} />
+      </Can>
       <DeleteDialog project={project} open={deleting} onClose={() => setDeleting(false)} />
     </Box>
   );

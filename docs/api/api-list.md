@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 170개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (49개)
@@ -170,7 +170,7 @@ API 170개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | project | 한쪽에만 있는 품목 반대쪽으로 복사 | POST | `/api/v1/project/{id}/purchase-sales-comparison/copy-line` | `DOCUMENT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581619cebdb97dc41a997) |
 | project | 거래 문서 복구 | POST | `/api/v1/project/trade-document/{id}/restore` | `DOCUMENT_MANAGE` |  |  | INV-31, INV-54 | [열기](https://app.notion.com/p/421b82ca31e5814fadabcce614fe47a0) |
 
-## 4단계 (17개)
+## 4단계 (18개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -180,6 +180,7 @@ API 170개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | cost | 부대비용 상세 | GET | `/api/v1/cost/extra-cost/{id}` | `COST_VIEW` | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) |
 | cost | 부대비용 고치기 | PATCH | `/api/v1/cost/extra-cost/{id}` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | ✓ |  | INV-82, INV-83 | [열기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) |
 | cost | 부대비용 삭제 | DELETE | `/api/v1/cost/extra-cost/{id}` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) |
+| cost | 대여료 | GET | `/api/v1/cost/loan-fee/{loanDocumentId}` | `COST_VIEW` | ✓ |  | INV-68, INV-83 | [열기](https://app.notion.com/p/432b82ca31e5818a9f6cd6d66f034675) |
 | cost | 대여료 넣기·고치기·비우기 (빌려준 경우) | PATCH | `/api/v1/cost/loan-fee/{loanDocumentId}` | `STOCK_OPERATE` 그리고 `COST_EDIT` | ✓ |  | INV-68, INV-83 | [열기](https://app.notion.com/p/421b82ca31e58116b02be148a6c1decc) |
 | cost | 초기 재고 단가 목록 | GET | `/api/v1/cost/opening-cost` | `COST_VIEW` | ✓ |  | INV-74, INV-83 | [열기](https://app.notion.com/p/432b82ca31e581a29086d29816e818a3) |
 | cost | 초기 재고 단가 넣기·고치기·비우기 | PATCH | `/api/v1/cost/opening-cost` | `STOCK_ADJUST` 그리고 `COST_EDIT` | ✓ |  | INV-83 | [열기](https://app.notion.com/p/421b82ca31e581dab6fdc95927b5a3f7) |

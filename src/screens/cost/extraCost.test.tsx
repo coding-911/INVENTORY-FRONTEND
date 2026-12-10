@@ -1,0 +1,483 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+
+const PJ = "0195f0b2-0000-7000-8000-0000000000a1";
+const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
+const LOAN = "0195f0b2-0000-7000-8000-0000000000d2";
+const C1 = "0195f0b2-0000-7000-8000-0000000000b1";
+const C2 = "0195f0b2-0000-7000-8000-0000000000b2";
+const PARTNER = { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" };
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김비용",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "R", name: "역할" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+
+const PROJECT = {
+  id: PJ,
+  projectCode: "P-1",
+  projectName: "센터",
+  status: "ACTIVE",
+  isStock: false,
+  documents: [
+    {
+      id: DOC,
+      tradeType: "PURCHASE",
+      partner: PARTNER,
+      documentNo: "PO-1",
+      documentDate: "2026-12-01",
+      status: "CONFIRMED",
+    },
+  ],
+  createdAt: "2026-12-01T01:00:00Z",
+  updatedAt: "2026-12-01T01:00:00Z",
+  version: 1,
+};
+
+const SHIPPING = {
+  id: C1,
+  project: { id: PJ, projectCode: "P-1", projectName: "센터" },
+  costType: "SHIPPING",
+  amount: "300000.0000",
+  currency: "KRW",
+  exchangeRate: "1.000000",
+  amountKrw: "300000",
+  costDate: "2026-12-05",
+  tradeDocument: { id: DOC, documentNo: "PO-1", tradeType: "PURCHASE" },
+  note: "화물",
+  attributionBasis: "COST_DATE",
+  attributionPeriod: "2026-12",
+  locked: false,
+  version: 3,
+};
+
+const RENTAL = {
+  id: C2,
+  project: { id: PJ, projectCode: "P-1", projectName: "센터" },
+  costType: "RENTAL",
+  amount: "100.0000",
+  currency: "USD",
+  exchangeRate: "1400.000000",
+  exchangeRateDate: "2026-11-30",
+  amountKrw: "140000",
+  costDate: "2026-11-30",
+  loanDocument: { id: LOAN, loanNo: "LN-1", direction: "IN" },
+  attributionBasis: "COST_DATE",
+  attributionPeriod: "2026-11",
+  locked: true,
+  version: 0,
+};
+
+function loan(extra: Record<string, unknown> = {}) {
+  return {
+    id: LOAN,
+    loanNo: "LN-1",
+    direction: "OUT",
+    partner: PARTNER,
+    settlementMethod: "RETURN_ORIGINAL",
+    dueDate: "2026-12-20",
+    status: "OPEN",
+    preCutover: false,
+    approval: { status: "APPROVED" },
+    lines: [],
+    changes: [],
+    settlements: [],
+    createdAt: "2026-12-01T01:00:00Z",
+    updatedAt: "2026-12-01T01:00:00Z",
+    version: 1,
+    ...extra,
+  };
+}
+
+const FEE = {
+  loanDocumentId: LOAN,
+  amount: "500000.0000",
+  currency: "KRW",
+  exchangeRate: "1.000000",
+  amountKrw: "500000",
+  attributionBasis: "SETTLED_DATE",
+  locked: false,
+  version: 4,
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+
+let me: Record<string, unknown> = ME;
+let costs: Record<string, unknown>[] = [SHIPPING, RENTAL];
+let fee: Record<string, unknown> = FEE;
+let currentLoan: Record<string, unknown> = loan();
+let urls: URL[] = [];
+let sent: { method: string; url: string; body: unknown }[] = [];
+
+async function record(request: Request) {
+  sent.push({ method: request.method, url: request.url, body: await request.json() });
+}
+
+const CHANGES = [
+  {
+    id: "c1",
+    targetType: "EXTRA_COST",
+    targetId: C1,
+    targetLabel: "P-1 · 운송 · 2026-12-05",
+    link: { type: "PROJECT", id: PJ },
+    field: "amount",
+    oldValue: "250000",
+    newValue: "300000",
+    reason: "견적 정정",
+    changedBy: { name: "김비용" },
+    changedAt: "2026-12-09T01:00:00Z",
+  },
+  {
+    id: "c2",
+    targetType: "LOAN_FEE",
+    targetId: LOAN,
+    targetLabel: "LN-1",
+    link: { type: "LOAN", id: LOAN },
+    field: "attributionBasis",
+    newValue: "DUE_DATE",
+    changedAt: "2026-12-09T00:00:00Z",
+  },
+  {
+    id: "c3",
+    targetType: "OPENING_COST",
+    targetId: "e1",
+    targetLabel: "ST-1 · 0123 UPS",
+    link: { type: "STOCK_TRANSACTION", id: "t1" },
+    field: "note",
+    oldValue: "견적",
+    changedAt: "2026-12-08T00:00:00Z",
+  },
+];
+
+const server = setupServer(
+  ...layoutHandlers,
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/project/:id", () => ok(PROJECT)),
+  http.get("*/api/v1/allocation", () => ok({ items: [], page: 1, size: 50, totalCount: 0 })),
+  http.get("*/api/v1/loan", () =>
+    ok({ items: [loan({ direction: "IN", loanNo: "LN-9" })], page: 1, size: 20, totalCount: 1 }),
+  ),
+  http.get("*/api/v1/loan/:id", () => ok(currentLoan)),
+  http.get("*/api/v1/cost/currency", () =>
+    ok([
+      { code: "KRW", name: "원화", minorUnit: 0, isActive: true },
+      { code: "USD", name: "미국 달러", minorUnit: 2, isActive: true },
+    ]),
+  ),
+  http.get("*/api/v1/cost/extra-cost", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ items: costs, page: 1, size: 20, totalCount: costs.length, totalKrw: "440000" });
+  }),
+  http.post("*/api/v1/cost/extra-cost", async ({ request }) => {
+    await record(request);
+    return ok(SHIPPING, 201);
+  }),
+  http.patch("*/api/v1/cost/extra-cost/:id", async ({ request }) => {
+    await record(request);
+    return ok(SHIPPING);
+  }),
+  http.delete("*/api/v1/cost/extra-cost/:id", async ({ request }) => {
+    await record(request);
+    return ok(null);
+  }),
+  http.get("*/api/v1/cost/loan-fee/:id", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok(fee);
+  }),
+  http.patch("*/api/v1/cost/loan-fee/:id", async ({ request }) => {
+    await record(request);
+    return ok(fee);
+  }),
+  http.get("*/api/v1/cost/change", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ items: CHANGES, page: 1, size: 50, totalCount: CHANGES.length });
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  costs = [SHIPPING, RENTAL];
+  fee = FEE;
+  currentLoan = loan();
+  urls = [];
+  sent = [];
+});
+afterAll(() => server.close());
+
+function open(path: string, ...permissions: string[]) {
+  me = { ...ME, permissions };
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const called = (path: string) => urls.filter((u) => u.pathname.includes(path));
+const EDITOR = ["DOCUMENT_MANAGE", "COST_VIEW", "COST_EDIT"];
+
+describe("S-36 부대비용 (S-31 안)", () => {
+  it("COST_VIEW가 없으면 칸이 없고 부대비용을 부르지 않는다", async () => {
+    open(`/projects/${PJ}`, "DOCUMENT_MANAGE");
+    expect(await screen.findByRole("table", { name: "거래 문서" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "부대비용" })).not.toBeInTheDocument();
+    expect(called("extra-cost")).toHaveLength(0);
+  });
+
+  it("COST_VIEW만 있으면 금액·합계·연결 문서·귀속월을 보고 바꿀 수 없다", async () => {
+    open(`/projects/${PJ}`, "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "부대비용" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("운송");
+    expect(rows[1]).toHaveTextContent("300,000");
+    expect(within(rows[1]!).getByRole("link", { name: "PO-1" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC}`,
+    );
+    expect(rows[2]).toHaveTextContent("1,400 (2026-11-30)");
+    expect(rows[2]).toHaveTextContent("2026-11 (마감)");
+    expect(within(rows[2]!).getByRole("link", { name: "차입 LN-1" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}`,
+    );
+    expect(screen.getByText("합계 440,000원 · 2건")).toBeInTheDocument();
+    expect(called("extra-cost")[0]!.searchParams.get("projectId")).toBe(PJ);
+    expect(screen.queryByRole("button", { name: /부대비용 (넣기|고치기|삭제)/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "센터 금액 변경 이력" })).toHaveAttribute(
+      "href",
+      `/admin/cost-changes?projectId=${PJ}`,
+    );
+  });
+
+  it("대여료(차입)는 빌려 온 대차 문서를 골라야 넣고, 고른 값을 보낸다", async () => {
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "센터 부대비용 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "부대비용 넣기" });
+    await user.click(within(dialog).getByLabelText("종류"));
+    await user.click(await screen.findByRole("option", { name: "대여료(차입)" }));
+    await user.type(within(dialog).getByLabelText("비용 발생일"), "2026-12-08");
+    await user.type(within(dialog).getByLabelText("금액"), "200000");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText("대여료는 빌려 온 대차 문서를 골라 주세요"),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole("combobox", { name: "빌려 온 대차 문서" }));
+    await user.click(await screen.findByRole("option", { name: /차입 LN-9/ }));
+    await user.click(within(dialog).getByLabelText("연결 거래 문서"));
+    await user.click(await screen.findByRole("option", { name: /PO-1/ }));
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.method).toBe("POST");
+    expect(sent[0]!.body).toEqual({
+      projectId: PJ,
+      costType: "RENTAL",
+      costDate: "2026-12-08",
+      amount: "200000",
+      currency: "KRW",
+      tradeDocumentId: DOC,
+      loanDocumentId: LOAN,
+      attributionBasis: "COST_DATE",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("고치기는 사유와 version을 보내고, 귀속월이 마감된 비용은 고치거나 지울 수 없다", async () => {
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    expect(
+      await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /2026-11-30 .* 고치기/ })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }));
+    const dialog = await screen.findByRole("dialog", { name: "부대비용 고치기" });
+    expect(within(dialog).getByLabelText("금액")).toHaveValue("300000");
+    const amount = within(dialog).getByLabelText("금액");
+    await user.clear(amount);
+    await user.type(amount, "320000");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByText("사유를 넣어 주세요")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("사유"), "견적 정정");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.method).toBe("PATCH");
+    expect(sent[0]!.url).toContain(`/extra-cost/${C1}`);
+    expect(sent[0]!.body).toEqual({
+      costType: "SHIPPING",
+      costDate: "2026-12-05",
+      amount: "320000",
+      currency: "KRW",
+      tradeDocumentId: DOC,
+      note: "화물",
+      attributionBasis: "COST_DATE",
+      version: 3,
+      reason: "견적 정정",
+    });
+  });
+
+  it("지우려면 사유를 넣는다", async () => {
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "부대비용 삭제" });
+    await user.type(within(dialog).getByLabelText(/사유/), "중복 입력");
+    await user.click(within(dialog).getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      method: "DELETE",
+      body: { version: 3, reason: "중복 입력" },
+    });
+  });
+});
+
+describe("S-72 대여료", () => {
+  it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE");
+    expect(await screen.findByRole("table", { name: "품목" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "대여료" })).not.toBeInTheDocument();
+    expect(called("loan-fee")).toHaveLength(0);
+  });
+
+  it("빌려준 대차는 대여료를 보고, 고치려면 사유와 version을 보낸다", async () => {
+    const user = userEvent.setup();
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    const region = await screen.findByRole("region", { name: "대여료" });
+    expect(await within(region).findByText("500,000 KRW")).toBeInTheDocument();
+    expect(within(region).getByText("정산 전")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "대여료 변경 이력" })).toHaveAttribute(
+      "href",
+      `/admin/cost-changes?targetId=${LOAN}`,
+    );
+
+    await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 고치기" }));
+    const dialog = await screen.findByRole("dialog", { name: "대여료 고치기" });
+    await user.click(within(dialog).getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "기한" }));
+    await user.type(within(dialog).getByLabelText("사유"), "계약 변경");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      amount: "500000",
+      currency: "KRW",
+      attributionBasis: "DUE_DATE",
+      version: 4,
+      reason: "계약 변경",
+    });
+  });
+
+  it("넣은 대여료가 없으면 사유 없이 넣는다", async () => {
+    fee = { loanDocumentId: LOAN, locked: false };
+    const user = userEvent.setup();
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    expect(await screen.findByText("넣은 대여료가 없습니다.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "대여료 넣기" });
+    expect(within(dialog).queryByLabelText("사유")).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("대여료"), "450000");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      amount: "450000",
+      currency: "KRW",
+      attributionBasis: "SETTLED_DATE",
+    });
+  });
+
+  it("취소된 대여는 대여료를 보기만 한다", async () => {
+    currentLoan = loan({ status: "CANCELLED" });
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    expect(await screen.findByText("500,000 KRW")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /대여료 (넣기|고치기)/ })).toBeNull();
+  });
+
+  it("빌려 온 대차는 연결한 비용과 합계를 본다", async () => {
+    currentLoan = loan({ direction: "IN" });
+    costs = [RENTAL];
+    open(`/stock/loans/${LOAN}`, "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "대여료 비용" });
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("100 USD");
+    expect(within(table).getByRole("link", { name: "P-1 센터" })).toHaveAttribute(
+      "href",
+      `/projects/${PJ}`,
+    );
+    expect(called("extra-cost")[0]!.searchParams.get("loanDocumentId")).toBe(LOAN);
+    expect(called("loan-fee")).toHaveLength(0);
+  });
+});
+
+describe("S-87 금액 변경 이력", () => {
+  it("COST_VIEW가 없으면 화면을 보여 주지 않는다", async () => {
+    open("/admin/cost-changes", "AUDIT_VIEW");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+    expect(called("cost/change")).toHaveLength(0);
+  });
+
+  it("대상·항목·전·후를 읽을 수 있게 보이고 대상 화면으로 링크한다", async () => {
+    open("/admin/cost-changes", "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "금액 변경 이력" });
+    await within(table).findByText("견적 정정");
+    const rows = within(table).getAllByRole("row").slice(1);
+    const cells = (i: number) =>
+      within(rows[i]!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent);
+    expect(cells(0).slice(1)).toEqual([
+      "부대비용 · P-1 · 운송 · 2026-12-05",
+      "금액",
+      "250,000",
+      "300,000",
+      "견적 정정",
+      "김비용",
+    ]);
+    expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", `/projects/${PJ}`);
+    expect(cells(1).slice(1, 5)).toEqual(["대여료 · LN-1", "귀속 기준", "—", "기한"]);
+    expect(within(rows[1]!).getByRole("link")).toHaveAttribute("href", `/stock/loans/${LOAN}`);
+    expect(cells(2).slice(2, 5)).toEqual(["평가 근거", "견적", "—"]);
+    expect(within(rows[2]!).getByRole("link")).toHaveAttribute("href", "/stock/transactions/t1");
+  });
+
+  it("대상 종류·바꾼 날을 조회 조건으로 넘기고, 프로젝트만 보다가 넓힌다", async () => {
+    const user = userEvent.setup();
+    open(`/admin/cost-changes?projectId=${PJ}`, "COST_VIEW");
+    expect(
+      await screen.findByText("이 프로젝트의 단가·부대비용·대여료의 변경 이력만 봅니다."),
+    ).toBeInTheDocument();
+    expect(called("cost/change").at(-1)!.searchParams.get("projectId")).toBe(PJ);
+
+    await user.click(screen.getByLabelText("대상"));
+    await user.click(await screen.findByRole("option", { name: "부대비용" }));
+    await waitFor(() =>
+      expect(called("cost/change").at(-1)!.searchParams.get("targetType")).toBe("EXTRA_COST"),
+    );
+    await user.type(screen.getByLabelText("바꾼 날부터"), "2026-12-01");
+    await waitFor(() =>
+      expect(called("cost/change").at(-1)!.searchParams.get("changedFrom")).toBe("2026-12-01"),
+    );
+
+    await user.click(screen.getByRole("button", { name: "모든 이력 보기" }));
+    await waitFor(() =>
+      expect(called("cost/change").at(-1)!.searchParams.get("projectId")).toBeNull(),
+    );
+    expect(called("cost/change").at(-1)!.searchParams.get("targetType")).toBe("EXTRA_COST");
+  });
+});

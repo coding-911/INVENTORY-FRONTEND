@@ -14,6 +14,7 @@ import { Link, useParams } from "react-router";
 import { OPENING_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { Can } from "../../auth/can";
+import { LoanFeeSection, LoanRentalCostSection } from "../cost/LoanFeeSection";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
@@ -64,8 +65,8 @@ import {
  * (S-72-temp-install), 승인된 대여는 내보내기(S-72-issue)를 연다. 기준일 전 대차는 STOCK_ADJUST가 이 품목에 연결해 초기 재고를
  * 넣는다(S-84, INV-60). 받거나 내보낸 것이 남아 있으면 정산(S-72-settle)을 열고, 정산 전이면 STOCK_OPERATE 그리고
  * RECORD_CORRECT가 정산 방식 바꾸기(S-72-method)를 연다. 정산 기록을 보여 주며 재고 없이 한 정산은
- * 여기서 취소한다(재고가 움직인 정산은 처리 이력에서). 이 대차의 처리는 처리 이력(S-48)을 출처 문서 조건으로 연다. 삭제된
- * 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
+ * 여기서 취소한다(재고가 움직인 정산은 처리 이력에서). 이 대차의 처리는 처리 이력(S-48)을 출처 문서 조건으로 연다. COST_VIEW는
+ * 대여면 대여료를, 차입이면 연결한 대여료 비용을 본다. 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과 같은 동작).
  */
 export function LoanDetailScreen() {
   const { id = "" } = useParams();
@@ -291,6 +292,16 @@ function LoanDetail({ loan }: { loan: Loan }) {
       )}
 
       <Settlements loan={loan} />
+
+      {!deleted && (
+        <Can need="COST_VIEW">
+          {borrowed ? (
+            <LoanRentalCostSection loan={loan} />
+          ) : (
+            <LoanFeeSection loan={loan} title={title} />
+          )}
+        </Can>
+      )}
 
       <Changes changes={loan.changes ?? []} />
     </Box>
