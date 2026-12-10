@@ -73,7 +73,7 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
   const title = `차입 ${loan.loanNo as string}`;
   const settle = async (quantity: string, location?: string, document?: string) => {
     await page.goto(`/stock/loans/${loan.id}`);
-    await page.getByRole("link", { name: `${title} 정산` }).click();
+    await page.getByRole("link", { name: `${title} 정산`, exact: true }).click();
     const form = page.getByRole("form", { name: "대차 정산" });
     if (document) await pick(page, form, "매입 문서", document);
     const row = form.getByRole("group", { name: "1번 품목" });

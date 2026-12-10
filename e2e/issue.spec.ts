@@ -122,7 +122,7 @@ test("S-60 매출 문서에서 창고 출고", async ({ page }) => {
 
   // 케이블 잔량 3이 남아 다시 출고할 수 있고, UPS는 납품 상태가 된다.
   await page.goto(`/trade-documents/${sales.id}`);
-  const lines = page.getByRole("table", { name: "품목" });
+  const lines = page.getByRole("table", { name: "품목", exact: true });
   await expect(lines.getByRole("row").nth(1)).toContainText("3");
   await expect(page.getByRole("link", { name: `매출 ${salesNo} 출고` })).toBeVisible();
   await page.goto(`/equipment?serialNo=${serial}`);

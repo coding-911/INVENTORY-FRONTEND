@@ -62,9 +62,9 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   await edit.getByRole("group", { name: "1번 품목" }).getByLabel("수량").fill("7");
   await edit.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("table", { name: "품목" }).getByRole("row").nth(1)).toContainText(
-    "7",
-  );
+  await expect(
+    page.getByRole("table", { name: "품목", exact: true }).getByRole("row").nth(1),
+  ).toContainText("7");
 
   await page.getByRole("button", { name: `${title} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
