@@ -42,7 +42,9 @@ const COLUMNS = [
 export function StockValuationScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toValuationQuery(search);
-  const valuation = useStockValuation(query);
+  // 날짜 칸에 직접 치면 max를 넘을 수 있다. 미래 기준일은 부르지 않고 칸에 알린다.
+  const future = !!query.asOfDate && query.asOfDate > today();
+  const valuation = useStockValuation(query, !future);
   const categories = useCategories();
   const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
@@ -51,7 +53,7 @@ export function StockValuationScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  const data = valuation.data;
+  const data = future ? undefined : valuation.data;
   const items = data?.items ?? [];
   const unknown = data?.unknownQuantity ?? 0;
   return (
@@ -78,6 +80,8 @@ export function StockValuationScreen() {
               asOfDate: e.target.value && e.target.value !== today() ? e.target.value : undefined,
             })
           }
+          error={future}
+          helperText={future ? "기준일은 오늘까지 고릅니다" : undefined}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }}
         />
         <TextField
@@ -174,7 +178,10 @@ export function StockValuationScreen() {
             <TableCell align="right">
               {item.movingAverageKrw ? formatAmount(item.movingAverageKrw) : "—"}
             </TableCell>
-            <TableCell align="right">{formatAmount(item.amountKrw)}</TableCell>
+            {/* 단가를 아는 재고가 없으면 평가액도 없다(0원으로 보이지 않게). */}
+            <TableCell align="right">
+              {item.movingAverageKrw ? formatAmount(item.amountKrw) : "—"}
+            </TableCell>
             <TableCell align="right">{item.unknownQuantity || ""}</TableCell>
           </TableRow>
         ))}
