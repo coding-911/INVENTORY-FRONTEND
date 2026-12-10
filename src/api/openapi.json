@@ -10424,6 +10424,10 @@
               "minLength" : 0
             }
           },
+          "settledProductId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "stockCondition" : {
             "type" : "string",
             "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
@@ -10458,6 +10462,10 @@
             "maxLength" : 1000,
             "minLength" : 0
           },
+          "reviewerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "tradeDocumentId" : {
             "type" : "string",
             "format" : "uuid"
@@ -10468,6 +10476,10 @@
       "LoanSettleResponse" : {
         "type" : "object",
         "properties" : {
+          "reviewRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "settlementIds" : {
             "type" : "array",
             "items" : {

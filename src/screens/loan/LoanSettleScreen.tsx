@@ -22,7 +22,7 @@ import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../commo
 import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
 import type { Equipment, EquipmentStatus } from "../equipment/equipment";
 import { STOCK_CONDITIONS, type StockCondition } from "../inventory/inventory";
-import { productLabel } from "../product/ProductPicker";
+import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import {
   TRADE_DOCUMENT_NEW_PATH,
   TRADE_DOCUMENTS_PATH,
@@ -30,12 +30,15 @@ import {
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
+import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location, LocationType } from "../warehouse/warehouses";
 import { Actions, LoanMoveFrame, lineFieldLabel, POSITIVE, serialsOf } from "./LoanMoveScreens";
 import {
+  hasPendingSettlement,
   LOANS_PATH,
   movedLabel,
+  pendingQuantity,
   SETTLEMENT_KIND_LABELS,
   settlableQuantity,
   settlementKind,
@@ -58,6 +61,8 @@ interface KindConfig {
   fromOptional: boolean;
   equipmentHint: string;
   intro: string;
+  /** ① 현물: 다른 제품(동급 모델)으로 정산할 수 있다(승인 뒤 반영). 상환은 보내는 제품, 현물 회수는 받는 제품. */
+  equivalent?: string;
 }
 
 const KINDS: Record<SettlementKind, KindConfig> = {
@@ -68,6 +73,7 @@ const KINDS: Record<SettlementKind, KindConfig> = {
     receive: false,
     fromOptional: false,
     equipmentHint: "갚을 자사 장비",
+    equivalent: "보내는 제품",
     intro:
       "자사 창고의 자사 정상 재고로 갚습니다. 이 대차에 상환 배정해 둔 것이 있으면 그것부터 씁니다. 나간 장비는 그 업체 것이 됩니다.",
   },
@@ -99,6 +105,7 @@ const KINDS: Record<SettlementKind, KindConfig> = {
     fromOptional: false,
     equipmentHint: "이 대차로 내보낸 장비만 됩니다",
     intro: "빌려준 것은 그 업체 것이 되고, 같은 모델을 새로 받아 자사 창고에 검수 대기로 넣습니다.",
+    equivalent: "받는 제품",
   },
   CONVERT_LENT: {
     fromTypes: ["LOAN_OUT"],
@@ -127,8 +134,9 @@ const converting = (kind: SettlementKind) => kind === "CONVERT_BORROWED" || kind
 
 /**
  * S-72-settle 대차 정산 (원장 규칙 13.8). 받거나 내보낸 것 중 정산하지 않은 수량까지, 문서의 방향·정산 방식대로 품목마다
- * 정산한다. ② 전환은 그 업체의 확정 매입(차입)·매출(대여) 문서 하나로 한다(이미 전환한 문서가 있으면 그 문서). 같은 모델만
- * 정산한다(동급 모델 승인은 ⑱-3b). 끝나면 대차 상세로 돌아가 정산 기록을 본다.
+ * 정산한다. ② 전환은 그 업체의 확정 매입(차입)·매출(대여) 문서 하나로 한다(이미 전환한 문서가 있으면 그 문서). ① 현물에서
+ * 다른 제품(동급 모델)을 고르면 요청 전체가 승인 대기가 되고 승인한 날 재고에 반영된다(#40, 문서마다 대기 하나). 끝나면
+ * 대차 상세로 돌아가 정산 기록을 본다.
  */
 export function LoanSettleScreen() {
   return (
@@ -148,8 +156,9 @@ export function LoanSettleScreen() {
 /** 정산할 수 없는 문서의 안내. 서버도 같은 것을 막는다(LOAN_STATE_INVALID, LOAN_EXCEEDS_REMAINING). */
 function blocked(loan: Loan): string | undefined {
   if (loan.deletedAt || loan.status !== "OPEN") return "진행 중인 문서만 정산합니다.";
-  if (!(loan.lines ?? []).some((l) => settlableQuantity(l) > 0)) {
-    return `${loan.direction === "OUT" ? "내보낸" : "받은"} 것 중 정산하지 않은 수량이 없습니다.`;
+  if (!(loan.lines ?? []).some((l) => settlableQuantity(loan, l) > 0)) {
+    const pending = hasPendingSettlement(loan) ? " 승인 대기 중인 동급 모델 정산이 있습니다." : "";
+    return `${loan.direction === "OUT" ? "내보낸" : "받은"} 것 중 정산하지 않은 수량이 없습니다.${pending}`;
   }
   return undefined;
 }
@@ -161,6 +170,8 @@ interface SettleValue {
   equipment: Equipment[];
   serials: string;
   tradeLineId: string;
+  /** 동급 모델(대차 품목과 다른 제품). 비우면 같은 모델. */
+  product: ProductChoice | null;
 }
 
 const EMPTY: SettleValue = {
@@ -170,6 +181,7 @@ const EMPTY: SettleValue = {
   equipment: [],
   serials: "",
   tradeLineId: "",
+  product: null,
 };
 
 type DocumentChoice = Pick<TradeDocument, "id" | "documentNo" | "documentDate">;
@@ -188,7 +200,11 @@ function SettleForm({
   const kind = settlementKind(loan);
   const config = KINDS[kind];
   const convert = converting(kind);
-  const lines = (loan.lines ?? []).filter((l) => settlableQuantity(l) > 0);
+  const lines = (loan.lines ?? []).filter((l) => settlableQuantity(loan, l) > 0);
+  const settlable = (line: LoanLine) => settlableQuantity(loan, line);
+  /** 대기 중인 동급 모델 정산이 있으면 그것이 끝날 때까지 같은 모델만(서버 LOAN_STATE_INVALID). */
+  const canEquivalent = !!config.equivalent && !hasPendingSettlement(loan);
+  const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [businessDate, setBusinessDate] = useState(today());
   const [to, setTo] = useState<Location | null>(null);
   const linked = loan.convertedTradeDocument;
@@ -202,7 +218,21 @@ function SettleForm({
   const valueOf = (line: LoanLine) => values[line.id!] ?? EMPTY;
   const update = (line: LoanLine, change: Partial<SettleValue>) =>
     setValues((prev) => ({ ...prev, [line.id!]: { ...valueOf(line), ...change } }));
-  const serial = (line: LoanLine) => serialManaged(line.product?.id);
+  /** 동급 모델로 고른 제품. 같은 제품을 고르면 같은 모델. */
+  const equivalentOf = (line: LoanLine): ProductChoice | undefined => {
+    const p = valueOf(line).product;
+    return p && p.id !== line.product?.id ? p : undefined;
+  };
+  /** 나가는 것이 시리얼 제품인지. 상환은 보내는 제품(동급이면 그 제품) 기준이다. */
+  const serial = (line: LoanLine) => {
+    const p = kind === "REPAY" ? equivalentOf(line) : undefined;
+    return p ? !!p.serialManaged : serialManaged(line.product?.id);
+  };
+  /** 현물 회수에서 받는 것이 시리얼 제품인지(동급이면 그 제품). */
+  const receivedSerial = (line: LoanLine) => {
+    const p = equivalentOf(line);
+    return p ? !!p.serialManaged : serialManaged(line.product?.id);
+  };
   const site = (v: SettleValue) => v.from?.locationType === "CUSTOMER_SITE";
   /** 시리얼 제품은 장비로 고른다. 차입 전환에서 위치를 비우면(재고에 없음) 수량으로. */
   const usesEquipment = (line: LoanLine) =>
@@ -223,17 +253,18 @@ function SettleForm({
   const chosen = lines.filter((l) =>
     usesEquipment(l) ? valueOf(l).equipment.length > 0 : valueOf(l).quantity.trim() !== "",
   );
+  const equivalent = chosen.some((l) => !!equivalentOf(l));
 
   const lineError = (line: LoanLine): string | undefined => {
     if (!chosen.includes(line)) return undefined;
     const v = valueOf(line);
     if (!config.fromOptional && !v.from) return `${config.fromLabel}를 골라 주세요`;
     if (!usesEquipment(line) && !POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
-    if (quantityOf(line) > settlableQuantity(line)) {
-      return `정산할 수 있는 수량(${settlableQuantity(line)})보다 많습니다`;
+    if (quantityOf(line) > settlable(line)) {
+      return `정산할 수 있는 수량(${settlable(line)})보다 많습니다`;
     }
     if (convert && documentId && !tradeLineOf(line)) return "거래 품목을 골라 주세요";
-    if (kind === "SETTLE_LENT" && serial(line)) {
+    if (kind === "SETTLE_LENT" && receivedSerial(line)) {
       const serials = serialsOf(v.serials);
       if (serials.length > quantityOf(line)) return "받은 시리얼이 수량보다 많습니다";
       if (new Set(serials).size !== serials.length) return "같은 시리얼이 두 번 있습니다";
@@ -246,7 +277,9 @@ function SettleForm({
       ? `${kind === "CONVERT_BORROWED" ? "매입" : "매출"} 문서를 골라 주세요`
       : undefined;
   const linesError = chosen.length ? undefined : "정산할 품목을 하나 이상 넣어 주세요";
-  const invalid = toError ?? documentError ?? linesError ?? lines.map(lineError).find(Boolean);
+  const reviewerError = equivalent && !reviewer ? "승인자를 골라 주세요" : undefined;
+  const invalid =
+    toError ?? documentError ?? linesError ?? reviewerError ?? lines.map(lineError).find(Boolean);
   const sent = chosen.map((l) => `${l.lineNo}번 품목`);
 
   const settle = useMutation<unknown, Error, string[]>({
@@ -257,6 +290,7 @@ function SettleForm({
           body: {
             businessDate,
             tradeDocumentId: convert ? documentId : undefined,
+            reviewerId: equivalent ? reviewer?.id : undefined,
             note: note.trim() || undefined,
             lines: chosen.map((line) => {
               const v = valueOf(line);
@@ -271,10 +305,11 @@ function SettleForm({
                   config.condition && v.from ? (site(v) ? "AVAILABLE" : v.condition) : undefined,
                 equipmentIds: usesEquipment(line) ? v.equipment.map((e) => e.id!) : undefined,
                 serialNos:
-                  kind === "SETTLE_LENT" && serial(line)
+                  kind === "SETTLE_LENT" && receivedSerial(line)
                     ? Array.from({ length: quantity }, (_, i) => serials[i] ?? "")
                     : undefined,
                 tradeLineId: convert ? tradeLineOf(line) : undefined,
+                settledProductId: equivalentOf(line)?.id,
               };
             }),
           },
@@ -344,14 +379,23 @@ function SettleForm({
           <Link to={TRADE_DOCUMENT_NEW_PATH}>거래 문서를 먼저 만듭니다</Link>.
         </Typography>
       )}
+      {config.equivalent && !canEquivalent && (
+        <Alert severity="info">
+          승인 대기 중인 동급 모델 정산이 있어 승인·반려될 때까지 같은 모델만 정산합니다.
+        </Alert>
+      )}
       {lines.map((line) => (
         <LineFields
           key={line.id}
           loan={loan}
           kind={kind}
           line={line}
+          settlable={settlable(line)}
+          pending={pendingQuantity(loan, line)}
+          canEquivalent={canEquivalent}
+          equivalentProduct={equivalentOf(line)}
           value={valueOf(line)}
-          serial={serial(line)}
+          receivedSerial={receivedSerial(line)}
           usesEquipment={usesEquipment(line)}
           tradeLines={convert && documentId ? tradeLinesOf(line) : undefined}
           tradeLineId={tradeLineOf(line)}
@@ -359,6 +403,22 @@ function SettleForm({
           onChange={(change) => update(line, change)}
         />
       ))}
+      {equivalent && (
+        <Stack spacing={1}>
+          <Alert severity="info">
+            동급 모델이 있어 이 정산 전체를 승인 요청합니다. 승인하면 승인한 날짜로 재고에
+            반영됩니다.
+          </Alert>
+          <ApproverPicker
+            value={reviewer}
+            onChange={setReviewer}
+            error={checked && !!reviewerError}
+            helperText={
+              checked && reviewerError ? reviewerError : "고른 사람에게 승인 요청 알림이 갑니다"
+            }
+          />
+        </Stack>
+      )}
       <TextField
         label="메모"
         multiline
@@ -366,7 +426,11 @@ function SettleForm({
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
-      <Actions pending={settle.isPending} label="정산" loanId={loan.id!} />
+      <Actions
+        pending={settle.isPending}
+        label={equivalent ? "승인 요청" : "정산"}
+        loanId={loan.id!}
+      />
     </Stack>
   );
 }
@@ -375,8 +439,12 @@ function LineFields({
   loan,
   kind,
   line,
+  settlable,
+  pending,
+  canEquivalent,
+  equivalentProduct,
   value,
-  serial,
+  receivedSerial,
   usesEquipment,
   tradeLines,
   tradeLineId,
@@ -386,8 +454,12 @@ function LineFields({
   loan: Loan;
   kind: SettlementKind;
   line: LoanLine;
+  settlable: number;
+  pending: number;
+  canEquivalent: boolean;
+  equivalentProduct?: ProductChoice;
   value: SettleValue;
-  serial: boolean;
+  receivedSerial: boolean;
   usesEquipment: boolean;
   tradeLines?: TradeLine[];
   tradeLineId: string;
@@ -411,14 +483,24 @@ function LineFields({
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
       <Typography sx={{ mb: 1 }}>
         {line.lineNo}. {productLabel(line.product)} · {movedLabel(loan.direction)}{" "}
-        {line.movedQuantity} · 정산 {line.settledQuantity} · 정산할 수 있음{" "}
-        <b>{settlableQuantity(line)}</b>
+        {line.movedQuantity} · 정산 {line.settledQuantity}
+        {pending > 0 && ` · 승인 대기 ${pending}`} · 정산할 수 있음 <b>{settlable}</b>
       </Typography>
       <Stack
         direction="row"
         spacing={2}
         sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
       >
+        {config.equivalent && canEquivalent && (
+          <ProductPicker
+            label={`동급 모델 (${config.equivalent})`}
+            value={value.product}
+            onChange={(next) => onChange({ product: next, equipment: [], serials: "" })}
+            helperText={
+              equivalentProduct ? "승인 뒤 반영됩니다" : "다른 제품으로 정산할 때만 고릅니다"
+            }
+          />
+        )}
         <LocationPicker
           label={config.fromLabel}
           types={config.fromTypes}
@@ -457,7 +539,9 @@ function LineFields({
           <Box>
             <EquipmentPicker
               label="장비"
-              productId={line.product?.id}
+              productId={
+                kind === "REPAY" && equivalentProduct ? equivalentProduct.id : line.product?.id
+              }
               locationId={value.from?.id}
               stockCondition={condition}
               status={equipmentStatus}
@@ -479,10 +563,10 @@ function LineFields({
             onChange={(e) => onChange({ quantity: e.target.value })}
             error={!!error}
             helperText={error ?? "비우면 정산하지 않습니다"}
-            slotProps={{ htmlInput: { min: 1, max: settlableQuantity(line) } }}
+            slotProps={{ htmlInput: { min: 1, max: settlable } }}
           />
         )}
-        {kind === "SETTLE_LENT" && serial && (
+        {kind === "SETTLE_LENT" && receivedSerial && (
           <TextField
             label="받은 시리얼 (한 줄에 하나)"
             multiline

@@ -87,7 +87,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const received = lines.some((l) => (l.movedQuantity ?? 0) > 0);
   const borrowed = loan.direction === "IN";
   const issuable = !borrowed && (loan.preCutover || approval === "APPROVED");
-  const settlable = lines.some((l) => settlableQuantity(l) > 0);
+  const settlable = lines.some((l) => settlableQuantity(loan, l) > 0);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -277,7 +277,10 @@ function LoanDetail({ loan }: { loan: Loan }) {
   );
 }
 
-/** 정산 기록: 정산할 때마다 품목별(장비는 한 대씩) 한 줄. 취소한 것도 사유와 함께 남는다. */
+/**
+ * 정산 기록: 정산할 때마다 품목별(장비는 한 대씩) 한 줄. 취소한 것도 사유와 함께 남는다. 동급 모델 정산은 승인 대기로
+ * 남았다가 승인하면 그날 처리되고, 반려하면 사유와 함께 반려로 남는다.
+ */
 function Settlements({ loan }: { loan: Loan }) {
   const settlements = loan.settlements ?? [];
   return (
@@ -301,7 +304,8 @@ function Settlements({ loan }: { loan: Loan }) {
       ) : (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            재고가 움직인 정산은 그 처리를 열어 처리 묶음 전체를 취소합니다.
+            재고가 움직인 정산은 그 처리를 열어 처리 묶음 전체를 취소합니다. 동급 모델 정산은
+            승인·확인 대기함에서 승인하면 그날 처리됩니다.
           </Typography>
           <TableContainer>
             <Table size="small" aria-label="정산 기록" sx={{ whiteSpace: "nowrap" }}>
@@ -336,17 +340,24 @@ function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSe
   const serial = s.equipment ? (s.equipment.serialNo ?? "미확인 시리얼") : "";
   const label = `${s.lineNo}번 품목 ${s.settledDate}${serial ? ` ${serial}` : ""}`;
   const cancellable = s.status === "POSTED" && !s.transaction && !loan.deletedAt;
+  const lineProduct = loan.lines?.find((l) => l.lineNo === s.lineNo)?.product?.id;
+  const equivalent = !!lineProduct && !!s.product?.id && s.product.id !== lineProduct;
   return (
     <TableRow>
       <TableCell>{s.settledDate}</TableCell>
       <TableCell>
         {s.lineNo}. {productLabel(s.product)}
+        {equivalent && " (동급 모델)"}
       </TableCell>
       <TableCell>{serial}</TableCell>
       <TableCell align="right">{s.quantity}</TableCell>
       <TableCell>
         {s.transaction ? (
           <Link to={`${TRANSACTIONS_PATH}/${s.transaction.id}`}>{s.transaction.transactionNo}</Link>
+        ) : s.status === "PENDING_APPROVAL" ? (
+          "승인하면 처리"
+        ) : s.status === "REJECTED" ? (
+          ""
         ) : (
           "재고 없음"
         )}

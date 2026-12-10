@@ -502,7 +502,7 @@ export function afterLoanSettle(queryClient: QueryClient, id: string) {
  * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자·실사 담당자에게 알림이 생긴다. 자기
  * 요청일 수 있다). 실사 차이를 승인하면 실사 조정이 기록되므로 실사와 재고·처리 이력·장비도, 반려하면 실사가
  * 진행 중으로 돌아가므로 실사도. 폐기는 승인하면 재고·장비가, 반려해도 승인 대기 묶음의 상태가 바뀐다. 대여 승인·반려는 대차
- * 문서의 승인 상태가 바뀐다.
+ * 문서의 승인 상태가 바뀐다. 동급 모델 정산은 승인하면 재고·장비·대차 정산이, 반려하면 정산 기록이 바뀐다.
  */
 export function afterReviewDecision(queryClient: QueryClient, id: string, requestType?: string) {
   return Promise.all([
@@ -520,6 +520,12 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
     // 대여 승인·반려는 대차 문서의 승인 상태를 바꾼다.
     requestType === "LOAN_OUT"
       ? queryClient.invalidateQueries({ queryKey: loanKeys.all })
+      : undefined,
+    requestType === "EQUIVALENT_SETTLEMENT"
+      ? Promise.all([
+          queryClient.invalidateQueries({ queryKey: loanKeys.all }),
+          afterStockMove(queryClient),
+        ])
       : undefined,
   ]);
 }

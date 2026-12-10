@@ -55,7 +55,7 @@ export const reviewKindLabel = (v: string | undefined) =>
 const TYPE_LABELS: Record<string, string> = {
   DISPOSAL: "폐기",
   LOAN_OUT: "대여 출고",
-  EQUIVALENT_SETTLEMENT: "현물 정산",
+  EQUIVALENT_SETTLEMENT: "동급 모델 정산",
   COUNT_DIFFERENCE: "실사 차이",
   UNPLANNED_RECEIPT: "발주 없이 입고",
   SERIAL_CHANGE: "시리얼 변경",
