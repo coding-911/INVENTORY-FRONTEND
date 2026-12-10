@@ -273,6 +273,9 @@ describe("S-36 부대비용 (S-31 안)", () => {
     const dialog = await screen.findByRole("dialog", { name: "부대비용 넣기" });
     await user.click(within(dialog).getByLabelText("종류"));
     await user.click(await screen.findByRole("option", { name: "대여료(차입)" }));
+    // 비용 발생일은 오늘로 채워져 열린다.
+    expect(within(dialog).getByLabelText("비용 발생일")).not.toHaveValue("");
+    await user.clear(within(dialog).getByLabelText("비용 발생일"));
     await user.type(within(dialog).getByLabelText("비용 발생일"), "2026-12-08");
     await user.type(within(dialog).getByLabelText("금액"), "200000");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -403,6 +406,18 @@ describe("S-72 대여료", () => {
     });
   });
 
+  it("기한이 없는 대여는 기한 기준을 고를 수 없다", async () => {
+    currentLoan = loan({ dueDate: null });
+    fee = { loanDocumentId: LOAN, locked: false };
+    const user = userEvent.setup();
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    await user.click(await screen.findByRole("button", { name: "대여 LN-1 대여료 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "대여료 넣기" });
+    await user.click(within(dialog).getByRole("combobox", { name: "귀속 기준" }));
+    const options = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["마지막 정산일", "직접 고름"]);
+  });
+
   it("취소된 대여는 대여료를 보기만 한다", async () => {
     currentLoan = loan({ status: "CANCELLED" });
     open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
@@ -479,5 +494,13 @@ describe("S-87 금액 변경 이력", () => {
       expect(called("cost/change").at(-1)!.searchParams.get("projectId")).toBeNull(),
     );
     expect(called("cost/change").at(-1)!.searchParams.get("targetType")).toBe("EXTRA_COST");
+  });
+
+  it("대상 하나만 볼 때는 그 대상의 이름을 보인다", async () => {
+    open("/admin/cost-changes?targetId=c1", "COST_VIEW");
+    expect(
+      await screen.findByText("부대비용 P-1 · 운송 · 2026-12-05의 변경 이력만 봅니다."),
+    ).toBeInTheDocument();
+    expect(called("cost/change").at(-1)!.searchParams.get("targetId")).toBe("c1");
   });
 });

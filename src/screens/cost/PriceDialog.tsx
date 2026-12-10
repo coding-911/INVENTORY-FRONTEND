@@ -245,7 +245,11 @@ export function PriceDialog({
                   select
                   label="귀속 기준"
                   {...field}
-                  helperText="금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                  error={!!errors.attributionBasis}
+                  helperText={
+                    errors.attributionBasis?.message ??
+                    "금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                  }
                   sx={{ flex: 1 }}
                 >
                   {bases.map((b) => (

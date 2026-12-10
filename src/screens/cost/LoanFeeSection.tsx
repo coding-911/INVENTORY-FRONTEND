@@ -70,6 +70,10 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   const [open, setOpen] = useState(false);
   const current = fee.data?.amount ? fee.data : undefined;
   const initial = useMemo(() => initialOf(current), [current]);
+  // 기한이 없는 대차는 기한 기준을 고를 수 없다(이미 기한 기준이면 남긴다).
+  const bases = LOAN_FEE_BASES.filter(
+    (b) => b.value !== "DUE_DATE" || loan.dueDate || current?.attributionBasis === "DUE_DATE",
+  );
 
   async function save(values: PriceValues, clear: boolean) {
     const result = unwrap(
@@ -136,7 +140,7 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         initial={initial}
         hasPrice={!!current}
         reasonRequired={!!current}
-        bases={LOAN_FEE_BASES}
+        bases={bases}
         onSave={save}
         onClose={() => setOpen(false)}
       />
@@ -196,7 +200,9 @@ export function LoanRentalCostSection({ loan }: { loan: Loan }) {
                         </Link>
                       )}
                     </TableCell>
-                    <TableCell sx={{ whiteSpace: "normal" }}>{cost.note ?? ""}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal", minWidth: 120 }}>
+                      {cost.note ?? ""}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

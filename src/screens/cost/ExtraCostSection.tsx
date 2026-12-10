@@ -29,6 +29,7 @@ import { afterExtraCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { setFieldErrors } from "../common/forms";
+import { today } from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
 import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
@@ -274,7 +275,7 @@ function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
   const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
   return {
     costType: cost?.costType ?? "SHIPPING",
-    costDate: cost?.costDate ?? "",
+    costDate: cost?.costDate ?? today(),
     amount: plain(cost?.amount),
     currency: cost?.currency ?? KRW,
     exchangeRate: cost && cost.currency !== KRW ? plain(cost.exchangeRate) : "",
@@ -406,7 +407,7 @@ function ExtraCostDialog({
               label="비용 발생일"
               type="date"
               {...form.register("costDate")}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }}
               error={!!errors.costDate}
               helperText={errors.costDate?.message}
               sx={{ flex: 1 }}
@@ -511,7 +512,11 @@ function ExtraCostDialog({
                   select
                   label="귀속 기준"
                   {...field}
-                  helperText="금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                  error={!!errors.attributionBasis}
+                  helperText={
+                    errors.attributionBasis?.message ??
+                    "금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                  }
                   sx={{ flex: 1 }}
                 >
                   {EXTRA_COST_BASES.map((b) => (
