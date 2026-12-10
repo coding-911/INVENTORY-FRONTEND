@@ -36,6 +36,9 @@ export function reversibleLines(t: StockTransaction): LedgerLine[] {
   return (t.lines ?? []).filter((l) => !reversed.has(l.lineNo));
 }
 
+const LOAN_SETTLEMENT =
+  "대차 정산은 묶음 전체만 취소합니다. 정산 기록이 취소되고 정산 수량·문서 상태(상환이면 상환 배정 소진, 전환이면 거래 문서 처리 수량도)가 되돌아가며 장비는 원래 자리·소유로 돌아갑니다.";
+
 /** 묶음 전체만 취소하는 처리 유형과 그 안내(줄을 고르지 않는다). */
 const WHOLE_ONLY: Record<string, string> = {
   ISSUE:
@@ -46,6 +49,11 @@ const WHOLE_ONLY: Record<string, string> = {
     "교체는 묶음 전체만 취소합니다. 회수 장비는 다시 납품 완료, 대체 장비는 원래 위치로 돌아가고 교체 연결과 이어받은 보증이 지워집니다.",
   SUPPLIER_RETURN:
     "공급사 반품은 묶음 전체만 취소합니다. 발주 처리 수량(교환 요청) 또는 품목 수량(환불)이 되돌아가고 장비는 원래 위치로 돌아갑니다.",
+  LOAN_IN_REPAY: LOAN_SETTLEMENT,
+  LOAN_IN_RETURN: LOAN_SETTLEMENT,
+  LOAN_OUT_RETURN: LOAN_SETTLEMENT,
+  LOAN_OUT_SETTLE: LOAN_SETTLEMENT,
+  OWNERSHIP_TRANSFER: LOAN_SETTLEMENT,
 };
 
 /**

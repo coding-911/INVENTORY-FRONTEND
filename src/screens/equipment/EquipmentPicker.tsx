@@ -1,6 +1,11 @@
 import { Autocomplete, TextField, Typography } from "@mui/material";
 import { targetLabel, useAllocationList, type Allocation } from "../allocation/allocations";
-import { STATUS_OF_CONDITION, useEquipmentList, type Equipment } from "./equipment";
+import {
+  STATUS_OF_CONDITION,
+  useEquipmentList,
+  type Equipment,
+  type EquipmentStatus,
+} from "./equipment";
 
 const MAX_OPTIONS = 200;
 
@@ -23,6 +28,8 @@ function optionLabel(e: Equipment): string {
  * 다른 프로젝트에 배정된 장비는 어디에 배정됐는지 보이며 고를 수 없다(서버는 ALLOCATED_TO_OTHER_PROJECT).
  *
  * owner를 주면 그 소유의 장비만 보인다(대여 출고는 자사, 임시 설치는 빌려준 업체). 서버도 같은 것을 검사한다.
+ *
+ * status를 주면 재고 상태 대신 그 장비 상태로 찾는다(대여처의 "대여 중", 고객사 현장의 "임시 설치").
  */
 export function EquipmentPicker({
   label,
@@ -36,6 +43,7 @@ export function EquipmentPicker({
   original = [],
   projectId,
   owner,
+  status: equipmentStatus,
 }: {
   label: string;
   productId?: string;
@@ -48,9 +56,10 @@ export function EquipmentPicker({
   original?: Equipment[];
   projectId?: string;
   owner?: EquipmentOwner;
+  status?: EquipmentStatus;
 }) {
   const ready = Boolean(productId && locationId);
-  const status = STATUS_OF_CONDITION[stockCondition];
+  const status = equipmentStatus ?? STATUS_OF_CONDITION[stockCondition];
   const list = useEquipmentList(
     {
       productId,

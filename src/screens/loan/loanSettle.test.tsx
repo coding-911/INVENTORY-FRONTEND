@@ -1,0 +1,390 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+
+const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
+const L2 = "0195f0b2-0000-7000-8000-0000000000c2";
+const TX = "0195f0b2-0000-7000-8000-0000000000b1";
+const S1 = "0195f0b2-0000-7000-8000-0000000000b5";
+const S2 = "0195f0b2-0000-7000-8000-0000000000b6";
+const DOC = "0195f0b2-0000-7000-8000-0000000000a5";
+const TL1 = "0195f0b2-0000-7000-8000-0000000000a6";
+const E1 = "0195f0b2-0000-7000-8000-00000000e001";
+const PARTNER = { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" };
+const UPS = { id: "0195f0b2-0000-7000-8000-0000000000f1", itemCode: "0123", productName: "UPS" };
+const PDU = { id: "0195f0b2-0000-7000-8000-0000000000f2", itemCode: "0456", productName: "PDU" };
+const A01 = {
+  id: "0195f0b2-0000-7000-8000-000000000101",
+  locationCode: "A-01",
+  locationName: "1층 선반",
+  locationType: "INTERNAL",
+  warehouse: { warehouseName: "본사 창고" },
+};
+const SITE = {
+  id: "0195f0b2-0000-7000-8000-000000000102",
+  locationCode: "S-01",
+  locationName: "고객사 현장",
+  locationType: "CUSTOMER_SITE",
+  partner: { partnerName: "고객사" },
+};
+const RENT = {
+  id: "0195f0b2-0000-7000-8000-000000000103",
+  locationCode: "R-01",
+  locationName: "버티브 대여처",
+  locationType: "LOAN_OUT",
+  partner: PARTNER,
+};
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김조회",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "VIEWER", name: "조회" },
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+const OPERATOR = { ...ME, permissions: ["STOCK_OPERATE"] };
+
+function line(id: string, lineNo: number, product: object, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    lineNo,
+    product,
+    quantity: 3,
+    movedQuantity: 2,
+    settledQuantity: 0,
+    remainingQuantity: 3,
+    ...extra,
+  };
+}
+
+function loan(extra: Record<string, unknown> = {}) {
+  return {
+    id: LOAN,
+    loanNo: "LN-20261210-000001",
+    direction: "IN",
+    partner: PARTNER,
+    settlementMethod: "RETURN_ORIGINAL",
+    status: "OPEN",
+    preCutover: false,
+    lines: [line(L1, 1, UPS), line(L2, 2, PDU, { movedQuantity: 1, settledQuantity: 1 })],
+    changes: [],
+    settlements: [],
+    createdAt: "2026-12-10T00:00:00Z",
+    updatedAt: "2026-12-10T00:00:00Z",
+    version: 1,
+    ...extra,
+  };
+}
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+
+let me: Record<string, unknown> = ME;
+let current: Record<string, unknown> = loan();
+let serial = false;
+let urls: URL[] = [];
+let sent: { path: string; body: unknown; key: string | null }[] = [];
+
+const server = setupServer(
+  ...layoutHandlers,
+  periodClosingHandler,
+  http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/loan/:id", () => ok(current)),
+  http.get("*/api/v1/product/:id", ({ params }) =>
+    ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: serial && params.id === UPS.id }),
+  ),
+  http.get("*/api/v1/warehouse/location", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    const types = url.searchParams.getAll("locationType");
+    return page([A01, SITE, RENT].filter((l) => types.includes(l.locationType)));
+  }),
+  http.get("*/api/v1/equipment", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([{ id: E1, serialNo: "SN-1", ownerType: "OWN" }]);
+  }),
+  http.get("*/api/v1/project/trade-document", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([{ id: DOC, documentNo: "PO-0001", documentDate: "2026-12-09" }]);
+  }),
+  http.get("*/api/v1/project/trade-document/:id", () =>
+    ok({
+      id: DOC,
+      documentNo: "PO-0001",
+      lines: [
+        { id: TL1, lineNo: 1, product: UPS, quantity: 5, remainingQuantity: 5 },
+        {
+          id: "0195f0b2-0000-7000-8000-0000000000a7",
+          lineNo: 2,
+          product: PDU,
+          quantity: 1,
+          remainingQuantity: 1,
+        },
+      ],
+    }),
+  ),
+  http.get("*/api/v1/inventory/stock-transaction", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([]);
+  }),
+);
+
+function capture(path: string) {
+  server.use(
+    http.post(path, async ({ request }) => {
+      sent.push({
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+        key: request.headers.get("Idempotency-Key"),
+      });
+      return ok({ settlementIds: [S1], transaction: { id: TX } }, 201);
+    }),
+  );
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  me = ME;
+  current = loan();
+  serial = false;
+  urls = [];
+  sent = [];
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+type UI = ReturnType<typeof userEvent.setup>;
+
+async function pick(ui: UI, box: HTMLElement, label: string, option: RegExp) {
+  await ui.click(within(box).getByRole("combobox", { name: label }));
+  await ui.click(await screen.findByRole("option", { name: option }));
+}
+
+const SETTLEMENTS = [
+  {
+    id: S1,
+    lineNo: 1,
+    product: UPS,
+    quantity: 2,
+    method: "CONVERT",
+    status: "POSTED",
+    settledDate: "2026-12-10",
+    tradeDocument: { id: DOC, documentNo: "PO-0001", tradeType: "PURCHASE" },
+    createdAt: "2026-12-10T01:00:00Z",
+    createdBy: { name: "김담당" },
+  },
+  {
+    id: S2,
+    lineNo: 2,
+    product: PDU,
+    quantity: 1,
+    method: "CONVERT",
+    status: "POSTED",
+    settledDate: "2026-12-09",
+    transaction: { id: TX, transactionNo: "TX-0009" },
+    tradeDocument: { id: DOC, documentNo: "PO-0001", tradeType: "PURCHASE" },
+    createdAt: "2026-12-09T01:00:00Z",
+  },
+];
+
+describe("S-72 대차 문서 상세의 정산", () => {
+  it("권한이 없어도 정산 기록과 처리 이력 길을 보지만 정산·정산 취소는 없다", async () => {
+    current = loan({ settlementMethod: "CONVERT", settlements: SETTLEMENTS });
+    open(`/stock/loans/${LOAN}`);
+    const table = await screen.findByRole("table", { name: "정산 기록" });
+    expect(within(table).getByRole("link", { name: "TX-0009" })).toHaveAttribute(
+      "href",
+      `/stock/transactions/${TX}`,
+    );
+    expect(within(table).getByText("재고 없음")).toBeVisible();
+    expect(screen.getByRole("link", { name: "이 대차의 처리 이력 보기" })).toHaveAttribute(
+      "href",
+      `/stock/transactions?sourceId=${LOAN}`,
+    );
+    expect(screen.queryByRole("link", { name: /정산$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /정산 취소/ })).not.toBeInTheDocument();
+  });
+
+  it("STOCK_OPERATE는 정산을 열고, 재고 없이 한 정산만 사유를 넣어 취소한다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "CONVERT", settlements: SETTLEMENTS });
+    capture("*/api/v1/loan/:id/settlements/:settlementId/cancel");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    expect(
+      await screen.findByRole("link", { name: "차입 LN-20261210-000001 정산" }),
+    ).toHaveAttribute("href", `/stock/loans/${LOAN}/settle`);
+    // 재고가 움직인 정산(TX-0009)은 처리 이력에서 취소한다.
+    expect(screen.queryByRole("button", { name: /2번 품목 .* 정산 취소/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "1번 품목 2026-12-10 정산 취소" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/PO-0001의 처리 수량도 줄어듭니다/)).toBeVisible();
+    await ui.type(within(dialog).getByLabelText(/사유/), "잘못 전환");
+    await ui.click(within(dialog).getByRole("button", { name: "정산 취소" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      path: `/api/v1/loan/${LOAN}/settlements/${S1}/cancel`,
+      body: { reason: "잘못 전환" },
+    });
+    expect(sent[0]?.key).toBeTruthy();
+  });
+
+  it("정산할 수량이 없으면 정산 버튼이 없고 화면도 막는다", async () => {
+    me = OPERATOR;
+    current = loan({ lines: [line(L1, 1, UPS, { movedQuantity: 1, settledQuantity: 1 })] });
+    const router = open(`/stock/loans/${LOAN}`);
+    await screen.findByRole("table", { name: "품목" });
+    expect(screen.queryByRole("link", { name: /정산$/ })).not.toBeInTheDocument();
+    await router.navigate(`/stock/loans/${LOAN}/settle`);
+    expect(await screen.findByText("받은 것 중 정산하지 않은 수량이 없습니다.")).toBeVisible();
+  });
+});
+
+describe("S-72-settle 대차 정산", () => {
+  it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
+    open(`/stock/loans/${LOAN}/settle`);
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("원물 반환 차입은 고객사 현장에서 정상 재고로 돌려주고 대차 상세로 간다", async () => {
+    me = OPERATOR;
+    capture("*/api/v1/loan/:id/settle");
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    // 2번 품목은 받은 만큼 정산했다.
+    expect(within(form).queryByRole("group", { name: "2번 품목" })).not.toBeInTheDocument();
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "나가는 위치", /S-01/);
+    expect(within(ups).queryByRole("combobox", { name: "상태" })).not.toBeInTheDocument();
+    await ui.type(within(ups).getByLabelText("정산 수량"), "3");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(await within(ups).findByText("정산할 수 있는 수량(2)보다 많습니다")).toBeVisible();
+    expect(sent).toHaveLength(0);
+
+    await ui.clear(within(ups).getByLabelText("정산 수량"));
+    await ui.type(within(ups).getByLabelText("정산 수량"), "2");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(sent[0]?.key).toBeTruthy();
+    expect(sent[0]?.body).toMatchObject({
+      lines: [
+        { loanLineId: L1, quantity: 2, fromLocationId: SITE.id, stockCondition: "AVAILABLE" },
+      ],
+    });
+    expect((sent[0]?.body as { tradeDocumentId?: string }).tradeDocumentId).toBeUndefined();
+  });
+
+  it("매입 전환은 그 업체의 확정 매입 문서를 고르고, 재고에 없으면 수량만 전환한다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "CONVERT" });
+    capture("*/api/v1/loan/:id/settle");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await ui.type(within(ups).getByLabelText("정산 수량"), "2");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(await within(form).findByText("매입 문서를 골라 주세요")).toBeVisible();
+
+    await pick(ui, form, "매입 문서", /PO-0001/);
+    const query = urls.find((u) => u.pathname.endsWith("/project/trade-document"));
+    expect(query?.searchParams.getAll("tradeType")).toEqual(["PURCHASE"]);
+    expect(query?.searchParams.get("partnerId")).toBe(PARTNER.id);
+    expect(query?.searchParams.getAll("status")).toEqual(["CONFIRMED"]);
+    // 같은 제품 품목이 하나뿐이면 그 품목으로 정한다.
+    expect(await within(ups).findByText("1번 · 잔량 5")).toBeVisible();
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({
+      tradeDocumentId: DOC,
+      lines: [{ loanLineId: L1, quantity: 2, tradeLineId: TL1 }],
+    });
+    expect((sent[0]?.body as { lines: object[] }).lines[0]).not.toHaveProperty("fromLocationId");
+  });
+
+  it("이미 전환한 문서가 있으면 그 문서로만 전환한다", async () => {
+    me = OPERATOR;
+    current = loan({
+      settlementMethod: "CONVERT",
+      convertedTradeDocument: { id: DOC, documentNo: "PO-0001", tradeType: "PURCHASE" },
+    });
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    expect(within(form).getByRole("link", { name: "PO-0001" })).toBeVisible();
+    expect(within(form).queryByRole("combobox", { name: "매입 문서" })).not.toBeInTheDocument();
+  });
+
+  it("대여 현물 회수는 대여 중인 장비를 고르고 받은 시리얼을 받을 위치로 넣는다", async () => {
+    me = OPERATOR;
+    serial = true;
+    current = loan({ direction: "OUT", settlementMethod: "IN_KIND" });
+    capture("*/api/v1/loan/:id/settle");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    await pick(ui, form, "받을 위치", /A-01/);
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "대여처 위치", /R-01/);
+    expect(
+      urls.some(
+        (u) =>
+          u.searchParams.get("partnerId") === PARTNER.id &&
+          u.searchParams.getAll("locationType").join() === "LOAN_OUT",
+      ),
+    ).toBe(true);
+    await pick(ui, ups, "장비", /SN-1/);
+    const equipment = urls.find((u) => u.pathname.endsWith("/equipment"));
+    expect(equipment?.searchParams.getAll("status")).toEqual(["LOANED_OUT"]);
+    await ui.type(within(ups).getByLabelText(/받은 시리얼/), "NEW-1");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({
+      lines: [
+        {
+          loanLineId: L1,
+          quantity: 1,
+          fromLocationId: RENT.id,
+          toLocationId: A01.id,
+          equipmentIds: [E1],
+          serialNos: ["NEW-1"],
+        },
+      ],
+    });
+  });
+});
+
+describe("S-48 처리 이력의 출처 문서 조건", () => {
+  it("sourceId를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
+    open(`/stock/transactions?sourceId=${LOAN}`);
+    expect(await screen.findByText("출처 문서 조건 적용 중")).toBeVisible();
+    await waitFor(() =>
+      expect(
+        urls.some(
+          (u) =>
+            u.pathname.endsWith("/stock-transaction") && u.searchParams.get("sourceId") === LOAN,
+        ),
+      ).toBe(true),
+    );
+  });
+});

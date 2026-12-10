@@ -172,6 +172,7 @@ export function toTransactionQuery(search: URLSearchParams): TransactionQuery {
     productId: search.get("productId") || undefined,
     locationId: search.get("locationId") || undefined,
     equipmentId: search.get("equipmentId") || undefined,
+    sourceId: search.get("sourceId") || undefined,
     ...pageOf(search),
     sort: sortOf(search),
   };

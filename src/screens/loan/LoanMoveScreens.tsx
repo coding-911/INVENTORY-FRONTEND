@@ -31,10 +31,10 @@ import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
 
-const POSITIVE = /^[1-9]\d*$/;
+export const POSITIVE = /^[1-9]\d*$/;
 
 /** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
+export function serialsOf(text: string): string[] {
   return text
     .split("\n")
     .map((s) => s.trim())
@@ -42,7 +42,7 @@ function serialsOf(text: string): string[] {
 }
 
 /** 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. */
-function LoanMoveFrame({
+export function LoanMoveFrame({
   title,
   children,
 }: {
@@ -109,7 +109,7 @@ function blocked(loan: Loan, kind: "receive" | "issue" | "tempInstall"): string 
  * 보낸 줄(lines[i])을 화면의 품목 이름으로 바꿔 오류를 보여 준다. 이름은 보낸 때의 것(mutate 인자)을 쓴다 — 오류 뒤
  * 폼을 고쳐도 번호가 다른 품목을 가리키지 않게.
  */
-function lineFieldLabel(sent: string[] = []) {
+export function lineFieldLabel(sent: string[] = []) {
   return (field: string) => {
     const match = /^lines\[(\d+)]/.exec(field);
     return match ? (sent[Number(match[1])] ?? "품목") : (FIELD_LABELS[field] ?? field);
@@ -122,6 +122,7 @@ const FIELD_LABELS: Record<string, string> = {
   toLocationId: "대여처 위치",
   siteLocationId: "고객사 현장",
   businessDate: "처리 날짜",
+  tradeDocumentId: "거래 문서",
 };
 
 function useLoanMove(loan: Loan, post: (key: string) => Promise<{ id?: string } | undefined>) {
@@ -139,7 +140,15 @@ function useLoanMove(loan: Loan, post: (key: string) => Promise<{ id?: string } 
   });
 }
 
-function Actions({ pending, label, loanId }: { pending: boolean; label: string; loanId: string }) {
+export function Actions({
+  pending,
+  label,
+  loanId,
+}: {
+  pending: boolean;
+  label: string;
+  loanId: string;
+}) {
   return (
     <Stack direction="row" spacing={1}>
       <Button type="submit" variant="contained" disabled={pending}>

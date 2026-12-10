@@ -1044,6 +1044,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loan/{id}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanSettle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/settlements/{settlementId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanCancelSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loan/{id}/temp-install": {
         parameters: {
             query?: never;
@@ -2059,6 +2091,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseLoanSettleResponse: {
+            code?: string;
+            data?: components["schemas"]["LoanSettleResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseLocationResponse: {
             code?: string;
             data?: components["schemas"]["LocationResponse"];
@@ -2540,6 +2580,12 @@ export interface components {
             position?: string;
             /** Format: int32 */
             version: number;
+        };
+        ConvertedDocumentRef: {
+            documentNo?: string;
+            /** Format: uuid */
+            id?: string;
+            tradeType?: string;
         };
         CopyLineRequest: {
             sourceLineIds: string[];
@@ -3037,6 +3083,7 @@ export interface components {
         LoanDocumentResponse: {
             approval?: components["schemas"]["Approval"];
             changes?: components["schemas"]["LoanChangeResponse"][];
+            convertedTradeDocument?: components["schemas"]["ConvertedDocumentRef"];
             /** Format: date-time */
             createdAt?: string;
             createdBy?: components["schemas"]["UserRef"];
@@ -3061,6 +3108,7 @@ export interface components {
             reviewRequestId?: string;
             /** @enum {string} */
             settlementMethod?: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+            settlements?: components["schemas"]["LoanSettlementResponse"][];
             /** @enum {string} */
             status?: "OPEN" | "SETTLED" | "CANCELLED";
             /** Format: date-time */
@@ -3140,6 +3188,62 @@ export interface components {
         };
         LoanReceiveSerial: {
             serialNo?: string;
+        };
+        LoanSettleLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            fromLocationId?: string;
+            /** Format: uuid */
+            loanLineId: string;
+            /** Format: int32 */
+            quantity: number;
+            serialNos?: string[];
+            /** @enum {string} */
+            stockCondition?: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+            /** Format: uuid */
+            toLocationId?: string;
+            /** Format: uuid */
+            tradeLineId?: string;
+        };
+        LoanSettleRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["LoanSettleLine"][];
+            note?: string;
+            /** Format: uuid */
+            tradeDocumentId?: string;
+        };
+        LoanSettleResponse: {
+            settlementIds?: string[];
+            transaction?: components["schemas"]["StockTransactionResponse"];
+        };
+        LoanSettlementResponse: {
+            cancelReason?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: components["schemas"]["UserRef"];
+            equipment?: components["schemas"]["EquipmentRef"];
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            /** @enum {string} */
+            method?: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
+            note?: string;
+            product?: components["schemas"]["ProductRef"];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: date */
+            settledDate?: string;
+            /** @enum {string} */
+            status?: "PENDING_APPROVAL" | "POSTED" | "REJECTED" | "CANCELLED";
+            tradeDocument?: components["schemas"]["ConvertedDocumentRef"];
+            transaction?: components["schemas"]["LoanTransactionRef"];
+        };
+        LoanTransactionRef: {
+            /** Format: uuid */
+            id?: string;
+            transactionNo?: string;
         };
         LoanUpdateRequest: {
             lines: components["schemas"]["LoanLineRequest"][];
@@ -3910,6 +4014,9 @@ export interface components {
             /** @enum {string} */
             result?: "MATCHED" | "MISSING" | "UNEXPECTED";
             serialNo?: string;
+        };
+        SettlementCancelRequest: {
+            reason: string;
         };
         SourceRef: {
             /** Format: uuid */
@@ -5903,6 +6010,7 @@ export interface operations {
                 equipmentId?: string;
                 createdBy?: string;
                 transactionNo?: string;
+                sourceId?: string;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -5938,6 +6046,7 @@ export interface operations {
                 equipmentId?: string;
                 createdBy?: string;
                 transactionNo?: string;
+                sourceId?: string;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -6346,6 +6455,63 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanSettle: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanSettleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoanSettleResponse"];
+                };
+            };
+        };
+    };
+    loanCancelSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                settlementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementCancelRequest"];
             };
         };
         responses: {

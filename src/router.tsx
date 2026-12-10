@@ -89,12 +89,14 @@ import {
   LoanReceiveScreen,
   TempInstallScreen,
 } from "./screens/loan/LoanMoveScreens";
+import { LoanSettleScreen } from "./screens/loan/LoanSettleScreen";
 import {
   DELETED_LOANS_PATH,
   LOAN_NEW_PATH,
   loanIssuePath,
   loanReceivePath,
   LOANS_PATH,
+  loanSettlePath,
   loanTempInstallPath,
 } from "./screens/loan/loans";
 import {
@@ -221,7 +223,7 @@ export const routes: RouteObject[] = [
           </Can>
         ),
       },
-      // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기·받기·내보내기·임시 설치는 STOCK_OPERATE가 있을 때만 보인다.
+      // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기·받기·내보내기·임시 설치·정산·정산 취소는 STOCK_OPERATE가 있을 때만 보인다.
       { id: "S-72", path: `${LOANS_PATH}/:id`, element: <LoanDetailScreen /> },
       {
         id: "S-72-receive",
@@ -247,6 +249,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="STOCK_OPERATE" otherwise={noPermission}>
             <TempInstallScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-72-settle",
+        path: loanSettlePath(":id"),
+        element: (
+          <Can need="STOCK_OPERATE" otherwise={noPermission}>
+            <LoanSettleScreen />
           </Can>
         ),
       },
