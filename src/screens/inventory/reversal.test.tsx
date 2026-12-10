@@ -220,6 +220,19 @@ describe("S-49 처리 취소", () => {
     );
   });
 
+  it("대차 품목을 이미 정산했으면 취소할 수 없다고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    respond = () => fail(400, "REVERSAL_NOT_ALLOWED", { details: { reason: "LOAN_SETTLED" } });
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(
+      await within(dialog).findByText(/대차 품목을 이미 정산해 취소할 수 없습니다/),
+    ).toBeInTheDocument();
+  });
+
   it("재고 부족은 공통 문구로 알리고, 다시 보낼 때는 새 키를 쓴다", async () => {
     me = withPermissions("STOCK_OPERATE");
     respond = () => fail(400, "STOCK_INSUFFICIENT");

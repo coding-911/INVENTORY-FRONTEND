@@ -5,6 +5,8 @@ import { allocationKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
 import { pageOf } from "../common/lists";
+import { LOANS_PATH } from "../loan/loans";
+import { projectLabel, PROJECTS_PATH } from "../project/projects";
 
 export type Allocation = components["schemas"]["AllocationResponse"];
 export type AllocationEvent = components["schemas"]["AllocationEventResponse"];
@@ -98,12 +100,29 @@ export function toAllocationQuery(search: URLSearchParams): AllocationListQuery 
   const source = search.get("sourceType");
   return {
     projectId: search.get("projectId") || undefined,
+    loanDocumentId: search.get("loanDocumentId") || undefined,
     productId: search.get("productId") || undefined,
     sourceType: ALLOCATION_SOURCES.find((s) => s.value === source)?.value,
     status: status.length ? status : DEFAULT_STATUSES,
     ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };
+}
+
+type Target = Allocation["target"];
+
+/** 배정 대상 이름: 프로젝트, 또는 "차입 상환 LN-…"(① 현물로 갚을 차입, 원장 규칙 13.5). */
+export function targetLabel(target?: Target): string {
+  return target?.type === "LOAN_REPAY"
+    ? `차입 상환 ${target.loanDocument?.loanNo ?? ""}`.trim()
+    : projectLabel(target?.project);
+}
+
+/** 배정 대상 화면: 프로젝트 상세 또는 대차 문서 상세(S-72). */
+export function targetPath(target?: Target): string {
+  return target?.type === "LOAN_REPAY"
+    ? `${LOANS_PATH}/${target.loanDocument?.id}`
+    : `${PROJECTS_PATH}/${target?.project?.id}`;
 }
 
 export function allocationPath(id: string): string {

@@ -278,13 +278,15 @@ export const deliveryKeys = {
 
 /**
  * 현장 직납·직납 회차 취소: 납품 현황·회차 상세, 거래 문서 전부(매출과 여러 발주 문서의 처리 수량·잔량·상태),
- * 프로젝트 상세(문서 상태), 장비 목록·상세(납품 완료로 생기거나 입고 취소가 된 장비). 창고 재고는 그대로다(INV-34).
+ * 프로젝트 상세(문서 상태), 장비 목록·상세(납품 완료로 생기거나 입고 취소가 된 장비), 차입 직납이면 대차 품목의
+ * 받은 수량. 창고 재고는 그대로다(INV-34).
  */
 export function afterDirectDelivery(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
     queryClient.invalidateQueries({ queryKey: ["project"] }),
     queryClient.invalidateQueries({ queryKey: equipmentKeys.all }),
+    queryClient.invalidateQueries({ queryKey: loanKeys.all }),
   ]);
 }
 
@@ -307,6 +309,8 @@ export function afterUnplannedReceipt(queryClient: QueryClient) {
 export function afterReversal(queryClient: QueryClient) {
   return Promise.all([
     afterStockMove(queryClient),
+    // 대차 받기·출고·연결 초기 재고·차입 직납의 취소는 대차 품목의 받은·내보낸 수량을 내린다.
+    queryClient.invalidateQueries({ queryKey: loanKeys.all }),
     queryClient.invalidateQueries({ queryKey: ["project"] }),
     queryClient.invalidateQueries({ queryKey: deliveryKeys.all }),
   ]);
@@ -468,6 +472,18 @@ export const notificationKeys = {
   all: ["admin", "notification"] as const,
   list: (params: object) => ["admin", "notification", params] as const,
 };
+
+/**
+ * 차입 받기·대여 출고·임시 설치: 재고·처리 이력·장비(상태·위치·프로젝트), 배정·알림과 그 대차 문서(받은·내보낸 수량),
+ * 대차 목록.
+ */
+export function afterLoanMove(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    afterStockMove(queryClient),
+    queryClient.invalidateQueries({ queryKey: loanKeys.lists }),
+    queryClient.invalidateQueries({ queryKey: loanKeys.detail(id) }),
+  ]);
+}
 
 /**
  * 승인·반려·확인: 대기함 목록과 그 요청 상세, 알림(반려하면 요청자·실사 담당자에게 알림이 생긴다. 자기

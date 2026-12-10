@@ -20,7 +20,6 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
-import { projectLabel, PROJECTS_PATH } from "../project/projects";
 import {
   ChangeDialog,
   MoveDialog,
@@ -30,6 +29,8 @@ import {
 import {
   type Allocation,
   allocationPath,
+  targetLabel,
+  targetPath,
   ALLOCATIONS_PATH,
   allocationStatusText,
   allocationStatusTone,
@@ -63,7 +64,7 @@ function AllocationDetail({ id }: { id: string }) {
   }
 
   const a = allocation.data;
-  const label = `${a?.product?.itemCode ?? ""} ${projectLabel(a?.target?.project)}`;
+  const label = `${a?.product?.itemCode ?? ""} ${targetLabel(a?.target)}`;
 
   return (
     <QueryState
@@ -95,7 +96,7 @@ function AllocationDetail({ id }: { id: string }) {
                     onClick={() => start("move")}
                     aria-label={`${label} 배정 옮기기`}
                   >
-                    다른 프로젝트로 옮기기
+                    다른 대상으로 옮기기
                   </Button>
                   <Button
                     variant="outlined"
@@ -111,15 +112,13 @@ function AllocationDetail({ id }: { id: string }) {
           />
           {moved && (
             <Alert severity="success" sx={{ mb: 2 }}>
-              {projectLabel(moved.target?.project)}에 {moved.quantity}개를 옮겼습니다.{" "}
+              {targetLabel(moved.target)}에 {moved.quantity}개를 옮겼습니다.{" "}
               <Link to={allocationPath(moved.id!)}>옮긴 배정 보기</Link>
             </Alert>
           )}
           <DetailList label="배정 정보">
-            <DetailItem label="프로젝트">
-              <Link to={`${PROJECTS_PATH}/${a.target?.project?.id}`}>
-                {projectLabel(a.target?.project)}
-              </Link>
+            <DetailItem label="배정 대상">
+              <Link to={targetPath(a.target)}>{targetLabel(a.target)}</Link>
             </DetailItem>
             <DetailItem label="출처">
               <AllocationSourceText allocation={a} />
@@ -170,7 +169,7 @@ function AllocationDetail({ id }: { id: string }) {
                         <>
                           {eventGoesOut(e, a.sourceType) ? " → " : " ← "}
                           <Link to={allocationPath(e.relatedAllocation.id)}>
-                            {projectLabel(e.relatedAllocation.target?.project)}
+                            {targetLabel(e.relatedAllocation.target)}
                           </Link>
                         </>
                       )}

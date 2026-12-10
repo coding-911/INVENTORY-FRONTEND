@@ -352,6 +352,63 @@ describe("S-61 현장 직납", () => {
     });
   });
 
+  it("빌려 온 물건은 차입 문서의 품목으로 직납하고, 원물 반환 차입은 고를 수 없다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const LOAN_ID = "0195f0b2-0000-7000-8000-0000000000d1";
+    const LOAN_LINE = "0195f0b2-0000-7000-8000-0000000000c1";
+    const borrowed = {
+      id: LOAN_ID,
+      loanNo: "LN-20261210-000001",
+      direction: "IN",
+      partner: { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" },
+      settlementMethod: "IN_KIND",
+      status: "OPEN",
+      lines: [{ id: LOAN_LINE, lineNo: 1, product: ref(CABLE), quantity: 5, movedQuantity: 1 }],
+    };
+    const original = {
+      ...borrowed,
+      id: "0195f0b2-0000-7000-8000-0000000000d2",
+      loanNo: "LN-20261210-000002",
+      settlementMethod: "RETURN_ORIGINAL",
+    };
+    server.use(
+      http.get("*/api/v1/loan", ({ request }) => {
+        urls.push(new URL(request.url));
+        return page([borrowed, original]);
+      }),
+      http.get("*/api/v1/loan/:id", () => ok(borrowed)),
+    );
+    capture("direct", () => ok(DIRECT, 201));
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    await ui.click(within(cable).getByRole("radio", { name: "차입" }));
+    await ui.click(within(cable).getByRole("combobox", { name: "차입 문서" }));
+    expect(await screen.findByRole("option", { name: /LN-20261210-000002/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await ui.click(screen.getByRole("option", { name: /LN-20261210-000001/ }));
+    // 진행 중인 차입 중 그 제품이 든 문서만 찾는다.
+    const loanSearch = urls.find((u) => u.pathname === "/api/v1/loan")!.searchParams;
+    expect(loanSearch.get("direction")).toBe("IN");
+    expect(loanSearch.get("productId")).toBe(CABLE.id);
+    expect(loanSearch.getAll("status")).toEqual(["OPEN"]);
+    // 그 제품 품목이 하나면 바로 고른다.
+    expect(await within(cable).findByText(/1\. .* · 남은 4/)).toBeInTheDocument();
+    await ui.type(within(cable).getByLabelText("받은 수량"), "5");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(await within(cable).findByText("대차 남은 수량(4)보다 많습니다")).toBeInTheDocument();
+    await ui.clear(within(cable).getByLabelText("받은 수량"));
+    await ui.type(within(cable).getByLabelText("받은 수량"), "2");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      lines: [{ salesLineId: SO_CABLE, loanLineId: LOAN_LINE, quantity: 2 }],
+    });
+    expect((posts[0]!.body as { lines: object[] }).lines[0]).not.toHaveProperty("purchaseLineId");
+  });
+
   it("발주 품목이 없거나 발주 잔량보다 많으면 보내지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("direct", () => ok(DIRECT, 201));
@@ -532,7 +589,7 @@ describe("S-62 납품 회차 상세", () => {
     );
     expect(screen.queryByRole("button", { name: /직납 취소/ })).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("table", { name: "납품 품목" })).queryByText("발주 품목"),
+      within(screen.getByRole("table", { name: "납품 품목" })).queryByText("받은 곳"),
     ).toBeNull();
   });
 });

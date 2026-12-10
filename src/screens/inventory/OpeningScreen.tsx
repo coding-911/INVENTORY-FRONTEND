@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
+  FormHelperText,
   IconButton,
   InputLabel,
   MenuItem,
@@ -17,19 +18,26 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
-import { afterCutoverChange, afterReversal, afterStockMove } from "../../api/invalidation";
+import {
+  afterCutoverChange,
+  afterReversal,
+  afterStockMove,
+  loanKeys,
+  productKeys,
+} from "../../api/invalidation";
+import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan } from "../loan/loans";
 import { formatDateTime } from "../common/lists";
 import { today, useIdempotencyKey, WorkError } from "../common/work";
-import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
-import type { Location } from "../warehouse/warehouses";
+import type { Location, LocationType } from "../warehouse/warehouses";
 import { CorrectionHeader, openingPrefill, useCorrectionReason } from "./correction";
 import {
   STOCK_CONDITIONS,
@@ -57,6 +65,8 @@ const lineSchema = z
     stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR"]),
     quantity: z.string(),
     serials: z.string(),
+    /** 대차에 연결해 넣을 때 고른 대차 품목. 제품은 그 품목의 제품이다. */
+    loanLineId: z.string(),
   })
   .superRefine((line, ctx) => {
     if (!line.product)
@@ -94,15 +104,18 @@ const EMPTY_LINE: LineForm = {
   stockCondition: "AVAILABLE",
   quantity: "1",
   serials: "",
+  loanLineId: "",
 };
 
 /**
  * S-84 초기 재고 넣기. 기준일을 정하고(STOCK_ADJUST), 기준일 날짜로 자사 재고를 넣는다(확정 사항 #53,
- * INV-58). 초기 재고를 넣으면 기준일은 잠긴다. 타사·대여처·고객사 현장 재고는 대차 기능(3단계) 뒤에
- * 넣는다(INV-60). 초기 단가는 금액 묶음에서 더한다.
+ * INV-58). 초기 재고를 넣으면 기준일은 잠긴다. 타사 소유·대여처·고객사 현장 재고는 기준일 전 대차 문서 상세(S-72)의
+ * "초기 재고 넣기"로 열어(?loanId=) 그 대차 품목에 연결해 넣는다(대차 문서 하나씩, INV-60). 초기 단가는 금액 묶음에서 더한다.
  */
 export function OpeningScreen() {
   const cutover = useCutover();
+  const [search] = useSearchParams();
+  const loanId = search.get("loanId") ?? "";
   const [editing, setEditing] = useState(false);
   const date = cutover.data?.cutoverDate;
 
@@ -143,7 +156,8 @@ export function OpeningScreen() {
       {date && date > today() && (
         <Alert severity="info">기준일({date})이 지나야 초기 재고를 넣을 수 있습니다.</Alert>
       )}
-      {date && date <= today() && <OpeningEntry businessDate={date} />}
+      {date && date <= today() && !loanId && <OpeningEntry businessDate={date} />}
+      {date && date <= today() && loanId && <LoanOpening businessDate={date} loanId={loanId} />}
     </Box>
   );
 }
@@ -225,6 +239,52 @@ export function OpeningCorrection({
   );
 }
 
+/** 기준일 전 대차의 재고를 그 대차 품목에 연결해 넣는다. 품목 제품의 시리얼 관리 여부는 제품 상세에서 읽는다. */
+function LoanOpening({ businessDate, loanId }: { businessDate: string; loanId: string }) {
+  const loan = useLoan(loanId);
+  const ids = [...new Set((loan.data?.lines ?? []).map((l) => l.product?.id ?? ""))];
+  const products = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: productKeys.detail(id),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
+    })),
+  });
+  if (loan.isPending || products.some((p) => p.isPending)) return null;
+  const failed = loan.isError ? loan : products.find((p) => p.isError);
+  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
+  const doc = loan.data!;
+  const link = <Link to={`${LOANS_PATH}/${doc.id}`}>{loanTitle(doc)}</Link>;
+  if (!doc.preCutover || doc.status !== "OPEN" || doc.deletedAt) {
+    return (
+      <Alert severity="info">
+        {link}은(는) 진행 중인 기준일 전 대차가 아니라 초기 재고를 연결할 수 없습니다.
+      </Alert>
+    );
+  }
+  const productOf = (id?: string) => products.find((p) => p.data?.id === id)?.data ?? null;
+  return (
+    <>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        {link} · {doc.partner?.partnerName}의 재고를 넣습니다.{" "}
+        {doc.direction === "IN"
+          ? "그 업체 소유로 자사 창고·수리처에 넣습니다(원물 반환이면 고객사 현장도)."
+          : "자사 소유로 그 업체의 대여처 위치에 넣습니다."}{" "}
+        대차 품목의 {doc.direction === "IN" ? "받은" : "내보낸"} 수량이 오릅니다.
+      </Alert>
+      <OpeningEntry key={doc.id} businessDate={businessDate} loan={doc} product={productOf} />
+    </>
+  );
+}
+
+/** 대차에 연결해 넣을 수 있는 위치 종류. 차입은 자사 창고·수리처(③은 고객사 현장도), 대여는 대여처. */
+function loanLocationTypes(loan: Loan): LocationType[] {
+  if (loan.direction === "OUT") return ["LOAN_OUT"];
+  return loan.settlementMethod === "RETURN_ORIGINAL"
+    ? ["INTERNAL", "REPAIR", "CUSTOMER_SITE"]
+    : ["INTERNAL", "REPAIR"];
+}
+
 function defaultsOf(
   correcting: StockTransaction | undefined,
   product: (id: string) => ProductChoice | null,
@@ -238,6 +298,7 @@ function defaultsOf(
       stockCondition: line.stockCondition,
       quantity: String(line.quantity),
       serials: line.serials.join("\n"),
+      loanLineId: "",
     })),
   };
 }
@@ -245,10 +306,12 @@ function defaultsOf(
 function OpeningEntry({
   businessDate,
   correcting,
+  loan,
   product = () => null,
 }: {
   businessDate: string;
   correcting?: StockTransaction;
+  loan?: Loan;
   product?: (id: string) => ProductChoice | null;
 }) {
   const queryClient = useQueryClient();
@@ -275,6 +338,14 @@ function OpeningEntry({
             locationId: line.location!.id!,
             stockCondition: line.stockCondition,
             quantity,
+            // 차입은 빌려준 업체 소유, 대여는 자사 소유(기본)다.
+            ownerType: loan
+              ? loan.direction === "IN"
+                ? ("THIRD_PARTY" as const)
+                : ("OWN" as const)
+              : undefined,
+            ownerPartnerId: loan?.direction === "IN" ? loan.partner?.id : undefined,
+            loanLineId: line.loanLineId || undefined,
             // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
             serials: line.product?.serialManaged
               ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
@@ -296,6 +367,7 @@ function OpeningEntry({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient, true));
+      if (loan) await queryClient.invalidateQueries({ queryKey: loanKeys.all });
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -322,6 +394,8 @@ function OpeningEntry({
           key={item.id}
           form={form}
           index={index}
+          loan={loan}
+          product={product}
           onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
         />
       ))}
@@ -341,19 +415,29 @@ function OpeningEntry({
 function OpeningLineFields({
   form,
   index,
+  loan,
+  product: productOf,
   onRemove,
 }: {
   form: UseFormReturn<OpeningForm>;
   index: number;
+  loan?: Loan;
+  product: (id: string) => ProductChoice | null;
   onRemove?: () => void;
 }) {
   const n = index + 1;
   const product = form.watch(`lines.${index}.product`);
   const location = form.watch(`lines.${index}.location`);
   const errors = form.formState.errors.lines?.[index];
-  // 수리처 위치는 수리 중 상태로만, 자사 창고는 수리 중이 아닌 상태로만 넣는다.
+  const loanLineId = form.watch(`lines.${index}.loanLineId`);
+  // 수리처 위치는 수리 중 상태로만, 대여처·고객사 현장은 정상으로만, 자사 창고는 수리 중이 아닌 상태로만 넣는다.
   const repair = location?.locationType === "REPAIR";
-  const conditions = STOCK_CONDITIONS.filter((c) => (c.value === "IN_REPAIR") === repair);
+  const external =
+    location?.locationType === "LOAN_OUT" || location?.locationType === "CUSTOMER_SITE";
+  const conditions = STOCK_CONDITIONS.filter((c) =>
+    external ? c.value === "AVAILABLE" : (c.value === "IN_REPAIR") === repair,
+  );
+  const loanLines = (loan?.lines ?? []).filter((l) => movableQuantity(l) > 0);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
@@ -362,25 +446,51 @@ function OpeningLineFields({
         spacing={2}
         sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
       >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              value={field.value}
-              onChange={field.onChange}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
+        {loan ? (
+          <FormControl sx={{ minWidth: 260 }} error={!!errors?.product}>
+            <InputLabel id={`loan-line-${index}`}>대차 품목</InputLabel>
+            <Select
+              labelId={`loan-line-${index}`}
+              label="대차 품목"
+              value={loanLineId}
+              onChange={(e) => {
+                const line = loanLines.find((l) => l.id === e.target.value);
+                form.setValue(`lines.${index}.loanLineId`, e.target.value);
+                form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""));
+              }}
+            >
+              {loanLines.map((l) => (
+                <MenuItem key={l.id} value={l.id}>
+                  {l.lineNo}. {productLabel(l.product)} · 남은 {movableQuantity(l)}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>
+              {errors?.product ? "대차 품목을 골라 주세요" : undefined}
+            </FormHelperText>
+          </FormControl>
+        ) : (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.product`}
+            render={({ field, fieldState }) => (
+              <ProductPicker
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        )}
         <Controller
           control={form.control}
           name={`lines.${index}.location`}
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
-              types={["INTERNAL", "REPAIR"]}
+              types={loan ? loanLocationTypes(loan) : ["INTERNAL", "REPAIR"]}
+              partnerId={loan?.direction === "OUT" ? loan.partner?.id : undefined}
               value={field.value}
               onChange={(next) => {
                 field.onChange(next);

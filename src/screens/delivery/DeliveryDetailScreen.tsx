@@ -162,7 +162,7 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
               <TableCell>Item Code</TableCell>
               <TableCell>제품명</TableCell>
               <TableCell>장비</TableCell>
-              {direct && <TableCell>발주 품목</TableCell>}
+              {direct && <TableCell>받은 곳</TableCell>}
               <TableCell align="right">수량</TableCell>
               <TableCell align="right">반품</TableCell>
             </TableRow>
@@ -188,6 +188,8 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
                         {l.purchaseLine.documentNo ?? "(번호 없음)"} · {l.purchaseLine.lineNo}번
                       </Link>
                     )}
+                    {/* 차입 직납: delivery는 대차 문서를 모르므로 차입이라는 것만 보인다. */}
+                    {l.loanLineId && "차입"}
                   </TableCell>
                 )}
                 <TableCell align="right">{l.quantity}</TableCell>
@@ -316,6 +318,8 @@ function cancelHint(error: ApiError): string | undefined {
       return "반품을 받은 품목이 있어 취소할 수 없습니다.";
     case "EQUIPMENT_CHANGED":
       return "납품 뒤 상태가 바뀐 장비가 있어 취소할 수 없습니다. 장비 이력을 확인해 주세요.";
+    case "LOAN_SETTLED":
+      return "이 회차로 빌려 온 대차 품목을 이미 정산해 취소할 수 없습니다.";
     case "NOT_DIRECT":
       return "창고 출고 회차는 처리 보기에서 취소합니다.";
     default:

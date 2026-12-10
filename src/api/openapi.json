@@ -450,6 +450,14 @@
           }
         }, {
           "in" : "query",
+          "name" : "loanDocumentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
           "name" : "productId",
           "required" : false,
           "schema" : {
@@ -3322,6 +3330,96 @@
         "tags" : [ "loan-controller" ]
       }
     },
+    "/api/v1/loan/{id}/issue" : {
+      "post" : {
+        "operationId" : "loanIssue",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanIssueRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
+    "/api/v1/loan/{id}/receive" : {
+      "post" : {
+        "operationId" : "loanReceive",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanReceiveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
     "/api/v1/loan/{id}/restore" : {
       "post" : {
         "operationId" : "loanRestore",
@@ -3350,6 +3448,51 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseLoanDocumentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "loan-controller" ]
+      }
+    },
+    "/api/v1/loan/{id}/temp-install" : {
+      "post" : {
+        "operationId" : "loanTempInstall",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TempInstallRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseStockTransactionResponse"
                 }
               }
             },
@@ -6168,6 +6311,10 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "loanDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "note" : {
             "type" : "string"
           },
@@ -6193,7 +6340,7 @@
             "exclusiveMinimum" : 0
           }
         },
-        "required" : [ "productId", "projectId" ]
+        "required" : [ "productId" ]
       },
       "AllocationEventResponse" : {
         "type" : "object",
@@ -6224,6 +6371,10 @@
       "AllocationMoveRequest" : {
         "type" : "object",
         "properties" : {
+          "loanDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "projectId" : {
             "type" : "string",
             "format" : "uuid"
@@ -6241,7 +6392,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "projectId", "version" ]
+        "required" : [ "version" ]
       },
       "AllocationMoveResponse" : {
         "type" : "object",
@@ -6283,6 +6434,10 @@
       "AllocationPlannedRequest" : {
         "type" : "object",
         "properties" : {
+          "loanDocumentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "note" : {
             "type" : "string"
           },
@@ -6300,7 +6455,7 @@
             "format" : "uuid"
           }
         },
-        "required" : [ "projectId", "quantity", "sourceTradeLineId" ]
+        "required" : [ "quantity", "sourceTradeLineId" ]
       },
       "AllocationRef" : {
         "type" : "object",
@@ -6423,6 +6578,9 @@
       "AllocationTargetRef" : {
         "type" : "object",
         "properties" : {
+          "loanDocument" : {
+            "$ref" : "#/components/schemas/LoanDocumentRef"
+          },
           "project" : {
             "$ref" : "#/components/schemas/ProjectRef"
           },
@@ -8695,6 +8853,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "loanLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "product" : {
             "$ref" : "#/components/schemas/ProductRef"
           },
@@ -8888,6 +9050,10 @@
       "DirectLine" : {
         "type" : "object",
         "properties" : {
+          "loanLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "purchaseLineId" : {
             "type" : "string",
             "format" : "uuid"
@@ -8908,7 +9074,7 @@
             }
           }
         },
-        "required" : [ "purchaseLineId", "quantity", "salesLineId" ]
+        "required" : [ "quantity", "salesLineId" ]
       },
       "DirectSerial" : {
         "type" : "object",
@@ -9765,6 +9931,18 @@
         },
         "required" : [ "direction", "lines", "partnerId", "settlementMethod" ]
       },
+      "LoanDocumentRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "loanNo" : {
+            "type" : "string"
+          }
+        }
+      },
       "LoanDocumentResponse" : {
         "type" : "object",
         "properties" : {
@@ -9872,6 +10050,56 @@
         },
         "required" : [ "dueDate", "reason", "version" ]
       },
+      "LoanIssueLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "loanLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "fromLocationId", "loanLineId", "quantity" ]
+      },
+      "LoanIssueRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanIssueLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "toLocationId" ]
+      },
       "LoanLineRequest" : {
         "type" : "object",
         "properties" : {
@@ -9926,6 +10154,69 @@
           "settledQuantity" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "LoanReceiveLine" : {
+        "type" : "object",
+        "properties" : {
+          "loanLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          },
+          "serials" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanReceiveSerial"
+            }
+          },
+          "stockCondition" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "INSPECTION", "DEFECTIVE", "IN_REPAIR" ]
+          }
+        },
+        "required" : [ "loanLineId", "quantity", "stockCondition" ]
+      },
+      "LoanReceiveRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanReceiveLine"
+            },
+            "minItems" : 1
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "locationId" ]
+      },
+      "LoanReceiveSerial" : {
+        "type" : "object",
+        "properties" : {
+          "serialNo" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
           }
         }
       },
@@ -10283,7 +10574,7 @@
       "OpeningLine" : {
         "type" : "object",
         "properties" : {
-          "loanDocumentId" : {
+          "loanLineId" : {
             "type" : "string",
             "format" : "uuid"
           },
@@ -12452,6 +12743,60 @@
             "type" : "string"
           }
         }
+      },
+      "TempInstallLine" : {
+        "type" : "object",
+        "properties" : {
+          "equipmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "fromLocationId", "productId", "quantity" ]
+      },
+      "TempInstallRequest" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TempInstallLine"
+            },
+            "minItems" : 1
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "siteLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "businessDate", "lines", "projectId", "siteLocationId" ]
       },
       "TradeDocumentCreateRequest" : {
         "type" : "object",

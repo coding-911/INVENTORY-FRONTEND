@@ -996,6 +996,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loan/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanReceive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loan/{id}/restore": {
         parameters: {
             query?: never;
@@ -1006,6 +1038,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["loanRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loan/{id}/temp-install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["loanTempInstall"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1694,6 +1742,8 @@ export interface components {
         AllocationCreateRequest: {
             /** Format: uuid */
             equipmentId?: string;
+            /** Format: uuid */
+            loanDocumentId?: string;
             note?: string;
             /** Format: uuid */
             ownerPartnerId?: string;
@@ -1702,7 +1752,7 @@ export interface components {
             /** Format: uuid */
             productId: string;
             /** Format: uuid */
-            projectId: string;
+            projectId?: string;
             /** Format: int32 */
             quantity?: number;
         };
@@ -1719,7 +1769,9 @@ export interface components {
         };
         AllocationMoveRequest: {
             /** Format: uuid */
-            projectId: string;
+            loanDocumentId?: string;
+            /** Format: uuid */
+            projectId?: string;
             /** Format: int32 */
             quantity?: number;
             reason?: string;
@@ -1741,9 +1793,11 @@ export interface components {
             totalCount?: number;
         };
         AllocationPlannedRequest: {
+            /** Format: uuid */
+            loanDocumentId?: string;
             note?: string;
             /** Format: uuid */
-            projectId: string;
+            projectId?: string;
             /** Format: int32 */
             quantity: number;
             /** Format: uuid */
@@ -1800,6 +1854,7 @@ export interface components {
             stockQuantity?: number;
         };
         AllocationTargetRef: {
+            loanDocument?: components["schemas"]["LoanDocumentRef"];
             project?: components["schemas"]["ProjectRef"];
             /** @enum {string} */
             type?: "PROJECT" | "LOAN_REPAY";
@@ -2566,6 +2621,8 @@ export interface components {
             id?: string;
             /** Format: int32 */
             lineNo?: number;
+            /** Format: uuid */
+            loanLineId?: string;
             product?: components["schemas"]["ProductRef"];
             purchaseLine?: components["schemas"]["PurchaseLineRef"];
             /** Format: int32 */
@@ -2638,7 +2695,9 @@ export interface components {
         };
         DirectLine: {
             /** Format: uuid */
-            purchaseLineId: string;
+            loanLineId?: string;
+            /** Format: uuid */
+            purchaseLineId?: string;
             /** Format: int32 */
             quantity: number;
             /** Format: uuid */
@@ -2970,6 +3029,11 @@ export interface components {
             /** @enum {string} */
             settlementMethod: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
         };
+        LoanDocumentRef: {
+            /** Format: uuid */
+            id?: string;
+            loanNo?: string;
+        };
         LoanDocumentResponse: {
             approval?: components["schemas"]["Approval"];
             changes?: components["schemas"]["LoanChangeResponse"][];
@@ -3013,6 +3077,23 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        LoanIssueLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            fromLocationId: string;
+            /** Format: uuid */
+            loanLineId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        LoanIssueRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["LoanIssueLine"][];
+            note?: string;
+            /** Format: uuid */
+            toLocationId: string;
+        };
         LoanLineRequest: {
             /** Format: uuid */
             id?: string;
@@ -3037,6 +3118,28 @@ export interface components {
             remainingQuantity?: number;
             /** Format: int32 */
             settledQuantity?: number;
+        };
+        LoanReceiveLine: {
+            /** Format: uuid */
+            loanLineId: string;
+            /** Format: int32 */
+            quantity: number;
+            serials?: components["schemas"]["LoanReceiveSerial"][];
+            /** @enum {string} */
+            stockCondition: "AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR";
+        };
+        LoanReceiveRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["LoanReceiveLine"][];
+            /** Format: uuid */
+            locationId: string;
+            note?: string;
+            /** Format: uuid */
+            projectId?: string;
+        };
+        LoanReceiveSerial: {
+            serialNo?: string;
         };
         LoanUpdateRequest: {
             lines: components["schemas"]["LoanLineRequest"][];
@@ -3163,7 +3266,7 @@ export interface components {
         };
         OpeningLine: {
             /** Format: uuid */
-            loanDocumentId?: string;
+            loanLineId?: string;
             /** Format: uuid */
             locationId: string;
             /** Format: uuid */
@@ -3954,6 +4057,25 @@ export interface components {
             id?: string;
             type?: string;
         };
+        TempInstallLine: {
+            equipmentIds?: string[];
+            /** Format: uuid */
+            fromLocationId: string;
+            /** Format: uuid */
+            productId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        TempInstallRequest: {
+            /** Format: date */
+            businessDate: string;
+            lines: components["schemas"]["TempInstallLine"][];
+            note?: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            siteLocationId: string;
+        };
         TradeDocumentCreateRequest: {
             /** Format: date */
             documentDate: string;
@@ -4500,6 +4622,7 @@ export interface operations {
         parameters: {
             query?: {
                 projectId?: string;
+                loanDocumentId?: string;
                 productId?: string;
                 sourceType?: "STOCK" | "RECEIVED" | "PLANNED";
                 status?: ("ACTIVE" | "RELEASED" | "CONSUMED")[];
@@ -6155,6 +6278,62 @@ export interface operations {
             };
         };
     };
+    loanIssue: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    loanReceive: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanReceiveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
     loanRestore: {
         parameters: {
             query?: never;
@@ -6177,6 +6356,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseLoanDocumentResponse"];
+                };
+            };
+        };
+    };
+    loanTempInstall: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TempInstallRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
                 };
             };
         };

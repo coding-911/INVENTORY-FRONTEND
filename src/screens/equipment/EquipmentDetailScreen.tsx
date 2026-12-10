@@ -16,7 +16,7 @@ import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { allocationPath, useAllocationList } from "../allocation/allocations";
+import { allocationPath, targetLabel, useAllocationList } from "../allocation/allocations";
 import { deliveryPath } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH } from "../delivery/returns";
 import {
@@ -26,7 +26,6 @@ import {
   REPAIR_OUT_PATH,
   TRANSACTIONS_PATH,
 } from "../inventory/inventory";
-import { projectLabel } from "../project/projects";
 import { EquipmentEditDialog } from "./EquipmentEditDialog";
 import { FIELD_REPAIRABLE, FieldRepairDialog } from "./FieldRepairDialog";
 import {
@@ -152,9 +151,7 @@ export function EquipmentDetailScreen() {
             {e.project && <DetailItem label="프로젝트">{e.project.projectName}</DetailItem>}
             {allocation?.id && (
               <DetailItem label="배정">
-                <Link to={allocationPath(allocation.id)}>
-                  {projectLabel(allocation.target?.project)}
-                </Link>
+                <Link to={allocationPath(allocation.id)}>{targetLabel(allocation.target)}</Link>
               </DetailItem>
             )}
             {e.replacesEquipmentId && (
