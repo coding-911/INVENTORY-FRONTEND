@@ -1,0 +1,184 @@
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControl,
+  InputLabel,
+  ListItemText,
+  MenuItem,
+  Select,
+  TableCell,
+  TableRow,
+  TextField,
+} from "@mui/material";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { ADMIN_HUB } from "../common/menu";
+import {
+  DEFAULT_PAGE_SIZE,
+  clearedSearch,
+  formatDateTime,
+  hasFilters,
+  nextSearch,
+} from "../common/lists";
+import { FilterBar, ListTable } from "../common/ListTable";
+import { HubTabs, PageHeader } from "../common/PageHeader";
+import {
+  type ChangeHistory,
+  TARGET_TYPES,
+  changeTargetPath,
+  describeChange,
+  targetTypeLabel,
+  toChangeQuery,
+  useChangeHistory,
+} from "./changes";
+
+const COLUMNS = [
+  { label: "바꾼 때" },
+  { label: "대상" },
+  { label: "항목" },
+  { label: "전" },
+  { label: "후" },
+  { label: "사유" },
+  { label: "바꾼 사람" },
+];
+
+/** 대상 종류와 이름. 열 화면이 있으면 링크. */
+function TargetCell({ change }: { change: ChangeHistory }) {
+  const path = changeTargetPath(change);
+  const label = change.targetLabel ?? "";
+  return (
+    <>
+      {targetTypeLabel(change.targetType)} · {path ? <Link to={path}>{label}</Link> : label}
+    </>
+  );
+}
+
+/**
+ * S-94 변경 이력 (AUDIT_VIEW, 가이드 O4). 거래 문서·대차·배정·장비·보증·제품·마감에서 사람이 바꾼 기록을
+ * 최근 것부터 본다. 재고 처리는 처리 이력(S-48)에서 본다. 대상 화면에서 오면 그 대상(`targetId`)만 보인다.
+ */
+export function ChangeHistoryScreen() {
+  const [search, setSearch] = useSearchParams();
+  const query = toChangeQuery(search);
+  const list = useChangeHistory(query);
+  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const types = query.targetType ?? [];
+
+  function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
+    setSearch(nextSearch(search, changes, keepPage));
+  }
+
+  const items = list.data?.items ?? [];
+  return (
+    <Box>
+      <PageHeader title="변경 이력" />
+      <HubTabs hub={ADMIN_HUB} />
+      <FilterBar
+        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setKeyword("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
+      >
+        <FormControl sx={{ minWidth: 160, maxWidth: 360 }}>
+          <InputLabel id="change-target-filter">대상</InputLabel>
+          <Select<string[]>
+            multiple
+            labelId="change-target-filter"
+            label="대상"
+            value={types}
+            onChange={(e) => {
+              const value = e.target.value;
+              update({ targetType: typeof value === "string" ? value.split(",") : value });
+            }}
+            renderValue={(values) =>
+              values.map((v) => targetTypeLabel(v as ChangeHistory["targetType"])).join(", ")
+            }
+          >
+            {TARGET_TYPES.map((t) => (
+              <MenuItem key={t.value} value={t.value}>
+                <Checkbox size="small" checked={types.includes(t.value)} />
+                <ListItemText primary={t.label} />
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <TextField
+          label="문서·대차 번호, 제품, 시리얼, 달"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          sx={{ minWidth: 260 }}
+        />
+        <TextField
+          label="바꾼 날부터"
+          type="date"
+          value={query.changedFrom ?? ""}
+          onChange={(e) => update({ changedFrom: e.target.value || undefined })}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <TextField
+          label="바꾼 날까지"
+          type="date"
+          value={query.changedTo ?? ""}
+          onChange={(e) => update({ changedTo: e.target.value || undefined })}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+      </FilterBar>
+
+      {query.targetId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => update({ targetId: undefined })}>
+              모든 대상 보기
+            </Button>
+          }
+        >
+          {items[0]?.targetLabel
+            ? `${targetTypeLabel(items[0].targetType)} ${items[0].targetLabel}의 변경 이력만 봅니다.`
+            : "한 대상의 변경 이력만 봅니다."}
+        </Alert>
+      )}
+
+      <ListTable
+        label="변경 이력"
+        columns={COLUMNS}
+        query={list}
+        rowCount={items.length}
+        empty="조건에 맞는 변경 이력이 없습니다."
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {items.map((change) => {
+          const row = describeChange(change);
+          return (
+            <TableRow key={change.id}>
+              <TableCell>{formatDateTime(change.changedAt)}</TableCell>
+              <TableCell>
+                <TargetCell change={change} />
+              </TableCell>
+              <TableCell>{row.item}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal" }}>{row.before}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal" }}>{row.after}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
+                {change.reason ?? "—"}
+              </TableCell>
+              <TableCell>{change.changedBy?.name ?? "—"}</TableCell>
+            </TableRow>
+          );
+        })}
+      </ListTable>
+    </Box>
+  );
+}

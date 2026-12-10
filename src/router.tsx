@@ -1,6 +1,8 @@
 import { Typography } from "@mui/material";
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { Can } from "./auth/can";
+import { CHANGES_PATH } from "./screens/admin/changes";
+import { ChangeHistoryScreen } from "./screens/admin/ChangeHistoryScreen";
 import { INTEGRITY_PATH } from "./screens/admin/integrity";
 import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
 import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
@@ -465,6 +467,15 @@ export const routes: RouteObject[] = [
         element: (
           <Can need="USER_MANAGE" otherwise={noPermission}>
             <UserDetailScreen />
+          </Can>
+        ),
+      },
+      {
+        id: "S-94",
+        path: CHANGES_PATH,
+        element: (
+          <Can need="AUDIT_VIEW" otherwise={noPermission}>
+            <ChangeHistoryScreen />
           </Can>
         ),
       },
