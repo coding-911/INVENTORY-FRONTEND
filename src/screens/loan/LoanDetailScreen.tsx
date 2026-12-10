@@ -43,6 +43,7 @@ import {
   LOANS_PATH,
   movedLabel,
   loanSettlePath,
+  pendingQuantity,
   settlableQuantity,
   settlementLabel,
   settlementStatusLabel,
@@ -239,7 +240,10 @@ function LoanDetail({ loan }: { loan: Loan }) {
                 <TableCell>{productLabel(line.product)}</TableCell>
                 <TableCell align="right">{line.quantity}</TableCell>
                 <TableCell align="right">{line.movedQuantity}</TableCell>
-                <TableCell align="right">{line.settledQuantity}</TableCell>
+                <TableCell align="right">
+                  {line.settledQuantity}
+                  {pendingQuantity(loan, line) > 0 && ` · 승인 대기 ${pendingQuantity(loan, line)}`}
+                </TableCell>
                 <TableCell align="right">{line.remainingQuantity}</TableCell>
                 <TableCell>{line.note ?? ""}</TableCell>
               </TableRow>
