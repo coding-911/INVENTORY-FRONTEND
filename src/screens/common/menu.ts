@@ -1,5 +1,6 @@
 import type { Permission, VisibleRule } from "../../auth/can";
 import { permits } from "../../auth/can";
+import { CHANGES_PATH } from "../admin/changes";
 import { INTEGRITY_PATH } from "../admin/integrity";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
@@ -92,6 +93,7 @@ export const ADMIN_HUB: Hub = {
   tabs: [
     { label: "월 마감", to: CLOSING_PATH, anyOf: ["CLOSING", "STOCK_ADJUST"] },
     { label: "정합성 점검", to: INTEGRITY_PATH, need: "AUDIT_VIEW" },
+    { label: "변경 이력", to: CHANGES_PATH, need: "AUDIT_VIEW" },
     { label: "사용자", to: USERS_PATH, need: "USER_MANAGE" },
     { label: "역할", to: ROLES_PATH, need: "USER_MANAGE" },
     { label: "통화", to: CURRENCIES_PATH, need: "MASTER_MANAGE" },

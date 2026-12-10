@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/admin/change-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["changeHistoryList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/integrity-check": {
         parameters: {
             query?: never;
@@ -2155,6 +2171,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseChangeHistoryResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseChangeHistoryResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseEquipmentResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseEquipmentResponse"];
@@ -2521,6 +2545,24 @@ export interface components {
             name?: string;
             /** Format: int32 */
             sortOrder?: number;
+        };
+        ChangeHistoryResponse: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: components["schemas"]["UserRef"];
+            field?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            newValue?: string;
+            oldValue?: string;
+            reason?: string;
+            /** Format: uuid */
+            targetId?: string;
+            targetLabel?: string;
+            /** @enum {string} */
+            targetType?: "TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD";
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -3433,6 +3475,15 @@ export interface components {
         };
         PageResponseBundleResponse: {
             items?: components["schemas"]["BundleResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseChangeHistoryResponse: {
+            items?: components["schemas"]["ChangeHistoryResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -4531,6 +4582,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    changeHistoryList: {
+        parameters: {
+            query?: {
+                targetType?: ("TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD")[];
+                targetId?: string;
+                keyword?: string;
+                changedBy?: string;
+                changedFrom?: string;
+                changedTo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseChangeHistoryResponse"];
+                };
+            };
+        };
+    };
     integrityCheckList: {
         parameters: {
             query?: {

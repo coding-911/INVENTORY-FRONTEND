@@ -20,6 +20,7 @@ import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidat
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
+import { changesOf } from "../admin/changes";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
@@ -182,6 +183,16 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                   !processing && <DeleteButton document={document} title={title} />}
               </Can>
             )}
+            <Can need="AUDIT_VIEW">
+              <Button
+                variant="text"
+                component={Link}
+                to={changesOf(document.id!)}
+                aria-label={`${title} 변경 이력`}
+              >
+                변경 이력
+              </Button>
+            </Can>
           </>
         }
       />

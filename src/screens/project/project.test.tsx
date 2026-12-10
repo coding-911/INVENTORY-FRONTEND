@@ -580,6 +580,16 @@ describe("S-34 거래 문서 상세", () => {
     expect(within(lines).getByText("0123 UPS")).toBeInTheDocument();
     expect(within(lines).getByText("6")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /수정$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /변경 이력$/ })).not.toBeInTheDocument();
+  });
+
+  it("AUDIT_VIEW는 이 문서의 변경 이력(S-94)으로 간다", async () => {
+    me = { ...ME, permissions: ["AUDIT_VIEW"] };
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("link", { name: "발주서 PO-1 변경 이력" })).toHaveAttribute(
+      "href",
+      `/admin/changes?targetId=${DOC}`,
+    );
   });
 
   it("작성 중 문서를 중복 요청 키와 함께 확정한다", async () => {

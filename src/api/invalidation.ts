@@ -546,6 +546,12 @@ export const periodClosingKeys = {
   all: ["inventory", "period-closing"] as const,
 };
 
+/** S-94 변경 이력. 이력은 업무 처리마다 늘지만 조회 화면만 쓰므로 처리 뒤 무효화하지 않는다(열 때 다시 읽는다). */
+export const changeHistoryKeys = {
+  all: ["admin", "changes"] as const,
+  list: (params: object) => ["admin", "changes", params] as const,
+};
+
 export const integrityKeys = {
   all: ["admin", "integrity"] as const,
   list: (params: object) => ["admin", "integrity", params] as const,
