@@ -22,7 +22,7 @@ import { afterLoanMove, productKeys } from "../../api/invalidation";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
@@ -96,17 +96,23 @@ function blocked(loan: Loan, kind: "receive" | "issue" | "tempInstall"): string 
   } else if (kind === "tempInstall" && loan.settlementMethod !== "RETURN_ORIGINAL") {
     return "원물 반환 방식의 차입만 임시 설치합니다. 다른 방식은 출고·직납으로 납품합니다.";
   }
+  if (kind === "tempInstall" && !(loan.lines ?? []).some((l) => (l.movedQuantity ?? 0) > 0)) {
+    return "아직 받은 품목이 없습니다. 먼저 받기로 창고에 넣고 옮깁니다.";
+  }
   if (kind !== "tempInstall" && !(loan.lines ?? []).some((l) => movableQuantity(l) > 0)) {
     return "남은 수량이 있는 품목이 없습니다.";
   }
   return undefined;
 }
 
-/** 보낸 줄(lines[i])을 화면의 품목 번호로 바꿔 오류를 보여 준다. */
-function lineFieldLabel(sent: { label: string }[]) {
+/**
+ * 보낸 줄(lines[i])을 화면의 품목 이름으로 바꿔 오류를 보여 준다. 이름은 보낸 때의 것(mutate 인자)을 쓴다 — 오류 뒤
+ * 폼을 고쳐도 번호가 다른 품목을 가리키지 않게.
+ */
+function lineFieldLabel(sent: string[] = []) {
   return (field: string) => {
     const match = /^lines\[(\d+)]/.exec(field);
-    return match ? (sent[Number(match[1])]?.label ?? field) : (FIELD_LABELS[field] ?? field);
+    return match ? (sent[Number(match[1])] ?? "품목") : (FIELD_LABELS[field] ?? field);
   };
 }
 
@@ -118,11 +124,11 @@ const FIELD_LABELS: Record<string, string> = {
   businessDate: "처리 날짜",
 };
 
-function useLoanMove<T>(loan: Loan, post: (key: string) => Promise<{ id?: string } | undefined>) {
+function useLoanMove(loan: Loan, post: (key: string) => Promise<{ id?: string } | undefined>) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
-  return useMutation<{ id?: string } | undefined, Error, T>({
+  return useMutation<{ id?: string } | undefined, Error, string[]>({
     mutationFn: () => post(idempotency.key),
     onSuccess: async (transaction) => {
       idempotency.renew();
@@ -214,7 +220,7 @@ function ReceiveForm({
   const projectError = toSite && !project ? "현장으로 받으면 프로젝트를 골라 주세요" : undefined;
   const linesError = chosen.length ? undefined : "받은 수량을 하나 이상 넣어 주세요";
   const invalid = locationError ?? projectError ?? linesError ?? lines.map(lineError).find(Boolean);
-  const sent = chosen.map((l) => ({ label: `${l.lineNo}번 품목`, line: l }));
+  const sent = chosen.map((l) => `${l.lineNo}번 품목`);
 
   const receive = useLoanMove(loan, async (key) =>
     unwrap(
@@ -252,10 +258,12 @@ function ReceiveForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(true);
-        if (!invalid) receive.mutate(undefined);
+        if (!invalid) receive.mutate(sent);
       }}
     >
-      {receive.isError && <WorkError error={receive.error} fieldLabel={lineFieldLabel(sent)} />}
+      {receive.isError && (
+        <WorkError error={receive.error} fieldLabel={lineFieldLabel(receive.variables)} />
+      )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <BusinessDateField value={businessDate} onChange={setBusinessDate} />
@@ -420,12 +428,14 @@ function OutLineFields({
   value,
   error,
   hint,
+  owner,
   onChange,
 }: {
   line: OutLine;
   value: OutValue;
   error?: string;
   hint: string;
+  owner: EquipmentOwner;
   onChange: (change: Partial<OutValue>) => void;
 }) {
   return (
@@ -450,6 +460,7 @@ function OutLineFields({
               productId={line.productId}
               locationId={value.from?.id}
               stockCondition="AVAILABLE"
+              owner={owner}
               value={value.equipment}
               onChange={(next) => onChange({ equipment: next })}
               error={!!error}
@@ -519,7 +530,7 @@ function IssueForm({
   const toError = to ? undefined : "대여처 위치를 골라 주세요";
   const linesError = out.chosen.length ? undefined : "내보낼 품목을 하나 이상 넣어 주세요";
   const invalid = toError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
-  const sent = out.chosen.map((l) => ({ label: l.label.split(" · ")[0] ?? l.label }));
+  const sent = out.chosen.map((l) => l.label.split(" · ")[0] ?? l.label);
 
   const issue = useLoanMove(loan, async (key) =>
     unwrap(
@@ -544,10 +555,12 @@ function IssueForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(true);
-        if (!invalid) issue.mutate(undefined);
+        if (!invalid) issue.mutate(sent);
       }}
     >
-      {issue.isError && <WorkError error={issue.error} fieldLabel={lineFieldLabel(sent)} />}
+      {issue.isError && (
+        <WorkError error={issue.error} fieldLabel={lineFieldLabel(issue.variables)} />
+      )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <BusinessDateField value={businessDate} onChange={setBusinessDate} />
@@ -576,6 +589,7 @@ function IssueForm({
           value={out.valueOf(line)}
           error={checked ? out.errorOf(line) : undefined}
           hint="비우면 내보내지 않습니다"
+          owner={{ ownerType: "OWN" }}
           onChange={(change) => out.update(line, change)}
         />
       ))}
@@ -635,7 +649,7 @@ function TempInstallForm({
   const siteError = site ? undefined : "고객사 현장을 골라 주세요";
   const linesError = out.chosen.length ? undefined : "옮길 장비·수량을 하나 이상 넣어 주세요";
   const invalid = projectError ?? siteError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
-  const sent = out.chosen.map((l) => ({ label: l.label }));
+  const sent = out.chosen.map((l) => l.label);
 
   const install = useLoanMove(loan, async (key) =>
     unwrap(
@@ -661,10 +675,12 @@ function TempInstallForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(true);
-        if (!invalid) install.mutate(undefined);
+        if (!invalid) install.mutate(sent);
       }}
     >
-      {install.isError && <WorkError error={install.error} fieldLabel={lineFieldLabel(sent)} />}
+      {install.isError && (
+        <WorkError error={install.error} fieldLabel={lineFieldLabel(install.variables)} />
+      )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <BusinessDateField value={businessDate} onChange={setBusinessDate} />
@@ -694,6 +710,7 @@ function TempInstallForm({
           value={out.valueOf(line)}
           error={checked ? out.errorOf(line) : undefined}
           hint="비우면 옮기지 않습니다"
+          owner={{ ownerType: "THIRD_PARTY", ownerPartnerId: loan.partner?.id }}
           onChange={(change) => out.update(line, change)}
         />
       ))}

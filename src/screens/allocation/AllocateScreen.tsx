@@ -327,7 +327,13 @@ export function AllocateScreen() {
                 </>
               ) : (
                 <Typography>
-                  배정 가능 수량 합계: <strong>{available.data.availableQuantity}</strong>
+                  배정 가능 수량 합계:{" "}
+                  <strong>
+                    {repay
+                      ? owners.reduce((sum, o) => sum + (o.availableQuantity ?? 0), 0)
+                      : available.data.availableQuantity}
+                  </strong>
+                  {repay && " (자사 소유)"}
                 </Typography>
               )}
               {!planned && product?.serialManaged && (

@@ -129,6 +129,23 @@ describe("S-49 처리 취소", () => {
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
   });
 
+  it("대차 처리는 대차 문서로 이어지고, 대차에 연결한 초기 재고는 정정 없이 취소만 한다", async () => {
+    me = withPermissions("STOCK_OPERATE", "STOCK_ADJUST");
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+    detail = {
+      ...TRANSFER,
+      transactionType: "OPENING",
+      source: { type: "LOAN_DOCUMENT", id: LOAN },
+    };
+    open();
+    expect(await screen.findByRole("link", { name: "대차 문서 보기" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}`,
+    );
+    expect(screen.getByRole("button", { name: "처리 취소" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "정정" })).not.toBeInTheDocument();
+  });
+
   it("취소 처리와 모두 취소된 처리에는 버튼이 없고, 취소된 줄은 취소한 처리로 이어진다", async () => {
     me = withPermissions("STOCK_OPERATE");
     detail = {

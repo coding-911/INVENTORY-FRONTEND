@@ -157,13 +157,15 @@ export function tradeLinePrefill(t: StockTransaction): Map<string, TradeLinePref
 
 /**
  * 정정할 수 있는 처리: 화면에서 넣는 5개 유형이고 남은 줄이 있다. 출고는 묶음 전체만 취소되므로 취소된
- * 줄이 없을 때만, 검수 판정은 한 묶음일 때만.
+ * 줄이 없을 때만, 검수 판정은 한 묶음일 때만. 대차에 연결한 초기 재고는 원장 줄에 대차 품목이 없어 원래 값으로
+ * 채울 수 없으므로 정정하지 않고 취소한 뒤 S-72에서 다시 넣는다.
  */
 export function correctable(t: StockTransaction): boolean {
   const left = reversibleLines(t);
   if (left.length === 0) return false;
   switch (t.transactionType) {
     case "OPENING":
+      return t.source?.type !== "LOAN_DOCUMENT";
     case "TRANSFER":
     case "RECEIPT":
       return true;

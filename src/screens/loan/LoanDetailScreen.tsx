@@ -76,6 +76,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const approval = loan.approval?.status;
   const reRequest = open && (approval === "REQUIRED" || approval === "REJECTED");
   const movable = lines.some((l) => movableQuantity(l) > 0);
+  const received = lines.some((l) => (l.movedQuantity ?? 0) > 0);
   const borrowed = loan.direction === "IN";
   const issuable = !borrowed && (loan.preCutover || approval === "APPROVED");
 
@@ -102,7 +103,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
                     받기
                   </Button>
                 )}
-                {borrowed && loan.settlementMethod === "RETURN_ORIGINAL" && (
+                {borrowed && received && loan.settlementMethod === "RETURN_ORIGINAL" && (
                   <Button
                     variant="outlined"
                     component={Link}
