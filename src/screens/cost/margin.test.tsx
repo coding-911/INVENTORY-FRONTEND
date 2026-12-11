@@ -151,6 +151,8 @@ const server = setupServer(
   http.get("*/api/v1/project/trade-document", () => page([])),
   http.get("*/api/v1/project/:id", () => ok(project)),
   http.get("*/api/v1/allocation", () => page([])),
+  http.get("*/api/v1/partner", () => page([])),
+  http.get("*/api/v1/cost/currency", () => ok([])),
   http.get("*/api/v1/cost/extra-cost", () =>
     ok({ items: [], page: 1, size: 20, totalCount: 0, totalKrw: "0" }),
   ),
@@ -200,15 +202,18 @@ describe("S-31 금액·마진", () => {
     open("COST_VIEW");
     const summary = await screen.findByRole("table", { name: "마진 합계" });
     const row = (name: string) =>
-      within(summary).getByRole("row", { name: new RegExp(`^${name}`) });
+      within(summary).getByRole("row", { name: new RegExp(`^${name} [\\d—-]`) });
     expect(row("매출")).toHaveTextContent("3,000원2,000원");
     expect(row("마진율")).toHaveTextContent("30.7%30.2%");
     expect(row("원가 모름")).toHaveTextContent("1개");
     const section = screen.getByRole("region", { name: "금액·마진" });
     const alert = within(section).getByRole("alert");
-    expect(alert).toHaveTextContent("확인할 것 2건");
-    expect(alert).toHaveTextContent("원가 모름 · 0123 UPS: 기준일 이전 납품 1개");
-    expect(alert).toHaveTextContent("단가 없음 · 0456 랙: 매출 SO-1 2번 품목 단가 없음");
+    // 경고는 제품마다 한 줄로 묶는다.
+    expect(alert).toHaveTextContent("확인할 제품 2개");
+    expect(alert).toHaveTextContent("0123 UPS: 원가 모름(기준일 이전 납품 1개)");
+    expect(alert).toHaveTextContent("0456 랙: 매출 SO-1 2번 품목 단가 없음");
+    // 단가 없는 매출 품목(랙 1개)은 예정에만 걸린다.
+    expect(row("매출 단가 없음")).toHaveTextContent("1개");
   });
 
   it("매출이 0이면 마진율은 비우고, 원가 모름이 없으면 경고가 없다", async () => {
@@ -238,7 +243,13 @@ describe("S-31 금액·마진", () => {
     const table = await screen.findByRole("table", { name: "제품별 마진" });
     const ups = within(table).getByRole("row", { name: /0123/ });
     expect(ups).toHaveTextContent("1,020원");
-    expect(ups).toHaveTextContent("1,297원2개출고 때 이동평균, 직납 단가원가 모름 1개");
+    expect(ups).toHaveTextContent("1,297원2개원가 모름 1개출고 때 이동평균, 직납 단가");
+    expect(ups).toHaveTextContent("703원아는 금액만");
+    // 단가가 전부 없으면 0원이 아니라 "단가 없음"으로 보이고, 마진은 아는 금액만이다.
+    const rack = within(table).getByRole("row", { name: /0456/ });
+    expect(rack).toHaveTextContent("단가 없음1개");
+    expect(rack).not.toHaveTextContent("0원1개");
+    expect(rack).toHaveTextContent("0원아는 금액만");
     expect(ups).toHaveTextContent("703원");
 
     await user.click(within(table).getByRole("button", { name: "0456 문서 품목" }));
