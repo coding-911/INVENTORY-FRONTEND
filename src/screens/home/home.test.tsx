@@ -8,7 +8,7 @@ import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
 
-// S-10 홈 작업대.
+// S-10 홈 작업대와 재고 요약.
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
   loginId: "kim",
@@ -81,6 +81,23 @@ const server = setupServer(
         status: "PENDING",
       },
     ]),
+  ),
+  http.get("*/api/v1/dashboard/home", () =>
+    ok({
+      projectCounts: { purchase: 12, sales: 9, preOrder: 0 },
+      categories: [
+        {
+          category: { id: "c-ups", code: "UPS", name: "UPS" },
+          warehouseQuantity: 40,
+          availableQuantity: 7,
+        },
+        {
+          category: { id: "c-bat", code: "BAT", name: "배터리" },
+          warehouseQuantity: 0,
+          availableQuantity: 0,
+        },
+      ],
+    }),
   ),
   ...layoutHandlers,
 );
@@ -168,9 +185,44 @@ describe("S-10 홈 작업대", () => {
   it("권한이 없으면 승인 기다리는 내 요청만 보고, 다른 목록은 부르지 않는다", async () => {
     open();
     expect(await card("승인 기다리는 내 요청")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByRole("region")).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby")),
+      ).toHaveLength(3),
+    );
     expect(screen.queryByRole("region", { name: "입고 대기" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "정합성 문제" })).not.toBeInTheDocument();
     expect(urls).toEqual([]);
+  });
+
+  it("작업대 아래에 진행 중 프로젝트 수와 품목군별 창고 재고를 보이고, 품목군을 누르면 그 재고 목록으로 간다", async () => {
+    open();
+
+    const projects = await card("진행 중 프로젝트");
+    expect(await within(projects).findByLabelText("매입 프로젝트 12개")).toBeInTheDocument();
+    expect(within(projects).getByLabelText("매출 프로젝트 9개")).toBeInTheDocument();
+    expect(within(projects).getByLabelText("선발주 프로젝트 0개")).toBeInTheDocument();
+
+    const categories = await card("품목군별 창고 재고");
+    const ups = await within(categories).findByRole("link", { name: "UPS 재고 보기" });
+    expect(ups).toHaveAttribute("href", "/stock?categoryId=c-ups");
+    expect(within(ups).getByLabelText("UPS 창고 재고 40개")).toBeInTheDocument();
+    expect(within(ups).getByText("배정 가능 7")).toBeInTheDocument();
+    // 재고가 없는 품목군도 카드가 있다.
+    expect(within(categories).getByLabelText("배터리 창고 재고 0개")).toBeInTheDocument();
+  });
+
+  it("집계를 못 읽으면 오류를 보이고 작업대는 그대로 쓴다", async () => {
+    server.use(
+      http.get("*/api/v1/dashboard/home", () =>
+        HttpResponse.json(
+          { status: 500, code: "INTERNAL_ERROR", message: "", data: null },
+          { status: 500 },
+        ),
+      ),
+    );
+    open();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await card("승인 기다리는 내 요청")).toBeInTheDocument();
   });
 });

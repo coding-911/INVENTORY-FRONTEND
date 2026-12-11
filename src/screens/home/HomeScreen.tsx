@@ -2,11 +2,13 @@ import {
   Alert,
   Box,
   Button,
+  CardActionArea,
   LinearProgress,
   List,
   ListItemButton,
   ListItemText,
   Paper,
+  Skeleton,
   Typography,
 } from "@mui/material";
 import { useId, type ReactNode } from "react";
@@ -18,7 +20,13 @@ import { REVIEWS_PATH, requestTypeLabel, useReviewList } from "../admin/reviews"
 import { INTEGRITY_PATH, useIntegrityResults } from "../admin/integrity";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
-import { INSPECTION_PATH, ISSUE_PATH, RECEIPT_PATH, useStockList } from "../inventory/inventory";
+import {
+  INSPECTION_PATH,
+  ISSUE_PATH,
+  RECEIPT_PATH,
+  STOCK_PATH,
+  useStockList,
+} from "../inventory/inventory";
 import {
   STOCK_COUNTS_PATH,
   stockCountStatusLabel,
@@ -31,6 +39,7 @@ import {
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
+import { useHome, type CategoryStock, type Home } from "./home";
 
 /** 칸마다 보여 주는 줄 수. 더 있으면 "모두 보기"로 간다. */
 const ROWS = 5;
@@ -45,7 +54,8 @@ interface Row {
 /**
  * S-10 홈 = 작업대. 내 권한으로 할 수 있는 일 중 기다리는 것을 칸마다 수와 앞쪽 몇 건으로 보여 주고, 줄을
  * 누르면 그 건이 골라진 처리 화면으로 간다. 새 API 없이 각 목록 API의 전체 수(totalCount)를 쓰므로 처리하면
- * 목록 캐시와 함께 다시 센다. 오래된 것부터 보인다.
+ * 목록 캐시와 함께 다시 센다. 오래된 것부터 보인다. 작업대 아래에 진행 중 프로젝트 수와 품목군별 창고 재고를
+ * 홈 화면 집계 API로 보인다(#76·#96).
  */
 export function HomeScreen() {
   return (
@@ -70,7 +80,123 @@ export function HomeScreen() {
           <IntegrityTask />
         </Can>
       </Box>
+      <StockSummary />
     </Box>
+  );
+}
+
+const tileGrid = (min: number) => ({
+  display: "grid",
+  gap: 2,
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${min}px), 1fr))`,
+});
+
+const PROJECT_TILES: { key: keyof NonNullable<Home["projectCounts"]>; label: string }[] = [
+  { key: "purchase", label: "매입" },
+  { key: "sales", label: "매출" },
+  { key: "preOrder", label: "선발주" },
+];
+
+/** 진행 중 프로젝트 수와 품목군별 창고 재고. 사용자마다 같고 홈을 열 때마다 다시 읽는다. */
+function StockSummary() {
+  const home = useHome();
+  const projectsId = useId();
+  const categoriesId = useId();
+  if (home.error) {
+    return (
+      <Alert severity="error" sx={{ mt: 3 }}>
+        {errorMessage(home.error)}
+      </Alert>
+    );
+  }
+  const data = home.data;
+  const categories = data?.categories ?? [];
+  return (
+    <>
+      <Box component="section" aria-labelledby={projectsId} sx={{ mt: 4 }}>
+        <SummaryHeading id={projectsId}>진행 중 프로젝트</SummaryHeading>
+        <Box sx={tileGrid(160)}>
+          {PROJECT_TILES.map(({ key, label }) => (
+            <Paper key={key} variant="outlined" sx={{ px: 2, py: 1.5 }}>
+              <Typography variant="body2" color="text.secondary">
+                {label}
+              </Typography>
+              <BigNumber value={data?.projectCounts?.[key]} label={`${label} 프로젝트`} unit="개" />
+            </Paper>
+          ))}
+        </Box>
+      </Box>
+      <Box component="section" aria-labelledby={categoriesId} sx={{ mt: 4 }}>
+        <SummaryHeading id={categoriesId}>품목군별 창고 재고</SummaryHeading>
+        {data && categories.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            품목군이 없습니다
+          </Typography>
+        ) : (
+          <Box sx={tileGrid(200)}>
+            {data
+              ? categories.map((c) => <CategoryCard key={c.category?.id} stock={c} />)
+              : [0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={92} />)}
+          </Box>
+        )}
+      </Box>
+    </>
+  );
+}
+
+function SummaryHeading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <Typography id={id} component="h2" variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+      {children}
+    </Typography>
+  );
+}
+
+function BigNumber({
+  value,
+  label,
+  unit,
+}: {
+  value: number | undefined;
+  label: string;
+  unit: string;
+}) {
+  return (
+    <Typography
+      variant="h5"
+      component="p"
+      aria-label={value === undefined ? undefined : `${label} ${value}${unit}`}
+      sx={{ fontVariantNumeric: "tabular-nums" }}
+    >
+      {value ?? "—"}
+    </Typography>
+  );
+}
+
+/** 큰 숫자는 자사 창고에 있는 재고 전부(상태·소유 전체), 작은 숫자는 그중 배정 가능. 누르면 S-40을 그 품목군으로. */
+function CategoryCard({ stock }: { stock: CategoryStock }) {
+  const name = stock.category?.name ?? "";
+  return (
+    <Paper variant="outlined">
+      <CardActionArea
+        component={Link}
+        to={`${STOCK_PATH}?categoryId=${stock.category?.id}`}
+        aria-label={`${name} 재고 보기`}
+        sx={{ px: 2, py: 1.5 }}
+      >
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {name}
+        </Typography>
+        <BigNumber value={stock.warehouseQuantity} label={`${name} 창고 재고`} unit="개" />
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ fontVariantNumeric: "tabular-nums" }}
+        >
+          배정 가능 {stock.availableQuantity ?? 0}
+        </Typography>
+      </CardActionArea>
+    </Paper>
   );
 }
 
