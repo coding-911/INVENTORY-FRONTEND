@@ -1659,6 +1659,24 @@
         "tags" : [ "line-price-controller" ]
       }
     },
+    "/api/v1/dashboard/home" : {
+      "get" : {
+        "operationId" : "dashboardHome",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseHomeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "dashboard-controller" ]
+      }
+    },
     "/api/v1/delivery" : {
       "get" : {
         "operationId" : "deliveryList",
@@ -8118,6 +8136,30 @@
           }
         }
       },
+      "ApiResponseHomeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/HomeResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseIntegrityRunResponse" : {
         "type" : "object",
         "properties" : {
@@ -9823,6 +9865,22 @@
           }
         }
       },
+      "CategoryStock" : {
+        "type" : "object",
+        "properties" : {
+          "availableQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/Category"
+          },
+          "warehouseQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CategoryUpdateRequest" : {
         "type" : "object",
         "properties" : {
@@ -11149,6 +11207,20 @@
           }
         },
         "required" : [ "businessDate", "note" ]
+      },
+      "HomeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CategoryStock"
+            }
+          },
+          "projectCounts" : {
+            "$ref" : "#/components/schemas/ProjectCounts"
+          }
+        }
       },
       "InspectionCorrectionRequest" : {
         "type" : "object",
@@ -14219,6 +14291,23 @@
           }
         },
         "required" : [ "version" ]
+      },
+      "ProjectCounts" : {
+        "type" : "object",
+        "properties" : {
+          "preOrder" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "purchase" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sales" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "ProjectCreateRequest" : {
         "type" : "object",

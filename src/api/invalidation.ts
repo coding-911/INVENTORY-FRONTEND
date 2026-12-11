@@ -285,6 +285,14 @@ export const equipmentKeys = {
 };
 
 /** 보증은 장비 키 아래에 둔다. 장비가 바뀌는 처리(납품·교체 등)가 equipmentKeys.all로 함께 지운다. */
+/**
+ * 홈 화면 집계(S-10). 거의 모든 재고·배정·문서 처리가 숫자를 바꾸지만 홈에서만 쓰고 홈에는 처리 동작이 없다.
+ * 그래서 처리마다 무효화하지 않고, 기본 staleTime 0으로 홈을 열 때마다 다시 읽는다.
+ */
+export const dashboardKeys = {
+  home: ["dashboard", "home"] as const,
+};
+
 export const warrantyKeys = {
   all: ["equipment", "warranty"] as const,
   list: (params: object) => ["equipment", "warranty", "list", params] as const,

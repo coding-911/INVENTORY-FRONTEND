@@ -420,6 +420,22 @@ export interface paths {
         patch: operations["linePriceChange"];
         trace?: never;
     };
+    "/api/v1/dashboard/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dashboardHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery": {
         parameters: {
             query?: never;
@@ -2219,6 +2235,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseHomeResponse: {
+            code?: string;
+            data?: components["schemas"]["HomeResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseIntegrityRunResponse: {
             code?: string;
             data?: components["schemas"]["IntegrityRunResponse"];
@@ -2787,6 +2811,13 @@ export interface components {
             /** Format: int32 */
             sortOrder?: number;
         };
+        CategoryStock: {
+            /** Format: int64 */
+            availableQuantity?: number;
+            category?: components["schemas"]["Category"];
+            /** Format: int64 */
+            warehouseQuantity?: number;
+        };
         CategoryUpdateRequest: {
             code?: string;
             isActive?: boolean;
@@ -3284,6 +3315,10 @@ export interface components {
             /** Format: date */
             businessDate: string;
             note: string;
+        };
+        HomeResponse: {
+            categories?: components["schemas"]["CategoryStock"][];
+            projectCounts?: components["schemas"]["ProjectCounts"];
         };
         InspectionCorrectionRequest: {
             /** Format: date */
@@ -4425,6 +4460,14 @@ export interface components {
         ProductVersionRequest: {
             /** Format: int32 */
             version: number;
+        };
+        ProjectCounts: {
+            /** Format: int64 */
+            preOrder?: number;
+            /** Format: int64 */
+            purchase?: number;
+            /** Format: int64 */
+            sales?: number;
         };
         ProjectCreateRequest: {
             /** Format: uuid */
@@ -6225,6 +6268,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTradeDocumentPricesResponse"];
+                };
+            };
+        };
+    };
+    dashboardHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseHomeResponse"];
                 };
             };
         };
