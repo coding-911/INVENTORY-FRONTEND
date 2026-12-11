@@ -5,6 +5,7 @@ import { notificationKeys, reviewKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { EXPIRING_PATH } from "../equipment/warranties";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { LOANS_PATH } from "../loan/loans";
 import { STOCK_COUNTS_PATH } from "../inventory/stockCounts";
@@ -67,9 +68,13 @@ export const REQUEST_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) =>
 }));
 export const requestTypeLabel = (v: string | undefined) => TYPE_LABELS[v ?? ""] ?? v ?? "";
 
-/** 알림을 눌렀을 때 갈 화면. 대상이 없는 점검 알림은 S-95(해결 안 된 결과)로 간다. */
+/**
+ * 알림을 눌렀을 때 갈 화면. 대상이 없는 점검 알림은 S-95(해결 안 된 결과)로, 여러 대를 알린 보증 만료 알림은
+ * S-47의 만료 30일 안 목록으로 간다(한 대면 그 장비).
+ */
 export function notificationPath(n: Notification): string | undefined {
   if (n.notificationType === "INTEGRITY_ALERT") return INTEGRITY_PATH;
+  if (n.notificationType === "WARRANTY_EXPIRING" && !n.target?.id) return EXPIRING_PATH;
   return targetPath(n.target);
 }
 

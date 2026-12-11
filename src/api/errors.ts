@@ -65,6 +65,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   STOCK_NEGATIVE_ON_PAST_DATE: "지난 날짜 재고가 음수가 됩니다",
   EQUIPMENT_STATE_INVALID: "장비 상태가 맞지 않아 처리할 수 없습니다",
   EQUIPMENT_DATE_ORDER: "장비의 마지막 처리일보다 앞선 날짜입니다",
+  WARRANTY_DATE_ORDER: "보증 만료일이 시작일보다 앞섭니다",
   SERIAL_DUPLICATE: "이미 등록된 시리얼입니다",
   SERIAL_COUNT_MISMATCH: "수량과 장비 수가 다릅니다",
   PRODUCT_INACTIVE: "사용 중지된 제품입니다",

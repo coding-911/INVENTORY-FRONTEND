@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, emptyWarrantyHandler } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -60,6 +60,7 @@ const ALLOCATION = {
 
 const server = setupServer(
   ...layoutHandlers,
+  emptyWarrantyHandler,
   http.get("*/api/v1/user/me", () => ok(ME)),
   http.get("*/api/v1/equipment", ({ request }) => {
     urls.push(new URL(request.url));

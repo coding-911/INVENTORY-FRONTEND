@@ -284,6 +284,13 @@ export const equipmentKeys = {
   detail: (id: string) => ["equipment", "detail", id] as const,
 };
 
+/** 보증은 장비 키 아래에 둔다. 장비가 바뀌는 처리(납품·교체 등)가 equipmentKeys.all로 함께 지운다. */
+export const warrantyKeys = {
+  all: ["equipment", "warranty"] as const,
+  list: (params: object) => ["equipment", "warranty", "list", params] as const,
+  detail: (id: string) => ["equipment", "warranty", "detail", id] as const,
+};
+
 /** 기준일 정하기: 기준일. */
 export function afterCutoverChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover });
@@ -393,10 +400,21 @@ export function afterReturn(queryClient: QueryClient) {
  * 장비 시리얼·메모 수정: 장비 목록과 그 장비 상세(이력). 확인된 시리얼을 바꾸면 확인 요청이 생기므로
  * 승인·확인 대기함과 알림(승인자로 나를 고른 경우)도. 재고 수량은 바뀌지 않는다.
  */
+/** 장비 보증 넣기·고치기: 보증 목록·상세, 장비 목록·상세(보증 요약). 만료일이 바뀌면 만료 알림은 다음 날 작업이 보낸다. */
+export function afterWarrantyChange(queryClient: QueryClient, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: warrantyKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["equipment", "list"] }),
+    queryClient.invalidateQueries({ queryKey: equipmentKeys.detail(id) }),
+  ]);
+}
+
 export function afterEquipmentChange(queryClient: QueryClient, id: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["equipment", "list"] }),
     queryClient.invalidateQueries({ queryKey: equipmentKeys.detail(id) }),
+    // 보증 목록·상세도 시리얼을 보인다.
+    queryClient.invalidateQueries({ queryKey: warrantyKeys.all }),
     queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
     queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
   ]);

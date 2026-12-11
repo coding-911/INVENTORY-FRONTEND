@@ -10,6 +10,7 @@ import { VALUATION_PATH } from "../cost/valuation";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "../equipment/equipment";
+import { WARRANTY_PATH } from "../equipment/warranties";
 import { CLOSING_PATH } from "../inventory/closing";
 import {
   DISPOSAL_PATH,
@@ -72,6 +73,7 @@ export const STOCK_HUB: Hub = {
   tabs: [
     { label: "재고", to: STOCK_PATH },
     { label: "장비", to: EQUIPMENT_PATH },
+    { label: "보증", to: WARRANTY_PATH },
     { label: "대차", to: LOANS_PATH, paths: [DELETED_LOANS_PATH] },
     { label: "처리 이력", to: TRANSACTIONS_PATH },
     { label: "실사", to: STOCK_COUNTS_PATH },
