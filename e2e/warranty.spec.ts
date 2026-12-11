@@ -39,9 +39,7 @@ test("S-46 보증 넣기·고치기, S-47 보증 목록", async ({ page }) => {
     d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10);
   };
-  const cutover = (await call(page, "GET", "/api/v1/inventory/cutover")) as {
-    cutoverDate: string;
-  };
+  const cutover = await call(page, "GET", "/api/v1/inventory/cutover");
   const delivered = (await call(page, "POST", "/api/v1/equipment/pre-cutover-delivery", {
     items: [
       {
@@ -49,7 +47,7 @@ test("S-46 보증 넣기·고치기, S-47 보증 목록", async ({ page }) => {
         serialNo: serial,
         deliveredPartnerId: customer.id,
         projectId: project.id,
-        deliveredDate: dayBefore(cutover.cutoverDate),
+        deliveredDate: dayBefore(cutover.cutoverDate as string),
       },
     ],
   })) as unknown as { id: string }[];
