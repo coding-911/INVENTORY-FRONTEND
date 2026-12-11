@@ -1,0 +1,162 @@
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Stack,
+  TextField,
+} from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../../api/client";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { afterWarrantyChange } from "../../api/invalidation";
+import { WARRANTY_BASES, type Warranty, type WarrantyBasis } from "./warranties";
+
+/**
+ * 장비 보증 넣기·고치기 (S-46, STOCK_OPERATE). 보낸 값으로 바꾼다(비운 날짜·비고는 지운다). 두 날짜가 다 있으면
+ * 확인됨, 하나라도 없으면 미확인. 비어 있던 날짜를 처음 채울 때는 사유가 없어도 되고, 이미 넣은 날짜를 바꾸거나
+ * 지우면 사유가 있어야 한다(#75). 연장 보증은 만료일을 늦추고 사유를 남긴다. 날짜 변경은 변경 이력에 남는다.
+ */
+export function WarrantyDialog({
+  open,
+  equipmentId,
+  warranty,
+  onClose,
+}: {
+  open: boolean;
+  equipmentId: string;
+  warranty: Warranty;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [startDate, setStartDate] = useState(warranty.startDate ?? "");
+  const [endDate, setEndDate] = useState(warranty.endDate ?? "");
+  const [basis, setBasis] = useState<WarrantyBasis>(
+    (warranty.basis as WarrantyBasis | undefined) ?? "DELIVERY",
+  );
+  const [note, setNote] = useState(warranty.note ?? "");
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+
+  const changesEntered =
+    (!!warranty.startDate && warranty.startDate !== startDate) ||
+    (!!warranty.endDate && warranty.endDate !== endDate);
+  const changed =
+    startDate !== (warranty.startDate ?? "") ||
+    endDate !== (warranty.endDate ?? "") ||
+    basis !== (warranty.basis ?? "DELIVERY") ||
+    note.trim() !== (warranty.note ?? "");
+  const orderError =
+    !!startDate && !!endDate && endDate < startDate && "만료일이 시작일보다 앞섭니다";
+  const reasonError =
+    changesEntered && !reason.trim() && "넣어 둔 날짜를 바꾸거나 지우는 사유를 넣어 주세요";
+
+  const save = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.PATCH("/api/v1/equipment/{id}/warranty", {
+          params: { path: { id: equipmentId } },
+          body: {
+            startDate: startDate || undefined,
+            endDate: endDate || undefined,
+            basis,
+            note: note.trim() || undefined,
+            reason: reason.trim() || undefined,
+            // 보증 기록이 없던 장비는 version이 없다(서버가 새로 만든다).
+            version: warranty.version,
+          },
+        }),
+      ),
+    onSuccess: async () => {
+      await afterWarrantyChange(queryClient, equipmentId);
+      onClose();
+    },
+  });
+  const serverReason =
+    save.error instanceof ApiError
+      ? save.error.fieldErrors.find((e) => e.field === "reason")?.message
+      : undefined;
+
+  function submit() {
+    setChecked(true);
+    if (!orderError && !reasonError) save.mutate();
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} aria-labelledby="warranty-title" maxWidth="sm" fullWidth>
+      <DialogTitle id="warranty-title">
+        {warranty.version == null ? "보증 넣기" : "보증 고치기"}
+      </DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {save.isError && !serverReason && (
+            <Alert severity="error">{errorMessage(save.error)}</Alert>
+          )}
+          <Stack direction="row" spacing={2}>
+            <TextField
+              label="시작일"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ width: 200 }}
+            />
+            <TextField
+              label="만료일"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              error={checked && !!orderError}
+              helperText={checked && orderError ? orderError : undefined}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ width: 200 }}
+            />
+          </Stack>
+          <TextField
+            select
+            label="시작 기준"
+            value={basis}
+            onChange={(e) => setBasis(e.target.value as WarrantyBasis)}
+            sx={{ width: 200 }}
+          >
+            {WARRANTY_BASES.map((b) => (
+              <MenuItem key={b.value} value={b.value}>
+                {b.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          {changesEntered && (
+            <TextField
+              label="바꾸는 사유"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              error={(checked && !!reasonError) || !!serverReason}
+              helperText={(checked && reasonError) || serverReason || "예: 연장 보증 계약서 확인"}
+            />
+          )}
+          <TextField
+            label="비고"
+            multiline
+            minRows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <Alert severity="info">
+            두 날짜를 다 넣으면 확인됨, 하나라도 비우면 미확인입니다.
+            {warranty.inheritedFrom && " 이어받은 보증을 고쳐도 원래 장비의 보증은 그대로입니다."}
+          </Alert>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>취소</Button>
+        <Button variant="contained" disabled={!changed || save.isPending} onClick={submit}>
+          저장
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

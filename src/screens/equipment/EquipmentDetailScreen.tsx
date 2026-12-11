@@ -28,6 +28,7 @@ import {
 } from "../inventory/inventory";
 import { EquipmentEditDialog } from "./EquipmentEditDialog";
 import { FIELD_REPAIRABLE, FieldRepairDialog } from "./FieldRepairDialog";
+import { WarrantySection } from "./WarrantySection";
 import {
   EQUIPMENT_PATH,
   equipmentStatusLabel,
@@ -42,7 +43,7 @@ import {
  * 날짜순이다. 활성 배정이 있으면 배정된 프로젝트를 보여 준다(출고할 수 있는 프로젝트가 정해져 있다).
  * 상태에 맞는 처리(수리 보내기·받기, 폐기 요청)를 이 장비로 채워 열고, 고객에게 나가 있는 장비는 현장 수리를
  * 기록한다(STOCK_OPERATE). 타사 소유 장비는 수리·폐기 화면이 자사 소유만 다루므로 버튼을 두지 않는다. 보증은
- * 뒤 묶음에서 더한다.
+ * {@link WarrantySection}이 보이고 고친다.
  */
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
@@ -187,6 +188,7 @@ export function EquipmentDetailScreen() {
             equipment={e}
             onClose={() => setEditing(false)}
           />
+          {e.status !== "RECEIPT_CANCELLED" && <WarrantySection equipmentId={e.id!} />}
 
           <Typography variant="h6" component="h2" gutterBottom>
             이력

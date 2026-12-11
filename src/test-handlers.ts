@@ -50,3 +50,13 @@ export const periodClosingHandler = http.get("*/api/v1/inventory/period-closing"
     data: { cutoverDate: "2026-01-01", openIntegrityCount: 0, periods: [] },
   }),
 );
+
+/** 장비 상세(S-46)가 함께 부르는 보증. 기록이 없는 장비처럼 미확인으로 답한다. */
+export const emptyWarrantyHandler = http.get("*/api/v1/equipment/:id/warranty", ({ params }) =>
+  HttpResponse.json({
+    status: 200,
+    code: "OK",
+    message: "",
+    data: { equipment: { id: params.id }, status: "UNKNOWN", changes: [] },
+  }),
+);

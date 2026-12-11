@@ -12,6 +12,7 @@ import {
   APPROVERS,
   layoutHandlers,
   periodClosingHandler,
+  emptyWarrantyHandler,
 } from "../../test-handlers";
 import { today } from "../common/work";
 
@@ -135,6 +136,7 @@ const record = (path: string, response: unknown) =>
 
 const server = setupServer(
   ...layoutHandlers,
+  emptyWarrantyHandler,
   periodClosingHandler,
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),

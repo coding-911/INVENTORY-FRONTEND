@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/equipment/warranty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["warrantyList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/equipment/{id}": {
         parameters: {
             query?: never;
@@ -658,6 +674,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment/{id}/warranty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["warrantyGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["warrantyUpdate"];
         trace?: never;
     };
     "/api/v1/inventory/adjustment": {
@@ -2483,6 +2515,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseWarrantyResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseWarrantyResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePartnerResponse: {
             code?: string;
             data?: components["schemas"]["PartnerResponse"];
@@ -2630,6 +2670,14 @@ export interface components {
         ApiResponseWarehouseResponse: {
             code?: string;
             data?: components["schemas"]["WarehouseResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseWarrantyResponse: {
+            code?: string;
+            data?: components["schemas"]["WarrantyResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -4184,6 +4232,15 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        PageResponseWarrantyResponse: {
+            items?: components["schemas"]["WarrantyResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PartnerCreateRequest: {
             address?: string;
             businessRegNo?: string;
@@ -5172,12 +5229,66 @@ export interface components {
             code?: string;
             message?: string;
         };
+        WarrantyChange: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: components["schemas"]["UserRef"];
+            /** Format: date */
+            newEndDate?: string;
+            /** Format: date */
+            newStartDate?: string;
+            /** Format: date */
+            oldEndDate?: string;
+            /** Format: date */
+            oldStartDate?: string;
+            reason?: string;
+        };
+        WarrantyEquipment: {
+            deliveredPartner?: components["schemas"]["PartnerRef"];
+            /** Format: uuid */
+            id?: string;
+            product?: components["schemas"]["ProductRef"];
+            project?: components["schemas"]["ProjectRef"];
+            serialNo?: string;
+            status?: string;
+        };
+        WarrantyResponse: {
+            basis?: string;
+            changes?: components["schemas"]["WarrantyChange"][];
+            /** Format: date */
+            endDate?: string;
+            equipment?: components["schemas"]["WarrantyEquipment"];
+            inheritedFrom?: components["schemas"]["WarrantySource"];
+            note?: string;
+            /** Format: date */
+            startDate?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        WarrantySource: {
+            /** Format: uuid */
+            equipmentId?: string;
+            serialNo?: string;
+        };
         WarrantySummary: {
             /** Format: date */
             endDate?: string;
             /** Format: date */
             startDate?: string;
             status?: string;
+        };
+        WarrantyUpdateRequest: {
+            /** @enum {string} */
+            basis?: "DELIVERY" | "MANUFACTURER" | "PURCHASE" | "MANUAL";
+            /** Format: date */
+            endDate?: string;
+            note?: string;
+            reason?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: int32 */
+            version?: number;
         };
         WithdrawRequest: {
             password: string;
@@ -6477,6 +6588,43 @@ export interface operations {
             };
         };
     };
+    warrantyList: {
+        parameters: {
+            query?: {
+                status?: "CONFIRMED" | "UNKNOWN";
+                endDateFrom?: string;
+                endDateTo?: string;
+                productId?: string;
+                projectId?: string;
+                deliveredPartnerId?: string;
+                serialNo?: string;
+                inherited?: boolean;
+                equipmentStatus?: ("IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED")[];
+                expiringWithinDays?: number;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWarrantyResponse"];
+                };
+            };
+        };
+    };
     equipmentGet: {
         parameters: {
             query?: never;
@@ -6547,6 +6695,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseEquipmentEventResponse"];
+                };
+            };
+        };
+    };
+    warrantyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWarrantyResponse"];
+                };
+            };
+        };
+    };
+    warrantyUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarrantyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWarrantyResponse"];
                 };
             };
         };

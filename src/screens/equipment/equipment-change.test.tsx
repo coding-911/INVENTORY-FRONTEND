@@ -3,7 +3,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
+import {
+  approverHandler,
+  APPROVERS,
+  layoutHandlers,
+  emptyWarrantyHandler,
+} from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -99,6 +104,7 @@ let urls: URL[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  emptyWarrantyHandler,
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),

@@ -1,0 +1,237 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { routes } from "../../router";
+import { layoutHandlers } from "../../test-handlers";
+import { notificationPath } from "../admin/reviews";
+import { today } from "../common/work";
+
+const ME = {
+  id: "0195f0b2-0000-7000-8000-000000000001",
+  loginId: "kim",
+  name: "김재고",
+  role: { id: "0195f0b2-0000-7000-8000-0000000000a9", code: "STOCK", name: "재고" },
+  permissions: ["STOCK_OPERATE"] as string[],
+  mustChangePassword: false,
+};
+
+const PRODUCT = {
+  id: "0195f0b2-0000-7000-8000-0000000000b1",
+  itemCode: "01230850",
+  productName: "UPS 3kVA",
+};
+const EQUIPMENT = {
+  id: "0195f0b2-0000-7000-8000-00000000e001",
+  serialNo: "SN-001",
+  product: PRODUCT,
+  status: "DELIVERED",
+  ownerType: "OWN",
+  deliveredPartner: { id: "0195f0b2-0000-7000-8000-0000000000c1", partnerName: "가나병원" },
+  lastEventDate: "2026-12-01",
+  version: 3,
+};
+const SOURCE = { equipmentId: "0195f0b2-0000-7000-8000-00000000e009", serialNo: "SN-OLD" };
+
+function plusDays(days: number): string {
+  const d = new Date(`${today()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const CONFIRMED = {
+  equipment: { ...EQUIPMENT, status: "DELIVERED" },
+  status: "CONFIRMED",
+  startDate: "2025-12-01",
+  endDate: plusDays(10),
+  basis: "DELIVERY",
+  version: 0,
+  changes: [
+    {
+      newStartDate: "2025-12-01",
+      newEndDate: plusDays(10),
+      changedBy: { id: ME.id, name: "김재고" },
+      changedAt: "2026-12-01T01:00:00Z",
+    },
+  ],
+};
+const UNKNOWN = {
+  equipment: { ...EQUIPMENT, id: "0195f0b2-0000-7000-8000-00000000e002", serialNo: null },
+  status: "UNKNOWN",
+  inheritedFrom: SOURCE,
+  version: null,
+};
+
+const ok = (data: unknown, status = 200) =>
+  HttpResponse.json({ status, code: "OK", message: "", data }, { status });
+const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
+
+let urls: URL[] = [];
+let bodies: Record<string, unknown>[] = [];
+let warranty: Record<string, unknown> = CONFIRMED;
+
+const server = setupServer(
+  ...layoutHandlers,
+  http.get("*/api/v1/user/me", () => ok(ME)),
+  http.get("*/api/v1/equipment/warranty", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([CONFIRMED, UNKNOWN]);
+  }),
+  http.get("*/api/v1/equipment/:id/warranty", () => ok(warranty)),
+  http.patch("*/api/v1/equipment/:id/warranty", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    bodies.push(body);
+    if (body.version === 0 && body.endDate !== CONFIRMED.endDate && !body.reason) {
+      return HttpResponse.json(
+        {
+          status: 400,
+          code: "VALIDATION_FAILED",
+          message: "입력값을 확인해 주세요",
+          data: { errors: [{ field: "reason", code: "REQUIRED", message: "사유를 넣어 주세요" }] },
+        },
+        { status: 400 },
+      );
+    }
+    warranty = { ...CONFIRMED, endDate: body.endDate, version: 1 };
+    return ok(warranty);
+  }),
+  http.get("*/api/v1/equipment/:id", () => ok({ ...EQUIPMENT, events: [] })),
+  http.get("*/api/v1/allocation", () => page([])),
+  http.get("*/api/v1/project", () => page([])),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  urls = [];
+  bodies = [];
+  warranty = CONFIRMED;
+  ME.permissions = ["STOCK_OPERATE"];
+});
+afterAll(() => server.close());
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("S-47 보증 목록", () => {
+  it("보증 상태·만료일을 보이고, 미확인 장비와 이어받은 장비를 연결한다", async () => {
+    ME.permissions = [];
+    open("/warranty");
+    const table = await screen.findByRole("table", { name: "보증 목록" });
+    await within(table).findByRole("link", { name: "SN-001" });
+    const [, first, second] = within(table).getAllByRole("row") as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(within(first).getByRole("link", { name: "SN-001" })).toHaveAttribute(
+      "href",
+      `/equipment/${EQUIPMENT.id}`,
+    );
+    expect(within(first).getByText("만료 임박")).toBeInTheDocument();
+    expect(within(first).getByText("납품일")).toBeInTheDocument();
+    expect(within(second).getByText("미확인", { selector: "a" })).toBeInTheDocument();
+    expect(within(second).getByRole("link", { name: "SN-OLD" })).toHaveAttribute(
+      "href",
+      `/equipment/${SOURCE.equipmentId}`,
+    );
+  });
+
+  it("만료 알림 주소(30일 안)로 열면 조건과 안내를 보이고, 필터는 주소에 담는다", async () => {
+    const router = open("/warranty?expiringWithinDays=30");
+    await screen.findByRole("table", { name: "보증 목록" });
+    expect(screen.getByText(/납품 완료·임시 설치 장비 중 오늘부터 30일 안에/)).toBeInTheDocument();
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("expiringWithinDays")).toBe("30"));
+
+    const ui = userEvent.setup();
+    await ui.click(screen.getByLabelText("보증"));
+    await ui.click(await screen.findByRole("option", { name: "미확인" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("status")).toBe("UNKNOWN"));
+    expect(new URLSearchParams(router.state.location.search).get("status")).toBe("UNKNOWN");
+  });
+
+  it("여러 대를 알린 만료 알림은 30일 안 목록으로, 한 대면 그 장비로 간다", () => {
+    expect(notificationPath({ notificationType: "WARRANTY_EXPIRING" })).toBe(
+      "/warranty?expiringWithinDays=30",
+    );
+    expect(
+      notificationPath({
+        notificationType: "WARRANTY_EXPIRING",
+        target: { type: "EQUIPMENT", id: EQUIPMENT.id },
+      }),
+    ).toBe(`/equipment/${EQUIPMENT.id}`);
+  });
+});
+
+describe("S-46 장비 상세의 보증", () => {
+  it("보증과 변경 이력을 보이고, 권한이 없으면 고치기 버튼이 없다", async () => {
+    ME.permissions = [];
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    expect(await within(section).findByText("만료 임박")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("보증 정보")).getByText("2025-12-01")).toBeInTheDocument();
+    const history = within(section).getByRole("table", { name: "보증 변경 이력" });
+    expect(within(history).getByText(`(없음) → ${CONFIRMED.endDate}`)).toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "보증 고치기" })).not.toBeInTheDocument();
+  });
+
+  it("보증 기록이 없으면 미확인으로 보이고 사유 없이 처음 넣는다", async () => {
+    warranty = { ...UNKNOWN, equipment: EQUIPMENT, inheritedFrom: undefined };
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    const ui = userEvent.setup();
+    await ui.click(await within(section).findByRole("button", { name: "보증 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "보증 넣기" });
+    await ui.type(within(dialog).getByLabelText("시작일"), "2026-01-01");
+    await ui.type(within(dialog).getByLabelText("만료일"), "2027-12-31");
+    expect(within(dialog).queryByLabelText("바꾸는 사유")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      startDate: "2026-01-01",
+      endDate: "2027-12-31",
+      basis: "DELIVERY",
+    });
+    expect(bodies[0]!.version).toBeNull();
+    expect(bodies[0]).not.toHaveProperty("reason");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("넣은 만료일을 바꾸려면 사유가 있어야 하고, 만료일이 시작일보다 앞서면 막는다", async () => {
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    const ui = userEvent.setup();
+    await ui.click(await within(section).findByRole("button", { name: "보증 고치기" }));
+    const dialog = await screen.findByRole("dialog", { name: "보증 고치기" });
+    const end = within(dialog).getByLabelText("만료일");
+
+    await ui.clear(end);
+    await ui.type(end, "2025-01-01");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(within(dialog).getByText("만료일이 시작일보다 앞섭니다")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("넣어 둔 날짜를 바꾸거나 지우는 사유를 넣어 주세요"),
+    ).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await ui.clear(end);
+    await ui.type(end, "2028-12-31");
+    await ui.type(within(dialog).getByLabelText("바꾸는 사유"), "연장 보증");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ endDate: "2028-12-31", reason: "연장 보증", version: 0 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await within(section).findByText("2028-12-31")).toBeInTheDocument();
+  });
+});

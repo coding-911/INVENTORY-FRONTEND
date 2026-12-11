@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, emptyWarrantyHandler } from "../../test-handlers";
 import { today } from "../common/work";
 
 // S-64 고객 반품 받기, S-67 교체해 주기, S-65 공급사 반품, S-62·S-46·S-49 진입 버튼과 처리 취소.
@@ -197,6 +197,7 @@ const record = (path: string) =>
 
 const server = setupServer(
   ...layoutHandlers,
+  emptyWarrantyHandler,
   periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/:id", ({ params }) => ok(params.id === UPS.id ? UPS : CABLE)),
