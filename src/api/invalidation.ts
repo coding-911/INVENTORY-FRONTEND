@@ -104,9 +104,21 @@ export function afterLinePriceChange(queryClient: QueryClient, documentId: strin
   return queryClient.invalidateQueries({ queryKey: priceKeys.document(documentId) });
 }
 
-/** 부대비용 넣기·고치기·삭제: 부대비용 목록(프로젝트·대차 화면의 칸). */
+/**
+ * S-31 프로젝트 금액·마진. 문서·재고 처리·단가로도 바뀌지만 그 화면들은 따로 있어 열 때 다시 읽는다. 같은 화면에서
+ * 바꾸는 부대비용·배정만 무효화한다.
+ */
+export const marginKeys = {
+  all: ["cost", "margin"] as const,
+  project: (projectId: string) => ["cost", "margin", projectId] as const,
+};
+
+/** 부대비용 넣기·고치기·삭제: 부대비용 목록(프로젝트·대차 화면의 칸), 프로젝트 마진. */
 export function afterExtraCostChange(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: priceKeys.extras });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: priceKeys.extras }),
+    queryClient.invalidateQueries({ queryKey: marginKeys.all }),
+  ]);
 }
 
 /** 대여료 넣기·고치기·비우기: 그 대차의 대여료. */
@@ -424,12 +436,13 @@ export const allocationKeys = {
 
 /**
  * 배정하기·수량 바꾸기·옮기기·해제: 배정 목록·상세·배정 가능 수량(프로젝트 상세의 배정도 이 목록이다), 재고
- * 목록(배정·배정 가능 수량). 장부는 바뀌지 않는다.
+ * 목록(배정·배정 가능 수량), 프로젝트 마진(배정 재고가 예정 원가다). 장부는 바뀌지 않는다.
  */
 export function afterAllocationChange(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
     queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
+    queryClient.invalidateQueries({ queryKey: marginKeys.all }),
   ]);
 }
 
