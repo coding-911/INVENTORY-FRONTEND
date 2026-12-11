@@ -1481,6 +1481,33 @@
         "tags" : [ "opening-cost-controller" ]
       }
     },
+    "/api/v1/cost/project/{projectId}/margin" : {
+      "get" : {
+        "operationId" : "projectMarginGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseProjectMarginResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "project-margin-controller" ]
+      }
+    },
     "/api/v1/cost/stock-valuation" : {
       "get" : {
         "operationId" : "stockValuationGet",
@@ -8903,6 +8930,30 @@
           }
         }
       },
+      "ApiResponseProjectMarginResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProjectMarginResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponseProjectResponse" : {
         "type" : "object",
         "properties" : {
@@ -12334,6 +12385,210 @@
         },
         "required" : [ "loginId", "password" ]
       },
+      "MarginActualCost" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "bases" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unknownQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarginAllocatedStock" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unknownQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarginProduct" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "itemCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MarginPurchase" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MarginPurchaseLine"
+            }
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarginPurchaseLine" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "documentNo" : {
+            "type" : "string"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "tradeType" : {
+            "type" : "string"
+          },
+          "unitPriceKrw" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MarginSales" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "deliveredAmountKrw" : {
+            "type" : "string"
+          },
+          "deliveredQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MarginSalesLine"
+            }
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarginSalesLine" : {
+        "type" : "object",
+        "properties" : {
+          "amountKrw" : {
+            "type" : "string"
+          },
+          "deliveredAmountKrw" : {
+            "type" : "string"
+          },
+          "deliveredQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "documentNo" : {
+            "type" : "string"
+          },
+          "lineNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tradeLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "unitPriceKrw" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MarginSummary" : {
+        "type" : "object",
+        "properties" : {
+          "costKrw" : {
+            "type" : "string"
+          },
+          "extraCostKrw" : {
+            "type" : "string"
+          },
+          "marginKrw" : {
+            "type" : "string"
+          },
+          "marginRate" : {
+            "type" : "string"
+          },
+          "salesKrw" : {
+            "type" : "string"
+          },
+          "unknownCostQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarginWarning" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/MarginProduct"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
       "MeResponse" : {
         "type" : "object",
         "properties" : {
@@ -13534,6 +13789,32 @@
         },
         "required" : [ "categoryId", "itemCode", "productName" ]
       },
+      "ProductMargin" : {
+        "type" : "object",
+        "properties" : {
+          "actualCost" : {
+            "$ref" : "#/components/schemas/MarginActualCost"
+          },
+          "actualMarginKrw" : {
+            "type" : "string"
+          },
+          "allocatedStock" : {
+            "$ref" : "#/components/schemas/MarginAllocatedStock"
+          },
+          "plannedMarginKrw" : {
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/MarginProduct"
+          },
+          "purchase" : {
+            "$ref" : "#/components/schemas/MarginPurchase"
+          },
+          "sales" : {
+            "$ref" : "#/components/schemas/MarginSales"
+          }
+        }
+      },
       "ProductRef" : {
         "type" : "object",
         "properties" : {
@@ -13717,6 +13998,33 @@
           "tradeType" : {
             "type" : "string",
             "enum" : [ "PURCHASE", "SALES", "PRE_ORDER" ]
+          }
+        }
+      },
+      "ProjectMarginResponse" : {
+        "type" : "object",
+        "properties" : {
+          "actual" : {
+            "$ref" : "#/components/schemas/MarginSummary"
+          },
+          "planned" : {
+            "$ref" : "#/components/schemas/MarginSummary"
+          },
+          "products" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProductMargin"
+            }
+          },
+          "projectId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MarginWarning"
+            }
           }
         }
       },

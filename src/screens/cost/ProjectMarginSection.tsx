@@ -1,0 +1,297 @@
+import {
+  Alert,
+  AlertTitle,
+  Box,
+  Button,
+  Collapse,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { Fragment, useState } from "react";
+import { Link } from "react-router";
+import { errorMessage } from "../../api/errors";
+import {
+  TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
+  type Project,
+  type TradeType,
+} from "../project/projects";
+import {
+  basisLabel,
+  useProjectMargin,
+  warningLabel,
+  type MarginSummary,
+  type ProductMargin,
+  type ProjectMargin,
+} from "./margins";
+import { formatAmount } from "./prices";
+
+const won = (value: string | undefined) => (value ? `${formatAmount(value)}원` : "—");
+
+/**
+ * S-31 프로젝트 금액·마진 (COST_VIEW, 가이드 K3, 재고 원장 처리 규칙 14절). 부가세 제외 원화로 예정(문서 기준)과
+ * 실제(납품·출고 기준)를 나란히 본다. 원가를 모르는 수량은 금액에 넣지 않고 수량과 경고로 보인다. 부대비용은 프로젝트
+ * 합계에만 들어가고 제품별 마진에는 넣지 않는다.
+ */
+export function ProjectMarginSection({ project }: { project: Project }) {
+  const margin = useProjectMargin(project.id!);
+  return (
+    <section aria-label="금액·마진">
+      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+        금액·마진
+      </Typography>
+      {margin.isError && <Alert severity="error">{errorMessage(margin.error)}</Alert>}
+      {margin.data && <MarginBody margin={margin.data} />}
+    </section>
+  );
+}
+
+function MarginBody({ margin }: { margin: ProjectMargin }) {
+  const warnings = margin.warnings ?? [];
+  const products = margin.products ?? [];
+  return (
+    <Stack spacing={2}>
+      <SummaryTable planned={margin.planned} actual={margin.actual} />
+      <Typography variant="body2" color="text.secondary">
+        부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을 더한
+        것입니다. 원가를 모르는 수량은 금액에 넣지 않았습니다.
+      </Typography>
+      {warnings.length > 0 && (
+        <Alert severity="warning">
+          <AlertTitle>확인할 것 {warnings.length}건</AlertTitle>
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>
+            {warnings.map((w, i) => (
+              <li key={i}>
+                {warningLabel(w.type)} · {w.product?.itemCode} {w.product?.productName}: {w.detail}
+              </li>
+            ))}
+          </Box>
+        </Alert>
+      )}
+      {products.length > 0 ? (
+        <ProductTable products={products} />
+      ) : (
+        <Typography color="text.secondary">매출·매입 문서나 배정이 아직 없습니다.</Typography>
+      )}
+    </Stack>
+  );
+}
+
+function SummaryTable({ planned, actual }: { planned?: MarginSummary; actual?: MarginSummary }) {
+  const rows: [string, (s?: MarginSummary) => string][] = [
+    ["매출", (s) => won(s?.salesKrw)],
+    ["원가", (s) => won(s?.costKrw)],
+    ["그중 부대비용", (s) => won(s?.extraCostKrw)],
+    ["마진", (s) => won(s?.marginKrw)],
+    ["마진율", (s) => (s?.marginRate ? `${s.marginRate}%` : "—")],
+  ];
+  if (planned?.unknownCostQuantity || actual?.unknownCostQuantity) {
+    rows.push(["원가 모름", (s) => (s?.unknownCostQuantity ? `${s.unknownCostQuantity}개` : "")]);
+  }
+  return (
+    <TableContainer sx={{ maxWidth: 560 }}>
+      <Table size="small" aria-label="마진 합계" sx={{ whiteSpace: "nowrap" }}>
+        <TableHead>
+          <TableRow>
+            <TableCell />
+            <TableCell align="right">예정</TableCell>
+            <TableCell align="right">실제</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map(([label, value]) => (
+            <TableRow key={label}>
+              <TableCell component="th" scope="row">
+                {label}
+              </TableCell>
+              <TableCell align="right">{value(planned)}</TableCell>
+              <TableCell align="right">{value(actual)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+/** 금액 위, 수량 아래. 수량이 없으면(그 칸에 해당하는 것이 없으면) 비운다. */
+function Amount({ amount, quantity }: { amount?: string; quantity?: number }) {
+  if (!quantity) return null;
+  return (
+    <>
+      {won(amount)}
+      <Typography variant="body2" color="text.secondary">
+        {quantity}개
+      </Typography>
+    </>
+  );
+}
+
+const PRODUCT_COLUMNS = 9;
+
+function ProductTable({ products }: { products: ProductMargin[] }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return (
+    <TableContainer>
+      <Table size="small" aria-label="제품별 마진" sx={{ whiteSpace: "nowrap" }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>제품</TableCell>
+            <TableCell align="right">매출</TableCell>
+            <TableCell align="right">매입</TableCell>
+            <TableCell align="right">배정 재고</TableCell>
+            <TableCell align="right">예정 마진</TableCell>
+            <TableCell align="right">납품</TableCell>
+            <TableCell align="right">실제 원가</TableCell>
+            <TableCell align="right">실제 마진</TableCell>
+            <TableCell />
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {products.map((p) => {
+            const id = p.product?.id ?? "";
+            const code = p.product?.itemCode ?? "";
+            const cost = p.actualCost;
+            const stock = p.allocatedStock;
+            const lines = (p.sales?.lines?.length ?? 0) + (p.purchase?.lines?.length ?? 0);
+            return (
+              <Fragment key={id}>
+                <TableRow>
+                  <TableCell>
+                    {code}
+                    <Typography variant="body2" color="text.secondary">
+                      {p.product?.productName}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="right">
+                    <Amount amount={p.sales?.amountKrw} quantity={p.sales?.quantity} />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Amount amount={p.purchase?.amountKrw} quantity={p.purchase?.quantity} />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Amount amount={stock?.amountKrw} quantity={stock?.quantity} />
+                    {!!stock?.unknownQuantity && (
+                      <Typography variant="body2" color="warning.main">
+                        원가 모름 {stock.unknownQuantity}개
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell align="right">{won(p.plannedMarginKrw)}</TableCell>
+                  <TableCell align="right">
+                    <Amount
+                      amount={p.sales?.deliveredAmountKrw}
+                      quantity={p.sales?.deliveredQuantity}
+                    />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Amount amount={cost?.amountKrw} quantity={cost?.quantity} />
+                    {!!cost?.bases?.length && (
+                      <Typography variant="body2" color="text.secondary">
+                        {cost.bases.map(basisLabel).join(", ")}
+                      </Typography>
+                    )}
+                    {!!cost?.unknownQuantity && (
+                      <Typography variant="body2" color="warning.main">
+                        원가 모름 {cost.unknownQuantity}개
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell align="right">{won(p.actualMarginKrw)}</TableCell>
+                  <TableCell>
+                    {lines > 0 && (
+                      <Button
+                        size="small"
+                        aria-expanded={expanded === id}
+                        aria-label={`${code} 문서 품목`}
+                        onClick={() => setExpanded((e) => (e === id ? null : id))}
+                      >
+                        품목 {lines}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+                {lines > 0 && (
+                  <TableRow>
+                    <TableCell colSpan={PRODUCT_COLUMNS} sx={{ py: 0, borderBottom: 0 }}>
+                      <Collapse in={expanded === id} unmountOnExit>
+                        <LineTable product={p} />
+                      </Collapse>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+/** 이 제품이 들어간 매출·매입 문서 품목. 단가가 없는 품목은 금액에 넣지 않았다. */
+function LineTable({ product }: { product: ProductMargin }) {
+  const code = product.product?.itemCode ?? "";
+  return (
+    <Box sx={{ py: 1, pl: 2 }}>
+      <Table size="small" aria-label={`${code} 문서 품목`} sx={{ whiteSpace: "nowrap" }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>구분</TableCell>
+            <TableCell>문서</TableCell>
+            <TableCell align="right">수량</TableCell>
+            <TableCell align="right">단가</TableCell>
+            <TableCell align="right">금액</TableCell>
+            <TableCell align="right">납품</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {product.sales?.lines?.map((l) => (
+            <TableRow key={l.tradeLineId}>
+              <TableCell>매출</TableCell>
+              <TableCell>
+                <DocumentLink id={l.documentId} no={l.documentNo} lineNo={l.lineNo} />
+              </TableCell>
+              <TableCell align="right">{l.quantity}</TableCell>
+              <TableCell align="right">{unitPrice(l.unitPriceKrw)}</TableCell>
+              <TableCell align="right">{l.unitPriceKrw ? won(l.amountKrw) : "—"}</TableCell>
+              <TableCell align="right">
+                {l.deliveredQuantity
+                  ? `${l.deliveredQuantity}개${l.unitPriceKrw ? ` · ${won(l.deliveredAmountKrw)}` : ""}`
+                  : ""}
+              </TableCell>
+            </TableRow>
+          ))}
+          {product.purchase?.lines?.map((l) => (
+            <TableRow key={l.tradeLineId}>
+              <TableCell>{tradeTypeLabel(l.tradeType as TradeType)}</TableCell>
+              <TableCell>
+                <DocumentLink id={l.documentId} no={l.documentNo} lineNo={l.lineNo} />
+              </TableCell>
+              <TableCell align="right">{l.quantity}</TableCell>
+              <TableCell align="right">{unitPrice(l.unitPriceKrw)}</TableCell>
+              <TableCell align="right">{l.unitPriceKrw ? won(l.amountKrw) : "—"}</TableCell>
+              <TableCell />
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Box>
+  );
+}
+
+const unitPrice = (value: string | undefined) => (value ? won(value) : "단가 없음");
+
+function DocumentLink({ id, no, lineNo }: { id?: string; no?: string; lineNo?: number }) {
+  return (
+    <>
+      <Link to={`${TRADE_DOCUMENTS_PATH}/${id}`}>{no ?? "번호 없음"}</Link> {lineNo}번
+    </>
+  );
+}

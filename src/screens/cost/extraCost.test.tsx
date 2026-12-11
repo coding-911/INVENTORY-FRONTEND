@@ -201,6 +201,10 @@ const server = setupServer(
     await record(request);
     return ok(fee);
   }),
+  http.get("*/api/v1/cost/project/:id/margin", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ projectId: PJ, planned: {}, actual: {}, warnings: [], products: [] });
+  }),
   http.get("*/api/v1/cost/change", ({ request }) => {
     urls.push(new URL(request.url));
     return ok({ items: CHANGES, page: 1, size: 50, totalCount: CHANGES.length });
@@ -338,7 +342,7 @@ describe("S-36 부대비용 (S-31 안)", () => {
     });
   });
 
-  it("지우려면 사유를 넣는다", async () => {
+  it("지우려면 사유를 넣고, 지우면 마진을 다시 부른다", async () => {
     const user = userEvent.setup();
     open(`/projects/${PJ}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 삭제" }));
@@ -350,6 +354,7 @@ describe("S-36 부대비용 (S-31 안)", () => {
       method: "DELETE",
       body: { version: 3, reason: "중복 입력" },
     });
+    await waitFor(() => expect(called("/margin")).toHaveLength(2));
   });
 });
 

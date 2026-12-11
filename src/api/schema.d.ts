@@ -372,6 +372,22 @@ export interface paths {
         patch: operations["openingCostChange"];
         trace?: never;
     };
+    "/api/v1/cost/project/{projectId}/margin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["projectMarginGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/stock-valuation": {
         parameters: {
             query?: never;
@@ -2499,6 +2515,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseProjectMarginResponse: {
+            code?: string;
+            data?: components["schemas"]["ProjectMarginResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseProjectResponse: {
             code?: string;
             data?: components["schemas"]["ProjectResponse"];
@@ -3773,6 +3797,86 @@ export interface components {
             loginId: string;
             password: string;
         };
+        MarginActualCost: {
+            amountKrw?: string;
+            bases?: string[];
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            unknownQuantity?: number;
+        };
+        MarginAllocatedStock: {
+            amountKrw?: string;
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: int32 */
+            unknownQuantity?: number;
+        };
+        MarginProduct: {
+            /** Format: uuid */
+            id?: string;
+            itemCode?: string;
+            productName?: string;
+        };
+        MarginPurchase: {
+            amountKrw?: string;
+            lines?: components["schemas"]["MarginPurchaseLine"][];
+            /** Format: int32 */
+            quantity?: number;
+        };
+        MarginPurchaseLine: {
+            amountKrw?: string;
+            /** Format: uuid */
+            documentId?: string;
+            documentNo?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: uuid */
+            tradeLineId?: string;
+            tradeType?: string;
+            unitPriceKrw?: string;
+        };
+        MarginSales: {
+            amountKrw?: string;
+            deliveredAmountKrw?: string;
+            /** Format: int32 */
+            deliveredQuantity?: number;
+            lines?: components["schemas"]["MarginSalesLine"][];
+            /** Format: int32 */
+            quantity?: number;
+        };
+        MarginSalesLine: {
+            amountKrw?: string;
+            deliveredAmountKrw?: string;
+            /** Format: int32 */
+            deliveredQuantity?: number;
+            /** Format: uuid */
+            documentId?: string;
+            documentNo?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            /** Format: int32 */
+            quantity?: number;
+            /** Format: uuid */
+            tradeLineId?: string;
+            unitPriceKrw?: string;
+        };
+        MarginSummary: {
+            costKrw?: string;
+            extraCostKrw?: string;
+            marginKrw?: string;
+            marginRate?: string;
+            salesKrw?: string;
+            /** Format: int32 */
+            unknownCostQuantity?: number;
+        };
+        MarginWarning: {
+            detail?: string;
+            product?: components["schemas"]["MarginProduct"];
+            type?: string;
+        };
         MeResponse: {
             /** Format: uuid */
             id?: string;
@@ -4208,6 +4312,15 @@ export interface components {
             specification?: string;
             unit?: string;
         };
+        ProductMargin: {
+            actualCost?: components["schemas"]["MarginActualCost"];
+            actualMarginKrw?: string;
+            allocatedStock?: components["schemas"]["MarginAllocatedStock"];
+            plannedMarginKrw?: string;
+            product?: components["schemas"]["MarginProduct"];
+            purchase?: components["schemas"]["MarginPurchase"];
+            sales?: components["schemas"]["MarginSales"];
+        };
         ProductRef: {
             /** Format: uuid */
             id?: string;
@@ -4273,6 +4386,14 @@ export interface components {
             status?: "DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
             /** @enum {string} */
             tradeType?: "PURCHASE" | "SALES" | "PRE_ORDER";
+        };
+        ProjectMarginResponse: {
+            actual?: components["schemas"]["MarginSummary"];
+            planned?: components["schemas"]["MarginSummary"];
+            products?: components["schemas"]["ProductMargin"][];
+            /** Format: uuid */
+            projectId?: string;
+            warnings?: components["schemas"]["MarginWarning"][];
         };
         ProjectRef: {
             /** Format: uuid */
@@ -5891,6 +6012,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListOpeningCostResponse"];
+                };
+            };
+        };
+    };
+    projectMarginGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProjectMarginResponse"];
                 };
             };
         };
