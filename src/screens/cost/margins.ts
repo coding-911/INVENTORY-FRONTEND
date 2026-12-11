@@ -21,14 +21,6 @@ const BASIS_LABELS: Record<string, string> = {
 
 export const basisLabel = (basis: string) => BASIS_LABELS[basis] ?? basis;
 
-const WARNING_LABELS: Record<string, string> = {
-  COST_UNKNOWN: "원가 모름",
-  PRICE_MISSING: "단가 없음",
-};
-
-export const warningLabel = (type: string | undefined) =>
-  (type && WARNING_LABELS[type]) ?? type ?? "";
-
 /** 프로젝트 금액·마진(COST_VIEW). 저장하지 않고 볼 때마다 서버가 계산한다. */
 export function useProjectMargin(projectId: string) {
   return useQuery({

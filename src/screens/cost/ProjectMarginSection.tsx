@@ -25,8 +25,8 @@ import {
 import {
   basisLabel,
   useProjectMargin,
-  warningLabel,
   type MarginSummary,
+  type MarginWarning,
   type ProductMargin,
   type ProjectMargin,
 } from "./margins";
@@ -53,22 +53,34 @@ export function ProjectMarginSection({ project }: { project: Project }) {
 }
 
 function MarginBody({ margin }: { margin: ProjectMargin }) {
-  const warnings = margin.warnings ?? [];
+  const groups = groupWarnings(margin.warnings ?? []);
   const products = margin.products ?? [];
+  const missing = products.map(missingOf);
+  // 매입 단가가 없는 수량은 서버가 원가 모름에 이미 센다. 여기서는 매출 단가만 센다.
+  const plannedMissing = sum(missing.map((m) => m.sales));
+  const actualMissing = sum(missing.map((m) => m.delivered));
   return (
     <Stack spacing={2}>
-      <SummaryTable planned={margin.planned} actual={margin.actual} />
+      <SummaryTable
+        planned={margin.planned}
+        actual={margin.actual}
+        plannedMissing={plannedMissing}
+        actualMissing={actualMissing}
+      />
       <Typography variant="body2" color="text.secondary">
         부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을 더한
-        것입니다. 원가를 모르는 수량은 금액에 넣지 않았습니다.
+        것입니다. 단가·원가를 모르는 수량은 금액에 넣지 않았습니다(마진은 아는 금액만으로 계산).
       </Typography>
-      {warnings.length > 0 && (
+      {groups.length > 0 && (
         <Alert severity="warning">
-          <AlertTitle>확인할 것 {warnings.length}건</AlertTitle>
+          <AlertTitle>확인할 제품 {groups.length}개</AlertTitle>
           <Box component="ul" sx={{ m: 0, pl: 2 }}>
-            {warnings.map((w, i) => (
-              <li key={i}>
-                {warningLabel(w.type)} · {w.product?.itemCode} {w.product?.productName}: {w.detail}
+            {groups.map(({ product, details }) => (
+              <li key={product?.id}>
+                <strong>
+                  {product?.itemCode} {product?.productName}
+                </strong>
+                : {details.join(" · ")}
               </li>
             ))}
           </Box>
@@ -83,8 +95,43 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
   );
 }
 
-function SummaryTable({ planned, actual }: { planned?: MarginSummary; actual?: MarginSummary }) {
-  const rows: [string, (s?: MarginSummary) => string][] = [
+/** 경고를 제품마다 한 줄로 묶는다. 단가 없음은 문구에 이미 "단가 없음"이 들어 있다. */
+function groupWarnings(warnings: MarginWarning[]) {
+  const groups = new Map<string, { product: MarginWarning["product"]; details: string[] }>();
+  for (const w of warnings) {
+    const key = w.product?.id ?? "";
+    const group = groups.get(key) ?? { product: w.product, details: [] };
+    group.details.push(w.type === "COST_UNKNOWN" ? `원가 모름(${w.detail})` : (w.detail ?? ""));
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** 단가가 없는 문서 품목의 수량. 그 수량은 금액에 들어가지 않았다. */
+function missingOf(p: ProductMargin) {
+  const sales = p.sales?.lines?.filter((l) => !l.unitPriceKrw) ?? [];
+  const purchase = p.purchase?.lines?.filter((l) => !l.unitPriceKrw) ?? [];
+  return {
+    sales: sum(sales.map((l) => l.quantity ?? 0)),
+    delivered: sum(sales.map((l) => l.deliveredQuantity ?? 0)),
+    purchase: sum(purchase.map((l) => l.quantity ?? 0)),
+  };
+}
+
+function SummaryTable({
+  planned,
+  actual,
+  plannedMissing,
+  actualMissing,
+}: {
+  planned?: MarginSummary;
+  actual?: MarginSummary;
+  plannedMissing: number;
+  actualMissing: number;
+}) {
+  const rows: [string, (s: MarginSummary | undefined, missing: number) => string][] = [
     ["매출", (s) => won(s?.salesKrw)],
     ["원가", (s) => won(s?.costKrw)],
     ["그중 부대비용", (s) => won(s?.extraCostKrw)],
@@ -93,6 +140,9 @@ function SummaryTable({ planned, actual }: { planned?: MarginSummary; actual?: M
   ];
   if (planned?.unknownCostQuantity || actual?.unknownCostQuantity) {
     rows.push(["원가 모름", (s) => (s?.unknownCostQuantity ? `${s.unknownCostQuantity}개` : "")]);
+  }
+  if (plannedMissing || actualMissing) {
+    rows.push(["매출 단가 없음", (_, missing) => (missing ? `${missing}개` : "")]);
   }
   return (
     <TableContainer sx={{ maxWidth: 560 }}>
@@ -110,8 +160,8 @@ function SummaryTable({ planned, actual }: { planned?: MarginSummary; actual?: M
               <TableCell component="th" scope="row">
                 {label}
               </TableCell>
-              <TableCell align="right">{value(planned)}</TableCell>
-              <TableCell align="right">{value(actual)}</TableCell>
+              <TableCell align="right">{value(planned, plannedMissing)}</TableCell>
+              <TableCell align="right">{value(actual, actualMissing)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -120,15 +170,48 @@ function SummaryTable({ planned, actual }: { planned?: MarginSummary; actual?: M
   );
 }
 
-/** 금액 위, 수량 아래. 수량이 없으면(그 칸에 해당하는 것이 없으면) 비운다. */
-function Amount({ amount, quantity }: { amount?: string; quantity?: number }) {
+/**
+ * 금액 위, 수량 아래. 수량이 없으면(그 칸에 해당하는 것이 없으면) 비운다. 금액을 모르는 수량(missing)은 금액에 들어가지
+ * 않았으므로 따로 보이고, 전부 모르면 0원 대신 그 이름(단가 없음·원가 모름)을 보인다.
+ */
+function Amount({
+  amount,
+  quantity,
+  missing = 0,
+  missingLabel = "단가 없음",
+}: {
+  amount?: string;
+  quantity?: number;
+  missing?: number;
+  missingLabel?: string;
+}) {
   if (!quantity) return null;
+  const all = missing >= quantity;
   return (
     <>
-      {won(amount)}
+      {all ? <Typography color="warning.main">{missingLabel}</Typography> : won(amount)}
       <Typography variant="body2" color="text.secondary">
         {quantity}개
       </Typography>
+      {!!missing && !all && (
+        <Typography variant="body2" color="warning.main">
+          {missingLabel} {missing}개
+        </Typography>
+      )}
+    </>
+  );
+}
+
+/** 마진. 금액을 모르는 수량이 있으면 아는 금액만으로 계산한 것이라고 적는다. */
+function Margin({ amount, partial }: { amount?: string; partial: boolean }) {
+  return (
+    <>
+      {won(amount)}
+      {partial && (
+        <Typography variant="body2" color="warning.main">
+          아는 금액만
+        </Typography>
+      )}
     </>
   );
 }
@@ -160,6 +243,7 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
             const cost = p.actualCost;
             const stock = p.allocatedStock;
             const lines = (p.sales?.lines?.length ?? 0) + (p.purchase?.lines?.length ?? 0);
+            const m = missingOf(p);
             return (
               <Fragment key={id}>
                 <TableRow>
@@ -170,40 +254,59 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Amount amount={p.sales?.amountKrw} quantity={p.sales?.quantity} />
+                    <Amount
+                      amount={p.sales?.amountKrw}
+                      quantity={p.sales?.quantity}
+                      missing={m.sales}
+                    />
                   </TableCell>
                   <TableCell align="right">
-                    <Amount amount={p.purchase?.amountKrw} quantity={p.purchase?.quantity} />
+                    <Amount
+                      amount={p.purchase?.amountKrw}
+                      quantity={p.purchase?.quantity}
+                      missing={m.purchase}
+                    />
                   </TableCell>
                   <TableCell align="right">
-                    <Amount amount={stock?.amountKrw} quantity={stock?.quantity} />
-                    {!!stock?.unknownQuantity && (
-                      <Typography variant="body2" color="warning.main">
-                        원가 모름 {stock.unknownQuantity}개
-                      </Typography>
-                    )}
+                    <Amount
+                      amount={stock?.amountKrw}
+                      quantity={stock?.quantity}
+                      missing={stock?.unknownQuantity}
+                      missingLabel="원가 모름"
+                    />
                   </TableCell>
-                  <TableCell align="right">{won(p.plannedMarginKrw)}</TableCell>
+                  <TableCell align="right">
+                    <Margin
+                      amount={p.plannedMarginKrw}
+                      partial={!!(m.sales || m.purchase || stock?.unknownQuantity)}
+                    />
+                  </TableCell>
                   <TableCell align="right">
                     <Amount
                       amount={p.sales?.deliveredAmountKrw}
                       quantity={p.sales?.deliveredQuantity}
+                      missing={m.delivered}
                     />
                   </TableCell>
                   <TableCell align="right">
-                    <Amount amount={cost?.amountKrw} quantity={cost?.quantity} />
+                    <Amount
+                      amount={cost?.amountKrw}
+                      quantity={cost?.quantity}
+                      missing={cost?.unknownQuantity}
+                      missingLabel="원가 모름"
+                    />
                     {!!cost?.bases?.length && (
                       <Typography variant="body2" color="text.secondary">
                         {cost.bases.map(basisLabel).join(", ")}
                       </Typography>
                     )}
-                    {!!cost?.unknownQuantity && (
-                      <Typography variant="body2" color="warning.main">
-                        원가 모름 {cost.unknownQuantity}개
-                      </Typography>
-                    )}
                   </TableCell>
-                  <TableCell align="right">{won(p.actualMarginKrw)}</TableCell>
+                  <TableCell align="right">
+                    <Margin
+                      amount={p.actualMarginKrw}
+                      partial={!!(m.delivered || cost?.unknownQuantity)}
+                    />
+                  </TableCell>
                   <TableCell>
                     {lines > 0 && (
                       <Button
