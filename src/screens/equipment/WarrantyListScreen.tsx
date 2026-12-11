@@ -37,16 +37,17 @@ import {
   warrantyState,
 } from "./warranties";
 
+// 보증 상태·만료일을 시리얼 바로 뒤에 둔다(좁은 화면에서도 먼저 보이게).
 const COLUMNS = [
   { label: "시리얼", sort: "serialNo" },
+  { label: "보증" },
+  { label: "만료일", sort: "endDate" },
+  { label: "시작일", sort: "startDate" },
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명", sort: "productName" },
   { label: "장비 상태" },
   { label: "납품처" },
   { label: "프로젝트" },
-  { label: "보증" },
-  { label: "시작일", sort: "startDate" },
-  { label: "만료일", sort: "endDate" },
   { label: "시작 기준" },
   { label: "이어받은 장비" },
 ];
@@ -218,6 +219,11 @@ export function WarrantyListScreen() {
               <TableCell>
                 <Link to={`${EQUIPMENT_PATH}/${e?.id}`}>{serialLabel(e?.serialNo)}</Link>
               </TableCell>
+              <TableCell>
+                <StatusChip label={state.label} tone={state.tone} />
+              </TableCell>
+              <TableCell>{w.endDate ?? ""}</TableCell>
+              <TableCell>{w.startDate ?? ""}</TableCell>
               <TableCell>{e?.product?.itemCode}</TableCell>
               <TableCell>{e?.product?.productName}</TableCell>
               <TableCell>
@@ -228,11 +234,6 @@ export function WarrantyListScreen() {
               </TableCell>
               <TableCell>{e?.deliveredPartner?.partnerName ?? ""}</TableCell>
               <TableCell>{e?.project?.projectName ?? ""}</TableCell>
-              <TableCell>
-                <StatusChip label={state.label} tone={state.tone} />
-              </TableCell>
-              <TableCell>{w.startDate ?? ""}</TableCell>
-              <TableCell>{w.endDate ?? ""}</TableCell>
               <TableCell>{basisLabel(w.basis)}</TableCell>
               <TableCell>
                 {w.inheritedFrom && (

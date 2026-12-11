@@ -108,7 +108,7 @@ function ChangeTable({ changes }: { changes: WarrantyChange[] }) {
               <TableCell>{formatDateTime(c.changedAt)}</TableCell>
               <TableCell>{dateChange(c.oldStartDate, c.newStartDate)}</TableCell>
               <TableCell>{dateChange(c.oldEndDate, c.newEndDate)}</TableCell>
-              <TableCell sx={{ whiteSpace: "normal" }}>{c.reason ?? ""}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>{c.reason ?? ""}</TableCell>
               <TableCell>{c.changedBy?.name}</TableCell>
             </TableRow>
           ))}
