@@ -35,9 +35,11 @@ import {
 import {
   projectLabel,
   tradeTypeLabel,
+  PROJECTS_PATH,
   PURCHASE_SIDE,
   useTradeDocumentList,
   type TradeDocument,
+  type TradeType,
 } from "../project/projects";
 import { useHome, type CategoryStock, type Home } from "./home";
 
@@ -91,10 +93,15 @@ const tileGrid = (min: number) => ({
   gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${min}px), 1fr))`,
 });
 
-const PROJECT_TILES: { key: keyof NonNullable<Home["projectCounts"]>; label: string }[] = [
-  { key: "purchase", label: "매입" },
-  { key: "sales", label: "매출" },
-  { key: "preOrder", label: "선발주" },
+/** 누르면 S-30 프로젝트 목록을 같은 기준(진행 중, 스탁 제외, 그 구분의 취소되지 않은 문서가 있음)으로 연다. */
+const PROJECT_TILES: {
+  key: keyof NonNullable<Home["projectCounts"]>;
+  label: string;
+  tradeType: TradeType;
+}[] = [
+  { key: "purchase", label: "매입", tradeType: "PURCHASE" },
+  { key: "sales", label: "매출", tradeType: "SALES" },
+  { key: "preOrder", label: "선발주", tradeType: "PRE_ORDER" },
 ];
 
 /** 진행 중 프로젝트 수와 품목군별 창고 재고. 사용자마다 같고 홈을 열 때마다 다시 읽는다. */
@@ -116,12 +123,23 @@ function StockSummary() {
       <Box component="section" aria-labelledby={projectsId} sx={{ mt: 4 }}>
         <SummaryHeading id={projectsId}>진행 중 프로젝트</SummaryHeading>
         <Box sx={tileGrid(160)}>
-          {PROJECT_TILES.map(({ key, label }) => (
-            <Paper key={key} variant="outlined" sx={{ px: 2, py: 1.5 }}>
-              <Typography variant="body2" color="text.secondary">
-                {label}
-              </Typography>
-              <BigNumber value={data?.projectCounts?.[key]} label={`${label} 프로젝트`} unit="개" />
+          {PROJECT_TILES.map(({ key, label, tradeType }) => (
+            <Paper key={key} variant="outlined">
+              <CardActionArea
+                component={Link}
+                to={`${PROJECTS_PATH}?tradeType=${tradeType}&status=ACTIVE&includeStock=false`}
+                aria-label={`${label} 프로젝트 보기`}
+                sx={{ px: 2, py: 1.5 }}
+              >
+                <Typography variant="body2" color="text.secondary">
+                  {label}
+                </Typography>
+                <BigNumber
+                  value={data?.projectCounts?.[key]}
+                  label={`${label} 프로젝트`}
+                  unit="개"
+                />
+              </CardActionArea>
             </Paper>
           ))}
         </Box>

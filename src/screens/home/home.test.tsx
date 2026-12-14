@@ -195,13 +195,18 @@ describe("S-10 홈 작업대", () => {
     expect(urls).toEqual([]);
   });
 
-  it("작업대 아래에 진행 중 프로젝트 수와 품목군별 창고 재고를 보이고, 품목군을 누르면 그 재고 목록으로 간다", async () => {
+  it("작업대 아래에 진행 중 프로젝트 수와 품목군별 창고 재고를 보이고, 누르면 같은 기준의 목록으로 간다", async () => {
     open();
 
     const projects = await card("진행 중 프로젝트");
     expect(await within(projects).findByLabelText("매입 프로젝트 12개")).toBeInTheDocument();
     expect(within(projects).getByLabelText("매출 프로젝트 9개")).toBeInTheDocument();
     expect(within(projects).getByLabelText("선발주 프로젝트 0개")).toBeInTheDocument();
+    // 누르면 같은 기준의 프로젝트 목록으로 간다.
+    expect(within(projects).getByRole("link", { name: "매출 프로젝트 보기" })).toHaveAttribute(
+      "href",
+      "/projects?tradeType=SALES&status=ACTIVE&includeStock=false",
+    );
 
     const categories = await card("품목군별 창고 재고");
     const ups = await within(categories).findByRole("link", { name: "UPS 재고 보기" });
