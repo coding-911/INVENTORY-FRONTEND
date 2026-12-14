@@ -78,10 +78,8 @@ const period = (p: string, status: string, extra: object = {}) => ({
   events: [],
   ...extra,
 });
-const PERIODS = {
-  cutoverDate: "2026-10-01",
-  openIntegrityCount: 2,
-  periods: [
+const DETAILS = Object.fromEntries(
+  [
     period("2026-12", "OPEN"),
     period("2026-11", "OPEN", { closable: true, unfinishedCountNos: ["SC-20261130-001"] }),
     period("2026-10", "CLOSED", {
@@ -96,8 +94,8 @@ const PERIODS = {
         },
       ],
     }),
-  ],
-};
+  ].map((p) => [p.period, p]),
+) as Record<string, ReturnType<typeof period>>;
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
@@ -105,7 +103,8 @@ const fail = (status: number, code: string, data: unknown = null) =>
   HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
 
 let me: Record<string, unknown> = ME;
-let periods: Record<string, unknown> = PERIODS;
+let details: Record<string, ReturnType<typeof period>> = DETAILS;
+let listUrls: URL[] = [];
 let posts: { url: string; body: unknown; key: string | null }[] = [];
 let respond: (url: string) => Response = () => ok(period("2026-11", "CLOSED"));
 let integrityQueries: URLSearchParams[] = [];
@@ -113,7 +112,33 @@ let integrityQueries: URLSearchParams[] = [];
 const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
-  http.get("*/api/v1/inventory/period-closing", () => ok(periods)),
+  http.get("*/api/v1/inventory/period-closing", ({ request }) => {
+    listUrls.push(new URL(request.url));
+    const items = Object.values(details)
+      .sort((a, b) => b.period.localeCompare(a.period))
+      .map((d) => ({
+        period: d.period,
+        status: d.status,
+        snapshotVersion: d.snapshotVersion,
+        closable: d.closable,
+        reopenable: d.reopenable,
+        closedBy: "closedBy" in d ? d.closedBy : undefined,
+        closedAt: "closedAt" in d ? d.closedAt : undefined,
+        unfinishedStockCounts: d.unfinishedCountNos.length,
+      }));
+    return ok({
+      cutoverDate: "2026-10-01",
+      openIntegrityCount: 2,
+      items,
+      page: 1,
+      size: 50,
+      totalCount: items.length,
+    });
+  }),
+  http.get("*/api/v1/inventory/period-closing/:period", ({ params }) => {
+    const found = details[String(params.period)];
+    return found ? ok(found) : fail(404, "NOT_FOUND");
+  }),
   http.post("*/api/v1/inventory/period-closing/:period/:action", async ({ request }) => {
     const text = await request.text();
     posts.push({
@@ -181,7 +206,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   me = ME;
-  periods = PERIODS;
+  details = DETAILS;
+  listUrls = [];
   posts = [];
   integrityQueries = [];
   respond = () => ok(period("2026-11", "CLOSED"));
@@ -199,18 +225,39 @@ function open(path: string) {
 }
 
 describe("S-82 월 마감", () => {
-  it("모두 볼 수 있다. CLOSING이 없으면 마감·해제, AUDIT_VIEW가 없으면 점검 실행이 없다", async () => {
-    open("/admin/closing");
+  it("모두 볼 수 있다. 달 목록은 최근 달부터 페이지로 본다. AUDIT_VIEW가 없으면 점검 실행이 없다", async () => {
+    open("/admin/closing?page=2");
     const table = await screen.findByRole("table", { name: "월 마감 목록" });
-    expect(await within(table).findByText("2026-10")).toBeInTheDocument();
+    expect(await within(table).findByRole("link", { name: "2026-10" })).toBeInTheDocument();
     expect(screen.getByText(/해결 안 된 정합성 점검 결과: 2건/)).toBeInTheDocument();
-    expect(within(table).getByRole("link", { name: "SC-20261130-001" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "2026-11 마감" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "2026-10 마감 해제" })).not.toBeInTheDocument();
+    expect(listUrls.at(-1)?.searchParams.get("page")).toBe("2");
+    const nov = within(table).getByRole("link", { name: "2026-11" }).closest("tr")!;
+    expect(within(nov).getByText("마감할 차례")).toBeInTheDocument();
+    expect(within(nov).getByText("1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "정합성 점검 지금 실행" })).not.toBeInTheDocument();
     // 화면은 모두 열지만 메뉴에는 마감하거나 조정할 사람에게만 보인다.
     const nav = screen.getByRole("navigation", { name: "주 메뉴" });
     expect(within(nav).queryByRole("link", { name: "관리" })).not.toBeInTheDocument();
+  });
+
+  it("달을 고르면 그 달의 실사·이력을 본다. CLOSING이 없으면 마감·해제가 없다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/admin/closing");
+    await ui.click(await screen.findByRole("link", { name: "2026-10" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/closing/2026-10"));
+    const history = await screen.findByRole("table", { name: "마감·해제 이력" });
+    expect(within(history).getByText("김마감")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-10 마감 해제" })).not.toBeInTheDocument();
+
+    await ui.click(screen.getByRole("link", { name: "← 월 마감" }));
+    await ui.click(await screen.findByRole("link", { name: "2026-11" }));
+    expect(await screen.findByRole("link", { name: "SC-20261130-001" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-11 마감" })).not.toBeInTheDocument();
+  });
+
+  it("범위 밖 달은 없다고 알린다", async () => {
+    open("/admin/closing/2026-09");
+    expect(await screen.findByText("마감할 수 있는 달이 아닙니다.")).toBeInTheDocument();
   });
 
   it.each(["CLOSING", "STOCK_ADJUST"])(
@@ -229,10 +276,13 @@ describe("S-82 월 마감", () => {
   it("CLOSING: 마감할 차례인 달만 마감한다", async () => {
     me = withPermissions("CLOSING");
     const ui = userEvent.setup();
-    open("/admin/closing");
-    expect(await screen.findByRole("button", { name: "2026-11 마감" })).toBeInTheDocument();
+    open("/admin/closing/2026-12");
+    await screen.findByRole("table", { name: "마감·해제 이력" });
     expect(screen.queryByRole("button", { name: "2026-12 마감" })).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "2026-11 마감" }));
+
+    await ui.click(screen.getByRole("link", { name: "← 월 마감" }));
+    await ui.click(await screen.findByRole("link", { name: "2026-11" }));
+    await ui.click(await screen.findByRole("button", { name: "2026-11 마감" }));
     const dialog = await screen.findByRole("dialog", { name: "2026-11 마감" });
     await ui.click(within(dialog).getByRole("button", { name: "마감" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -246,7 +296,7 @@ describe("S-82 월 마감", () => {
     respond = () =>
       fail(409, "PERIOD_STOCK_COUNT_OPEN", { details: { countNos: ["SC-20261130-001"] } });
     const ui = userEvent.setup();
-    open("/admin/closing");
+    open("/admin/closing/2026-11");
     await ui.click(await screen.findByRole("button", { name: "2026-11 마감" }));
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "마감" }));
@@ -269,7 +319,7 @@ describe("S-82 월 마감", () => {
   it("해제는 사유가 필요하다", async () => {
     me = withPermissions("CLOSING");
     const ui = userEvent.setup();
-    open("/admin/closing");
+    open("/admin/closing/2026-10");
     await ui.click(await screen.findByRole("button", { name: "2026-10 마감 해제" }));
     const dialog = await screen.findByRole("dialog", { name: "2026-10 마감 해제" });
     await ui.click(within(dialog).getByRole("button", { name: "해제" }));
@@ -356,12 +406,12 @@ describe("점검 알림", () => {
 
 describe("S-83 재고 조정", () => {
   const closedNov = {
-    ...PERIODS,
-    periods: [period("2026-12", "OPEN"), period("2026-11", "CLOSED", { reopenable: true })],
+    ...DETAILS,
+    "2026-11": period("2026-11", "CLOSED", { reopenable: true }),
   };
 
   it("마감된 달의 처리는 취소·정정 대신 재고 조정을 보인다(STOCK_ADJUST만)", async () => {
-    periods = closedNov;
+    details = closedNov;
     me = withPermissions("STOCK_OPERATE");
     open(`/stock/transactions/${TX}`);
     expect(await screen.findByRole("heading", { name: RECEIPT.transactionNo })).toBeInTheDocument();
@@ -382,7 +432,7 @@ describe("S-83 재고 조정", () => {
   });
 
   it("STOCK_ADJUST가 없으면 조정 화면에 들어오지 못한다", async () => {
-    periods = closedNov;
+    details = closedNov;
     open(`/stock/transactions/${TX}/adjustment`);
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
@@ -394,7 +444,7 @@ describe("S-83 재고 조정", () => {
   });
 
   it("원래 처리의 줄로 채우고, 바꾼 행만 보낸다. 발주 품목은 처리 수량도 고친다", async () => {
-    periods = closedNov;
+    details = closedNov;
     me = withPermissions("STOCK_ADJUST");
     respond = () => ok({ ...RECEIPT, id: NEW_TX }, 201);
     const ui = userEvent.setup();
@@ -439,7 +489,7 @@ describe("S-83 재고 조정", () => {
   });
 
   it("시리얼 제품을 줄이면 뺄 장비를 골라야 하고, 서버의 줄 오류는 행 번호로 보인다", async () => {
-    periods = closedNov;
+    details = closedNov;
     me = withPermissions("STOCK_ADJUST");
     respond = () =>
       fail(400, "VALIDATION_FAILED", {

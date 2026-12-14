@@ -41,14 +41,24 @@ export const stockOperatorHandler = http.get("*/api/v1/user/stock-operator", () 
   HttpResponse.json({ status: 200, code: "OK", message: "", data: STOCK_OPERATORS }),
 );
 
-/** 월 마감 목록. 처리 상세(S-49)가 마감된 달인지 보려고 부른다. 기본은 마감된 달이 없다. */
-export const periodClosingHandler = http.get("*/api/v1/inventory/period-closing", () =>
-  HttpResponse.json({
-    status: 200,
-    code: "OK",
-    message: "",
-    data: { cutoverDate: "2026-01-01", openIntegrityCount: 0, periods: [] },
-  }),
+/** 월 마감 조회(달 하나). 처리 상세(S-49)가 그 처리 날짜의 달이 마감됐는지 보려고 부른다. 기본은 열린 달이다. */
+export const periodClosingHandler = http.get(
+  "*/api/v1/inventory/period-closing/:period",
+  ({ params }) =>
+    HttpResponse.json({
+      status: 200,
+      code: "OK",
+      message: "",
+      data: {
+        period: params.period,
+        status: "OPEN",
+        snapshotVersion: 0,
+        closable: false,
+        reopenable: false,
+        unfinishedCountNos: [],
+        events: [],
+      },
+    }),
 );
 
 /** 장비 상세(S-46)가 함께 부르는 보증. 기록이 없는 장비처럼 미확인으로 답한다. */

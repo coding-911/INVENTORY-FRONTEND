@@ -836,6 +836,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/period-closing/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["periodClosingGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/period-closing/{period}/close": {
         parameters: {
             query?: never;
@@ -4330,9 +4346,15 @@ export interface components {
         PeriodClosingListResponse: {
             /** Format: date */
             cutoverDate?: string;
+            items?: components["schemas"]["PeriodClosingSummaryResponse"][];
             /** Format: int64 */
             openIntegrityCount?: number;
-            periods?: components["schemas"]["PeriodClosingResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PeriodClosingResponse: {
             closable?: boolean;
@@ -4346,6 +4368,19 @@ export interface components {
             snapshotVersion?: number;
             status?: string;
             unfinishedCountNos?: string[];
+        };
+        PeriodClosingSummaryResponse: {
+            closable?: boolean;
+            /** Format: date-time */
+            closedAt?: string;
+            closedBy?: components["schemas"]["UserRef"];
+            period?: string;
+            reopenable?: boolean;
+            /** Format: int32 */
+            snapshotVersion?: number;
+            status?: string;
+            /** Format: int32 */
+            unfinishedStockCounts?: number;
         };
         PeriodReopenRequest: {
             reason: string;
@@ -7016,7 +7051,14 @@ export interface operations {
     };
     periodClosingList: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7030,6 +7072,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePeriodClosingListResponse"];
+                };
+            };
+        };
+    };
+    periodClosingGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePeriodClosingResponse"];
                 };
             };
         };

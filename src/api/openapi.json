@@ -2920,12 +2920,70 @@
     "/api/v1/inventory/period-closing" : {
       "get" : {
         "operationId" : "periodClosingList",
+        "parameters" : [ {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponsePeriodClosingListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "period-closing-controller" ]
+      }
+    },
+    "/api/v1/inventory/period-closing/{period}" : {
+      "get" : {
+        "operationId" : "periodClosingGet",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePeriodClosingResponse"
                 }
               }
             },
@@ -13914,15 +13972,27 @@
             "type" : "string",
             "format" : "date"
           },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PeriodClosingSummaryResponse"
+            }
+          },
           "openIntegrityCount" : {
             "type" : "integer",
             "format" : "int64"
           },
-          "periods" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/PeriodClosingResponse"
-            }
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -13963,6 +14033,38 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "PeriodClosingSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closable" : {
+            "type" : "boolean"
+          },
+          "closedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "closedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "reopenable" : {
+            "type" : "boolean"
+          },
+          "snapshotVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "unfinishedStockCounts" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
