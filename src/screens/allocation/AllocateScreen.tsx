@@ -1,6 +1,5 @@
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   CircularProgress,
@@ -43,6 +42,7 @@ import {
   type PlannedCandidate,
 } from "./allocations";
 import { PageHeader } from "../common/PageHeader";
+import { AvailableEquipmentPicker } from "./AvailableEquipmentPicker";
 
 const FIELD_LABELS: Record<string, string> = {
   projectId: "프로젝트",
@@ -57,12 +57,6 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const POSITIVE = /^[1-9]\d*$/;
-
-function equipmentLabel(e: AvailableEquipment): string {
-  const serial = e.equipment?.serialNo ?? `미확인 시리얼 · ${e.equipment?.id?.slice(-6) ?? ""}`;
-  const owner = ownerLabel(e.ownerType, e.ownerPartner?.partnerName);
-  return `${serial} (${e.location?.locationCode ?? ""} · ${owner})`;
-}
 
 /**
  * S-51 배정하기 (STOCK_OPERATE). 제품을 고르면 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정)과 배정할 수
@@ -100,9 +94,6 @@ export function AllocateScreen() {
   const available = useAvailable(product?.id);
   // 차입 상환은 자사 소유로만 갚는다(OWN_ONLY).
   const owners = (available.data?.owners ?? []).filter((o) => !repay || o.ownerType === "OWN");
-  const equipmentOptions = (available.data?.equipment ?? []).filter(
-    (e) => !repay || e.ownerType === "OWN",
-  );
   // 배정할 수 있는 소유가 하나뿐이면 그것을 고른 것으로 본다.
   const open = owners.filter((o) => (o.availableQuantity ?? 0) > 0);
   const ownerValue = owner || (open.length === 1 && open[0] ? ownerKey(open[0]) : "");
@@ -348,27 +339,12 @@ export function AllocateScreen() {
                 </RadioGroup>
               )}
               {equipmentMode ? (
-                <Autocomplete<AvailableEquipment>
+                <AvailableEquipmentPicker
+                  productId={product!.id!}
+                  ownOnly={repay}
                   value={equipment}
-                  onChange={(_, next) => setEquipment(next)}
-                  options={equipmentOptions}
-                  getOptionLabel={equipmentLabel}
-                  getOptionKey={(o) => o.equipment?.id ?? ""}
-                  isOptionEqualToValue={(o, v) => o.equipment?.id === v.equipment?.id}
-                  noOptionsText="배정할 수 있는 장비가 없습니다"
-                  sx={{ maxWidth: 480 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="장비"
-                      error={checked && !!equipmentError}
-                      helperText={
-                        checked && equipmentError
-                          ? equipmentError
-                          : "자사 창고 정상 재고 중 배정되지 않은 장비입니다"
-                      }
-                    />
-                  )}
+                  onChange={setEquipment}
+                  error={checked ? equipmentError : undefined}
                 />
               ) : (
                 <>

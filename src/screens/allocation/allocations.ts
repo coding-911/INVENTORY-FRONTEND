@@ -149,7 +149,7 @@ export function useAllocation(id: string) {
   });
 }
 
-/** 제품의 소유별 배정 가능 수량과 배정할 수 있는 장비(자사 창고 정상 재고, 활성 배정 없음). */
+/** 제품의 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정). */
 export function useAvailable(productId: string | undefined) {
   return useQuery({
     queryKey: allocationKeys.available(productId ?? ""),
@@ -160,6 +160,27 @@ export function useAvailable(productId: string | undefined) {
         }),
       ),
     enabled: !!productId,
+  });
+}
+
+/**
+ * 배정할 수 있는 장비(자사 창고 정상 재고, 활성 배정 없음) 한 페이지. 위치 코드·시리얼 순.
+ * serialNo는 3자 이상일 때만 보낸다(서버는 1~2자면 400).
+ */
+export function useAvailableEquipment(
+  productId: string | undefined,
+  params: { ownerType?: "OWN" | "THIRD_PARTY"; serialNo?: string; page?: number; size?: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: allocationKeys.availableEquipment(productId ?? "", params),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/allocation/available/equipment", {
+          params: { query: { productId: productId!, ...params } },
+        }),
+      ),
+    enabled: enabled && !!productId,
   });
 }
 

@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/allocation/available/equipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["allocationAvailableEquipment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/allocation/planned": {
         parameters: {
             query?: never;
@@ -2379,6 +2395,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponsePageResponseAvailableEquipmentResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseAvailableEquipmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponsePageResponseBundleResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseBundleResponse"];
@@ -2717,7 +2741,6 @@ export interface components {
         AvailableAllocationResponse: {
             /** Format: int64 */
             availableQuantity?: number;
-            equipment?: components["schemas"]["AvailableEquipmentResponse"][];
             owners?: components["schemas"]["AvailableOwnerResponse"][];
             plannedCandidates?: components["schemas"]["PlannedCandidateResponse"][];
             /** Format: uuid */
@@ -4086,6 +4109,15 @@ export interface components {
         OpeningSerial: {
             note?: string;
             serialNo?: string;
+        };
+        PageResponseAvailableEquipmentResponse: {
+            items?: components["schemas"]["AvailableEquipmentResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PageResponseBundleResponse: {
             items?: components["schemas"]["BundleResponse"][];
@@ -5696,6 +5728,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseAvailableAllocationResponse"];
+                };
+            };
+        };
+    };
+    allocationAvailableEquipment: {
+        parameters: {
+            query: {
+                productId: string;
+                ownerType?: "OWN" | "THIRD_PARTY";
+                ownerPartnerId?: string;
+                serialNo?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAvailableEquipmentResponse"];
                 };
             };
         };

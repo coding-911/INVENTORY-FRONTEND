@@ -148,6 +148,7 @@ const fail = (code: string, details?: unknown) =>
 
 let urls: URL[] = [];
 let availableCalls = 0;
+let equipmentUrls: URL[] = [];
 let sent: { path: string; body: unknown; key: string | null }[] = [];
 
 const server = setupServer(
@@ -163,6 +164,20 @@ const server = setupServer(
       summary: { stockQuantity: 3, receivedQuantity: 0, plannedQuantity: 4 },
     });
   }),
+  http.get("*/api/v1/allocation/available/equipment", ({ request }) => {
+    const url = new URL(request.url);
+    equipmentUrls.push(url);
+    const serial = url.searchParams.get("serialNo");
+    const items = [
+      {
+        equipment: { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001" },
+        ownerType: "OWN",
+        location: { id: "0195f0b2-0000-7000-8000-0000000000c1", locationCode: "A-01" },
+      },
+    ];
+    // 시리얼로 찾기 전에는 120대 중 첫 페이지라고 답한다.
+    return ok({ items, page: 1, size: 50, totalCount: serial ? 1 : 120 });
+  }),
   http.get("*/api/v1/allocation/available", ({ request }) => {
     availableCalls++;
     const productId = new URL(request.url).searchParams.get("productId");
@@ -172,13 +187,6 @@ const server = setupServer(
           availableQuantity: 1,
           owners: [
             { ownerType: "OWN", stockQuantity: 1, allocatedQuantity: 0, availableQuantity: 1 },
-          ],
-          equipment: [
-            {
-              equipment: { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001" },
-              ownerType: "OWN",
-              location: { id: "0195f0b2-0000-7000-8000-0000000000c1", locationCode: "A-01" },
-            },
           ],
         })
       : ok({
@@ -194,7 +202,6 @@ const server = setupServer(
               availableQuantity: 0,
             },
           ],
-          equipment: [],
           plannedCandidates: PLANNED_CANDIDATES,
         });
   }),
@@ -214,6 +221,7 @@ afterEach(() => {
   urls = [];
   sent = [];
   availableCalls = 0;
+  equipmentUrls = [];
 });
 afterAll(() => server.close());
 
@@ -523,7 +531,13 @@ describe("S-51 배정하기", () => {
     await ui.click(screen.getByRole("combobox", { name: "제품" }));
     await ui.click(await screen.findByRole("option", { name: /랙 PDU/ }));
     await ui.click(await screen.findByRole("radio", { name: "장비로" }));
-    await ui.click(screen.getByRole("combobox", { name: "장비" }));
+    expect(
+      await screen.findByText("120대 중 1대를 보입니다. 시리얼을 3자 이상 넣어 찾아 주세요"),
+    ).toBeInTheDocument();
+    await ui.type(screen.getByRole("combobox", { name: "장비" }), "SN-0");
+    await waitFor(() => expect(equipmentUrls.at(-1)?.searchParams.get("serialNo")).toBe("SN-0"));
+    expect(equipmentUrls.at(-1)?.searchParams.get("productId")).toBe(RACK.id);
+    expect(equipmentUrls.at(-1)?.searchParams.get("ownerType")).toBeNull();
     await ui.click(await screen.findByRole("option", { name: "SN-001 (A-01 · 자사)" }));
     await ui.click(screen.getByRole("button", { name: "배정" }));
     await waitFor(() => expect(sent).toHaveLength(1));

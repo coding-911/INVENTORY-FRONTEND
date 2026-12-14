@@ -717,6 +717,87 @@
         "tags" : [ "allocation-controller" ]
       }
     },
+    "/api/v1/allocation/available/equipment" : {
+      "get" : {
+        "operationId" : "allocationAvailableEquipment",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownerType",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "OWN", "THIRD_PARTY" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "ownerPartnerId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "serialNo",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseAvailableEquipmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "allocation-controller" ]
+      }
+    },
     "/api/v1/allocation/planned" : {
       "post" : {
         "operationId" : "allocationAllocatePlanned",
@@ -8597,6 +8678,30 @@
           }
         }
       },
+      "ApiResponsePageResponseAvailableEquipmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseAvailableEquipmentResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponsePageResponseBundleResponse" : {
         "type" : "object",
         "properties" : {
@@ -9601,12 +9706,6 @@
           "availableQuantity" : {
             "type" : "integer",
             "format" : "int64"
-          },
-          "equipment" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/AvailableEquipmentResponse"
-            }
           },
           "owners" : {
             "type" : "array",
@@ -13248,6 +13347,29 @@
             "type" : "string",
             "maxLength" : 100,
             "minLength" : 0
+          }
+        }
+      },
+      "PageResponseAvailableEquipmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailableEquipmentResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
