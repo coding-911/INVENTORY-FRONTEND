@@ -13,6 +13,8 @@ export const ATTACHMENT_PAGE_SIZE = 20;
 /** 서버와 같은 한도(#104). 미리 막고 최종 검사는 서버. */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const ATTACHMENT_ACCEPT = ".pdf,.jpg,.jpeg,.png";
+export const MAX_ATTACHMENT_NAME = 300;
+export const MAX_ATTACHMENT_NOTE = 1000;
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
 
 /** 한 대상(거래 문서)의 첨부 한 쪽. */
@@ -35,6 +37,8 @@ export function fileProblem(file: File): string | undefined {
   if (!ALLOWED_EXTENSIONS.includes(extension)) return "PDF·JPG·PNG 파일만 올릴 수 있습니다";
   if (file.size === 0) return "빈 파일은 올릴 수 없습니다";
   if (file.size > MAX_ATTACHMENT_BYTES) return "파일은 20MB까지 올릴 수 있습니다";
+  if (file.name.length > MAX_ATTACHMENT_NAME)
+    return `파일 이름은 ${MAX_ATTACHMENT_NAME}자까지 쓸 수 있습니다`;
   return undefined;
 }
 

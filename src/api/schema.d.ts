@@ -7010,12 +7010,7 @@ export interface operations {
     };
     attachmentUpload: {
         parameters: {
-            query: {
-                targetType: "TRADE_DOCUMENT";
-                targetId: string;
-                note?: string;
-                confirmedWarnings?: string[];
-            };
+            query?: never;
             header: {
                 "Idempotency-Key": string;
             };
@@ -7025,8 +7020,14 @@ export interface operations {
         requestBody?: {
             content: {
                 "multipart/form-data": {
+                    confirmedWarnings?: string[];
                     /** Format: binary */
                     file: string;
+                    note?: string;
+                    /** Format: uuid */
+                    targetId?: string;
+                    /** @enum {string} */
+                    targetType?: "TRADE_DOCUMENT";
                 };
             };
         };

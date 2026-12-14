@@ -62,7 +62,8 @@ const fail = (status: number, code: string, data: unknown = null) =>
 let me: Record<string, unknown> = ME;
 let total = 1;
 let listUrls: URL[] = [];
-let uploads: { query: URLSearchParams; key: string | null; fileName: string }[] = [];
+let uploads: { fields: URLSearchParams; search: string; key: string | null; fileName: string }[] =
+  [];
 let respond: (() => Response) | undefined;
 
 // 첨부 응답이 layoutHandlers의 기본(빈 목록)보다 먼저 맞도록 뒤에 둔다.
@@ -84,7 +85,11 @@ const server = setupServer(
     const form = await request.formData();
     const file = form.get("file") as File;
     uploads.push({
-      query: new URL(request.url).searchParams,
+      // 대상·메모·확인한 경고는 본문 칸으로 온다. 주소에는 아무것도 없어야 한다.
+      fields: new URLSearchParams(
+        [...form.entries()].filter(([k]) => k !== "file") as [string, string][],
+      ),
+      search: new URL(request.url).search,
       key: request.headers.get("Idempotency-Key"),
       fileName: file.name,
     });
@@ -140,6 +145,7 @@ describe("S-34 증빙 첨부", () => {
     open();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
     const row = (await within(table).findByText("견적서-1.pdf")).closest("tr")!;
+    expect(within(row).getByText("견적서-1.pdf")).toHaveAttribute("title", "견적서-1.pdf");
     expect(within(row).getByText("2.0 KB")).toBeInTheDocument();
     expect(within(row).getByText("김문서")).toBeInTheDocument();
     expect(within(row).getByText("최종본")).toBeInTheDocument();
@@ -174,16 +180,17 @@ describe("S-34 증빙 첨부", () => {
 
     expect(uploads).toHaveLength(1);
     expect(uploads[0]!.fileName).toBe("세금계산서.pdf");
-    expect(uploads[0]!.query.get("targetType")).toBe("TRADE_DOCUMENT");
-    expect(uploads[0]!.query.get("targetId")).toBe(DOC);
-    expect(uploads[0]!.query.get("note")).toBe("12월분");
-    expect(uploads[0]!.query.get("confirmedWarnings")).toBeNull();
+    expect(uploads[0]!.fields.get("targetType")).toBe("TRADE_DOCUMENT");
+    expect(uploads[0]!.fields.get("targetId")).toBe(DOC);
+    expect(uploads[0]!.fields.get("note")).toBe("12월분");
+    expect(uploads[0]!.fields.get("confirmedWarnings")).toBeNull();
+    expect(uploads[0]!.search).toBe("");
     expect(uploads[0]!.key).toBeTruthy();
     const table = screen.getByRole("table", { name: "증빙 첨부" });
     expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
   });
 
-  it("PDF·JPG·PNG가 아니거나 20MB를 넘는 파일은 미리 막는다", async () => {
+  it("형식·크기·파일 이름 300자·메모 1000자를 미리 막는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup({ applyAccept: false });
     open();
@@ -197,6 +204,15 @@ describe("S-34 증빙 첨부", () => {
     Object.defineProperty(big, "size", { value: 20 * 1024 * 1024 + 1 });
     await ui.upload(within(dialog).getByLabelText("올릴 파일"), big);
     expect(within(dialog).getByText("파일은 20MB까지 올릴 수 있습니다")).toBeInTheDocument();
+
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf(`${"가".repeat(297)}.pdf`));
+    expect(within(dialog).getByText("파일 이름은 300자까지 쓸 수 있습니다")).toBeInTheDocument();
+
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.click(within(dialog).getByRole("textbox", { name: "메모" }));
+    await ui.paste("메".repeat(1001));
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    expect(within(dialog).getByText("메모는 1000자까지 쓸 수 있습니다")).toBeInTheDocument();
     expect(uploads).toHaveLength(0);
   });
 
@@ -236,7 +252,7 @@ describe("S-34 증빙 첨부", () => {
     await ui.click(within(dialog).getByRole("button", { name: "그래도 올리기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(uploads).toHaveLength(2);
-    expect(uploads[1]!.query.get("confirmedWarnings")).toBe("FILE_DUPLICATE");
+    expect(uploads[1]!.fields.get("confirmedWarnings")).toBe("FILE_DUPLICATE");
     expect(uploads[1]!.key).not.toBe(uploads[0]!.key);
   });
 
