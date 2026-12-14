@@ -56,7 +56,12 @@ const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/category", () =>
-    ok([{ id: "0195f0b2-0000-7000-8000-0000000000b1", name: "UPS" }]),
+    ok({
+      items: [{ id: "0195f0b2-0000-7000-8000-0000000000b1", name: "UPS", isActive: true }],
+      page: 1,
+      size: 20,
+      totalCount: 1,
+    }),
   ),
   http.get("*/api/v1/warehouse", () => ok({ items: [WH], page: 1, size: 200, totalCount: 1 })),
   http.get("*/api/v1/cost/stock-valuation", ({ request }) => {

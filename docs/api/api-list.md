@@ -24,6 +24,7 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | product | 제품 목록 | GET | `/api/v1/product` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5815281c6ea56861a7f22) |
 | product | 제품 등록 | POST | `/api/v1/product` | `PRODUCT_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581bfb5b5ca6688e79ff0) |
 | product | 품목군 목록 | GET | `/api/v1/product/category` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58171a1d3f727dbee00d7) |
+| product | 품목군 조회 | GET | `/api/v1/product/category/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/436b82ca31e58169ab6af54c63a27a3b) |
 | product | 품목군 추가 | POST | `/api/v1/product/category` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f4a07ef2a60c9103cf) |
 | product | 품목군 수정 (이름·순서·사용 여부) | PATCH | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581338cefd75249c8cf47) |
 | product | 품목군 삭제 | DELETE | `/api/v1/product/category/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5812297c1cc28b322b7c6) |

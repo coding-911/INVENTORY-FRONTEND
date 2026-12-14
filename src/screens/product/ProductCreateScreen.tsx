@@ -7,7 +7,6 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterProductCreate } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
-import { useCategories } from "./categories";
 import {
   EMPTY_PRODUCT,
   ProductFormFields,
@@ -23,7 +22,6 @@ import { PageHeader } from "../common/PageHeader";
 export function ProductCreateScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const categories = useCategories(true);
   const form = useForm<ProductForm>({
     resolver: zodResolver(productSchema),
     defaultValues: EMPTY_PRODUCT,
@@ -67,7 +65,6 @@ export function ProductCreateScreen() {
         {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
         <ProductFormFields
           form={form}
-          categories={categories.data ?? []}
           helpers={{
             itemCode: "앞자리 0도 그대로 둡니다. 지운 제품의 Item Code도 다시 쓸 수 없습니다",
             unit: "비우면 EA",

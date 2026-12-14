@@ -25,7 +25,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterStockCountPrepare } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
 import { today, WorkError } from "../common/work";
-import { useCategories } from "../product/categories";
+import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { StockOperatorPicker, type StockOperator } from "../user/StockOperatorPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -221,7 +221,6 @@ function ScopeRow({
   onRemove?: () => void;
 }) {
   const warehouses = useWarehouseOptions(true);
-  const categories = useCategories(true);
   const place = form.watch(`scopes.${index}.place`);
   const item = form.watch(`scopes.${index}.item`);
   const errors = form.formState.errors.scopes?.[index];
@@ -295,23 +294,20 @@ function ScopeRow({
           />
         </FormControl>
         {item === "CATEGORY" && (
-          <FormControl sx={{ minWidth: 200 }} error={!!errors?.categoryId}>
-            <InputLabel id={`scope-category-${index}`}>품목군</InputLabel>
-            <Controller
-              control={form.control}
-              name={`scopes.${index}.categoryId`}
-              render={({ field }) => (
-                <Select labelId={`scope-category-${index}`} label="품목군" {...field}>
-                  {(categories.data ?? []).map((c) => (
-                    <MenuItem key={c.id} value={c.id}>
-                      {c.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              )}
-            />
-            {errors?.categoryId && <FormHelperText>{errors.categoryId.message}</FormHelperText>}
-          </FormControl>
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.categoryId`}
+            render={({ field }) => (
+              <CategoryPicker
+                value={field.value || undefined}
+                onChange={(id) => field.onChange(id ?? "")}
+                activeOnly
+                error={!!errors?.categoryId}
+                helperText={errors?.categoryId?.message}
+                sx={{ minWidth: 220 }}
+              />
+            )}
+          />
         )}
         {item === "PRODUCT" && (
           <Controller

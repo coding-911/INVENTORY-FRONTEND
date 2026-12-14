@@ -1435,7 +1435,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["categoryGet"];
         put?: never;
         post?: never;
         delete: operations["categoryDelete"];
@@ -2267,14 +2267,6 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
-        ApiResponseListCategoryResponse: {
-            code?: string;
-            data?: components["schemas"]["CategoryResponse"][];
-            message?: string;
-            /** Format: int32 */
-            status?: number;
-            warnings?: components["schemas"]["Warning"][];
-        };
         ApiResponseListCurrencyResponse: {
             code?: string;
             data?: components["schemas"]["CurrencyResponse"][];
@@ -2382,6 +2374,14 @@ export interface components {
         ApiResponsePageResponseBundleResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseBundleResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseCategoryResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseCategoryResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -4089,6 +4089,15 @@ export interface components {
         };
         PageResponseBundleResponse: {
             items?: components["schemas"]["BundleResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
+        PageResponseCategoryResponse: {
+            items?: components["schemas"]["CategoryResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -8341,7 +8350,14 @@ export interface operations {
     categoryList: {
         parameters: {
             query?: {
+                keyword?: string;
                 isActive?: boolean;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
             };
             header?: never;
             path?: never;
@@ -8355,7 +8371,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseListCategoryResponse"];
+                    "application/json": components["schemas"]["ApiResponsePageResponseCategoryResponse"];
                 };
             };
         };
@@ -8375,6 +8391,28 @@ export interface operations {
         responses: {
             /** @description Created */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseCategoryResponse"];
+                };
+            };
+        };
+    };
+    categoryGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

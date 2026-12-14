@@ -29,7 +29,12 @@ const ME = {
 const withPermissions = (...permissions: string[]) => ({ ...ME, permissions });
 
 const WAREHOUSE = { id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" };
-const CATEGORY = { id: "0195f0b2-0000-7000-8000-0000000000c9", code: "UPS", name: "UPS" };
+const CATEGORY = {
+  id: "0195f0b2-0000-7000-8000-0000000000c9",
+  code: "UPS",
+  name: "UPS",
+  isActive: true,
+};
 const A01 = {
   id: "0195f0b2-0000-7000-8000-0000000000c1",
   locationCode: "A-01",
@@ -115,7 +120,8 @@ const server = setupServer(
   stockOperatorHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/warehouse", () => page([WAREHOUSE])),
-  http.get("*/api/v1/product/category", () => ok([CATEGORY])),
+  http.get("*/api/v1/product/category", () => page([CATEGORY])),
+  http.get("*/api/v1/product/category/:id", () => ok(CATEGORY)),
   http.get("*/api/v1/warehouse/location", () => page([A01])),
   http.get("*/api/v1/product", () => page([UPS])),
   http.get("*/api/v1/inventory/stock-count", ({ request }) => {

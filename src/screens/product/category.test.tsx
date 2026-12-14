@@ -34,13 +34,15 @@ let me: Record<string, unknown> = ADMIN_ME;
 let listCalls = 0;
 let lastBody: unknown;
 let lastId: string | undefined;
+let listUrls: URL[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
-  http.get("*/api/v1/product/category", () => {
+  http.get("*/api/v1/product/category", ({ request }) => {
     listCalls += 1;
-    return ok(INITIAL);
+    listUrls.push(new URL(request.url));
+    return ok({ items: INITIAL, page: 1, size: 50, totalCount: INITIAL.length });
   }),
 );
 
@@ -49,6 +51,7 @@ afterEach(() => {
   server.resetHandlers();
   me = ADMIN_ME;
   listCalls = 0;
+  listUrls = [];
   lastBody = undefined;
   lastId = undefined;
 });
@@ -81,6 +84,21 @@ describe("S-92 품목군 관리", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "품목군" })).not.toBeInTheDocument();
     expect(listCalls).toBe(0);
+  });
+
+  it("코드·이름 검색과 상태 필터를 주소와 요청에 담고 페이지로 본다", async () => {
+    open();
+    await screen.findByRole("table", { name: "품목군 목록" });
+    expect(listUrls.at(-1)?.searchParams.get("page")).toBe("1");
+    const ui = userEvent.setup();
+    await ui.type(screen.getByLabelText("코드·이름"), "kv");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+    await waitFor(() => expect(listUrls.at(-1)?.searchParams.get("keyword")).toBe("kv"));
+    await ui.click(screen.getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "사용 중지" }));
+    await waitFor(() => expect(listUrls.at(-1)?.searchParams.get("isActive")).toBe("false"));
+    await ui.click(screen.getByRole("button", { name: "이름" }));
+    await waitFor(() => expect(listUrls.at(-1)?.searchParams.get("sort")).toBe("name,asc"));
   });
 
   it("사용 중인 것과 중지된 것을 모두 보여 준다", async () => {

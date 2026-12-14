@@ -21,7 +21,7 @@ import { Can } from "../../auth/can";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
-import { useCategories } from "../product/categories";
+import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import { useWarehouseOptions } from "../warehouse/warehouses";
 import {
@@ -114,7 +114,6 @@ export function StockListScreen() {
   const grouping: StockGrouping = query.groupBy ?? "NONE";
   const columns = COLUMNS[grouping];
   const list = useStockList(query);
-  const categories = useCategories();
   const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const conditions = query.stockCondition ?? [];
@@ -178,22 +177,11 @@ export function StockListScreen() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="category-filter">품목군</InputLabel>
-          <Select
-            labelId="category-filter"
-            label="품목군"
-            value={query.categoryId ?? ""}
-            onChange={(e) => update({ categoryId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {categories.data?.map((c) => (
-              <MenuItem key={c.id} value={c.id}>
-                {c.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <CategoryPicker
+          value={query.categoryId}
+          onChange={(categoryId) => update({ categoryId })}
+          sx={{ minWidth: 200 }}
+        />
         <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="warehouse-filter">창고</InputLabel>
           <Select

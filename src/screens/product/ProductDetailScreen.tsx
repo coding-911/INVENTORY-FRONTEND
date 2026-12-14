@@ -15,13 +15,11 @@ import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { useCategories } from "./categories";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
   productSchema,
   toProductForm,
-  type CategoryOption,
   type ProductForm,
 } from "./ProductFormFields";
 import { PRODUCTS_PATH, useProduct, type Product } from "./products";
@@ -126,16 +124,6 @@ function ProductDetail({ product }: { product: Product }) {
   );
 }
 
-/** 사용 중인 품목군에 지금 품목군을 더한다. 지금 품목군이 사용 중지여도 그대로 둘 수 있게. */
-function useCategoryOptions(product: Product): CategoryOption[] {
-  const active = useCategories(true).data ?? [];
-  const current = product.category;
-  if (!current?.id || active.some((c) => c.id === current.id)) {
-    return active;
-  }
-  return [...active, { id: current.id, name: current.name, inactive: true }];
-}
-
 /**
  * 제품 수정 (API "제품 수정"). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
  * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED, A3), Item Code는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
@@ -145,7 +133,6 @@ function EditForm({ product }: { product: Product }) {
   const queryClient = useQueryClient();
   const canManage = useCan("PRODUCT_MANAGE");
   const canCorrect = useCan("RECORD_CORRECT");
-  const categories = useCategoryOptions(product);
   const original = useMemo(() => toProductForm(product), [product]);
   const hasHistory = !!product.hasHistory;
   const schema = useMemo(
@@ -209,7 +196,6 @@ function EditForm({ product }: { product: Product }) {
       )}
       <ProductFormFields
         form={form}
-        categories={categories}
         readOnly={!canManage}
         locks={
           hasHistory
