@@ -134,6 +134,7 @@
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | 지원하지 않는 요청 형식입니다 | 공통. 2026-11-25 추가 |
 | `VERSION_CONFLICT` | 409 | 다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요 | 공통 |
 | `REQUEST_IN_PROGRESS` | 409 | 같은 요청을 처리하고 있습니다 | 공통. INV-08 |
+| `TOO_MANY_REQUESTS` | 429 | 요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요 | 운영 Nginx가 답한다(로그인 시도 제한, ADR-17). 같은 형식으로 Nginx가 본문 21MB 초과에 413 `FILE_TOO_LARGE`를 답한다 |
 | `REQUEST_KEY_REUSED` | 400 | 이미 다른 요청에 쓴 키입니다 | 공통. INV-08, 2026-11-23 추가 |
 | `INTERNAL_ERROR` | 500 | 서버 오류가 발생했습니다 | 공통. `traceId`로 문의 |
 | `STOCK_INSUFFICIENT` | 400 | 재고가 부족합니다 | 예시. INV-03 |
