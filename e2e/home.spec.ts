@@ -34,7 +34,7 @@ test("S-10 홈 작업대에서 입고 화면으로", async ({ page }) => {
 });
 
 // ㉕ 스모크: 홈 화면 집계가 API 숫자 그대로 보이고, 새 품목군은 재고가 없어도 카드가 있으며 누르면 S-40이
-// 그 품목군 필터로 열린다. 만든 품목군은 제품이 없어 지운다.
+// 그 품목군 필터로 열린다. 만든 품목군은 제품이 없어 지운다. 프로젝트 수 칸은 같은 기준의 프로젝트 목록을 열고 건수가 같다.
 test("S-10 진행 중 프로젝트 수·품목군별 창고 재고", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   await login(page);
@@ -66,4 +66,12 @@ test("S-10 진행 중 프로젝트 수·품목군별 창고 재고", async ({ pa
   await expect(page.getByRole("heading", { name: "재고", level: 1 })).toBeVisible();
 
   await call(page, "DELETE", `/api/v1/product/category/${category.id}`);
+
+  // 매입 칸을 누르면 같은 기준의 프로젝트 목록이 열리고 건수가 같다.
+  await page.goto("/");
+  await page.getByRole("link", { name: "매입 프로젝트 보기" }).click();
+  await expect(page).toHaveURL("/projects?tradeType=PURCHASE&status=ACTIVE&includeStock=false");
+  await expect(
+    page.getByText(`총 ${home.projectCounts.purchase.toLocaleString("ko-KR")}건`),
+  ).toBeVisible();
 });
