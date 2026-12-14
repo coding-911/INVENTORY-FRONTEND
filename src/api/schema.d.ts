@@ -724,6 +724,22 @@ export interface paths {
         patch: operations["warrantyUpdate"];
         trace?: never;
     };
+    "/api/v1/importing/attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attachmentList"];
+        put?: never;
+        post: operations["attachmentUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/adjustment": {
         parameters: {
             query?: never;
@@ -2155,6 +2171,14 @@ export interface components {
             status?: number;
             warnings?: components["schemas"]["Warning"][];
         };
+        ApiResponseAttachmentResponse: {
+            code?: string;
+            data?: components["schemas"]["AttachmentResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
         ApiResponseAvailableAllocationResponse: {
             code?: string;
             data?: components["schemas"]["AvailableAllocationResponse"];
@@ -2398,6 +2422,14 @@ export interface components {
         ApiResponseNotificationReadResponse: {
             code?: string;
             data?: components["schemas"]["NotificationReadResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseAttachmentResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseAttachmentResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -2753,6 +2785,27 @@ export interface components {
             approvedBy?: components["schemas"]["UserRef"];
             /** @enum {string} */
             status?: "REQUIRED" | "PENDING" | "APPROVED" | "REJECTED";
+        };
+        AttachmentResponse: {
+            canOpen?: boolean;
+            contentType?: string;
+            /** Format: uuid */
+            id?: string;
+            note?: string;
+            originalName?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+            target?: components["schemas"]["AttachmentTarget"];
+            /** Format: date-time */
+            uploadedAt?: string;
+            uploadedBy?: components["schemas"]["UserRef"];
+        };
+        AttachmentTarget: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            /** @enum {string} */
+            type?: "TRADE_DOCUMENT";
         };
         AvailableAllocationResponse: {
             /** Format: int64 */
@@ -4125,6 +4178,15 @@ export interface components {
         OpeningSerial: {
             note?: string;
             serialNo?: string;
+        };
+        PageResponseAttachmentResponse: {
+            items?: components["schemas"]["AttachmentResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
         };
         PageResponseAvailableEquipmentResponse: {
             items?: components["schemas"]["AvailableEquipmentResponse"][];
@@ -6913,6 +6975,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseWarrantyResponse"];
+                };
+            };
+        };
+    };
+    attachmentList: {
+        parameters: {
+            query: {
+                targetType: "TRADE_DOCUMENT";
+                targetId: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAttachmentResponse"];
+                };
+            };
+        };
+    };
+    attachmentUpload: {
+        parameters: {
+            query: {
+                targetType: "TRADE_DOCUMENT";
+                targetId: string;
+                note?: string;
+                confirmedWarnings?: string[];
+            };
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAttachmentResponse"];
                 };
             };
         };
