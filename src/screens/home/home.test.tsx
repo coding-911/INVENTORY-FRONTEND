@@ -210,7 +210,7 @@ describe("S-10 홈 작업대", () => {
 
     const categories = await card("품목군별 창고 재고");
     const ups = await within(categories).findByRole("link", { name: "UPS 재고 보기" });
-    expect(ups).toHaveAttribute("href", "/stock?categoryId=c-ups");
+    expect(ups).toHaveAttribute("href", "/stock?categoryId=c-ups&internalOnly=true");
     expect(within(ups).getByLabelText("UPS 창고 재고 40개")).toBeInTheDocument();
     expect(within(ups).getByText("배정 가능 7")).toBeInTheDocument();
     // 재고가 없는 품목군도 카드가 있다.

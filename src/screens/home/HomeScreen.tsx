@@ -191,14 +191,14 @@ function BigNumber({
   );
 }
 
-/** 큰 숫자는 자사 창고에 있는 재고 전부(상태·소유 전체), 작은 숫자는 그중 배정 가능. 누르면 S-40을 그 품목군으로. */
+/** 큰 숫자는 자사 창고에 있는 재고 전부(상태·소유 전체), 작은 숫자는 그중 배정 가능. 누르면 S-40을 그 품목군·자사 창고만으로(같은 범위). */
 function CategoryCard({ stock }: { stock: CategoryStock }) {
   const name = stock.category?.name ?? "";
   return (
     <Paper variant="outlined">
       <CardActionArea
         component={Link}
-        to={`${STOCK_PATH}?categoryId=${stock.category?.id}`}
+        to={`${STOCK_PATH}?categoryId=${stock.category?.id}&internalOnly=true`}
         aria-label={`${name} 재고 보기`}
         sx={{ px: 2, py: 1.5 }}
       >
