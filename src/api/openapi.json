@@ -2791,40 +2791,6 @@
             "type" : "string",
             "format" : "uuid"
           }
-        }, {
-          "in" : "query",
-          "name" : "targetType",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "enum" : [ "TRADE_DOCUMENT" ]
-          }
-        }, {
-          "in" : "query",
-          "name" : "targetId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "in" : "query",
-          "name" : "note",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "confirmedWarnings",
-          "required" : false,
-          "schema" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            },
-            "uniqueItems" : true
-          }
         } ],
         "requestBody" : {
           "content" : {
@@ -2832,9 +2798,29 @@
               "schema" : {
                 "type" : "object",
                 "properties" : {
+                  "confirmedWarnings" : {
+                    "type" : "array",
+                    "items" : {
+                      "type" : "string"
+                    },
+                    "uniqueItems" : true
+                  },
                   "file" : {
                     "type" : "string",
                     "format" : "binary"
+                  },
+                  "note" : {
+                    "type" : "string",
+                    "maxLength" : 1000,
+                    "minLength" : 0
+                  },
+                  "targetId" : {
+                    "type" : "string",
+                    "format" : "uuid"
+                  },
+                  "targetType" : {
+                    "type" : "string",
+                    "enum" : [ "TRADE_DOCUMENT" ]
                   }
                 },
                 "required" : [ "file" ]

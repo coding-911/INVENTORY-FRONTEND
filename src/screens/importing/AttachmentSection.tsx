@@ -18,6 +18,7 @@ import {
   duplicatesOf,
   fileProblem,
   formatBytes,
+  MAX_ATTACHMENT_NOTE,
   useAttachments,
 } from "./attachments";
 
@@ -75,11 +76,38 @@ export function AttachmentSection({
       >
         {data?.items?.map((a) => (
           <TableRow key={a.id}>
-            <TableCell>{a.originalName}</TableCell>
+            {/* 파일 이름은 300자까지라 칸을 넘으면 줄이고 전체 이름은 마우스를 올려 본다. */}
+            <TableCell
+              title={a.originalName}
+              sx={{
+                maxWidth: 360,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {a.originalName}
+            </TableCell>
             <TableCell align="right">{formatBytes(a.sizeBytes)}</TableCell>
             <TableCell>{a.uploadedBy?.name}</TableCell>
             <TableCell>{formatDateTime(a.uploadedAt)}</TableCell>
-            <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>{a.note ?? ""}</TableCell>
+            {/* 메모는 1000자까지라 두 줄까지만 보이고 전체는 마우스를 올려 본다. */}
+            <TableCell
+              title={a.note ?? undefined}
+              sx={{ whiteSpace: "normal", minWidth: 160, maxWidth: 360 }}
+            >
+              <Box
+                sx={{
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                  wordBreak: "break-all",
+                }}
+              >
+                {a.note ?? ""}
+              </Box>
+            </TableCell>
           </TableRow>
         ))}
       </ListTable>
@@ -112,21 +140,19 @@ function UploadDialog({
   const idempotency = useIdempotencyKey();
   const [file, setFile] = useState<File>();
   const [problem, setProblem] = useState<string>();
+  const [noteProblem, setNoteProblem] = useState<string>();
   const upload = useMutation({
     mutationFn: async ({ note, confirmDuplicate }: { note: string; confirmDuplicate: boolean }) => {
+      // 대상·메모도 본문 칸으로 보낸다(주소에 넣으면 긴 메모가 주소 길이 한도에 걸린다).
       const form = new FormData();
       form.append("file", file!);
+      form.append("targetType", targetType);
+      form.append("targetId", targetId);
+      if (note) form.append("note", note);
+      if (confirmDuplicate) form.append("confirmedWarnings", "FILE_DUPLICATE");
       return unwrap(
         await api.POST("/api/v1/importing/attachment", {
-          params: {
-            query: {
-              targetType,
-              targetId,
-              note: note || undefined,
-              confirmedWarnings: confirmDuplicate ? ["FILE_DUPLICATE"] : undefined,
-            },
-            header: { "Idempotency-Key": idempotency.key },
-          },
+          params: { header: { "Idempotency-Key": idempotency.key } },
           body: form as never,
           bodySerializer: (body) => body as unknown as FormData,
         }),
@@ -158,7 +184,11 @@ function UploadDialog({
       pending={upload.isPending}
       error={duplicates ? undefined : upload.error}
       confirmDisabled={!file || !!problem}
-      onConfirm={(note) => upload.mutate({ note, confirmDuplicate: !!duplicates })}
+      onConfirm={(note) => {
+        const tooLong = note.length > MAX_ATTACHMENT_NOTE;
+        setNoteProblem(tooLong ? `메모는 ${MAX_ATTACHMENT_NOTE}자까지 쓸 수 있습니다` : undefined);
+        if (!tooLong) upload.mutate({ note, confirmDuplicate: !!duplicates });
+      }}
       onClose={onClose}
     >
       <Box>
@@ -177,6 +207,7 @@ function UploadDialog({
         </Typography>
       </Box>
       {problem && <Alert severity="error">{problem}</Alert>}
+      {noteProblem && <Alert severity="error">{noteProblem}</Alert>}
       {duplicates && (
         <Alert severity="warning">
           같은 내용의 파일이 이미 붙어 있습니다. 그래도 올리면 따로 저장합니다.
