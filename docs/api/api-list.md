@@ -128,7 +128,8 @@ API 171개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | admin | 변경 이력 조회 (통합) | GET | `/api/v1/admin/change-history` | `AUDIT_VIEW` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581b5b05ffd2fa61314b6) |
 | allocation | 배정 목록 (프로젝트 배정 현황) | GET | `/api/v1/allocation` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e58158918ced8bf7e4d1a3) |
 | allocation | 보유 재고 배정 (수량·장비) | POST | `/api/v1/allocation` | `STOCK_OPERATE` |  | ✓ | INV-35, INV-38 | [열기](https://app.notion.com/p/421b82ca31e581cebaa3e872d1df1c9f) |
-| allocation | 배정 가능 수량·장비 조회 | GET | `/api/v1/allocation/available` | 모두 |  |  | INV-35 | [열기](https://app.notion.com/p/421b82ca31e58111bd30c173d0547661) |
+| allocation | 배정 가능 수량 조회 | GET | `/api/v1/allocation/available` | 모두 |  |  | INV-35 | [열기](https://app.notion.com/p/421b82ca31e58111bd30c173d0547661) |
+| allocation | 배정할 수 있는 장비 목록 | GET | `/api/v1/allocation/available/equipment` | 모두 |  |  | INV-24, INV-35 | [열기](https://app.notion.com/p/436b82ca31e5816e8bb1eb0a17e97479) |
 | allocation | 발주 예정 물량 배정 | POST | `/api/v1/allocation/planned` | `STOCK_OPERATE` |  | ✓ | INV-38, INV-81 | [열기](https://app.notion.com/p/421b82ca31e5815a843beea4722faac9) |
 | allocation | 배정 상세 (이력 포함) | GET | `/api/v1/allocation/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581d6a772f9432f5ac29e) |
 | allocation | 배정 수량 바꾸기 | PATCH | `/api/v1/allocation/{id}` | `STOCK_OPERATE` |  | ✓ | INV-35, INV-37 | [열기](https://app.notion.com/p/421b82ca31e581e5bcdffc91f3b8859b) |

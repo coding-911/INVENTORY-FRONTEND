@@ -459,6 +459,9 @@ export const allocationKeys = {
   list: (params: object) => ["allocation", "list", params] as const,
   detail: (id: string) => ["allocation", "detail", id] as const,
   available: (productId: string) => ["allocation", "available", productId] as const,
+  // available(productId) 아래에 둬서 배정 가능 수량을 지우면 장비 후보도 지워진다.
+  availableEquipment: (productId: string, params: object) =>
+    ["allocation", "available", productId, "equipment", params] as const,
 };
 
 /**
