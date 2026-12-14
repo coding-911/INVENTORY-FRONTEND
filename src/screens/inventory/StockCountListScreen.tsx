@@ -15,7 +15,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
-import { useCategories } from "../product/categories";
+import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -54,7 +54,6 @@ export function StockCountListScreen() {
   const list = useStockCountList(query);
   const operators = useStockOperators();
   const warehouses = useWarehouseOptions();
-  const categories = useCategories();
   const [countNo, setCountNo] = useState(query.countNo ?? "");
   const [prepare, setPrepare] = useState({ open: false, key: 0 });
   const statuses = query.status ?? [];
@@ -150,22 +149,11 @@ export function StockCountListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl sx={{ minWidth: 150 }}>
-          <InputLabel id="count-category-filter">품목군</InputLabel>
-          <Select
-            labelId="count-category-filter"
-            label="품목군"
-            value={query.categoryId ?? ""}
-            onChange={(e) => update({ categoryId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {(categories.data ?? []).map((c) => (
-              <MenuItem key={c.id} value={c.id}>
-                {c.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <CategoryPicker
+          value={query.categoryId}
+          onChange={(categoryId) => update({ categoryId })}
+          sx={{ minWidth: 200 }}
+        />
         {/* 위치·제품은 이름을 주소에 넣지 않으므로 고른 뒤에는 "적용 중"으로만 보이고 지울 수 있다. */}
         {query.locationId ? (
           <Chip label="위치 조건 적용 중" onDelete={() => update({ locationId: undefined })} />

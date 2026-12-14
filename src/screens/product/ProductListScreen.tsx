@@ -2,10 +2,8 @@ import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
-  Checkbox,
   FormControl,
   InputLabel,
-  ListItemText,
   MenuItem,
   Select,
   TableCell,
@@ -21,7 +19,7 @@ import {
   hasFilters,
   clearedSearch,
 } from "../common/lists";
-import { useCategories } from "./categories";
+import { CategoryMultiPicker } from "./CategoryPicker";
 import {
   PRODUCT_NEW_PATH,
   PRODUCTS_PATH,
@@ -51,7 +49,6 @@ export function ProductListScreen() {
   const query = toListQuery(search);
   const list = useProductList(query);
   // 필터에는 사용 중지된 품목군도 둔다. 그 품목군의 제품도 찾을 수 있어야 한다.
-  const categories = useCategories();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedCategories = query.categoryId ?? [];
   const [sortField, sortDir] = (query.sort?.[0] ?? "itemCode,asc").split(",");
@@ -99,32 +96,11 @@ export function ProductListScreen() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 200, maxWidth: 360 }}>
-          <InputLabel id="category-filter">품목군</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="category-filter"
-            label="품목군"
-            value={selectedCategories}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ categoryId: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(ids) =>
-              ids.map((id) => categories.data?.find((c) => c.id === id)?.name ?? id).join(", ")
-            }
-          >
-            {categories.data?.map((category) => (
-              <MenuItem key={category.id} value={category.id}>
-                <Checkbox size="small" checked={selectedCategories.includes(category.id ?? "")} />
-                <ListItemText
-                  primary={category.name}
-                  secondary={category.isActive ? undefined : "사용 중지"}
-                />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <CategoryMultiPicker
+          value={selectedCategories}
+          onChange={(categoryId) => update({ categoryId })}
+          sx={{ minWidth: 240, maxWidth: 420 }}
+        />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="serial-filter">시리얼 관리</InputLabel>
           <Select

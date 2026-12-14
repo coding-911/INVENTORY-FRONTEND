@@ -57,6 +57,7 @@ const fail = (status: number, code: string, data: unknown = null) =>
 let me: Record<string, unknown> = ME;
 let products = [product(P1, "01230850"), product(P2, "01230851", { hasHistory: true })];
 let listUrls: URL[] = [];
+let categoryUrls: URL[] = [];
 let changeCalls = 0;
 let lastBody: unknown;
 
@@ -64,9 +65,14 @@ const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/category", ({ request }) => {
+    categoryUrls.push(new URL(request.url));
     const isActive = new URL(request.url).searchParams.get("isActive");
-    return ok(isActive === "true" ? CATEGORIES.filter((c) => c.isActive) : CATEGORIES);
+    const items = isActive === "true" ? CATEGORIES.filter((c) => c.isActive) : CATEGORIES;
+    return ok({ items, page: 1, size: 20, totalCount: items.length });
   }),
+  http.get("*/api/v1/product/category/:id", ({ params }) =>
+    ok(CATEGORIES.find((c) => c.id === params.id)),
+  ),
   http.get("*/api/v1/product", ({ request }) => {
     listUrls.push(new URL(request.url));
     return ok({ items: products, page: 1, size: 50, totalCount: products.length });
@@ -110,6 +116,7 @@ afterEach(() => {
   me = ME;
   products = [product(P1, "01230850"), product(P2, "01230851", { hasHistory: true })];
   listUrls = [];
+  categoryUrls = [];
   changeCalls = 0;
   lastBody = undefined;
 });
@@ -160,6 +167,9 @@ describe("S-20 제품 목록", () => {
     await ui.click(await screen.findByRole("option", { name: "UPS" }));
     // 사용 중지된 품목군도 필터로 고를 수 있다.
     await ui.click(screen.getByRole("option", { name: /단종/ }));
+    // 품목군은 서버에서 찾는다(코드·이름).
+    await ui.type(screen.getByRole("combobox", { name: "품목군" }), "배터");
+    await waitFor(() => expect(categoryUrls.at(-1)?.searchParams.get("keyword")).toBe("배터"));
     await waitFor(() =>
       expect(lastListUrl().searchParams.getAll("categoryId")).toEqual([UPS.id, OLD.id]),
     );
@@ -189,6 +199,8 @@ describe("S-20 제품 목록", () => {
     const params = lastListUrl().searchParams;
     expect(params.getAll("categoryId")).toEqual([BATTERY.id]);
     expect(params.get("isActive")).toBe("true");
+    // 주소의 품목군 id는 한 건 조회로 이름을 보인다.
+    expect(await screen.findByRole("button", { name: /배터리/ })).toBeInTheDocument();
     expect(params.get("serialManaged")).toBe("true");
     expect(params.get("page")).toBe("3");
   });

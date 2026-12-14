@@ -127,7 +127,7 @@ const server = setupServer(
   ...layoutHandlers,
   periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
-  http.get("*/api/v1/product/category", () => ok([])),
+  http.get("*/api/v1/product/category", () => ok({ items: [], page: 1, size: 20, totalCount: 0 })),
   http.get("*/api/v1/warehouse", () => page([WH])),
   http.get("*/api/v1/product", () => page([UPS, CABLE])),
   http.get("*/api/v1/warehouse/location", ({ request }) => {

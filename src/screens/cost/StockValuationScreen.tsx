@@ -18,7 +18,7 @@ import { DEFAULT_PAGE_SIZE, clearedSearch, hasFilters, nextSearch } from "../com
 import { FilterBar, ListTable } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
-import { useCategories } from "../product/categories";
+import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import { useWarehouseOptions } from "../warehouse/warehouses";
 import { formatAmount } from "./prices";
@@ -45,7 +45,6 @@ export function StockValuationScreen() {
   // 날짜 칸에 직접 치면 max를 넘을 수 있다. 미래 기준일은 부르지 않고 칸에 알린다.
   const future = !!query.asOfDate && query.asOfDate > today();
   const valuation = useStockValuation(query, !future);
-  const categories = useCategories();
   const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
 
@@ -89,22 +88,11 @@ export function StockValuationScreen() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="valuation-category">품목군</InputLabel>
-          <Select
-            labelId="valuation-category"
-            label="품목군"
-            value={query.categoryId ?? ""}
-            onChange={(e) => update({ categoryId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {categories.data?.map((c) => (
-              <MenuItem key={c.id} value={c.id}>
-                {c.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <CategoryPicker
+          value={query.categoryId}
+          onChange={(categoryId) => update({ categoryId })}
+          sx={{ minWidth: 200 }}
+        />
         <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="valuation-warehouse">창고</InputLabel>
           <Select

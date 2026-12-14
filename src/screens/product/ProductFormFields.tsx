@@ -1,13 +1,7 @@
-import {
-  FormControlLabel,
-  FormHelperText,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-} from "@mui/material";
+import { FormControlLabel, FormHelperText, Stack, Switch, TextField } from "@mui/material";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
+import { CategoryPicker } from "./CategoryPicker";
 import type { Product } from "./products";
 
 const max = (n: number) => z.string().trim().max(n, `${n}자까지 넣을 수 있습니다`);
@@ -59,26 +53,17 @@ export function toProductForm(product: Product): ProductForm {
   };
 }
 
-export interface CategoryOption {
-  id?: string;
-  name?: string;
-  /** 사용 중지된 품목군. 수정 화면에서 지금 품목군일 때만 보인다. */
-  inactive?: boolean;
-}
-
 /**
  * 제품 칸들. 잠긴 칸은 locks에 안내 문구를 준다. readOnly면 모든 칸을 보기만 한다(PRODUCT_MANAGE
  * 없는 사람의 상세).
  */
 export function ProductFormFields({
   form,
-  categories,
   readOnly = false,
   locks = {},
   helpers = {},
 }: {
   form: UseFormReturn<ProductForm>;
-  categories: CategoryOption[];
   readOnly?: boolean;
   locks?: Partial<Record<"itemCode" | "serialManaged", string>>;
   helpers?: Partial<Record<"itemCode" | "unit" | "serialManaged", string>>;
@@ -113,20 +98,15 @@ export function ProductFormFields({
         control={f.control}
         name="categoryId"
         render={({ field }) => (
-          <TextField
-            select
-            label="품목군"
-            {...field}
+          <CategoryPicker
+            value={field.value || undefined}
+            onChange={(id) => field.onChange(id ?? "")}
+            activeOnly
             disabled={readOnly}
             error={!!errors.categoryId}
             helperText={errors.categoryId?.message ?? "사용 중인 품목군만 고를 수 있습니다"}
-          >
-            {categories.map((category) => (
-              <MenuItem key={category.id} value={category.id} disabled={category.inactive}>
-                {category.inactive ? `${category.name} (사용 중지)` : category.name}
-              </MenuItem>
-            ))}
-          </TextField>
+            sx={{}}
+          />
         )}
       />
       {text("modelName", "모델명")}
