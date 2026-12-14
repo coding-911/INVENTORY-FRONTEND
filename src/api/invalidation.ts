@@ -641,6 +641,19 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
   ]);
 }
 
+/** 첨부 목록(대상마다). 올리기·떼기 뒤 그 대상의 목록만 다시 읽는다. */
+export const attachmentKeys = {
+  all: ["importing", "attachment"] as const,
+  target: (targetId: string) => ["importing", "attachment", targetId] as const,
+  list: (targetId: string, params: object) =>
+    ["importing", "attachment", targetId, params] as const,
+};
+
+/** 첨부 올리기·떼기: 그 대상의 첨부 목록. 같은 내용 경고는 서버가 그때 찾으므로 다른 캐시는 없다. */
+export function afterAttachmentChange(queryClient: QueryClient, targetId: string) {
+  return queryClient.invalidateQueries({ queryKey: attachmentKeys.target(targetId) });
+}
+
 export const periodClosingKeys = {
   all: ["inventory", "period-closing"] as const,
   list: (params: object) => ["inventory", "period-closing", "list", params] as const,

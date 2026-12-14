@@ -307,11 +307,12 @@
 ### 1.15 5단계: 증빙 첨부 (2026-11-24)
 
 - PDF를 읽어 문서를 채우는 기능은 보류했다. 거래 문서는 사람이 입력하고 파일은 증빙으로만 붙는다 (#104). API는 `/api/v1/importing/attachment` 아래 4개(목록·올리기·열기·떼기). 뗀 첨부는 되돌리지 않는다(다시 올린다).
+- 목록은 한 대상의 첨부를 올린 순서로 페이지(1.7)로 준다(정렬은 받지 않음). 장비별 사진처럼 문서 하나에 수백 개가 붙을 수 있어서다. 문서 상세(S-34)는 첨부 수 대신 이 목록을 부른다.
 - 첫 대상은 거래 문서(`targetType=TRADE_DOCUMENT`) 하나다. 대상은 종류+ID라 나중에 납품·대차 등에 붙일 때는 종류 코드와 권한 규칙만 더한다.
 - 형식 PDF·JPG·JPEG·PNG, 파일당 20MB. 확장자와 파일 앞부분 서명이 모두 맞아야 한다.
 - 열기·내려받기는 `COST_VIEW`가 있는 사람만(INV-86). 목록(이름·크기·올린 사람)은 문서를 볼 수 있는 사람 모두.
 - 같은 내용(SHA-256)이 이미 붙어 있으면 1.4의 저장 전 확인 방식으로 경고한다(`FILE_DUPLICATE`). 확인하면 별도 파일로 저장한다. 파일 이름은 판별에 쓰지 않는다.
-- 저장 위치: 리눅스 서버 디스크. 최상위 폴더는 설정 `app.attachment.root`(기본 `/srv/asset/files`), 그 아래 `{대상 종류}/{연}/{월}/{파일ID}.{확장자}`. 예: `trade-document/2026/11/0193f5c2-….pdf`. DB에는 이 상대 경로만 둔다. 영구 보관하고 덮어쓰거나 지우지 않는다. 백업 대상에 이 폴더를 넣는다(ISS-10).
+- 저장 위치: 리눅스 서버 디스크. 최상위 폴더는 설정 `asset.attachment.root`(환경 변수 `ATTACHMENT_ROOT`, 기본 `/srv/asset/files`), 그 아래 `{대상 종류}/{연}/{월}/{파일ID}.{확장자}`. 예: `trade-document/2026/11/0193f5c2-….pdf`. DB에는 이 상대 경로만 둔다. 영구 보관하고 덮어쓰거나 지우지 않는다. 백업 대상에 이 폴더를 넣는다(ISS-10).
 
 | 코드 | 언제 | 관련 |
 |---|---|---|
@@ -349,7 +350,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | 객체 | 필드 |
 |---|---|
 | `Project` | id, projectCode, projectName, customer{id, partnerName}, status(`ACTIVE`·`COMPLETED`·`CANCELLED`), isStock, note, documents[{id, tradeType, partner, documentNo, documentDate, status}](상세·만들기·수정만, 삭제되지 않은 문서), createdAt, updatedAt, version |
-| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, copiedFromDocument{id, documentNo, tradeType, status}(매입·선발주를 복사한 매출 문서만), attachmentCount(5단계), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version, releasedAllocations[{id, project, product, quantity}](잔량 마감 응답만: 마감으로 풀린 예정 배정) |
+| `TradeDocument` | id, project{id, projectCode, projectName}, tradeType(`PURCHASE`·`SALES`·`PRE_ORDER`), partner{id, partnerName}, documentNo, documentDate, status(`DRAFT`·`CONFIRMED`·`COMPLETED`·`CANCELLED`), note, copiedFromDocument{id, documentNo, tradeType, status}(매입·선발주를 복사한 매출 문서만), lines[`TradeLine`](목록에는 없음), createdAt, updatedAt, deletedAt·deletedBy(삭제된 문서만), version, releasedAllocations[{id, project, product, quantity}](잔량 마감 응답만: 마감으로 풀린 예정 배정) |
 | `TradeLine` | id, lineNo, product{id, itemCode, productName}, quantity, openingFulfilledQuantity, fulfilledQuantity, closedQuantity, remainingQuantity(계산), closedReason(잔량 마감한 품목만), route(`WAREHOUSE`·`DIRECT`), note, version |
 | `PurchaseSalesComparison` | items[{product, purchaseQuantity, salesQuantity, unsoldQuantity, shortQuantity, result(`MATCH`·`QUANTITY_DIFF`·`PURCHASE_ONLY`·`SALES_ONLY`), purchaseLines[]·salesLines[]{id, lineNo, document{id, documentNo, tradeType, status}, quantity}}]. 매입 쪽은 매입·선발주, 취소·삭제된 문서는 빼고, 수량은 잔량 마감한 수량을 뺀 값. Item Code 순 |
 | `Cutover` | cutoverDate(아직 안 정했으면 null), locked, setBy{id, name} 또는 null, setAt, version |

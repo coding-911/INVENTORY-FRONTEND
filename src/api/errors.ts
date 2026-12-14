@@ -5,6 +5,9 @@
 export const ERROR_MESSAGES: Record<string, string> = {
   VALIDATION_FAILED: "입력 내용을 확인해 주세요",
   CONFIRMATION_REQUIRED: "확인이 필요합니다",
+  FILE_EMPTY: "빈 파일은 올릴 수 없습니다",
+  FILE_TOO_LARGE: "파일은 20MB까지 올릴 수 있습니다",
+  FILE_TYPE_NOT_ALLOWED: "PDF·JPG·PNG 파일만 올릴 수 있습니다",
   UNAUTHENTICATED: "로그인이 필요합니다",
   LOGIN_FAILED: "아이디 또는 비밀번호가 맞지 않습니다",
   PASSWORD_CHANGE_REQUIRED: "비밀번호를 바꾼 뒤 사용할 수 있습니다",

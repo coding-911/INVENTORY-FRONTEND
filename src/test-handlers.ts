@@ -5,6 +5,15 @@ import { http, HttpResponse } from "msw";
  * 서버에 같이 넣는다. 같은 API를 화면 테스트가 따로 답하면 layoutHandlers를 뒤에 둔다(앞의 것이 이긴다).
  */
 export const layoutHandlers = [
+  // S-34의 증빙 첨부 칸. 기본은 붙은 파일이 없다(첨부 테스트는 attachment.test.tsx).
+  http.get("*/api/v1/importing/attachment", () =>
+    HttpResponse.json({
+      status: 200,
+      code: "OK",
+      message: "",
+      data: { items: [], page: 1, size: 20, totalCount: 0 },
+    }),
+  ),
   http.get("*/api/v1/admin/notification", () =>
     HttpResponse.json({
       status: 200,
