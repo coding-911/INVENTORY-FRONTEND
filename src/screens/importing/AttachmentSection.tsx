@@ -1,4 +1,13 @@
-import { Alert, Box, Button, Stack, TableCell, TableRow, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Link as MuiLink,
+  Stack,
+  TableCell,
+  TableRow,
+  Typography,
+} from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
@@ -14,6 +23,8 @@ import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_PAGE_SIZE,
+  type Attachment,
+  attachmentContentPath,
   type AttachmentTargetType,
   duplicatesOf,
   fileProblem,
@@ -23,9 +34,9 @@ import {
 } from "./attachments";
 
 /**
- * 증빙 첨부 칸 (규칙 #104, API 명세서 1.15). 이름·크기·올린 사람은 문서를 보는 사람 모두에게 보인다. 올리기는
- * DOCUMENT_MANAGE이고 문서 상태·마감과 상관없다. 같은 내용의 파일이 이미 붙어 있으면 그 문서를 보여 주고
- * 확인을 받아 따로 저장한다.
+ * 증빙 첨부 칸 (규칙 #104, API 명세서 1.15). 이름·크기·올린 사람은 문서를 보는 사람 모두에게 보인다. 열기·내려받기는
+ * COST_VIEW(INV-86), 올리기·떼기는 DOCUMENT_MANAGE이고 문서 상태·마감과 상관없다. 같은 내용의 파일이 이미 붙어 있으면
+ * 그 문서를 보여 주고 확인을 받아 따로 저장한다.
  */
 export function AttachmentSection({
   targetType,
@@ -37,6 +48,9 @@ export function AttachmentSection({
   const [page, setPage] = useState(1);
   const attachments = useAttachments(targetType, targetId, page);
   const [dialog, setDialog] = useState({ open: false, key: 0 });
+  const [detaching, setDetaching] = useState<{ target?: Attachment; open: boolean }>({
+    open: false,
+  });
   const data = attachments.data;
 
   return (
@@ -63,6 +77,7 @@ export function AttachmentSection({
           { label: "올린 사람" },
           { label: "올린 때" },
           { label: "메모" },
+          { label: "" },
         ]}
         query={attachments}
         rowCount={data?.items?.length ?? 0}
@@ -86,7 +101,14 @@ export function AttachmentSection({
                 whiteSpace: "nowrap",
               }}
             >
-              {a.originalName}
+              {/* 열 수 없는 사람(COST_VIEW 없음)에게는 이름만 보인다(INV-86). */}
+              {a.canOpen ? (
+                <MuiLink href={attachmentContentPath(a.id!)} target="_blank" rel="noopener">
+                  {a.originalName}
+                </MuiLink>
+              ) : (
+                a.originalName
+              )}
             </TableCell>
             <TableCell align="right">{formatBytes(a.sizeBytes)}</TableCell>
             <TableCell>{a.uploadedBy?.name}</TableCell>
@@ -108,6 +130,29 @@ export function AttachmentSection({
                 {a.note ?? ""}
               </Box>
             </TableCell>
+            <TableCell>
+              <Stack direction="row" sx={{ gap: 1 }}>
+                {a.canOpen && (
+                  <Button
+                    size="small"
+                    href={attachmentContentPath(a.id!, true)}
+                    aria-label={`${a.originalName} 내려받기`}
+                  >
+                    내려받기
+                  </Button>
+                )}
+                <Can need="DOCUMENT_MANAGE">
+                  <Button
+                    size="small"
+                    color="error"
+                    aria-label={`${a.originalName} 떼기`}
+                    onClick={() => setDetaching({ target: a, open: true })}
+                  >
+                    떼기
+                  </Button>
+                </Can>
+              </Stack>
+            </TableCell>
           </TableRow>
         ))}
       </ListTable>
@@ -119,7 +164,64 @@ export function AttachmentSection({
         onClose={() => setDialog((d) => ({ ...d, open: false }))}
         onUploaded={() => setPage(1)}
       />
+      <DetachDialog
+        open={detaching.open}
+        attachment={detaching.target}
+        targetId={targetId}
+        onClose={() => setDetaching((d) => ({ ...d, open: false }))}
+        onDetached={() => {
+          // 이 쪽의 마지막 하나를 뗐으면 앞 쪽으로 간다.
+          if (page > 1 && data?.items?.length === 1) setPage(page - 1);
+        }}
+      />
     </section>
+  );
+}
+
+/** 떼기는 되돌리지 않는다(잘못 떼면 다시 올린다). 파일은 서버에 보관된다. */
+function DetachDialog({
+  open,
+  attachment,
+  targetId,
+  onClose,
+  onDetached,
+}: {
+  open: boolean;
+  attachment: Attachment | undefined;
+  targetId: string;
+  onClose: () => void;
+  onDetached: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const detach = useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.DELETE("/api/v1/importing/attachment/{id}", { params: { path: { id } } })),
+    onSuccess: async () => {
+      await afterAttachmentChange(queryClient, targetId);
+      onDetached();
+      onClose();
+    },
+  });
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title="첨부 떼기"
+      confirmLabel="떼기"
+      destructive
+      pending={detach.isPending}
+      error={detach.error}
+      onConfirm={() => attachment && detach.mutate(attachment.id!)}
+      onClose={() => {
+        detach.reset();
+        onClose();
+      }}
+    >
+      <Typography>
+        {attachment?.originalName}을(를) 이 문서에서 뗍니다. 되돌릴 수 없고, 다시 필요하면 올려야
+        합니다.
+      </Typography>
+    </ConfirmDialog>
   );
 }
 

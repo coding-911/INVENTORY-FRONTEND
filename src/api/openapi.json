@@ -2843,6 +2843,70 @@
         "tags" : [ "attachment-controller" ]
       }
     },
+    "/api/v1/importing/attachment/{id}" : {
+      "delete" : {
+        "operationId" : "attachmentDetach",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "attachment-controller" ]
+      }
+    },
+    "/api/v1/importing/attachment/{id}/content" : {
+      "get" : {
+        "operationId" : "attachmentContent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "disposition",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "inline",
+            "enum" : [ "inline", "attachment" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "attachment-controller" ]
+      }
+    },
     "/api/v1/inventory/adjustment" : {
       "post" : {
         "operationId" : "adjustmentAdjust",
