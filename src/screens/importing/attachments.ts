@@ -26,6 +26,27 @@ export function attachmentContentPath(id: string, download = false) {
   return `/api/v1/importing/attachment/${id}/content${download ? "?disposition=attachment" : ""}`;
 }
 
+/**
+ * 열기·내려받기 전에 HEAD로 열 수 있는지 본다. 안 되면(세션 끊김·뗀 첨부·파일 없음) 같은 주소를 GET해 서버 오류를 ApiError로
+ * 던진다(401이면 queryClient가 로그인 화면으로 보낸다). 새 창이나 내려받기에 오류 JSON이 그대로 뜨지 않게 하려는 것이다.
+ */
+export async function checkAttachment(id: string): Promise<void> {
+  const head = await fetch(`${window.location.origin}${attachmentContentPath(id)}`, {
+    method: "HEAD",
+  });
+  if (head.ok) return;
+  const result = await api.GET("/api/v1/importing/attachment/{id}/content", {
+    params: { path: { id } },
+    parseAs: "stream",
+  });
+  if (result.response.ok) {
+    // HEAD와 GET 사이에 고쳐졌으면 열 수 있다. 받기 시작한 내용은 버린다.
+    await (result.data as ReadableStream | undefined)?.cancel();
+    return;
+  }
+  unwrap(result as never);
+}
+
 export function useAttachments(targetType: AttachmentTargetType, targetId: string, page: number) {
   return useQuery({
     queryKey: attachmentKeys.list(targetId, { page }),

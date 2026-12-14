@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
-import { unwrap } from "../../api/errors";
+import { errorMessage, unwrap } from "../../api/errors";
 import { afterAttachmentChange } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -25,6 +25,7 @@ import {
   ATTACHMENT_PAGE_SIZE,
   type Attachment,
   attachmentContentPath,
+  checkAttachment,
   type AttachmentTargetType,
   duplicatesOf,
   fileProblem,
@@ -52,6 +53,41 @@ export function AttachmentSection({
     open: false,
   });
   const data = attachments.data;
+  const [openError, setOpenError] = useState<unknown>();
+  const check = useMutation({ mutationFn: checkAttachment });
+
+  function openFile(a: Attachment) {
+    // 클릭하는 순간 창을 열어야 팝업 차단에 걸리지 않는다. 열 수 있는지 확인한 뒤 주소를 넣는다.
+    const win = window.open("", "_blank");
+    if (win) win.opener = null;
+    setOpenError(undefined);
+    check.mutate(a.id!, {
+      onSuccess: () => {
+        const url = attachmentContentPath(a.id!);
+        if (win) win.location.href = url;
+        else window.open(url, "_blank", "noopener");
+      },
+      onError: (error) => {
+        win?.close();
+        setOpenError(error);
+      },
+    });
+  }
+
+  function download(a: Attachment) {
+    setOpenError(undefined);
+    check.mutate(a.id!, {
+      onSuccess: () => {
+        const link = document.createElement("a");
+        link.href = attachmentContentPath(a.id!, true);
+        link.download = a.originalName ?? "";
+        document.body.append(link);
+        link.click();
+        link.remove();
+      },
+      onError: setOpenError,
+    });
+  }
 
   return (
     <section aria-label="증빙 첨부">
@@ -69,6 +105,11 @@ export function AttachmentSection({
           </Button>
         </Can>
       </Stack>
+      {openError !== undefined && (
+        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setOpenError(undefined)}>
+          파일을 열지 못했습니다. {errorMessage(openError)}
+        </Alert>
+      )}
       <ListTable
         label="증빙 첨부"
         columns={[
@@ -103,7 +144,15 @@ export function AttachmentSection({
             >
               {/* 열 수 없는 사람(COST_VIEW 없음)에게는 이름만 보인다(INV-86). */}
               {a.canOpen ? (
-                <MuiLink href={attachmentContentPath(a.id!)} target="_blank" rel="noopener">
+                <MuiLink
+                  href={attachmentContentPath(a.id!)}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    openFile(a);
+                  }}
+                >
                   {a.originalName}
                 </MuiLink>
               ) : (
@@ -137,6 +186,10 @@ export function AttachmentSection({
                     size="small"
                     href={attachmentContentPath(a.id!, true)}
                     aria-label={`${a.originalName} 내려받기`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      download(a);
+                    }}
                   >
                     내려받기
                   </Button>
