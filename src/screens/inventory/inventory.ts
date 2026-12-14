@@ -154,6 +154,7 @@ export function toStockQuery(search: URLSearchParams): StockQuery {
       .getAll("stockCondition")
       .filter((c): c is StockCondition => STOCK_CONDITIONS.some((x) => x.value === c)),
     includeZero: booleanOf(search.get("includeZero")),
+    internalOnly: booleanOf(search.get("internalOnly")),
     groupBy: groupBy && GROUPINGS.includes(groupBy) ? groupBy : undefined,
     ...pageOf(search),
     sort: sortOf(search),

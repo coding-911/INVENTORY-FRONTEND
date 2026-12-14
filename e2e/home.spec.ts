@@ -62,7 +62,8 @@ test("S-10 진행 중 프로젝트 수·품목군별 창고 재고", async ({ pa
   await expect(card.getByLabel(`${name} 창고 재고 0개`)).toBeVisible();
   await expect(card).toContainText("배정 가능 0");
   await card.click();
-  await expect(page).toHaveURL(`/stock?categoryId=${category.id}`);
+  await expect(page).toHaveURL(`/stock?categoryId=${category.id}&internalOnly=true`);
+  await expect(page.getByRole("checkbox", { name: "자사 창고만" })).toBeChecked();
   await expect(page.getByRole("heading", { name: "재고", level: 1 })).toBeVisible();
 
   await call(page, "DELETE", `/api/v1/product/category/${category.id}`);

@@ -267,6 +267,10 @@ describe("S-40 재고 목록", () => {
     await waitFor(() =>
       expect(lastUrl("/api/v1/inventory/stock").searchParams.get("includeZero")).toBe("true"),
     );
+    await ui.click(screen.getByRole("checkbox", { name: "자사 창고만" }));
+    await waitFor(() =>
+      expect(lastUrl("/api/v1/inventory/stock").searchParams.get("internalOnly")).toBe("true"),
+    );
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("groupBy")).toBe("PRODUCT");
     expect(params.getAll("stockCondition")).toEqual(["DEFECTIVE"]);

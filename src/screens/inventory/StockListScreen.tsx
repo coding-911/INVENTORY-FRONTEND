@@ -240,6 +240,16 @@ export function StockListScreen() {
           }
           label="0개도 보기"
         />
+        {/* 창고 재고(자사 창고 위치만). 홈 품목군 카드가 이 조건으로 연다. */}
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={query.internalOnly === true}
+              onChange={(e) => update({ internalOnly: e.target.checked ? "true" : undefined })}
+            />
+          }
+          label="자사 창고만"
+        />
       </FilterBar>
 
       <ListTable

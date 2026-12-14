@@ -7150,6 +7150,7 @@ export interface operations {
                 ownerPartnerId?: string;
                 keyword?: string;
                 includeZero?: boolean;
+                internalOnly?: boolean;
                 groupBy?: "NONE" | "PRODUCT" | "LOCATION";
                 /** @description One-based page index (1..N) */
                 page?: number;
