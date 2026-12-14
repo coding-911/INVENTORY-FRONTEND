@@ -65,7 +65,9 @@ test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 
   const shown = await page.request.get((await link.getAttribute("href"))!);
   expect(shown.status()).toBe(200);
   expect(shown.headers()["content-type"]).toBe("application/pdf");
-  expect(shown.headers()["content-security-policy"]).toBe("default-src 'none'; sandbox");
+  expect(shown.headers()["content-security-policy"]).toBe(
+    "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  );
   expect((await shown.body()).equals(file.buffer)).toBe(true);
   const downloading = page.waitForEvent("download");
   await table.getByLabel(`${file.name} 내려받기`).first().click();

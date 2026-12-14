@@ -63,6 +63,7 @@ let me: Record<string, unknown> = ME;
 let total = 1;
 let canOpen = false;
 let detached: string[] = [];
+let contentStatus = 200;
 let listUrls: URL[] = [];
 let uploads: { fields: URLSearchParams; search: string; key: string | null; fileName: string }[] =
   [];
@@ -103,6 +104,14 @@ const server = setupServer(
     total += 1;
     return ok(attachment(total), 201);
   }),
+  http.head("*/api/v1/importing/attachment/:id/content", () =>
+    contentStatus === 200
+      ? new HttpResponse(null, { status: 200 })
+      : new HttpResponse(null, { status: contentStatus }),
+  ),
+  http.get("*/api/v1/importing/attachment/:id/content", () =>
+    contentStatus === 404 ? fail(404, "NOT_FOUND") : fail(500, "INTERNAL_ERROR"),
+  ),
   http.delete("*/api/v1/importing/attachment/:id", ({ params }) => {
     detached.push(String(params.id));
     total -= 1;
@@ -127,6 +136,8 @@ afterEach(() => {
   total = 1;
   canOpen = false;
   detached = [];
+  contentStatus = 200;
+  vi.restoreAllMocks();
   listUrls = [];
   uploads = [];
   respond = undefined;
@@ -136,7 +147,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-function open() {
+function openScreen() {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider
@@ -151,7 +162,7 @@ const pdf = (name = "세금계산서.pdf") =>
 
 describe("S-34 증빙 첨부", () => {
   it("모두 첨부 이름·크기·올린 사람을 본다. DOCUMENT_MANAGE가 없으면 올리기가 없다", async () => {
-    open();
+    openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
     const row = (await within(table).findByText("견적서-1.pdf")).closest("tr")!;
     expect(within(row).getByText("견적서-1.pdf")).toHaveAttribute("title", "견적서-1.pdf");
@@ -169,24 +180,62 @@ describe("S-34 증빙 첨부", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("COST_VIEW: 이름을 누르면 새 창에서 열고, 내려받기로 파일을 받는다", async () => {
+  it("COST_VIEW: 이름을 누르면 열 수 있는지 확인하고 새 창에서 연다. 내려받기는 원래 이름으로 받는다", async () => {
     canOpen = true;
-    open();
+    const win = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const ui = userEvent.setup();
+    openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
     const id = attachment(1).id;
     const link = await within(table).findByRole("link", { name: "견적서-1.pdf" });
     expect(link).toHaveAttribute("href", `/api/v1/importing/attachment/${id}/content`);
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(within(table).getByLabelText("견적서-1.pdf 내려받기")).toHaveAttribute(
-      "href",
+
+    await ui.click(link);
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    await waitFor(() =>
+      expect(win.location.href).toBe(`/api/v1/importing/attachment/${id}/content`),
+    );
+    expect(win.opener).toBeNull();
+
+    await ui.click(within(table).getByLabelText("견적서-1.pdf 내려받기"));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    const anchor = click.mock.contexts.at(-1) as HTMLAnchorElement;
+    expect(anchor.getAttribute("href")).toBe(
       `/api/v1/importing/attachment/${id}/content?disposition=attachment`,
     );
+    expect(anchor.download).toBe("견적서-1.pdf");
+  });
+
+  it("열 수 없으면(파일 없음·뗀 첨부) 새 창을 닫고 서버 문구를 보인다", async () => {
+    canOpen = true;
+    contentStatus = 500;
+    const win = { opener: {}, location: { href: "" }, close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const ui = userEvent.setup();
+    openScreen();
+    const table = await screen.findByRole("table", { name: "증빙 첨부" });
+    await ui.click(await within(table).findByRole("link", { name: "견적서-1.pdf" }));
+    expect(
+      await screen.findByText(/파일을 열지 못했습니다. 서버 오류가 발생했습니다/),
+    ).toBeInTheDocument();
+    expect(win.close).toHaveBeenCalled();
+    expect(win.location.href).toBe("");
+
+    contentStatus = 404;
+    await ui.click(within(table).getByLabelText("견적서-1.pdf 내려받기"));
+    expect(
+      await screen.findByText(/파일을 열지 못했습니다. 대상을 찾을 수 없습니다/),
+    ).toBeInTheDocument();
+    expect(click).not.toHaveBeenCalled();
   });
 
   it("DOCUMENT_MANAGE: 떼기를 확인하면 첨부를 떼고 목록을 다시 읽는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup();
-    open();
+    openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
     await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 떼기" }));
     const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
@@ -202,7 +251,7 @@ describe("S-34 증빙 첨부", () => {
   it("첨부가 많으면 20개씩 쪽을 나눠 본다", async () => {
     total = 25;
     const ui = userEvent.setup();
-    open();
+    openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
     expect(await within(table).findByText("견적서-20.pdf")).toBeInTheDocument();
     expect(listUrls.at(-1)!.searchParams.get("size")).toBe("20");
@@ -214,7 +263,7 @@ describe("S-34 증빙 첨부", () => {
   it("DOCUMENT_MANAGE: 파일과 메모를 중복 요청 키와 함께 올리고 목록을 다시 읽는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup();
-    open();
+    openScreen();
     await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
     const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
     expect(within(dialog).getByRole("button", { name: "올리기" })).toBeDisabled();
@@ -238,7 +287,7 @@ describe("S-34 증빙 첨부", () => {
   it("형식·크기·파일 이름 300자·메모 1000자를 미리 막는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup({ applyAccept: false });
-    open();
+    openScreen();
     await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
     const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
     await ui.upload(within(dialog).getByLabelText("올릴 파일"), new File(["a"], "메모.txt"));
@@ -282,7 +331,7 @@ describe("S-34 증빙 첨부", () => {
         },
       });
     const ui = userEvent.setup();
-    open();
+    openScreen();
     await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
     const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
     await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
@@ -305,7 +354,7 @@ describe("S-34 증빙 첨부", () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     respond = () => fail(400, "FILE_TYPE_NOT_ALLOWED");
     const ui = userEvent.setup();
-    open();
+    openScreen();
     await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
     const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
     await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf("가짜.pdf"));
