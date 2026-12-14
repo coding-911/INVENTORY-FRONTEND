@@ -643,6 +643,8 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
 
 export const periodClosingKeys = {
   all: ["inventory", "period-closing"] as const,
+  list: (params: object) => ["inventory", "period-closing", "list", params] as const,
+  detail: (period: string) => ["inventory", "period-closing", "detail", period] as const,
 };
 
 /** S-94 변경 이력. 이력은 업무 처리마다 늘지만 조회 화면만 쓰므로 처리 뒤 무효화하지 않는다(열 때 다시 읽는다). */

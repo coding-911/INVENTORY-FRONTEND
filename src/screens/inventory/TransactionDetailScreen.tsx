@@ -35,7 +35,7 @@ import {
   useTransaction,
 } from "./inventory";
 import { adjustmentPath } from "./AdjustmentScreen";
-import { isClosedMonth, usePeriodClosings } from "./closing";
+import { useClosedMonth } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { LOANS_PATH } from "../loan/loans";
 import { RepairInButton } from "./RepairScreens";
@@ -109,8 +109,7 @@ export function TransactionDetailScreen() {
   const canAdjust = useCan("STOCK_ADJUST");
   const canRepairIn = useCan("STOCK_OPERATE");
   // 마감된 달의 처리는 취소·정정이 막히므로(PERIOD_CLOSED) 그 버튼 대신 재고 조정을 보인다.
-  const closings = usePeriodClosings();
-  const closed = isClosedMonth(closings.data?.periods, t?.businessDate);
+  const closed = useClosedMonth(t?.businessDate).closed;
   const [reversal, setReversal] = useState({ open: false, key: 0 });
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
 

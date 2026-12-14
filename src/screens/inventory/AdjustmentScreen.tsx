@@ -24,7 +24,7 @@ import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { isClosedMonth, usePeriodClosings } from "./closing";
+import { useClosedMonth } from "./closing";
 import {
   conditionLabel,
   type LedgerLine,
@@ -159,13 +159,13 @@ function toLine(row: Row): AdjustmentLine {
 export function AdjustmentScreen() {
   const { id = "" } = useParams();
   const transaction = useTransaction(id);
-  const closings = usePeriodClosings();
+  const closing = useClosedMonth(transaction.data?.businessDate);
 
-  if (transaction.isPending || closings.isPending) return <CircularProgress />;
+  if (transaction.isPending || closing.isPending) return <CircularProgress />;
   if (transaction.isError) return <Alert severity="error">{errorMessage(transaction.error)}</Alert>;
-  if (closings.isError) return <Alert severity="error">{errorMessage(closings.error)}</Alert>;
+  if (closing.error) return <Alert severity="error">{errorMessage(closing.error)}</Alert>;
   const t = transaction.data;
-  if (t.status !== "POSTED" || !isClosedMonth(closings.data.periods, t.businessDate)) {
+  if (t.status !== "POSTED" || !closing.closed) {
     return (
       <Box>
         <Alert severity="info" sx={{ mb: 1 }}>
