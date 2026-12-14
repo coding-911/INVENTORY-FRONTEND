@@ -71,6 +71,8 @@ frontend/
 │       ├── cost/        금액·통화 (S-86–S-87, S-93)
 │       └── …            나머지 화면도 같은 규칙 (partner, warehouse, project, inventory 등)
 ├── e2e/                 Playwright (묶음별 스모크, 검수 시나리오 AT-xx). 로컬 백엔드에 대고 PC의 Edge로 돈다
+├── deploy/nginx.conf    운영 Nginx 설정 (6절)
+├── Dockerfile           운영 화면 이미지 (6절)
 └── package.json
 ```
 
@@ -78,4 +80,8 @@ frontend/
 
 ## 6. 배포
 
-> ⚠️ **확정 전**: 빌드 결과(정적 파일)를 Nginx에 넣는 방법과 프론트 배포 절차는 첫 배포 전에 정한다(디렉토리 구조 1절). 서버에 Node를 두지 않고 빌드 결과만 올린다는 것까지만 정해져 있다(2절).
+- 화면은 Nginx 이미지 `asset-frontend:X.Y.Z`(Nginx stable + `dist/` + `deploy/nginx.conf`)로 낸다. main의 커밋에 `vX.Y.Z` 태그를 올리면 Release 워크플로가 검사·빌드 뒤 이미지 파일(tar.gz)을 결과물로 남긴다. 서버에는 Node를 두지 않는다.
+- 서버에서는 백엔드 `deploy/deploy.sh`가 백엔드 이미지와 함께 띄우고 되돌린다(백엔드 기술 스택 3.1, `deploy/README.md`).
+- Nginx 설정을 이 저장소에 두는 이유: 화면 주소 처리(SPA)·캐시·보안 헤더가 화면 빌드와 함께 바뀐다. 이미지 하나로 버전을 맞추고 되돌린다.
+- `nginx.conf`: 80 → 443, `/api/`만 앱(`app:8080`)으로 넘긴다(Docker DNS로 매번 찾음), 본문 21MB, 로그인 경로 IP마다 1분 5번(연속 5번까지 더). 막히면 API 오류 형식으로 429 `TOO_MANY_REQUESTS`, 본문 초과는 413 `FILE_TOO_LARGE`. 화면에는 `Content-Security-Policy`(스크립트는 같은 출처만, 스타일은 MUI 때문에 인라인 허용)·`Referrer-Policy: same-origin`·`X-Frame-Options: DENY`. `/assets/`는 1년 캐시, `index.html`은 매번 확인.
+- CSP가 `new Function`을 막으므로 Zod의 JIT를 끈다(`src/zodConfig.ts`, `main.tsx`가 맨 먼저 불러온다).

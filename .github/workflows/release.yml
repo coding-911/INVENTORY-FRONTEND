@@ -1,0 +1,44 @@
+# 운영 화면 이미지 만들기 (백엔드 docs/dev/tech-stack.md 3.1). main의 커밋에 vX.Y.Z 태그를 올리면 이미지 파일을 결과물로 남긴다
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: main에 있는 커밋인지 확인
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: 이미지 파일 만들기
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          docker build -t "asset-frontend:$VERSION" .
+          docker save "asset-frontend:$VERSION" | gzip > "asset-frontend-$VERSION.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-frontend-${{ github.ref_name }}
+          path: asset-frontend-*.tar.gz
+          retention-days: 90

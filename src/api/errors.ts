@@ -18,6 +18,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   UNSUPPORTED_MEDIA_TYPE: "지원하지 않는 요청 형식입니다",
   VERSION_CONFLICT: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
   REQUEST_IN_PROGRESS: "같은 요청을 처리하고 있습니다",
+  // 운영 Nginx가 답한다(로그인 시도 제한, deploy/nginx.conf)
+  TOO_MANY_REQUESTS: "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요",
   REQUEST_KEY_REUSED: "이미 다른 요청에 쓴 키입니다",
   PASSWORD_MISMATCH: "현재 비밀번호가 맞지 않습니다",
   CURRENCY_CODE_DUPLICATE: "이미 있는 통화입니다",

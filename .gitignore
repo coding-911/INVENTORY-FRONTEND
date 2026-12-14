@@ -22,6 +22,9 @@ Thumbs.db
 # 키·인증서 파일
 *.pem
 *.key
+*.crt
+# 배포 이미지 파일 (release.yml)
+*.tar.gz
 *.p12
 *.pfx
 *.jks
