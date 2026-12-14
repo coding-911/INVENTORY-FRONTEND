@@ -18,6 +18,14 @@ export const MAX_ATTACHMENT_NOTE = 1000;
 const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
 
 /** 한 대상(거래 문서)의 첨부 한 쪽. */
+/**
+ * 첨부 파일 주소. 세션 쿠키로 서버가 권한(COST_VIEW)을 확인하고 파일을 스트림으로 보낸다. 받아서 메모리에 담지 않고
+ * 브라우저가 직접 연다(20MB까지, 서버의 보안 헤더가 그대로 적용된다).
+ */
+export function attachmentContentPath(id: string, download = false) {
+  return `/api/v1/importing/attachment/${id}/content${download ? "?disposition=attachment" : ""}`;
+}
+
 export function useAttachments(targetType: AttachmentTargetType, targetId: string, page: number) {
   return useQuery({
     queryKey: attachmentKeys.list(targetId, { page }),

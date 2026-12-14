@@ -50,7 +50,7 @@ function attachment(n: number) {
     uploadedBy: { id: ME.id, name: "김문서" },
     uploadedAt: "2026-12-10T01:00:00Z",
     note: n === 1 ? "최종본" : undefined,
-    canOpen: false,
+    canOpen,
   };
 }
 
@@ -61,6 +61,8 @@ const fail = (status: number, code: string, data: unknown = null) =>
 
 let me: Record<string, unknown> = ME;
 let total = 1;
+let canOpen = false;
+let detached: string[] = [];
 let listUrls: URL[] = [];
 let uploads: { fields: URLSearchParams; search: string; key: string | null; fileName: string }[] =
   [];
@@ -101,6 +103,11 @@ const server = setupServer(
     total += 1;
     return ok(attachment(total), 201);
   }),
+  http.delete("*/api/v1/importing/attachment/:id", ({ params }) => {
+    detached.push(String(params.id));
+    total -= 1;
+    return ok(null);
+  }),
   ...layoutHandlers,
 );
 
@@ -118,6 +125,8 @@ afterEach(() => {
   server.resetHandlers();
   me = ME;
   total = 1;
+  canOpen = false;
+  detached = [];
   listUrls = [];
   uploads = [];
   respond = undefined;
@@ -152,6 +161,42 @@ describe("S-34 증빙 첨부", () => {
     expect(listUrls[0]!.searchParams.get("targetType")).toBe("TRADE_DOCUMENT");
     expect(listUrls[0]!.searchParams.get("targetId")).toBe(DOC);
     expect(screen.queryByRole("button", { name: "파일 올리기" })).not.toBeInTheDocument();
+    // COST_VIEW가 없으면(canOpen=false) 열기·내려받기가 없고, DOCUMENT_MANAGE가 없으면 떼기가 없다.
+    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(row).queryByLabelText("견적서-1.pdf 내려받기")).not.toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: "견적서-1.pdf 떼기" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("COST_VIEW: 이름을 누르면 새 창에서 열고, 내려받기로 파일을 받는다", async () => {
+    canOpen = true;
+    open();
+    const table = await screen.findByRole("table", { name: "증빙 첨부" });
+    const id = attachment(1).id;
+    const link = await within(table).findByRole("link", { name: "견적서-1.pdf" });
+    expect(link).toHaveAttribute("href", `/api/v1/importing/attachment/${id}/content`);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(within(table).getByLabelText("견적서-1.pdf 내려받기")).toHaveAttribute(
+      "href",
+      `/api/v1/importing/attachment/${id}/content?disposition=attachment`,
+    );
+  });
+
+  it("DOCUMENT_MANAGE: 떼기를 확인하면 첨부를 떼고 목록을 다시 읽는다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    const ui = userEvent.setup();
+    open();
+    const table = await screen.findByRole("table", { name: "증빙 첨부" });
+    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 떼기" }));
+    const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
+    expect(within(dialog).getByText(/되돌릴 수 없고/)).toBeInTheDocument();
+    const reads = listUrls.length;
+    await ui.click(within(dialog).getByRole("button", { name: "떼기" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(detached).toEqual([attachment(1).id]);
+    expect(listUrls.length).toBeGreaterThan(reads);
+    expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
   });
 
   it("첨부가 많으면 20개씩 쪽을 나눠 본다", async () => {

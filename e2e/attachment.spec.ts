@@ -2,9 +2,10 @@ import { expect, test } from "@playwright/test";
 import { call } from "./helpers";
 import { login } from "./login";
 
-// ㉖-1 첨부 스모크: 작성 중 발주서(S-34)에 PDF를 올리고 → 같은 파일을 다시 올려 같은 내용 경고를 보고 → 확인해 따로
-// 올린다. 끝나면 발주서는 지우고 프로젝트는 완료한다(첨부 떼기는 ㉖-2). 코드·이름·파일 내용은 매번 새로 만든다.
-test("S-34 증빙 첨부 올리기, 같은 내용 경고", async ({ page }) => {
+// ㉖ 첨부 스모크: 작성 중 발주서(S-34)에 PDF를 올리고 → 같은 파일을 다시 올려 같은 내용 경고를 보고 → 확인해 따로
+// 올린다 → 열기·내려받기로 같은 내용을 받고 → 둘 다 뗀다. 끝나면 발주서는 지우고 프로젝트는 완료한다. 코드·이름·파일
+// 내용은 매번 새로 만든다.
+test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 떼기", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
 
   await login(page);
@@ -57,6 +58,30 @@ test("S-34 증빙 첨부 올리기, 같은 내용 경고", async ({ page }) => {
   await dialog.getByRole("button", { name: "그래도 올리기" }).click();
   await expect(dialog).toBeHidden();
   await expect(table.getByText(file.name)).toHaveCount(2);
+
+  // 열기는 새 창으로 서버 파일을 그대로 보인다(브라우저 세션 쿠키로 권한 확인). 내려받기는 원래 이름으로 받는다.
+  const link = table.getByRole("link", { name: file.name }).first();
+  await expect(link).toHaveAttribute("target", "_blank");
+  const shown = await page.request.get((await link.getAttribute("href"))!);
+  expect(shown.status()).toBe(200);
+  expect(shown.headers()["content-type"]).toBe("application/pdf");
+  expect(shown.headers()["content-security-policy"]).toBe("default-src 'none'; sandbox");
+  expect((await shown.body()).equals(file.buffer)).toBe(true);
+  const downloading = page.waitForEvent("download");
+  await table.getByLabel(`${file.name} 내려받기`).first().click();
+  expect((await downloading).suggestedFilename()).toBe(file.name);
+
+  for (let left = 2; left > 0; left -= 1) {
+    await table
+      .getByRole("button", { name: `${file.name} 떼기` })
+      .first()
+      .click();
+    dialog = page.getByRole("dialog", { name: "첨부 떼기" });
+    await dialog.getByRole("button", { name: "떼기" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(table.getByText(file.name)).toHaveCount(left - 1);
+  }
+  await expect(table.getByText("붙은 파일이 없습니다.")).toBeVisible();
 
   const latest = await page.evaluate(
     async (url) => (await (await fetch(url)).json()).data,
