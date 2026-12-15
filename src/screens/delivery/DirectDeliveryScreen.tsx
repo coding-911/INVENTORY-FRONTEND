@@ -21,7 +21,13 @@ import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterDirectDelivery, productKeys } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -312,6 +318,7 @@ function DirectEntry({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="현장 직납"

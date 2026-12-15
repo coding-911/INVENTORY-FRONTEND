@@ -15,6 +15,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
 } from "@mui/material";
 import { useState } from "react";
 import { Can } from "../../auth/can";
@@ -44,8 +45,25 @@ import { HubTabs, PageHeader } from "../common/PageHeader";
 
 interface Column {
   label: string;
+  /** 머리에 마우스를 올리거나 초점을 두면 보이는 뜻. */
+  hint?: string;
   sort?: string;
   cell: (row: StockBalance) => React.ReactNode;
+}
+
+/** 뜻이 있는 열 머리. 열 이름은 그대로 두고(aria-describedby) 점선 밑줄로 뜻이 있음을 보인다. */
+function HintLabel({ label, hint }: { label: string; hint: string }) {
+  return (
+    <Tooltip title={hint} describeChild>
+      <Box
+        component="span"
+        tabIndex={0}
+        sx={{ textDecoration: "underline dotted", textUnderlineOffset: 3, cursor: "help" }}
+      >
+        {label}
+      </Box>
+    </Tooltip>
+  );
 }
 
 const productCell = (row: StockBalance) => (
@@ -75,6 +93,7 @@ const COLUMNS: Record<StockGrouping, Column[]> = {
     { label: "합계", sort: "quantity", cell: (r) => r.quantity },
     {
       label: "배정",
+      hint: "아직 나가지 않은 보유 배정 수량입니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
       cell: (r) =>
         r.allocatedQuantity ? (
           <Link to={`${ALLOCATIONS_PATH}?productId=${r.product?.id}`}>{r.allocatedQuantity}</Link>
@@ -82,7 +101,11 @@ const COLUMNS: Record<StockGrouping, Column[]> = {
           r.allocatedQuantity
         ),
     },
-    { label: "배정 가능", cell: (r) => r.allocatableQuantity },
+    {
+      label: "배정 가능",
+      hint: "자사 창고의 정상 재고에서 보유 배정을 뺀 수량으로, 배정하기 화면과 같습니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
+      cell: (r) => r.allocatableQuantity,
+    },
   ],
   LOCATION: [
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
@@ -106,7 +129,7 @@ function rowKey(row: StockBalance): string {
 
 /**
  * S-40 재고 목록. 재고 줄·제품별·위치별로 본다. 검색 조건·묶는 방식·페이지·정렬은 주소에 담는다.
- * 제품별의 배정 가능 = 정상 수량 − 배정 수량(배정 기능 전에는 배정 0).
+ * 제품별의 배정·배정 가능은 필터와 상관없이 제품 전체 기준이고, 배정 가능은 배정하기(S-51)와 같은 값이다(API 명세서 StockBalance).
  */
 export function StockListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -242,7 +265,11 @@ export function StockListScreen() {
 
       <ListTable
         label="재고 목록"
-        columns={columns}
+        columns={columns.map((c) => ({
+          ...c,
+          key: c.label,
+          label: c.hint ? <HintLabel label={c.label} hint={c.hint} /> : c.label,
+        }))}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 재고가 없습니다."

@@ -22,6 +22,7 @@ import { afterCurrencyChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Currency } from "./currencies";
+import { dialogClose } from "../common/dialog";
 
 const nameSchema = z
   .string()
@@ -72,7 +73,12 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: add.isPending })}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>통화 추가</DialogTitle>
       <DialogContent>
         <Stack
@@ -186,7 +192,12 @@ export function CurrencyRenameDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: rename.isPending })}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>{currency?.code} 이름 바꾸기</DialogTitle>
       <DialogContent>
         <Stack

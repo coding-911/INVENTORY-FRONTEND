@@ -55,6 +55,14 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await line.getByLabel("수량").fill("2");
   await line.getByLabel("시리얼 (한 줄에 하나)").fill(serial);
   await opening.getByRole("button", { name: "초기 재고 넣기" }).click();
+  // 넣기 전에 줄 수·수량 합계를 확인하고, 넣은 뒤에는 화면에 남아 넣은 목록에 보인다(MS1).
+  const confirm = page.getByRole("dialog", { name: "초기 재고 넣기" });
+  await expect(confirm).toContainText("1줄, 수량 합계 2개를");
+  await confirm.getByRole("button", { name: "넣기" }).click();
+  const done = page.getByRole("alert").filter({ hasText: "초기 재고를 넣었습니다" });
+  await expect(done).toBeVisible();
+  await expect(page.getByRole("table", { name: "넣은 초기 재고" })).toContainText(itemCode);
+  await done.getByRole("link").click();
 
   // S-49: 넣은 2대(시리얼 1대 + 미확인 1대)
   let lines = page.getByRole("table", { name: "원장 줄" });

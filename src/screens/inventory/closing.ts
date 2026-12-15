@@ -54,7 +54,7 @@ export function usePeriodClosing(period: string | undefined) {
 
 /**
  * 업무 날짜(yyyy-MM-dd)의 달이 마감됐는지. 그 달 하나만 읽는다. 범위 밖 달(404)은 마감되지 않은 것으로 본다.
- * isPending은 아직 모르는 동안 true다.
+ * isPending은 아직 모르는 동안 true다. 못 읽으면 error가 있고 refetch로 다시 읽는다.
  */
 export function useClosedMonth(date: string | undefined) {
   const period = date?.slice(0, 7);
@@ -64,5 +64,6 @@ export function useClosedMonth(date: string | undefined) {
     closed: query.data?.status === "CLOSED",
     isPending: !!period && query.isPending && !outOfRange,
     error: outOfRange ? null : query.error,
+    refetch: query.refetch,
   };
 }

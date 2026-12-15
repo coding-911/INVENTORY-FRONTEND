@@ -18,7 +18,13 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLoanSettle } from "../../api/invalidation";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
 import type { Equipment, EquipmentStatus } from "../equipment/equipment";
 import { STOCK_CONDITIONS, type StockCondition } from "../inventory/inventory";
@@ -217,7 +223,7 @@ function SettleForm({
 
   const valueOf = (line: LoanLine) => values[line.id!] ?? EMPTY;
   const update = (line: LoanLine, change: Partial<SettleValue>) =>
-    setValues((prev) => ({ ...prev, [line.id!]: { ...valueOf(line), ...change } }));
+    setValues((prev) => ({ ...prev, [line.id!]: { ...(prev[line.id!] ?? EMPTY), ...change } }));
   /** 동급 모델로 고른 제품. 같은 제품을 고르면 같은 모델. */
   const equivalentOf = (line: LoanLine): ProductChoice | undefined => {
     const p = valueOf(line).product;
@@ -326,6 +332,7 @@ function SettleForm({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="대차 정산"

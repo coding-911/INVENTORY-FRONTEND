@@ -1,13 +1,14 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { periodClosingKeys } from "../../api/invalidation";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 import { formatAmount } from "./prices";
 
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
@@ -114,6 +115,7 @@ let sent: unknown[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
+  periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/project/trade-document/:id", () => ok(currentDocument)),
   http.get("*/api/v1/cost/trade-document/:id/line-price", () => {
@@ -155,9 +157,13 @@ afterEach(() => {
 afterAll(() => server.close());
 
 function open(path: string, ...permissions: string[]) {
+  openWith(createQueryClient(), path, ...permissions);
+}
+
+function openWith(client: QueryClient, path: string, ...permissions: string[]) {
   me = { ...ME, permissions };
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
     </QueryClientProvider>,
   );
@@ -222,6 +228,127 @@ describe("S-34 품목 단가", () => {
       ],
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("CO1 귀속월이 마감된 달이면 처음 넣는 단가도 바로 잠긴다고 알리고 확인해야 저장한다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status: params.period === "2026-12" ? "CLOSED" : "OPEN" }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
+    // 문서 일자(2026-12-01)의 달이 마감됐다.
+    expect(
+      await within(dialog).findByText(
+        /2026-12은\(는\) 마감된 달입니다\. 저장하면 이 단가는 바로 잠겨/,
+      ),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("단가"), "120");
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
+
+    // 직접 고른 귀속일이 열린 달이면 경고하지 않는다.
+    await user.click(within(dialog).getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(within(dialog).getByLabelText("귀속일"), "2027-01-05");
+    await waitFor(() =>
+      expect(within(dialog).queryByText(/마감된 달입니다/)).not.toBeInTheDocument(),
+    );
+    await user.click(within(dialog).getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "문서 일자" }));
+    await user.click(await within(dialog).findByLabelText("금액을 다시 확인했습니다"));
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("CO1 확인은 그 달에만 걸린다. 다른 마감 달로 바꾸면 다시 확인한다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status: params.period === "2027-02" ? "OPEN" : "CLOSED" }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
+    await user.type(within(dialog).getByLabelText("단가"), "120");
+    await user.click(await within(dialog).findByLabelText("금액을 다시 확인했습니다"));
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled();
+
+    await user.click(within(dialog).getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(within(dialog).getByLabelText("귀속일"), "2026-11-10");
+    expect(await within(dialog).findByText(/2026-11은\(는\) 마감된 달입니다/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("금액을 다시 확인했습니다")).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  it("CO1 마지막 처리일 기준이면 그 품목의 마지막 처리일 달이 마감됐는지 본다", async () => {
+    currentPrices = {
+      ...prices(),
+      lines: [
+        PRICED,
+        { tradeLineId: L2, lineNo: 2, lastFulfilledDate: "2026-11-20", locked: false },
+      ],
+    };
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status: params.period === "2026-11" ? "CLOSED" : "OPEN" }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
+    await user.type(within(dialog).getByLabelText("단가"), "120");
+    // 문서 일자(2026-12-01)의 달은 열려 있다.
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled());
+    expect(within(dialog).queryByText(/마감된 달입니다/)).not.toBeInTheDocument();
+
+    // 마지막 처리일(2026-11-20)의 달은 마감됐다.
+    await user.click(within(dialog).getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "마지막 처리일" }));
+    expect(await within(dialog).findByText(/2026-11은\(는\) 마감된 달입니다/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
+    await user.click(within(dialog).getByLabelText("금액을 다시 확인했습니다"));
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      lines: [{ tradeLineId: L2, attributionBasis: "FULFILLED_DATE" }],
+    });
+  });
+
+  it("CO1 귀속월이 마감됐는지 못 읽으면 알리고 다시 확인할 때까지 저장하지 않는다", async () => {
+    let broken = true;
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        broken
+          ? HttpResponse.json(
+              { status: 500, code: "INTERNAL_ERROR", message: "서버 오류", data: null },
+              { status: 500 },
+            )
+          : ok({ period: params.period, status: "OPEN" }),
+      ),
+    );
+    const client = createQueryClient();
+    // 마감 조회를 다시 물을 때 기다리지 않는다.
+    client.setQueryDefaults(periodClosingKeys.all, { retryDelay: 0 });
+    const user = userEvent.setup();
+    openWith(client, `/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
+    await user.type(within(dialog).getByLabelText("단가"), "120");
+    expect(
+      await within(dialog).findByText(/귀속월\(2026-12\)이 마감됐는지 확인하지 못해/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
+
+    broken = false;
+    await user.click(within(dialog).getByRole("button", { name: "다시 확인" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled());
+    expect(within(dialog).queryByText(/확인하지 못해/)).not.toBeInTheDocument();
   });
 
   it("확정 문서에서 넣은 단가를 고치거나 비우려면 사유가 필요하고 version을 보낸다", async () => {

@@ -22,7 +22,13 @@ import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLoanMethodChange } from "../../api/invalidation";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { useEquipmentList } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { useTradeDocument, useTradeDocumentList, type TradeDocument } from "../project/projects";
@@ -192,6 +198,7 @@ function MethodForm({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="정산 방식 바꾸기"

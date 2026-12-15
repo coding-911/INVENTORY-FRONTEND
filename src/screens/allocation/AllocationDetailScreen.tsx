@@ -56,10 +56,13 @@ function AllocationDetail({ id }: { id: string }) {
   const [action, setAction] = useState<AllocationAction>("change");
   const [open, setOpen] = useState(false);
   const [moved, setMoved] = useState<Allocation | null>(null);
+  // 수량·비고 대화상자는 열 때마다 새로 그려 지금 배정 값으로 채운다(옮기기 뒤 줄어든 수량 등).
+  const [changeKey, setChangeKey] = useState(0);
 
   function start(next: AllocationAction) {
     setAction(next);
     setMoved(null);
+    if (next === "change") setChangeKey((k) => k + 1);
     setOpen(true);
   }
 
@@ -184,6 +187,7 @@ function AllocationDetail({ id }: { id: string }) {
           </TableContainer>
 
           <ChangeDialog
+            key={changeKey}
             open={open && action === "change"}
             allocation={a}
             onClose={() => setOpen(false)}

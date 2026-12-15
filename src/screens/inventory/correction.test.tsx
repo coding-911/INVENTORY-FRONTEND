@@ -463,4 +463,45 @@ describe("S-44 검수 판정 정정", () => {
       ],
     });
   });
+
+  it("정정 사유나 수량만 넣어도 Esc로 닫지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("INSPECTION_RESULT", [
+      line(CABLE, A01, -4, { pairId: "p1", stockCondition: "INSPECTION" }),
+      line(CABLE, A01, 4, { pairId: "p1", stockCondition: "DEFECTIVE" }),
+    ]);
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+    const dialog = await screen.findByRole("dialog");
+    const reason = await within(dialog).findByRole("textbox", { name: /정정 사유/ });
+    await ui.type(reason, "판정 잘못 넣음");
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}/correction`);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await ui.clear(reason);
+    const quantity = within(dialog).getByRole("spinbutton", { name: "수량" });
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}/correction`);
+    expect(quantity).toHaveValue(3);
+  });
+
+  it("원래 판정에서 고친 것이 없으면 시리얼 제품이라도 Esc로 닫는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = tx("INSPECTION_RESULT", [
+      line(UPS, A01, -1, { pairId: "p1", stockCondition: "INSPECTION", equipment: E1 }),
+      line(UPS, A01, 1, { pairId: "p1", stockCondition: "AVAILABLE", equipment: E1 }),
+    ]);
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions/${TX}/correction`);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/원래 판정: 검수 대기 → 정상 1개/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("textbox", { name: "사유 (선택)" }));
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+  });
 });

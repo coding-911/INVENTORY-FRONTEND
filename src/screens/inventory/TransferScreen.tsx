@@ -19,7 +19,13 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -181,6 +187,7 @@ export function TransferScreen({
       )}
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label={correcting ? "위치 옮기기 정정" : "위치 옮기기"}

@@ -223,6 +223,7 @@ export function OpeningCostScreen() {
         hasPrice={hasPrice}
         reasonRequired={hasPrice}
         bases={OPENING_COST_BASES}
+        attributionDates={{ CUTOVER_DATE: target?.businessDate }}
         extra="note"
         onSave={save}
         onClose={() => setOpen(false)}

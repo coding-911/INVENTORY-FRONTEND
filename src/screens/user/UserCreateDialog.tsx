@@ -18,6 +18,7 @@ import { errorMessage, unwrap } from "../../api/errors";
 import { afterUserCreate } from "../../api/invalidation";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
 import { useRoles } from "./users";
+import { dialogClose } from "../common/dialog";
 
 const schema = z
   .object({
@@ -86,7 +87,12 @@ export function UserCreateDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: create.isPending })}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>계정 만들기</DialogTitle>
       <DialogContent>
         <Stack

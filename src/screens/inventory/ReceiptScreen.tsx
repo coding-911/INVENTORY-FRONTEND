@@ -24,7 +24,13 @@ import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { productLabel } from "../product/ProductPicker";
 import {
   projectLabel,
@@ -331,6 +337,7 @@ function ReceiptEntry({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label={correcting ? "발주 입고 정정" : "발주 입고"}

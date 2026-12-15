@@ -61,8 +61,8 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
   const prices = useLinePrices(document.id!);
   const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]) && document.status !== "CANCELLED";
   const queryClient = useQueryClient();
-  // 대화상자 대상은 열림 상태와 따로 둔다(닫히는 동안 내용이 비지 않게).
-  const [target, setTarget] = useState<{ line: TradeLine; price?: LinePrice }>();
+  // 대화상자 대상은 열림 상태와 따로 둔다(닫히는 동안 내용이 비지 않게). row는 단가가 없어도 둔다(마지막 처리일).
+  const [target, setTarget] = useState<{ line: TradeLine; row: LinePrice; price?: LinePrice }>();
   const [open, setOpen] = useState(false);
   const initial = useMemo(() => initialOf(target?.price), [target]);
   const lines = new Map((document.lines ?? []).map((line) => [line.id, line]));
@@ -162,7 +162,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                           <Button
                             size="small"
                             onClick={() => {
-                              setTarget({ line, price: priced ? price : undefined });
+                              setTarget({ line, row: price, price: priced ? price : undefined });
                               setOpen(true);
                             }}
                             aria-label={`${title} ${price.lineNo}번 단가 ${priced ? "고치기" : "넣기"}`}
@@ -193,6 +193,11 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
         hasPrice={hasPrice}
         reasonRequired={hasPrice && document.status !== "DRAFT"}
         bases={LINE_PRICE_BASES}
+        // 마지막 처리일은 그 품목의 마지막 처리 업무일로 본다(처리가 없으면 귀속월도 없다).
+        attributionDates={{
+          DOCUMENT_DATE: document.documentDate,
+          FULFILLED_DATE: target?.row.lastFulfilledDate,
+        }}
         extra="taxType"
         onSave={save}
         onClose={() => setOpen(false)}

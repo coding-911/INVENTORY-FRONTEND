@@ -26,7 +26,13 @@ import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { serialLabel, type Equipment } from "../equipment/equipment";
 import { equipmentSummary, EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -199,6 +205,7 @@ function CustomerReturnForm({
       )}
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="고객 반품 받기"

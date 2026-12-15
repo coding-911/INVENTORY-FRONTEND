@@ -21,7 +21,13 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import type { Equipment } from "../equipment/equipment";
 import { equipmentSummary, EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -146,6 +152,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
       <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="교체해 주기"

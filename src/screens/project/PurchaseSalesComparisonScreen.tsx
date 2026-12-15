@@ -54,6 +54,7 @@ import {
 } from "./projects";
 import { PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
+import { dialogClose } from "../common/dialog";
 
 type Side = "PURCHASE" | "SALES";
 
@@ -425,7 +426,12 @@ function CopyLineDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { pending: copy.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>{`고른 품목을 ${sideLabel} 문서로 복사`}</DialogTitle>
       <DialogContent>
         {copy.isError && (

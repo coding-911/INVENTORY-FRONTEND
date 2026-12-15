@@ -21,7 +21,7 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterPreCutoverDelivery } from "../../api/invalidation";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
 import { OPENING_PATH, useCutover } from "../inventory/inventory";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -163,6 +163,7 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="기준일 전 납품 장비 등록"

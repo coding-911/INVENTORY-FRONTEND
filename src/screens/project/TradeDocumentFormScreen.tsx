@@ -21,7 +21,7 @@ import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidat
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
 import { setFieldErrors } from "../common/forms";
-import { today, WorkError } from "../common/work";
+import { today, WorkError, preventEnterSubmit } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
@@ -289,6 +289,7 @@ function DocumentFormBody(props: {
       />
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label={editing ? "거래 문서 수정" : "거래 문서 등록"}

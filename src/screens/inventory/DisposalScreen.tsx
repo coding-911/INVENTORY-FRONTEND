@@ -17,7 +17,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterDisposalRequest } from "../../api/invalidation";
 import { PageHeader } from "../common/PageHeader";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -129,6 +129,7 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
       </Alert>
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="폐기 요청"

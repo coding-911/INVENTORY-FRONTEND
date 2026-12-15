@@ -14,7 +14,7 @@ import {
   periodClosingHandler,
   emptyWarrantyHandler,
 } from "../../test-handlers";
-import { today } from "../common/work";
+import { daysBefore, today } from "../common/work";
 
 // S-66 수리 보내기·받기, S-68 폐기 요청, S-46 현장 수리 기록과 상태별 처리 버튼, S-49 승인 대기 묶음.
 
@@ -450,5 +450,22 @@ describe("S-46 상태별 처리와 현장 수리", () => {
     expect(posts[0]!.body).toEqual({ businessDate: today(), note: "팬 교체" });
     expect(posts[0]!.key).toBeNull();
     expect(screen.queryByRole("link", { name: "수리 보내기" })).not.toBeInTheDocument();
+  });
+
+  it("현장 수리의 고친 날만 바꿔도 Esc로 닫지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    equipment = { ...EQUIPMENT, status: "DELIVERED", currentLocation: undefined };
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "현장 수리 기록" }));
+    const dialog = await screen.findByRole("dialog", { name: "현장 수리 기록" });
+    const date = within(dialog).getByLabelText("고친 날");
+    const yesterday = daysBefore(today(), 1);
+    await ui.clear(date);
+    await ui.type(date, yesterday);
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "현장 수리 기록" })).toBeInTheDocument();
+    expect(date).toHaveValue(yesterday);
   });
 });

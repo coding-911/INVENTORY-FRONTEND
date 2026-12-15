@@ -28,17 +28,22 @@ import { EQUIPMENT_PATH } from "../equipment/equipment";
 import {
   AddLineDialog,
   CancelDialog,
+  changedDrafts,
+  draftInputs,
+  type Drafts,
   LineDialog,
   StartDialog,
   SubmitDialog,
   SubmittedNotice,
+  useConflictReload,
   useEnterLines,
-  type LineInput,
 } from "./StockCountDialogs";
 import { conditionLabel, ownerLabel, signed, TRANSACTIONS_PATH } from "./inventory";
 import {
   hasDifference,
+  lineName,
   scopeLabel,
+  sentLineLabel,
   serialDifferences,
   serialResultLabel,
   STOCK_COUNTS_PATH,
@@ -74,6 +79,15 @@ export function StockCountDetailScreen() {
     key: 0,
   });
   const [submitted, setSubmitted] = useState<{ reviewRequestId?: string } | null>(null);
+  // 표에서 넣고 아직 저장하지 않은 수량. 제출 대화상자도 본다. 다른 실사로 옮기면(같은 화면에서 id만
+  // 바뀜) 버린다.
+  const [draftState, setDraftState] = useState<{ countId: string; values: Drafts }>({
+    countId: id,
+    values: {},
+  });
+  const drafts = draftState.countId === id ? draftState.values : {};
+  const setDrafts = (update: (drafts: Drafts) => Drafts) =>
+    setDraftState((s) => ({ countId: id, values: update(s.countId === id ? s.values : {}) }));
 
   return (
     <QueryState
@@ -146,6 +160,8 @@ export function StockCountDetailScreen() {
             {c.lines && c.lines.length > 0 ? (
               <Lines
                 count={c}
+                drafts={drafts}
+                onDrafts={setDrafts}
                 editable={editable}
                 onOpen={(target) => setLine((l) => ({ target, open: true, key: l.key + 1 }))}
               />
@@ -165,6 +181,16 @@ export function StockCountDetailScreen() {
                 key={action.key}
                 count={c}
                 open={action.open}
+                drafts={drafts}
+                // 보낸 값 그대로인 초안만 버린다. 닫고 표에 더 넣은 값은 남긴다.
+                onDraftsSaved={(sent) =>
+                  setDraftState((s) => ({
+                    ...s,
+                    values: Object.fromEntries(
+                      Object.entries(s.values).filter(([k, v]) => sent.get(k) !== v),
+                    ),
+                  }))
+                }
                 onClose={closeAction}
                 onDone={(reviewRequestId) => setSubmitted({ reviewRequestId })}
               />
@@ -180,7 +206,20 @@ export function StockCountDetailScreen() {
                 key={line.key}
                 count={c}
                 line={line.target}
+                draft={drafts[line.target.id ?? ""]}
                 open={line.open}
+                // 저장이 끝날 때 다른 실사로 옮겼을 수 있어 실사는 그대로 두고 그 품목 초안만 지운다.
+                // 연 때의 초안 그대로일 때만 지운다. 닫고 표에서 다시 고친 값은 남긴다.
+                onSaved={(lineIds, openedDraft) =>
+                  setDraftState((s) => ({
+                    ...s,
+                    values: Object.fromEntries(
+                      Object.entries(s.values).filter(
+                        ([k, v]) => !(lineIds.includes(k) && v === openedDraft),
+                      ),
+                    ),
+                  }))
+                }
                 onClose={() => setLine((l) => ({ ...l, open: false }))}
               />
             )}
@@ -222,27 +261,30 @@ function Summary({ count: c }: { count: StockCount }) {
   );
 }
 
-const lineName = (l: StockCountLine) =>
-  `${l.product?.itemCode ?? ""} ${l.location?.locationCode ?? ""}`.trim();
-
 /**
  * 실사 품목 표. 진행 중이면 시리얼이 아닌 품목은 표에서 바로 수량을 넣고 한 번에 저장하고, 시리얼 품목·메모·다시
  * 셈은 "입력"으로 연다. 시리얼 품목은 펼쳐서 대조 결과를 본다.
  */
 function Lines({
   count,
+  drafts,
+  onDrafts: setDrafts,
   editable,
   onOpen,
 }: {
   count: StockCount;
+  drafts: Drafts;
+  onDrafts: (update: (drafts: Drafts) => Drafts) => void;
   editable: boolean;
   onOpen: (line: StockCountLine) => void;
 }) {
   const lines = count.lines ?? [];
   const [view, setView] = useState<LineView>("all");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const enter = useEnterLines(count);
+  const { conflict, reload } = useConflictReload(count, enter);
+  // 저장을 막은 품목. 고치면 알림에서 빠지고, 다음 저장 때 새로 정한다.
+  const [blocked, setBlocked] = useState<string[]>([]);
   const uncounted = lines.filter((l) => l.countedQuantity == null).length;
   const different = lines.filter(hasDifference).length;
   const shown = lines.filter((l) =>
@@ -252,26 +294,31 @@ function Lines({
         ? hasDifference(l)
         : true,
   );
-  const changed = Object.entries(drafts).filter(([id, value]) => {
-    const original = lines.find((l) => l.id === id)?.countedQuantity;
-    return value !== (original == null ? "" : String(original));
-  });
+  const changed = changedDrafts(lines, drafts);
+  const changedIds = new Set(changed.map(([id]) => id));
   const invalidIds = new Set(changed.filter(([, v]) => !/^\d+$/.test(v)).map(([id]) => id));
-  const sent = changed.map(([id]) => lines.find((l) => l.id === id)!);
+  const sent = changed.map(([id]) => lines.find((l) => l.id === id));
+  const blockedNames = lines
+    .filter((l) => blocked.includes(l.id!) && invalidIds.has(l.id!))
+    .map(lineName);
 
   function save() {
-    if (invalidIds.size) return;
-    const payload: LineInput[] = changed.map(([id, value]) => {
-      const original = lines.find((l) => l.id === id)!;
-      return {
-        lineId: id,
-        countedQuantity: Number(value),
-        recounted: original.recounted,
-        note: original.note,
-        serials: [],
-      };
+    const payload = draftInputs(lines, drafts);
+    if (!payload) {
+      // 숫자가 아닌 칸이 지금 보기에 숨어 있을 수 있어 전체로 바꿔 보여 준다.
+      setBlocked([...invalidIds]);
+      setView("all");
+      return;
+    }
+    setBlocked([]);
+    // 저장하는 동안 표에 더 넣은 값은 남긴다. 보낸 값 그대로인 초안만 버린다.
+    const sentDrafts = new Map(changed);
+    enter.mutate(payload, {
+      onSuccess: () =>
+        setDrafts((d) =>
+          Object.fromEntries(Object.entries(d).filter(([k, v]) => sentDrafts.get(k) !== v)),
+        ),
     });
-    enter.mutate(payload, { onSuccess: () => setDrafts({}) });
   }
 
   return (
@@ -289,22 +336,25 @@ function Lines({
           <ToggleButton value="uncounted">안 셈 {uncounted}</ToggleButton>
           <ToggleButton value="different">차이 {different}</ToggleButton>
         </ToggleButtonGroup>
-        {editable && changed.length > 0 && (
-          <Button variant="contained" disabled={enter.isPending} onClick={save}>
-            입력한 수량 저장 ({changed.length})
+        {conflict ? (
+          <Button variant="contained" onClick={() => void reload()}>
+            최신 내용 다시 보기
           </Button>
+        ) : (
+          editable &&
+          changed.length > 0 && (
+            <Button variant="contained" disabled={enter.isPending} onClick={save}>
+              입력한 수량 저장 ({changed.length})
+            </Button>
+          )
         )}
       </Stack>
-      {enter.isError && (
-        <WorkError
-          error={enter.error}
-          fieldLabel={(field) => {
-            const match = /^lines\[(\d+)]/.exec(field);
-            const sentLine = match ? sent[Number(match[1])] : undefined;
-            return sentLine ? lineName(sentLine) : field;
-          }}
-        />
+      {blockedNames.length > 0 && (
+        <Alert severity="error">
+          숫자가 아닌 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
+        </Alert>
       )}
+      {enter.isError && <WorkError error={enter.error} fieldLabel={sentLineLabel(sent)} />}
       <TableContainer>
         <Table size="small" aria-label="실사 품목" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
@@ -345,6 +395,9 @@ function Lines({
                           }
                           onChange={(e) => setDrafts((d) => ({ ...d, [l.id!]: e.target.value }))}
                           error={invalidIds.has(l.id!)}
+                          // 저장하지 않은 칸은 노랗게 보인다.
+                          color={changedIds.has(l.id!) ? "warning" : undefined}
+                          focused={changedIds.has(l.id!) || undefined}
                           slotProps={{
                             htmlInput: {
                               inputMode: "numeric",

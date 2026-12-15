@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -188,6 +188,68 @@ describe("S-49 처리 취소", () => {
       "href",
       `/stock/transactions/${TX}`,
     );
+  });
+
+  it("취소할 줄만 바꿔도 Esc로 닫지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    open();
+    // 고친 것이 없으면 Esc로 닫힌다.
+    await openDialog(ui);
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const dialog = await openDialog(ui);
+    const lines = within(dialog).getByRole("group", { name: "취소할 줄" });
+    await ui.click(within(lines).getByRole("checkbox", { name: /^3번 줄/ }));
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "처리 취소" })).toBeInTheDocument();
+    expect(within(lines).getByRole("checkbox", { name: /^3번 줄/ })).not.toBeChecked();
+  });
+
+  /** 대화상자를 연 채 다른 사람이 3번 줄을 취소했고, 창으로 돌아와 처리를 다시 받아 온다. */
+  async function otherReversesLine3(lines: HTMLElement) {
+    detail = { ...TRANSFER, reversedBy: [{ transactionId: NEW_TX, lineNo: 3 }] };
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() =>
+      expect(within(lines).queryByRole("checkbox", { name: /^3번 줄/ })).not.toBeInTheDocument(),
+    );
+    focusManager.setFocused(undefined);
+  }
+
+  it("연 채 다시 읽어 와 줄이 빠져도 뺀 줄이 있으면 Esc로 닫지 않고, 남은 고른 줄만 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    const lines = within(dialog).getByRole("group", { name: "취소할 줄" });
+    await ui.click(within(lines).getByRole("checkbox", { name: /^4번 줄/ }));
+    await otherReversesLine3(lines);
+
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "처리 취소" })).toBeInTheDocument();
+    expect(within(lines).getByRole("checkbox", { name: /^4번 줄/ })).not.toBeChecked();
+
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toEqual({
+      reason: "잘못 옮김",
+      lineIds: [TRANSFER.lines[0]!.id, TRANSFER.lines[1]!.id],
+    });
+  });
+
+  it("연 채 다시 읽어 와 줄이 빠져도 고친 것이 없으면 Esc로 닫힌다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await otherReversesLine3(within(dialog).getByRole("group", { name: "취소할 줄" }));
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("남은 줄을 다 고르면 lineIds를 비워 보내고, 출고는 줄을 고르지 않는다", async () => {

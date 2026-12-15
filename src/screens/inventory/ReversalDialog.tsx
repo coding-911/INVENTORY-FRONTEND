@@ -27,6 +27,7 @@ import {
   TRANSACTIONS_PATH,
   transactionTypeLabel,
 } from "./inventory";
+import { dialogClose } from "../common/dialog";
 
 /** 아직 취소되지 않은 줄. 취소 줄(REVERSAL)은 다시 취소할 수 없다. */
 export function reversibleLines(t: StockTransaction): LedgerLine[] {
@@ -80,11 +81,14 @@ export function ReversalDialog({
   const [selected, setSelected] = useState(() => new Set(lines.map((l) => l.id!)));
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
+  // 고른 줄 중 아직 남은 줄만. 연 채 다시 읽어 와 다른 사람이 취소한 줄이 빠져도 맞게 센다.
+  const picked = lines.filter((l) => selected.has(l.id!)).map((l) => l.id!);
+  const all = picked.length === lines.length;
 
   const tooOld =
     !opening && !canCorrect && (transaction.businessDate ?? "") < daysBefore(today(), 7);
   const reasonError = !reason.trim() && "취소 사유를 넣어 주세요";
-  const selectError = selected.size === 0 && "취소할 줄을 골라 주세요";
+  const selectError = !whole && picked.length === 0 && "취소할 줄을 골라 주세요";
 
   /** 짝 줄은 함께 고르고 함께 뺀다(서버도 짝을 함께 취소한다). */
   function toggle(line: LedgerLine) {
@@ -109,7 +113,7 @@ export function ReversalDialog({
           // 남은 줄을 전부 고르면 비워 보낸다(서버가 아직 취소되지 않은 줄 전부를 취소한다).
           body: {
             reason: reason.trim(),
-            lineIds: whole || selected.size === lines.length ? [] : [...selected],
+            lineIds: whole || all ? [] : picked,
           },
         }),
       ),
@@ -133,7 +137,17 @@ export function ReversalDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="reversal-title" maxWidth="md" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, {
+        // 처음엔 남은 줄을 다 고른다. 줄을 빼기만 해도 넣은 것으로 본다.
+        dirty: reason.trim() !== "" || !all,
+        pending: reverse.isPending,
+      })}
+      aria-labelledby="reversal-title"
+      maxWidth="md"
+      fullWidth
+    >
       <DialogTitle id="reversal-title">처리 취소</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>

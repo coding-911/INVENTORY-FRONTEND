@@ -23,7 +23,7 @@ import { afterLoanChange, loanKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
 import { PageHeader } from "../common/PageHeader";
-import { WorkError } from "../common/work";
+import { WorkError, preventEnterSubmit } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
@@ -280,6 +280,7 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
       />
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label={editing ? "대차 문서 수정" : "대차 문서 만들기"}

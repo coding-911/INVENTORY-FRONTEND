@@ -369,6 +369,27 @@ describe("S-27 거래처 상세", () => {
     );
   });
 
+  it("담당자 칸에 넣은 것이 있으면 Esc로 닫지 않는다", async () => {
+    me = MANAGER;
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    // 넣은 것이 없으면 Esc로 닫힌다.
+    await ui.click(await screen.findByRole("button", { name: "담당자 추가" }));
+    await screen.findByRole("form", { name: "담당자 추가" });
+    await ui.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "담당자 추가" })).not.toBeInTheDocument(),
+    );
+
+    await ui.click(screen.getByRole("button", { name: "담당자 추가" }));
+    const dialog = await screen.findByRole("form", { name: "담당자 추가" });
+    await ui.type(within(dialog).getByLabelText("이름"), "박담당");
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("form", { name: "담당자 추가" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("이름")).toHaveValue("박담당");
+  });
+
   it("담당자를 고치면 바꾼 칸만 보내고, 주 담당자로 바꿀 수 있다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/partner/contact/:id", () => ok({ ...LEE, isPrimary: true }));

@@ -19,6 +19,7 @@ import { afterCategoryChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Category } from "./categories";
+import { dialogClose } from "../common/dialog";
 
 const schema = z.object({
   code: z.string().trim().min(1, "코드를 넣어 주세요").max(30, "30자까지 넣을 수 있습니다"),
@@ -79,7 +80,12 @@ export function CategoryFormDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack
