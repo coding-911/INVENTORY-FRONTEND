@@ -63,7 +63,8 @@ const server = setupServer(
       totalCount: 1,
     }),
   ),
-  http.get("*/api/v1/warehouse", () => ok({ items: [WH], page: 1, size: 200, totalCount: 1 })),
+  http.get("*/api/v1/warehouse", () => ok({ items: [WH], page: 1, size: 20, totalCount: 1 })),
+  http.get("*/api/v1/warehouse/:id", () => ok(WH)),
   http.get("*/api/v1/cost/stock-valuation", ({ request }) => {
     urls.push(new URL(request.url));
     return ok(VALUATION);

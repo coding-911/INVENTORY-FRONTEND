@@ -144,6 +144,7 @@ const server = setupServer(
   http.get("*/api/v1/product/category", () => page([CATEGORY])),
   http.get("*/api/v1/product/category/:id", () => ok(CATEGORY)),
   http.get("*/api/v1/warehouse/location", () => page([A01])),
+  http.get("*/api/v1/warehouse/:id", () => ok(WAREHOUSE)),
   http.get("*/api/v1/product", () => page([UPS])),
   http.get("*/api/v1/inventory/stock-count", ({ request }) => {
     urls.push(new URL(request.url));

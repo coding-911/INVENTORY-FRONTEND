@@ -45,7 +45,7 @@ import {
 } from "./inventory";
 import { FilterBar, ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
-import { useWarehouseOptions } from "../warehouse/warehouses";
+import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { dialogClose } from "../common/dialog";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
@@ -73,7 +73,6 @@ export function InspectionScreen() {
     page,
     size,
   });
-  const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(keywordParam);
   const [target, setTarget] = useState<StockBalance | null>(null);
   const [open, setOpen] = useState(false);
@@ -116,22 +115,7 @@ export function InspectionScreen() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="inspection-warehouse">창고</InputLabel>
-          <Select
-            labelId="inspection-warehouse"
-            label="창고"
-            value={warehouseId ?? ""}
-            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {warehouses.data?.map((w) => (
-              <MenuItem key={w.id} value={w.id}>
-                {w.warehouseName}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <WarehousePicker value={warehouseId} onChange={(warehouseId) => update({ warehouseId })} />
       </FilterBar>
       {doneId && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setDoneId(null)}>

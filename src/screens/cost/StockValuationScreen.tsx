@@ -1,16 +1,4 @@
-import {
-  Alert,
-  Box,
-  Button,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
-  TableCell,
-  TableRow,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, TableCell, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { STOCK_HUB } from "../common/menu";
@@ -20,7 +8,7 @@ import { HubTabs, PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
-import { useWarehouseOptions } from "../warehouse/warehouses";
+import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { formatAmount } from "./prices";
 import { toValuationQuery, useStockValuation } from "./valuation";
 
@@ -45,7 +33,6 @@ export function StockValuationScreen() {
   // 날짜 칸에 직접 치면 max를 넘을 수 있다. 미래 기준일은 부르지 않고 칸에 알린다.
   const future = !!query.asOfDate && query.asOfDate > today();
   const valuation = useStockValuation(query, !future);
-  const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -93,22 +80,11 @@ export function StockValuationScreen() {
           onChange={(categoryId) => update({ categoryId })}
           sx={{ minWidth: 200 }}
         />
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="valuation-warehouse">창고</InputLabel>
-          <Select
-            labelId="valuation-warehouse"
-            label="창고"
-            value={query.warehouseId ?? ""}
-            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체 (대여·수리 포함)</MenuItem>
-            {warehouses.data?.map((w) => (
-              <MenuItem key={w.id} value={w.id}>
-                {w.warehouseName}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <WarehousePicker
+          value={query.warehouseId}
+          onChange={(warehouseId) => update({ warehouseId })}
+          placeholder="전체 (대여·수리 포함)"
+        />
       </FilterBar>
 
       {query.productId && (

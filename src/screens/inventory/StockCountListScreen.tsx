@@ -19,7 +19,7 @@ import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
-import { useWarehouseOptions } from "../warehouse/warehouses";
+import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { StockCountPrepareDialog } from "./StockCountPrepareDialog";
 import {
   scopeLabel,
@@ -53,7 +53,6 @@ export function StockCountListScreen() {
   const query = toStockCountQuery(search);
   const list = useStockCountList(query);
   const operators = useStockOperators();
-  const warehouses = useWarehouseOptions();
   const [countNo, setCountNo] = useState(query.countNo ?? "");
   const [prepare, setPrepare] = useState({ open: false, key: 0 });
   const statuses = query.status ?? [];
@@ -133,22 +132,10 @@ export function StockCountListScreen() {
           onChange={(e) => update({ baseDateTo: e.target.value || undefined })}
           slotProps={{ inputLabel: { shrink: true } }}
         />
-        <FormControl sx={{ minWidth: 150 }}>
-          <InputLabel id="count-warehouse-filter">창고</InputLabel>
-          <Select
-            labelId="count-warehouse-filter"
-            label="창고"
-            value={query.warehouseId ?? ""}
-            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {(warehouses.data ?? []).map((w) => (
-              <MenuItem key={w.id} value={w.id}>
-                {w.warehouseName}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <WarehousePicker
+          value={query.warehouseId}
+          onChange={(warehouseId) => update({ warehouseId })}
+        />
         <CategoryPicker
           value={query.categoryId}
           onChange={(categoryId) => update({ categoryId })}

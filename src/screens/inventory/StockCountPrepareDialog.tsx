@@ -29,7 +29,8 @@ import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { StockOperatorPicker, type StockOperator } from "../user/StockOperatorPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
-import { useWarehouseOptions, type Location } from "../warehouse/warehouses";
+import { WarehousePicker } from "../warehouse/WarehousePicker";
+import type { Location } from "../warehouse/warehouses";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import { dialogClose } from "../common/dialog";
 
@@ -227,7 +228,6 @@ function ScopeRow({
   index: number;
   onRemove?: () => void;
 }) {
-  const warehouses = useWarehouseOptions(true);
   const place = form.watch(`scopes.${index}.place`);
   const item = form.watch(`scopes.${index}.item`);
   const errors = form.formState.errors.scopes?.[index];
@@ -252,23 +252,19 @@ function ScopeRow({
           {errors?.place && <FormHelperText>{errors.place.message}</FormHelperText>}
         </FormControl>
         {place === "WAREHOUSE" && (
-          <FormControl sx={{ minWidth: 200 }} error={!!errors?.warehouseId}>
-            <InputLabel id={`scope-warehouse-${index}`}>창고</InputLabel>
-            <Controller
-              control={form.control}
-              name={`scopes.${index}.warehouseId`}
-              render={({ field }) => (
-                <Select labelId={`scope-warehouse-${index}`} label="창고" {...field}>
-                  {(warehouses.data ?? []).map((w) => (
-                    <MenuItem key={w.id} value={w.id}>
-                      {w.warehouseName}
-                    </MenuItem>
-                  ))}
-                </Select>
-              )}
-            />
-            {errors?.warehouseId && <FormHelperText>{errors.warehouseId.message}</FormHelperText>}
-          </FormControl>
+          <Controller
+            control={form.control}
+            name={`scopes.${index}.warehouseId`}
+            render={({ field }) => (
+              <WarehousePicker
+                value={field.value || undefined}
+                onChange={(id) => field.onChange(id ?? "")}
+                activeOnly
+                error={!!errors?.warehouseId}
+                helperText={errors?.warehouseId?.message}
+              />
+            )}
+          />
         )}
         {place === "LOCATION" && (
           <Controller

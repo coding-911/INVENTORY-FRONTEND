@@ -117,10 +117,9 @@ const server = setupServer(
   http.get("*/api/v1/product/:id", ({ params }) =>
     ok([UPS, CABLE].find((p) => p.id === params.id)),
   ),
-  http.get("*/api/v1/warehouse", () =>
-    page([{ id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" }]),
-  ),
+  http.get("*/api/v1/warehouse", () => page([WH])),
   http.get("*/api/v1/warehouse/location", () => page([A01])),
+  http.get("*/api/v1/warehouse/:id", () => ok(WH)),
   http.get("*/api/v1/project/trade-document", ({ request }) => {
     urls.push(new URL(request.url));
     const types = new URL(request.url).searchParams.getAll("tradeType");

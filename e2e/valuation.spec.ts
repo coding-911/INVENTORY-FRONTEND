@@ -81,7 +81,7 @@ test("S-86 창고 재고 평가액", async ({ page }) => {
   await expect(page.getByText(/평가액 합계 3,000원/)).toBeVisible();
 
   // 창고로 좁혀도 이 창고의 재고라 같다.
-  await page.getByLabel("창고").click();
+  await page.getByRole("combobox", { name: "창고" }).fill(`E2E-VW${tag}`);
   await page.getByRole("option", { name: `E2E 평가 창고 ${tag}` }).click();
   await expect(page).toHaveURL(/warehouseId=/);
   await expect(row).toContainText("3,000");
