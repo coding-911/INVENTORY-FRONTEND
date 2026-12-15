@@ -1,11 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { daysBefore, today } from "../common/work";
@@ -259,6 +259,11 @@ describe("S-40 재고 목록", () => {
     const table = screen.getByRole("table", { name: "재고 목록" });
     expect(within(table).getByRole("columnheader", { name: "배정 가능" })).toBeInTheDocument();
     expect(await within(table).findByRole("cell", { name: "7" })).toBeInTheDocument();
+    // CP2 배정 가능의 뜻은 머리에 초점을 두면 보인다(배정하기와 같은 값, 필터와 상관없음).
+    await ui.hover(within(table).getByText("배정 가능"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      /자사 창고의 정상 재고에서 보유 배정을 뺀 수량으로, 배정하기 화면과 같습니다/,
+    );
 
     await ui.click(screen.getByRole("combobox", { name: "상태" }));
     await ui.click(await screen.findByRole("option", { name: "불량" }));
@@ -403,6 +408,284 @@ describe("S-43 위치 옮기기", () => {
 });
 
 describe("S-84 초기 재고 넣기", () => {
+  // 이미 넣은 초기 재고(처리 이력의 OPENING 줄).
+  let openingLines: unknown[] = [];
+  beforeEach(() => {
+    openingLines = [];
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/line", ({ request }) => {
+        const url = new URL(request.url);
+        urls.push(url);
+        const productId = url.searchParams.get("productId");
+        const locationId = url.searchParams.get("locationId");
+        const found = (openingLines as ReturnType<typeof openingLine>[]).filter(
+          ({ line }) =>
+            (!productId || line.product.id === productId) &&
+            (!locationId || line.location.id === locationId),
+        );
+        // 서버처럼 쪽을 나눠 답한다.
+        const at = Number(url.searchParams.get("page") ?? 1);
+        const size = Number(url.searchParams.get("size") ?? 50);
+        return ok({
+          items: found.slice((at - 1) * size, at * size),
+          page: at,
+          size,
+          totalCount: found.length,
+        });
+      }),
+    );
+  });
+  const openingLine = (
+    transactionNo: string,
+    product: typeof UPS,
+    quantityDelta: number,
+    reversedByTransactionId?: string,
+  ) => ({
+    transaction: {
+      id: `0195f0b2-0000-7000-8000-00000000${transactionNo.slice(-4)}`,
+      transactionNo,
+      transactionType: "OPENING",
+      businessDate: "2026-11-30",
+      status: "POSTED",
+    },
+    line: {
+      id: `0195f0b2-0000-7000-8000-0000000a${transactionNo.slice(-4)}`,
+      lineNo: 1,
+      product: { id: product.id, itemCode: product.itemCode, productName: product.productName },
+      location: A01,
+      stockCondition: "AVAILABLE",
+      ownerType: "OWN",
+      quantityDelta,
+    },
+    reversedByTransactionId,
+  });
+
+  it("MS1 최근 넣은 초기 재고를 보이고, 같은 제품·위치·상태를 또 넣으면 그 제품·위치만 찾아 경고한다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
+    capture("*/api/v1/inventory/opening");
+    openingLines = [
+      openingLine("ST-20261130-000009", CABLE, 4),
+      // 취소된 줄은 세지 않는다.
+      openingLine("ST-20261130-000010", UPS, 1, "0195f0b2-0000-7000-8000-0000000000ff"),
+    ];
+    open("/admin/opening");
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "넣은 초기 재고" });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(
+      within(table).getByRole("row", { name: /ST-20261130-000009 .*전원 케이블 A-01 정상 자사 4/ }),
+    ).toBeInTheDocument();
+    // 취소된 줄도 보이되 취소됨을 붙인다.
+    expect(within(table).getAllByRole("row")[2]).toHaveTextContent(
+      /^ST-20261130-000010 \(취소됨\)/,
+    );
+    expect(screen.getByText("넣은 초기 재고 2줄")).toBeInTheDocument();
+    const recent = lastUrl("/api/v1/inventory/stock-transaction/line").searchParams;
+    expect(recent.getAll("transactionType")).toEqual(["OPENING"]);
+    expect(recent.getAll("sort")).toEqual(["createdAt,DESC"]);
+
+    const line = screen.getByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    await pick(ui, line, "위치", /^A-01/);
+    expect(
+      await within(line).findByText(
+        /이미 4개 넣었습니다\(ST-20261130-000009\)\. 넣으면 수량이 더해집니다/,
+      ),
+    ).toBeInTheDocument();
+    const exact = lastUrl("/api/v1/inventory/stock-transaction/line").searchParams;
+    expect(exact.get("productId")).toBe(CABLE.id);
+    expect(exact.get("locationId")).toBe(A01.id);
+
+    // 취소된 초기 재고만 있는 제품은 경고하지 않는다.
+    await pick(ui, line, "제품", /UPS 3kVA/);
+    await waitFor(() =>
+      expect(within(line).queryByText(/이미 .*넣었습니다/)).not.toBeInTheDocument(),
+    );
+    await pick(ui, line, "제품", /전원 케이블/);
+    expect(await within(line).findByText(/이미 4개 넣었습니다/)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    expect(
+      within(confirm).getByText(
+        /1줄은 이미 넣은 초기 재고와 제품·위치·상태가 같아 수량이 더해집니다/,
+      ),
+    ).toBeInTheDocument();
+    await ui.click(within(confirm).getByRole("button", { name: "닫기" }));
+    expect(posts).toHaveLength(0);
+  });
+
+  it("MS1 초기 재고 줄이 200줄을 넘으면 모든 쪽을 읽어 뒤쪽 줄도 경고한다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
+    // 시리얼 제품은 한 대에 한 줄씩 쌓인다.
+    const units = (transactionNo: string, count: number, reversedBy?: string) =>
+      Array.from({ length: count }, (_, i) => {
+        const unit = openingLine(transactionNo, UPS, 1, reversedBy);
+        return { ...unit, line: { ...unit.line, id: `${unit.line.id}-${i}`, lineNo: i + 1 } };
+      });
+    // 정정으로 취소된 210줄이 앞에 있고, 다시 넣은 210줄은 2쪽부터 있다.
+    openingLines = [
+      ...units("ST-20261130-000001", 210, "0195f0b2-0000-7000-8000-000000000002"),
+      ...units("ST-20261130-000002", 210),
+    ];
+    open("/admin/opening");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /UPS 3kVA/);
+    await pick(ui, line, "위치", /^A-01/);
+    expect(
+      await within(line).findByText(/이미 210개 넣었습니다\(ST-20261130-000002\)/),
+    ).toBeInTheDocument();
+    const reads = urls.filter((u) => u.searchParams.get("productId") === UPS.id);
+    expect(reads.map((u) => u.searchParams.get("page"))).toEqual(["1", "2", "3"]);
+    expect(reads[0]!.searchParams.get("size")).toBe("200");
+    expect(reads[0]!.searchParams.getAll("sort")).toEqual(["createdAt,ASC"]);
+  });
+
+  it("MS1 이미 넣은 초기 재고를 못 읽으면 줄과 확인 창에 알리고 다시 확인한다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
+    openingLines = [openingLine("ST-20261130-000009", CABLE, 4)];
+    let broken = true;
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/line", ({ request }) => {
+        // 제품·위치로 찾는 것만 실패한다. 나머지는 위의 응답으로 넘긴다.
+        if (broken && new URL(request.url).searchParams.has("productId")) {
+          return fail(500, "INTERNAL_ERROR");
+        }
+      }),
+    );
+    open("/admin/opening");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    await pick(ui, line, "위치", /^A-01/);
+    expect(
+      await within(line).findByText("이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다."),
+    ).toBeInTheDocument();
+    expect(within(line).getByRole("button", { name: "다시 확인" })).toBeInTheDocument();
+
+    await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    expect(
+      within(confirm).getByText("1줄은 이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다."),
+    ).toBeInTheDocument();
+    // 서버는 막지 않으니 넣기는 막지 않는다.
+    expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled();
+
+    broken = false;
+    await ui.click(within(confirm).getByRole("button", { name: "다시 확인" }));
+    expect(
+      await within(confirm).findByText(
+        /1줄은 이미 넣은 초기 재고와 제품·위치·상태가 같아 수량이 더해집니다/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(confirm).queryByText(/겹치는지 확인하지 못했습니다/)).not.toBeInTheDocument();
+    expect(within(line).getByText(/이미 4개 넣었습니다/)).toBeInTheDocument();
+    await ui.click(within(confirm).getByRole("button", { name: "닫기" }));
+    expect(posts).toHaveLength(0);
+  });
+
+  it("MS1 넣은 뒤 다시 읽는 동안 방금 넣은 줄을 이미 넣은 것으로 경고하지 않는다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
+    // 넣으면 그 줄이 처리 이력에 생긴다.
+    capture("*/api/v1/inventory/opening", () => {
+      openingLines.push(openingLine("ST-20261201-000001", CABLE, 2));
+      return ok({ id: TX, transactionNo: "ST-20261201-000001" }, 201);
+    });
+    // 넣은 뒤 기준일을 다시 읽는 응답을 붙잡아, 확인 창이 처리 중으로 남게 한다.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get("*/api/v1/inventory/cutover", async () => {
+        if (posts.length > 0) await held;
+        return ok(cutover);
+      }),
+    );
+    open("/admin/opening");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    await pick(ui, line, "위치", /^A-01/);
+    const quantity = within(line).getByLabelText("수량");
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
+    await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled(),
+    );
+    await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
+
+    // 처리 이력을 다시 읽어 넣은 줄이 표에 더해진 뒤에도 확인 창은 아직 열려 있다.
+    expect(await screen.findByText("넣은 초기 재고 1줄")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.getByRole("dialog", { name: "초기 재고 넣기" })).toBeInTheDocument();
+    expect(screen.queryByText(/제품·위치·상태가 같아 수량이 더해집니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/이미 .*넣었습니다/)).not.toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts).toHaveLength(1);
+  });
+
+  /**
+   * S-84에서 전원 케이블 @ A-01의 이미 넣은 초기 재고를 읽은 뒤(broken이면 못 읽는다), 같은 앱에서 그 처리
+   * (ST-…009)의 정정 화면으로 간다. 정정 화면의 줄도 같은 제품·위치라 같은 조회 결과가 남아 있다.
+   */
+  async function correctAfterLookup(broken: boolean) {
+    me = withPermissions("STOCK_ADJUST");
+    cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
+    const opened = openingLine("ST-20261130-000009", CABLE, 4);
+    openingLines = [opened];
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/line", ({ request }) => {
+        if (broken && new URL(request.url).searchParams.has("productId")) {
+          return fail(500, "INTERNAL_ERROR");
+        }
+      }),
+      http.get(`*/api/v1/inventory/stock-transaction/${opened.transaction.id}`, () =>
+        ok({
+          ...opened.transaction,
+          createdBy: { id: ME.id, name: "박창고" },
+          createdAt: "2026-11-30T01:00:00Z",
+          reversedBy: [],
+          lines: [opened.line],
+        }),
+      ),
+      http.get(`*/api/v1/product/${CABLE.id}`, () => ok(CABLE)),
+    );
+    const router = open("/admin/opening");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    await pick(ui, line, "위치", /^A-01/);
+    await within(line).findByText(
+      broken ? /겹치는지 확인하지 못했습니다/ : /이미 4개 넣었습니다\(ST-20261130-000009\)/,
+    );
+    await act(() => router.navigate(`/stock/transactions/${opened.transaction.id}/correction`));
+    const form = await screen.findByRole("form", { name: "초기 재고 정정" });
+    expect(within(form).getByRole("spinbutton", { name: "수량" })).toHaveValue(4);
+    return within(form);
+  }
+
+  it("MS1 정정 화면은 고치는 그 처리를 이미 넣은 초기 재고로 경고하지 않는다", async () => {
+    const form = await correctAfterLookup(false);
+    expect(form.queryByText(/이미 .*넣었습니다/)).not.toBeInTheDocument();
+    expect(form.queryByText(/확인하지 못했습니다/)).not.toBeInTheDocument();
+  });
+
+  it("MS1 정정 화면은 S-84에서 못 읽은 확인 결과를 알리지 않는다", async () => {
+    const form = await correctAfterLookup(true);
+    expect(form.queryByText(/확인하지 못했습니다/)).not.toBeInTheDocument();
+    expect(form.queryByRole("button", { name: "다시 확인" })).not.toBeInTheDocument();
+    expect(form.queryByText(/이미 .*넣었습니다/)).not.toBeInTheDocument();
+  });
+
   it("STOCK_ADJUST가 없으면 화면을 보여 주지 않는다", async () => {
     open("/admin/opening");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
@@ -453,8 +736,24 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.type(quantity, "3");
     await ui.type(within(line).getByLabelText("시리얼 (한 줄에 하나)"), "SN-A{Enter}SN-B");
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    // 넣기 전에 줄 수·수량 합계·미확인 장비를 확인한다.
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    expect(
+      within(confirm).getByText(`1줄, 수량 합계 3개를 기준일(${date}) 날짜로 넣습니다.`),
+    ).toBeInTheDocument();
+    expect(
+      within(confirm).getByText("시리얼을 넣지 않은 장비 1대는 미확인 장비로 들어갑니다."),
+    ).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    // 이어서 넣을 수 있게 화면에 남고, 넣은 처리로 가는 길을 보인다.
+    expect(await screen.findByText(/초기 재고를 넣었습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ST-20261201-000001" })).toHaveAttribute(
+      "href",
+      `/stock/transactions/${TX}`,
+    );
+    expect(router.state.location.pathname).toBe("/admin/opening");
     expect(posts[0]!.body).toEqual({
       businessDate: date,
       lines: [
@@ -515,8 +814,11 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(await screen.findByText(/초기 재고를 넣었습니다/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/admin/opening");
     expect(posts[0]!.body).toEqual({
       businessDate: date,
       lines: [
@@ -553,6 +855,8 @@ describe("S-84 초기 재고 넣기", () => {
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
+    const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
     expect(
       await screen.findByText("첫 월 마감 뒤에는 초기 재고를 넣을 수 없습니다"),
     ).toBeInTheDocument();

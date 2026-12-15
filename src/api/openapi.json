@@ -12235,6 +12235,10 @@
             "type" : "string",
             "format" : "date"
           },
+          "lastFulfilledDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
           "lineNo" : {
             "type" : "integer",
             "format" : "int32"

@@ -68,6 +68,19 @@ export function serialDifferences(line: StockCountLine): number {
   return (line.serials ?? []).filter((s) => s.result !== "MATCHED").length;
 }
 
+/** 품목을 가리키는 이름: "Item Code 위치 코드". 칸 오류와 입력 칸 이름에 쓴다. */
+export const lineName = (l: StockCountLine) =>
+  `${l.product?.itemCode ?? ""} ${l.location?.locationCode ?? ""}`.trim();
+
+/** 서버 칸 오류(lines[i])를 보낸 품목 이름으로. 보낸 품목은 화면 줄 순서와 다르다(고친 것만 보냄). */
+export function sentLineLabel(sent: (StockCountLine | undefined)[]) {
+  return (field: string) => {
+    const match = /^lines\[(\d+)]/.exec(field);
+    const line = match ? sent[Number(match[1])] : undefined;
+    return line ? lineName(line) : field;
+  };
+}
+
 /** 차이가 있는 품목: 수량이 다르거나 시리얼이 어긋남. 안 센 품목은 아니다. */
 export function hasDifference(line: StockCountLine): boolean {
   if (line.countedQuantity == null) return false;

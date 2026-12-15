@@ -19,6 +19,7 @@ import { afterWarehouseChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Warehouse } from "./warehouses";
+import { dialogClose } from "../common/dialog";
 
 const schema = z.object({
   warehouseCode: z
@@ -94,7 +95,12 @@ export function WarehouseFormDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack

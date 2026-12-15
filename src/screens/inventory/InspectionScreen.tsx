@@ -46,6 +46,7 @@ import {
 import { FilterBar, ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { useWarehouseOptions } from "../warehouse/warehouses";
+import { dialogClose } from "../common/dialog";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
 const TARGETS: Record<"INSPECTION" | "AVAILABLE", StockCondition[]> = {
@@ -235,12 +236,32 @@ export function InspectionDialog({
   // 시리얼 관리 여부는 재고 줄에 없어 제품 상세에서 읽는다.
   const product = useProduct(stock.product?.id ?? "");
   const serial = product.data?.serialManaged === true;
-  const [businessDate, setBusinessDate] = useState(correcting?.businessDate ?? today());
-  const [to, setTo] = useState<StockCondition>(prefill?.to ?? TARGETS[from][0]!);
-  const [quantity, setQuantity] = useState(String(prefill?.quantity ?? 1));
-  const [equipment, setEquipment] = useState<Equipment[]>(prefill?.equipment ?? []);
-  const [reason, setReason] = useState(prefill?.reason ?? "");
+  // 연 때의 값. 이것과 다르면 넣은 것이 있다고 보고 Esc로 닫지 않는다.
+  const [initial] = useState(() => ({
+    businessDate: correcting?.businessDate ?? today(),
+    to: prefill?.to ?? TARGETS[from][0]!,
+    quantity: String(prefill?.quantity ?? 1),
+    equipment: prefill?.equipment ?? [],
+    reason: prefill?.reason ?? "",
+  }));
+  const [businessDate, setBusinessDate] = useState(initial.businessDate);
+  const [to, setTo] = useState<StockCondition>(initial.to);
+  const [quantity, setQuantity] = useState(initial.quantity);
+  const [equipment, setEquipment] = useState<Equipment[]>(initial.equipment);
+  const [reason, setReason] = useState(initial.reason);
   const [checked, setChecked] = useState(false);
+  const equipmentIds = (list: Equipment[]) =>
+    list
+      .map((e) => e.id)
+      .sort()
+      .join(",");
+  const dirty =
+    correction.reason !== "" ||
+    businessDate !== initial.businessDate ||
+    to !== initial.to ||
+    (!serial && quantity !== initial.quantity) ||
+    equipmentIds(equipment) !== equipmentIds(initial.equipment) ||
+    reason !== initial.reason;
 
   const count = serial ? equipment.length : Number(quantity);
   const quantityError = serial
@@ -300,7 +321,7 @@ export function InspectionDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, { dirty, pending: judge.isPending })}
       aria-labelledby="inspection-title"
       maxWidth="sm"
       fullWidth

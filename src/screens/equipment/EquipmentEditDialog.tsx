@@ -15,6 +15,7 @@ import { errorMessage, unwrap } from "../../api/errors";
 import { afterEquipmentChange } from "../../api/invalidation";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import type { Equipment } from "./equipment";
+import { dialogClose } from "../common/dialog";
 
 /**
  * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
@@ -75,7 +76,13 @@ export function EquipmentEditDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, {
+        dirty:
+          serialNo !== (equipment.serialNo ?? "") ||
+          note !== (equipment.note ?? "") ||
+          reason.trim() !== "",
+        pending: save.isPending,
+      })}
       aria-labelledby="equipment-edit-title"
       maxWidth="sm"
       fullWidth

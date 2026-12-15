@@ -19,7 +19,14 @@ import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterIssue, afterReversal, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
@@ -408,6 +415,18 @@ function IssueEntry({
   }, [setQuantity]);
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const [allLocation, setAllLocation] = useState<Location | null>(null);
+  // 위치를 바꾸면 비울 장비가 있을 때 먼저 묻는다(장비는 위치에 딸려 새 위치에서 다시 고른다).
+  const [askAll, setAskAll] = useState<{ next: Location | null; count: number } | null>(null);
+  const movedLines = (next: Location | null) =>
+    form.getValues("lines").flatMap((line, i) => (line.location?.id === next?.id ? [] : [i]));
+  function applyAllLocation(next: Location | null) {
+    setAllLocation(next);
+    movedLines(next).forEach((i) => {
+      form.setValue(`lines.${i}.location`, next);
+      form.setValue(`lines.${i}.equipment`, []);
+      form.setValue(`lines.${i}.original`, []);
+    });
+  }
 
   const issue = useMutation({
     mutationFn: async (values: IssueForm) => {
@@ -459,6 +478,7 @@ function IssueEntry({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label={correcting ? "창고 출고 정정" : "창고 출고"}
@@ -514,15 +534,28 @@ function IssueEntry({
           types={["INTERNAL"]}
           value={allLocation}
           onChange={(next) => {
-            setAllLocation(next);
-            fields.fields.forEach((_, i) => {
-              form.setValue(`lines.${i}.location`, next);
-              form.setValue(`lines.${i}.equipment`, []);
-              form.setValue(`lines.${i}.original`, []);
-            });
+            const lines = form.getValues("lines");
+            const count = movedLines(next).reduce((n, i) => n + lines[i]!.equipment.length, 0);
+            if (count > 0) setAskAll({ next, count });
+            else applyAllLocation(next);
           }}
         />
       </Stack>
+      <ConfirmDialog
+        open={askAll !== null}
+        title="모든 품목 위치 바꾸기"
+        confirmLabel="위치 바꾸기"
+        onClose={() => setAskAll(null)}
+        onConfirm={() => {
+          applyAllLocation(askAll!.next);
+          setAskAll(null);
+        }}
+      >
+        <Typography>
+          위치가 바뀌는 품목에서 고른 장비 {askAll?.count}대를 비웁니다. 장비는 위치에 딸려 있어 새
+          위치에서 다시 골라야 합니다.
+        </Typography>
+      </ConfirmDialog>
       <Typography variant="body2" color="text.secondary">
         이번에 내보낼 품목만 수량을 넣습니다(시리얼 제품은 장비를 고릅니다). 고른 위치의 정상
         재고에서 나갑니다. 비워 둔 품목은 출고하지 않습니다.
@@ -685,6 +718,7 @@ function IssueLineFields({
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다(원래 장비도 그 위치 것이다).
                 form.setValue(`lines.${index}.equipment`, []);

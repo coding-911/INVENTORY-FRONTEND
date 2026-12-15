@@ -731,6 +731,21 @@ describe("S-34 거래 문서 상세", () => {
     });
   });
 
+  it("매출로 복사에서 문서일만 바꿔도 Esc로 닫지 않는다", async () => {
+    me = MANAGER;
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}`);
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출로 복사" }));
+    const dialog = screen.getByRole("dialog");
+    const date = within(dialog).getByLabelText("문서일");
+    await ui.clear(date);
+    await ui.type(date, "2020-01-02");
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(date).toHaveValue("2020-01-02");
+  });
+
   it("매출 문서에는 매출로 복사가 없고, 복사 원본을 보여 준다", async () => {
     me = MANAGER;
     currentDocument = document({

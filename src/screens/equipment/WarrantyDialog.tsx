@@ -15,6 +15,7 @@ import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterWarrantyChange } from "../../api/invalidation";
 import { WARRANTY_BASES, type Warranty, type WarrantyBasis } from "./warranties";
+import { dialogClose } from "../common/dialog";
 
 /**
  * 장비 보증 넣기·고치기 (S-46, STOCK_OPERATE). 보낸 값으로 바꾼다(비운 날짜·비고는 지운다). 두 날짜가 다 있으면
@@ -87,7 +88,16 @@ export function WarrantyDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="warranty-title" maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, {
+        dirty: changed || note !== (warranty.note ?? "") || reason.trim() !== "",
+        pending: save.isPending,
+      })}
+      aria-labelledby="warranty-title"
+      maxWidth="sm"
+      fullWidth
+    >
       <DialogTitle id="warranty-title">
         {warranty.version == null ? "보증 넣기" : "보증 고치기"}
       </DialogTitle>

@@ -14,6 +14,7 @@ import { unwrap } from "../../api/errors";
 import { afterFieldRepair } from "../../api/invalidation";
 import { BusinessDateField, today, WorkError } from "../common/work";
 import type { Equipment } from "./equipment";
+import { dialogClose } from "../common/dialog";
 
 /** 현장 수리를 기록할 수 있는 장비 상태(고객에게 나가 있는 장비). */
 export const FIELD_REPAIRABLE = ["DELIVERED", "TEMP_INSTALLED"];
@@ -33,7 +34,9 @@ export function FieldRepairDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [businessDate, setBusinessDate] = useState(today());
+  // 연 때의 날짜. 고친 날을 바꾸면 넣은 것으로 본다.
+  const [openedDate] = useState(today);
+  const [businessDate, setBusinessDate] = useState(openedDate);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
   const noteError = !note.trim() && "고친 내용을 넣어 주세요";
@@ -60,7 +63,10 @@ export function FieldRepairDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, {
+        dirty: note.trim() !== "" || businessDate !== openedDate,
+        pending: record.isPending,
+      })}
       aria-labelledby="field-repair-title"
       maxWidth="sm"
       fullWidth

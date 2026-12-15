@@ -22,7 +22,13 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUnplannedReceipt } from "../../api/invalidation";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
@@ -181,6 +187,7 @@ export function UnplannedReceiptScreen() {
 
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="발주 없이 입고"

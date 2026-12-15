@@ -17,10 +17,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   METHOD_NOT_ALLOWED: "지원하지 않는 요청 방식입니다",
   UNSUPPORTED_MEDIA_TYPE: "지원하지 않는 요청 형식입니다",
   VERSION_CONFLICT: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
-  REQUEST_IN_PROGRESS: "같은 요청을 처리하고 있습니다",
+  REQUEST_IN_PROGRESS:
+    "같은 요청을 아직 처리하고 있습니다. 잠시 뒤 같은 버튼을 다시 누르면 결과를 받습니다",
   // 운영 Nginx가 답한다(로그인 시도 제한, deploy/nginx.conf)
   TOO_MANY_REQUESTS: "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요",
-  REQUEST_KEY_REUSED: "이미 다른 요청에 쓴 키입니다",
+  // 응답을 못 받은 뒤 내용을 고쳐 같은 키로 보낸 경우다. 키를 바꾸지 않고(work.tsx) 먼저 확인하게 한다.
+  REQUEST_KEY_REUSED:
+    "앞서 보낸 처리가 이미 반영됐을 수 있습니다. 처리 이력이나 대상 화면에서 먼저 확인해 주세요",
   PASSWORD_MISMATCH: "현재 비밀번호가 맞지 않습니다",
   CURRENCY_CODE_DUPLICATE: "이미 있는 통화입니다",
   CURRENCY_KRW_REQUIRED: "원화는 끌 수 없습니다",

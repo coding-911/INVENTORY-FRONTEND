@@ -19,8 +19,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
-import { unwrap } from "../../api/errors";
-import { afterStockCountChange, afterStockCountSubmit } from "../../api/invalidation";
+import { ApiError, unwrap } from "../../api/errors";
+import {
+  afterStockCountChange,
+  afterStockCountSubmit,
+  stockCountKeys,
+} from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { useIdempotencyKey, WorkError } from "../common/work";
@@ -30,7 +34,14 @@ import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { STOCK_CONDITIONS, type StockCondition } from "./inventory";
-import { hasDifference, type StockCount, type StockCountLine } from "./stockCounts";
+import {
+  hasDifference,
+  lineName,
+  sentLineLabel,
+  type StockCount,
+  type StockCountLine,
+} from "./stockCounts";
+import { dialogClose } from "../common/dialog";
 
 export type LineInput = components["schemas"]["Line"];
 
@@ -62,8 +73,52 @@ function serialsToSend(quantity: number, serials: string[] | null): string[] {
   return [...serials, ...Array<string>(Math.max(0, quantity - serials.length)).fill("")];
 }
 
-/** 실사 수량 입력(PATCH). 보낸 품목만 바뀐다. 받은 실사로 상세를 바로 바꾼다. */
-export function useEnterLines(count: StockCount) {
+/** 표에서 고쳤지만 저장하지 않은 수량. 품목 id → 넣은 값이고, 저장된 값과 다른 것만. */
+export type Drafts = Record<string, string>;
+
+export function changedDrafts(lines: StockCountLine[], drafts: Drafts): [string, string][] {
+  return Object.entries(drafts).filter(([id, value]) => {
+    const line = lines.find((l) => l.id === id);
+    // 이 실사에 없는 품목(지워졌거나 다른 실사의 것)은 세지 않는다.
+    if (!line) return false;
+    return value !== (line.countedQuantity == null ? "" : String(line.countedQuantity));
+  });
+}
+
+/** 저장할 입력. 수량만 바꾸고 다시 셈·메모는 그대로 보낸다. 숫자가 아닌 값이 있으면 null. */
+export function draftInputs(lines: StockCountLine[], drafts: Drafts): LineInput[] | null {
+  const changed = changedDrafts(lines, drafts);
+  if (changed.some(([, v]) => !/^\d+$/.test(v))) return null;
+  return changed.map(([id, value]) => {
+    const original = lines.find((l) => l.id === id)!;
+    return {
+      lineId: id,
+      countedQuantity: Number(value),
+      recounted: original.recounted,
+      note: original.note,
+      serials: [],
+    };
+  });
+}
+
+/** 숫자가 아닌 초안이 있는 품목 이름. 이것이 있으면 저장할 수 없다. */
+export function invalidDraftNames(lines: StockCountLine[], drafts: Drafts): string[] {
+  const ids = new Set(
+    changedDrafts(lines, drafts)
+      .filter(([, v]) => !/^\d+$/.test(v))
+      .map(([id]) => id),
+  );
+  return lines.filter((l) => ids.has(l.id!)).map(lineName);
+}
+
+/**
+ * 실사 수량 입력(PATCH). 보낸 품목만 바뀐다. 받은 실사로 상세를 바로 바꾼다. onSaved는 저장한 품목 id로
+ * 부른다. 대화상자가 응답 전에 없어져도 불린다.
+ */
+export function useEnterLines(
+  count: StockCount,
+  { onSaved }: { onSaved?: (lineIds: string[]) => void } = {},
+) {
   const queryClient = useQueryClient();
   const id = count.id!;
   return useMutation({
@@ -74,10 +129,26 @@ export function useEnterLines(count: StockCount) {
           body: { version: count.version!, lines },
         }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (_data, lines) => {
       await afterStockCountChange(queryClient, id);
+      onSaved?.(lines.flatMap((l) => (l.lineId ? [l.lineId] : [])));
     },
   });
+}
+
+/**
+ * 다른 사람이 먼저 고쳐(VERSION_CONFLICT) 수량 저장이 막혔으면 저장 대신 "최신 내용 다시 보기"를 둔다. 상세만
+ * 다시 받고 오류를 지운다. 표의 초안은 그대로 두어 새 내용과 다시 비교하고 새 version으로 보낸다.
+ */
+export function useConflictReload(count: StockCount, enter: { error: unknown; reset: () => void }) {
+  const queryClient = useQueryClient();
+  return {
+    conflict: enter.error instanceof ApiError && enter.error.code === "VERSION_CONFLICT",
+    reload: async () => {
+      await queryClient.invalidateQueries({ queryKey: stockCountKeys.detail(count.id!) });
+      enter.reset();
+    },
+  };
 }
 
 /** S-81 실사 시작: 범위를 잠그고(INV-48) 지금 장부 수량·장비를 적는다. 기준일 당일에만. */
@@ -109,7 +180,11 @@ export function StartDialog({
   });
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="start-title">
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { pending: start.isPending })}
+      aria-labelledby="start-title"
+    >
       <DialogTitle id="start-title">실사 시작</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
@@ -133,23 +208,33 @@ export function StartDialog({
 /**
  * S-81 실사 제출. 세지 않은 품목이 있으면 낼 수 없다. 차이가 없으면 바로 끝나 잠금이 풀리고(#85), 있으면 승인자를 골라
  * 승인 요청을 보낸다. 승인하면 기준일로 실사 조정이 기록되고, 반려하면 입력을 두고 다시 센다(#61).
+ * 표에 저장하지 않은 수량이 있으면 그것을 먼저 저장해야 낼 수 있다(저장한 수량으로만 판단하므로).
  */
 export function SubmitDialog({
   count,
   open,
+  drafts,
+  onDraftsSaved,
   onClose,
   onDone,
 }: {
   count: StockCount;
   open: boolean;
+  drafts: Drafts;
+  /** 저장한 초안(품목 id → 보낸 값). 그 값 그대로인 초안만 버린다. */
+  onDraftsSaved: (sent: Map<string, string>) => void;
   onClose: () => void;
   onDone: (reviewRequestId: string | undefined) => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const enter = useEnterLines(count);
+  const { conflict, reload } = useConflictReload(count, enter);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [missing, setMissing] = useState(false);
   const lines = count.lines ?? [];
+  const unsaved = changedDrafts(lines, drafts).length;
+  const toSave = draftInputs(lines, drafts);
   const uncounted = lines.filter((l) => l.countedQuantity == null).length;
   const different = lines.filter(hasDifference).length;
 
@@ -171,12 +256,56 @@ export function SubmitDialog({
   });
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="submit-title" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { pending: submit.isPending || enter.isPending })}
+      aria-labelledby="submit-title"
+      fullWidth
+    >
       <DialogTitle id="submit-title">실사 제출</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {submit.isError && <WorkError error={submit.error} />}
-          {uncounted > 0 ? (
+          {enter.isError && (
+            <WorkError
+              error={enter.error}
+              fieldLabel={sentLineLabel(
+                (toSave ?? []).map((i) => lines.find((l) => l.id === i.lineId)),
+              )}
+            />
+          )}
+          {unsaved > 0 ? (
+            <Alert
+              severity="warning"
+              action={
+                conflict ? (
+                  <Button color="inherit" size="small" onClick={() => void reload()}>
+                    최신 내용 다시 보기
+                  </Button>
+                ) : (
+                  toSave && (
+                    <Button
+                      color="inherit"
+                      size="small"
+                      disabled={enter.isPending}
+                      onClick={() => {
+                        // 누른 때 보낸 값. 닫고 표에 더 넣은 값은 저장이 끝나도 남긴다.
+                        const sent = new Map(changedDrafts(lines, drafts));
+                        enter.mutate(toSave, { onSuccess: () => onDraftsSaved(sent) });
+                      }}
+                    >
+                      저장하고 계속
+                    </Button>
+                  )
+                )
+              }
+            >
+              표에 저장하지 않은 수량이 {unsaved}개 있습니다. 저장한 수량으로만 판단하므로 먼저
+              저장해야 낼 수 있습니다.
+              {!toSave &&
+                ` 숫자가 아닌 칸이 있어 표에서 고쳐야 합니다: ${invalidDraftNames(lines, drafts).join(", ")}`}
+            </Alert>
+          ) : uncounted > 0 ? (
             <Alert severity="warning">
               세지 않은 품목이 {uncounted}개 있습니다. 모두 센 뒤에 낼 수 있습니다(없으면 0).
             </Alert>
@@ -207,7 +336,7 @@ export function SubmitDialog({
         <Button onClick={onClose}>닫기</Button>
         <Button
           variant="contained"
-          disabled={submit.isPending || uncounted > 0}
+          disabled={submit.isPending || uncounted > 0 || unsaved > 0}
           onClick={() => {
             if (different && !reviewer) {
               setMissing(true);
@@ -251,7 +380,12 @@ export function CancelDialog({
   });
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="cancel-title" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { dirty: reason.trim() !== "", pending: cancel.isPending })}
+      aria-labelledby="cancel-title"
+      fullWidth
+    >
       <DialogTitle id="cancel-title">실사 취소</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -306,18 +440,31 @@ function enteredSerials(line: StockCountLine): string[] {
 export function LineDialog({
   count,
   line,
+  draft,
   open,
+  onSaved,
   onClose,
 }: {
   count: StockCount;
   line: StockCountLine;
+  /** 표에 넣고 저장하지 않은 수량. 있으면 그것으로 연다. */
+  draft?: string;
   open: boolean;
+  /**
+   * 저장하면 표의 그 품목 초안을 버린다(저장한 값이 초안에 덮이지 않게). 응답 전에 닫혀도 불린다. 연 때의 초안을
+   * 함께 넘겨, 닫고 표에서 다시 고친 값은 남긴다.
+   */
+  onSaved?: (lineIds: string[], openedDraft?: string) => void;
   onClose: () => void;
 }) {
-  const enter = useEnterLines(count);
-  const [quantity, setQuantity] = useState(
-    line.countedQuantity == null ? "" : String(line.countedQuantity),
+  // 연 때의 표 초안. 닫힌 뒤에도 draft는 표를 따라 바뀌므로 따로 잡아 둔다.
+  const [openedDraft] = useState(draft);
+  const enter = useEnterLines(count, { onSaved: (ids) => onSaved?.(ids, openedDraft) });
+  // 연 때의 수량. 표의 초안으로 열었으면 그것과 비교해야 고친 것이 있는지 안다.
+  const [initialQuantity] = useState(
+    draft ?? (line.countedQuantity == null ? "" : String(line.countedQuantity)),
   );
+  const [quantity, setQuantity] = useState(initialQuantity);
   const [serialText, setSerialText] = useState(enteredSerials(line).join("\n"));
   const [recounted, setRecounted] = useState(line.recounted ?? false);
   const [note, setNote] = useState(line.note ?? "");
@@ -344,7 +491,19 @@ export function LineDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="line-title" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, {
+        dirty:
+          quantity !== initialQuantity ||
+          serialText !== enteredSerials(line).join("\n") ||
+          recounted !== (line.recounted ?? false) ||
+          note !== (line.note ?? ""),
+        pending: enter.isPending,
+      })}
+      aria-labelledby="line-title"
+      fullWidth
+    >
       <DialogTitle id="line-title">
         {line.product?.itemCode} {line.product?.productName} · {line.location?.locationCode}
       </DialogTitle>
@@ -448,7 +607,23 @@ export function AddLineDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="add-line-title" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, {
+        dirty:
+          product !== null ||
+          location !== null ||
+          owner !== null ||
+          quantity !== "1" ||
+          condition !== "AVAILABLE" ||
+          ownerType !== "OWN" ||
+          serialText.trim() !== "" ||
+          note.trim() !== "",
+        pending: enter.isPending,
+      })}
+      aria-labelledby="add-line-title"
+      fullWidth
+    >
       <DialogTitle id="add-line-title">장부에 없던 품목 추가</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>

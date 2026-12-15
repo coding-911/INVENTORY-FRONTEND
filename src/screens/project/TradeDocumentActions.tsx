@@ -26,6 +26,7 @@ import { useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { productLabel } from "../product/ProductPicker";
 import { TRADE_DOCUMENTS_PATH, useProject, type TradeDocument, type TradeLine } from "./projects";
+import { dialogClose } from "../common/dialog";
 
 // S-34 거래 문서 상세의 동작: 취소·잔량 마감(사유, 중복 요청 키), 매출로 복사, 되살리기(S-96과 같이 씀).
 
@@ -203,6 +204,8 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
   const [partner, setPartner] = useState<PartnerChoice | null>(null);
   const [documentNo, setDocumentNo] = useState("");
   const [documentDate, setDocumentDate] = useState(today());
+  // 연 때의 문서일. 문서일을 바꾸면 넣은 것으로 본다.
+  const [openedDate, setOpenedDate] = useState(documentDate);
   const [touched, setTouched] = useState(false);
   const project = useProject(open ? (document.project?.id ?? "") : "");
   const customer = project.data?.customer;
@@ -232,7 +235,9 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
     copy.reset();
     setPartner(null);
     setDocumentNo("");
-    setDocumentDate(today());
+    const date = today();
+    setDocumentDate(date);
+    setOpenedDate(date);
     setTouched(false);
     setOpen(true);
   }
@@ -242,7 +247,15 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
       <Button variant="outlined" onClick={start} aria-label={`${title} 매출로 복사`}>
         매출로 복사
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={open}
+        onClose={dialogClose(() => setOpen(false), {
+          dirty: partner !== null || documentNo.trim() !== "" || documentDate !== openedDate,
+          pending: copy.isPending,
+        })}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>{`${title} 매출로 복사`}</DialogTitle>
         <DialogContent>
           {copy.isError && (

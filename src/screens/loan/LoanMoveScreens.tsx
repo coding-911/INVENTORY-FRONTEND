@@ -21,7 +21,13 @@ import { errorMessage, unwrap } from "../../api/errors";
 import { afterLoanMove, productKeys } from "../../api/invalidation";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
@@ -169,6 +175,8 @@ interface ReceiveLine {
   serials: string;
 }
 
+const EMPTY_RECEIVE: ReceiveLine = { quantity: "", condition: "AVAILABLE", serials: "" };
+
 /**
  * S-72-receive 차입 받기. 빌려 온 물건을 그 업체 소유로 자사 창고에 받는다. 원물 반환(③)은 상대 업체가 고객사로 바로
  * 보낸 경우 고객사 현장으로 받아 임시 설치로 남긴다(프로젝트 필수, 정상 상태, #71·INV-40). 품목마다 이번에 받은 수량을
@@ -205,10 +213,12 @@ function ReceiveForm({
   const [values, setValues] = useState<Record<string, ReceiveLine>>({});
   const [checked, setChecked] = useState(false);
   const toSite = location?.locationType === "CUSTOMER_SITE";
-  const valueOf = (line: LoanLine): ReceiveLine =>
-    values[line.id!] ?? { quantity: "", condition: "AVAILABLE", serials: "" };
+  const valueOf = (line: LoanLine): ReceiveLine => values[line.id!] ?? EMPTY_RECEIVE;
   const update = (line: LoanLine, change: Partial<ReceiveLine>) =>
-    setValues((prev) => ({ ...prev, [line.id!]: { ...valueOf(line), ...change } }));
+    setValues((prev) => ({
+      ...prev,
+      [line.id!]: { ...(prev[line.id!] ?? EMPTY_RECEIVE), ...change },
+    }));
 
   const lineError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
@@ -261,6 +271,7 @@ function ReceiveForm({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="차입 받기"
@@ -402,7 +413,7 @@ function useOutLines(lines: OutLine[]) {
   const [values, setValues] = useState<Record<string, OutValue>>({});
   const valueOf = (line: OutLine) => values[line.key] ?? EMPTY_OUT;
   const update = (line: OutLine, change: Partial<OutValue>) =>
-    setValues((prev) => ({ ...prev, [line.key]: { ...valueOf(line), ...change } }));
+    setValues((prev) => ({ ...prev, [line.key]: { ...(prev[line.key] ?? EMPTY_OUT), ...change } }));
   const quantityOf = (line: OutLine) => {
     const v = valueOf(line);
     return line.serial ? v.equipment.length : v.quantity.trim() === "" ? 0 : Number(v.quantity);
@@ -561,6 +572,7 @@ function IssueForm({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="대여 출고"
@@ -681,6 +693,7 @@ function TempInstallForm({
   return (
     <Stack
       component="form"
+      onKeyDown={preventEnterSubmit}
       noValidate
       spacing={2}
       aria-label="임시 설치"

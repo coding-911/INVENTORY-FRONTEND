@@ -2,22 +2,26 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { z } from "zod";
 import { errorMessage } from "../../api/errors";
 import { KRW, useCurrencies } from "./currencies";
 import { priceFieldErrors, TAX_TYPES } from "./prices";
+import { dialogClose } from "../common/dialog";
+import { useClosedMonth } from "../inventory/closing";
 
 // 단가는 0 이상, 정수 15자리·소수 4자리, 환율은 0보다 크고 정수 12자리·소수 6자리 (요청 검사와 같다).
 export const AMOUNT = /^\d{1,15}(\.\d{1,4})?$/;
@@ -91,6 +95,10 @@ function schemaOf(reasonRequired: boolean) {
  * 환율 기준일(#94), 귀속 기준(#103)을 넣는다. 보낸 값이 그 단가의 전체라(빠진 칸은 비운다) 지금 값으로 채워 연다.
  * 넣은 단가를 바꾸거나 비울 때 사유가 필요하면 `reasonRequired`. 저장(`onSave(values, false)`)·비우기
  * (`onSave(values, true)`, 사유만 쓴다)는 부른 화면이 요청을 만든다.
+ *
+ * `attributionDates`(귀속 기준 → 그 날짜)를 주면 처음 넣는 단가의 귀속월이 마감됐는지 본다. 서버는 처음 넣는 단가를
+ * 마감된 달에도 받지만 넣자마자 잠기므로(INV-85), 경고하고 "확인했습니다"를 골라야 저장한다. 직접 고름은 귀속일로 본다.
+ * 마감 여부를 못 읽으면 알리고, 다시 확인해 알 때까지 저장하지 않는다.
  */
 export function PriceDialog({
   open,
@@ -102,6 +110,7 @@ export function PriceDialog({
   reasonRequired,
   bases,
   extra,
+  attributionDates,
   onSave,
   onClose,
 }: {
@@ -114,6 +123,7 @@ export function PriceDialog({
   reasonRequired: boolean;
   bases: { value: string; label: string }[];
   extra?: "taxType" | "note";
+  attributionDates?: Partial<Record<string, string>>;
   onSave: (values: PriceValues, clear: boolean) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -132,6 +142,18 @@ export function PriceDialog({
   const { errors } = form.formState;
   const currency = useWatch({ control: form.control, name: "currency" });
   const basis = useWatch({ control: form.control, name: "attributionBasis" });
+  const manualDate = useWatch({ control: form.control, name: "attributionDate" });
+  const attributedOn = basis === "MANUAL" ? manualDate : attributionDates?.[basis];
+  const month = useClosedMonth(
+    attributionDates && !hasPrice ? attributedOn || undefined : undefined,
+  );
+  const locksNow = !!attributionDates && !hasPrice && month.closed;
+  // 못 읽은 달은 열린 달로 보지 않는다(마감됐으면 넣자마자 잠긴다).
+  const lockUnknown = !!attributionDates && !hasPrice && !!month.error;
+  // 확인은 그 달에만 걸린다. 귀속 기준·날짜를 바꿔 다른 마감 달이 되면 다시 확인한다.
+  const lockedMonth = attributedOn?.slice(0, 7);
+  const [ackedMonth, setAckedMonth] = useState<string | null>(null);
+  const lockAck = !!lockedMonth && ackedMonth === lockedMonth;
   // 꺼진 통화로 넣은 단가도 고칠 수 있게 지금 통화는 목록에 남긴다.
   const codes = [
     ...new Set([KRW, ...(currencies.data ?? []).map((c) => c.code!), initial.currency]),
@@ -139,6 +161,7 @@ export function PriceDialog({
 
   function close() {
     save.reset();
+    setAckedMonth(null);
     // 같은 줄을 다시 열면 values가 같아 폼이 다시 채워지지 않으므로 넣던 값(사유 등)을 지운다.
     form.reset();
     onClose();
@@ -150,7 +173,12 @@ export function PriceDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack
@@ -272,6 +300,35 @@ export function PriceDialog({
               />
             )}
           </Stack>
+          {locksNow && (
+            <Alert severity="warning">
+              {lockedMonth}은(는) 마감된 달입니다. 저장하면 이 {amountLabel}는 바로 잠겨, 마감을
+              풀기 전에는 고치거나 비울 수 없습니다.
+              <FormControlLabel
+                sx={{ display: "flex", mt: 1 }}
+                control={
+                  <Checkbox
+                    checked={lockAck}
+                    onChange={(e) => setAckedMonth(e.target.checked ? (lockedMonth ?? null) : null)}
+                  />
+                }
+                label="금액을 다시 확인했습니다"
+              />
+            </Alert>
+          )}
+          {lockUnknown && (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={() => void month.refetch()}>
+                  다시 확인
+                </Button>
+              }
+            >
+              귀속월({lockedMonth})이 마감됐는지 확인하지 못해 저장할 수 없습니다.{" "}
+              {errorMessage(month.error)}
+            </Alert>
+          )}
           {reasonRequired && (
             <TextField
               label="사유"
@@ -297,7 +354,12 @@ export function PriceDialog({
           </Button>
         )}
         <Button onClick={close}>취소</Button>
-        <Button type="submit" form="price-form" variant="contained" disabled={save.isPending}>
+        <Button
+          type="submit"
+          form="price-form"
+          variant="contained"
+          disabled={save.isPending || month.isPending || lockUnknown || (locksNow && !lockAck)}
+        >
           저장
         </Button>
       </DialogActions>

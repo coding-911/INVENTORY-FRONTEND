@@ -9,6 +9,7 @@ import {
 } from "@mui/material";
 import { useId, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/errors";
+import { dialogClose } from "./dialog";
 import { WorkError } from "./work";
 
 /**
@@ -64,7 +65,7 @@ export function ConfirmDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, { dirty: text.trim() !== "", pending })}
       aria-labelledby={titleId}
       maxWidth={maxWidth}
       fullWidth

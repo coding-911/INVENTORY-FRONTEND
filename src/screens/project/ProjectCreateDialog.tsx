@@ -17,6 +17,7 @@ import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProjectCreate } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
+import { dialogClose } from "../common/dialog";
 
 export const projectSchema = z.object({
   projectName: z
@@ -118,7 +119,12 @@ export function ProjectCreateDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: create.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>프로젝트 만들기</DialogTitle>
       <DialogContent>
         <Stack

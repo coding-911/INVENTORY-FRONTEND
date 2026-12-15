@@ -31,6 +31,7 @@ import { StockOperatorPicker, type StockOperator } from "../user/StockOperatorPi
 import { LocationPicker } from "../warehouse/LocationPicker";
 import { useWarehouseOptions, type Location } from "../warehouse/warehouses";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
+import { dialogClose } from "../common/dialog";
 
 type PlaceKind = "ALL" | "WAREHOUSE" | "LOCATION";
 type ItemKind = "ALL" | "CATEGORY" | "PRODUCT";
@@ -149,7 +150,13 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
   });
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="prepare-title" fullWidth maxWidth="md">
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { dirty: form.formState.isDirty, pending: prepare.isPending })}
+      aria-labelledby="prepare-title"
+      fullWidth
+      maxWidth="md"
+    >
       <DialogTitle id="prepare-title">실사 준비</DialogTitle>
       <DialogContent>
         <Stack

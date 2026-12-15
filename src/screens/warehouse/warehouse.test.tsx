@@ -245,6 +245,30 @@ describe("S-25 위치 탭", () => {
     );
   });
 
+  it("유형만 바꿔도 Esc로 닫지 않는다", async () => {
+    me = MANAGER;
+    open("/admin/warehouses?tab=location");
+    const ui = userEvent.setup();
+    // 고친 것이 없으면 Esc로 닫힌다.
+    await ui.click(await screen.findByRole("button", { name: "위치 추가" }));
+    await screen.findByRole("form", { name: "위치 추가" });
+    await ui.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "위치 추가" })).not.toBeInTheDocument(),
+    );
+
+    await ui.click(screen.getByRole("button", { name: "위치 추가" }));
+    const form = await screen.findByRole("form", { name: "위치 추가" });
+    await ui.click(within(form).getByRole("combobox", { name: "유형" }));
+    await ui.click(within(screen.getByRole("listbox")).getByText("수리처"));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 400));
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("form", { name: "위치 추가" })).toBeInTheDocument();
+    expect(within(form).getByRole("combobox", { name: "유형" })).toHaveTextContent("수리처");
+  });
+
   it("이력이 있는 위치는 유형·상대 업체를 바꿀 수 없다", async () => {
     me = MANAGER;
     open("/admin/warehouses?tab=location");

@@ -37,6 +37,7 @@ import {
   usePeriodClosing,
   type PeriodClosing,
 } from "./closing";
+import { dialogClose } from "../common/dialog";
 
 type Target = { period: string; action: "close" | "reopen" };
 
@@ -213,7 +214,13 @@ function ClosingDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="closing-title" maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { dirty: reason.trim() !== "", pending: mutation.isPending })}
+      aria-labelledby="closing-title"
+      maxWidth="sm"
+      fullWidth
+    >
       <DialogTitle id="closing-title">
         {period} {reopen ? "마감 해제" : "마감"}
       </DialogTitle>

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -391,6 +391,86 @@ describe("S-50 배정 상세", () => {
     expect(sent[0]!.body).toEqual({ quantity: 4, reason: "일부 취소", version: 0 });
     expect(sent[0]!.key).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("일부를 옮긴 뒤 수량·비고를 열면 줄어든 수량으로 채우고, 비고만 고치면 수량은 보내지 않는다", async () => {
+    loginWith("STOCK_OPERATE");
+    let detail: object = A1_DETAIL;
+    server.use(http.get(`*/api/v1/allocation/${A1.id}`, () => ok(detail)));
+    capture("post", "*/api/v1/allocation/:id/move", () => {
+      detail = { ...A1_DETAIL, quantity: 3, remainingQuantity: 1, version: 1 };
+      return ok(
+        {
+          from: detail,
+          to: { ...A1, id: A2_ID, target: { type: "PROJECT", project: P2 }, quantity: 2 },
+        },
+        201,
+      );
+    });
+    capture("patch", "*/api/v1/allocation/:id", () => ok({ ...detail, note: "메모", version: 2 }));
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 옮기기/ }));
+    let dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "옮길 프로젝트" }));
+    await ui.click(await screen.findByRole("option", { name: /부산 센터/ }));
+    await ui.type(within(dialog).getByLabelText("옮길 수량"), "2");
+    await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+    expect(await screen.findByText(/부산 센터에 2개를 옮겼습니다/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText("배정 수량", { selector: "dt" }).nextElementSibling,
+      ).toHaveTextContent("3"),
+    );
+
+    // 고친 것이 없으니 Esc로 닫힌다.
+    await ui.click(screen.getByRole("button", { name: /배정 수량 바꾸기/ }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("3");
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: /배정 수량 바꾸기/ }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("3");
+    await ui.type(within(dialog).getByLabelText("비고"), "메모");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ note: "메모", version: 1 });
+  });
+
+  it("수량·비고를 연 채 다시 읽어 와도 연 때 값·version을 써서 다른 사람의 변경을 되돌리지 않는다", async () => {
+    loginWith("STOCK_OPERATE");
+    let detail: object = A1_DETAIL;
+    server.use(http.get(`*/api/v1/allocation/${A1.id}`, () => ok(detail)));
+    // 서버는 옛 version을 받으면 충돌로 막는다.
+    capture("patch", "*/api/v1/allocation/:id", () => fail("VERSION_CONFLICT"));
+    open(`/allocations/${A1.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: /배정 수량 바꾸기/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("5");
+
+    // 다른 사람이 수량을 3으로 줄였고, 창으로 돌아와 배정을 다시 받아 온다.
+    detail = { ...A1_DETAIL, quantity: 3, remainingQuantity: 1, version: 1 };
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() =>
+      expect(
+        screen.getByText("배정 수량", { selector: "dt" }).nextElementSibling,
+      ).toHaveTextContent("3"),
+    );
+    focusManager.setFocused(undefined);
+
+    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("5");
+    await ui.type(within(dialog).getByLabelText("비고"), "메모");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ note: "메모", version: 0 });
+    expect(
+      await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }),
+    ).toBeInTheDocument();
   });
 
   it("다른 프로젝트로 옮기면 옮긴 배정으로 가는 링크를 보인다. 같은 프로젝트는 막는다", async () => {

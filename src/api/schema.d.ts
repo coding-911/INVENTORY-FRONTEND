@@ -3632,6 +3632,8 @@ export interface components {
             exchangeRate?: string;
             /** Format: date */
             exchangeRateDate?: string;
+            /** Format: date */
+            lastFulfilledDate?: string;
             /** Format: int32 */
             lineNo?: number;
             locked?: boolean;

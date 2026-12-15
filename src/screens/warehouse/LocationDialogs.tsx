@@ -27,6 +27,7 @@ import {
   type Location,
   type LocationType,
 } from "./warehouses";
+import { dialogClose } from "../common/dialog";
 
 const slot = z.string().trim().max(30, "30자까지 넣을 수 있습니다");
 const schema = z
@@ -161,13 +162,19 @@ export function LocationFormDialog({
   }
 
   function changeType(next: LocationType) {
-    form.setValue("locationType", next);
-    if (next === "INTERNAL") form.setValue("partner", null);
-    else form.setValue("warehouseId", "");
+    // 유형만 바꿔도 넣은 것으로 본다(Esc로 닫지 않는다).
+    form.setValue("locationType", next, { shouldDirty: true });
+    if (next === "INTERNAL") form.setValue("partner", null, { shouldDirty: true });
+    else form.setValue("warehouseId", "", { shouldDirty: true });
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack

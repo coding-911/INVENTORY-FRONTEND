@@ -24,6 +24,7 @@ import { Controller, useForm } from "react-hook-form";
 import { errorMessage } from "../../api/errors";
 import { setFieldErrors } from "../common/forms";
 import { contactSchema, type ContactForm } from "./PartnerFormFields";
+import { dialogClose } from "../common/dialog";
 
 /** 담당자 표. actions가 있으면 줄마다 버튼 칸을 둔다. */
 export function ContactTable({
@@ -93,24 +94,25 @@ export function ContactDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <ContactDialogForm
-        key={formKey}
-        title={title}
-        initial={initial}
-        save={save}
-        onClose={onClose}
-      />
-    </Dialog>
+    <ContactDialogForm
+      key={formKey}
+      open={open}
+      title={title}
+      initial={initial}
+      save={save}
+      onClose={onClose}
+    />
   );
 }
 
 function ContactDialogForm({
+  open,
   title,
   initial,
   save,
   onClose,
 }: {
+  open: boolean;
   title: string;
   initial: ContactForm;
   save: (values: ContactForm) => Promise<unknown>;
@@ -137,44 +139,51 @@ function ContactDialogForm({
   );
 
   return (
-    <form
-      noValidate
-      aria-label={title}
-      onSubmit={(e) => void form.handleSubmit((values) => run.mutate(values))(e)}
+    <Dialog
+      open={open}
+      onClose={dialogClose(onClose, { dirty: form.formState.isDirty, pending: run.isPending })}
+      fullWidth
+      maxWidth="xs"
     >
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {run.isError && <Alert severity="error">{errorMessage(run.error)}</Alert>}
-          {text("name", "이름")}
-          {text("department", "부서")}
-          {text("position", "직책")}
-          {text("phone", "전화")}
-          {text("email", "이메일")}
-          <Controller
-            control={form.control}
-            name="isPrimary"
-            render={({ field }) => (
-              <FormControlLabel
-                label="주 담당자"
-                control={
-                  <Switch
-                    checked={field.value}
-                    onChange={(e) => field.onChange(e.target.checked)}
-                    slotProps={{ input: { "aria-label": "주 담당자" } }}
-                  />
-                }
-              />
-            )}
-          />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button type="submit" variant="contained" disabled={run.isPending}>
-          저장
-        </Button>
-      </DialogActions>
-    </form>
+      <form
+        noValidate
+        aria-label={title}
+        onSubmit={(e) => void form.handleSubmit((values) => run.mutate(values))(e)}
+      >
+        <DialogTitle>{title}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {run.isError && <Alert severity="error">{errorMessage(run.error)}</Alert>}
+            {text("name", "이름")}
+            {text("department", "부서")}
+            {text("position", "직책")}
+            {text("phone", "전화")}
+            {text("email", "이메일")}
+            <Controller
+              control={form.control}
+              name="isPrimary"
+              render={({ field }) => (
+                <FormControlLabel
+                  label="주 담당자"
+                  control={
+                    <Switch
+                      checked={field.value}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      slotProps={{ input: { "aria-label": "주 담당자" } }}
+                    />
+                  }
+                />
+              )}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>취소</Button>
+          <Button type="submit" variant="contained" disabled={run.isPending}>
+            저장
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
   );
 }

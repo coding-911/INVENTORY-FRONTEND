@@ -234,4 +234,26 @@ describe("S-46 장비 상세의 보증", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await within(section).findByText("2028-12-31")).toBeInTheDocument();
   });
+
+  it("시작 기준만 바꿔도 Esc로 닫지 않는다", async () => {
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    const ui = userEvent.setup();
+    // 고친 것이 없으면 Esc로 닫힌다.
+    await ui.click(await within(section).findByRole("button", { name: "보증 고치기" }));
+    await screen.findByRole("dialog", { name: "보증 고치기" });
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(within(section).getByRole("button", { name: "보증 고치기" }));
+    const dialog = await screen.findByRole("dialog", { name: "보증 고치기" });
+    await ui.click(within(dialog).getByRole("combobox", { name: "시작 기준" }));
+    await ui.click(await screen.findByRole("option", { name: "구매일" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 400));
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "보증 고치기" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "시작 기준" })).toHaveTextContent("구매일");
+  });
 });

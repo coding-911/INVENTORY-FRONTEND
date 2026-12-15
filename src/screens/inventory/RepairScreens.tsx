@@ -24,7 +24,13 @@ import { unwrap } from "../../api/errors";
 import { afterStockMove } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
+import {
+  BusinessDateField,
+  today,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { EquipmentPicker } from "../equipment/EquipmentPicker";
 import {
   serialLabel,
@@ -207,6 +213,7 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
       <PageTabs label="수리" tabs={REPAIR_TABS} />
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="수리 보내기"
@@ -670,6 +677,7 @@ function RepairInForm({
       )}
       <Stack
         component="form"
+        onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
         aria-label="수리 받기"

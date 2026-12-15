@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { dialogClose } from "../common/dialog";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
@@ -45,6 +46,8 @@ function ActionDialog({
   action,
   danger = false,
   pending,
+  busy,
+  dirty,
   error,
   onClose,
   onSubmit,
@@ -56,7 +59,12 @@ function ActionDialog({
   allocationId: string;
   action: string;
   danger?: boolean;
+  /** 보내기 버튼을 막는다(보내는 중이거나 보낼 것이 없음). */
   pending: boolean;
+  /** 보내는 중. 닫지 않는다. */
+  busy: boolean;
+  /** 넣은 내용이 있음. Esc로 닫지 않는다. */
+  dirty: boolean;
   error: unknown;
   onClose: () => void;
   onSubmit: () => void;
@@ -68,7 +76,7 @@ function ActionDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, { dirty, pending: busy })}
       fullWidth
       maxWidth="sm"
       slotProps={{ transition: { onExited } }}
@@ -138,15 +146,22 @@ export function ChangeDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
-  const [quantity, setQuantity] = useState(String(allocation.quantity ?? ""));
-  const [note, setNote] = useState(allocation.note ?? "");
+  // 연 때의 값. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 되돌리지 않게).
+  // 화면이 열 때마다 새로 그리므로 마운트 때가 연 때다.
+  const [base] = useState(() => ({
+    quantity: String(allocation.quantity ?? ""),
+    note: allocation.note ?? "",
+    version: allocation.version!,
+  }));
+  const [quantity, setQuantity] = useState(base.quantity);
+  const [note, setNote] = useState(base.note);
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const byEquipment = !!allocation.equipment;
   const consumed = allocation.consumedQuantity ?? 0;
   const used = usedWord(allocation.sourceType);
-  const quantityChanged = !byEquipment && quantity !== String(allocation.quantity);
-  const noteChanged = note.trim() !== (allocation.note ?? "");
+  const quantityChanged = !byEquipment && quantity !== base.quantity;
+  const noteChanged = note.trim() !== base.note;
   const quantityError = !POSITIVE.test(quantity)
     ? "1 이상의 수량을 넣어 주세요"
     : Number(quantity) < consumed
@@ -163,7 +178,7 @@ export function ChangeDialog({
             // 비고를 지우면 빈 문자열을 보낸다(서버가 비운다).
             note: noteChanged ? note.trim() : undefined,
             reason: reason.trim() || undefined,
-            version: allocation.version!,
+            version: base.version,
           },
         }),
       ),
@@ -182,6 +197,8 @@ export function ChangeDialog({
       allocationId={allocation.id!}
       action="저장"
       pending={change.isPending || (!quantityChanged && !noteChanged)}
+      busy={change.isPending}
+      dirty={quantityChanged || noteChanged || reason.trim() !== ""}
       error={change.error}
       onClose={onClose}
       onSubmit={() => {
@@ -189,8 +206,8 @@ export function ChangeDialog({
         if (!(quantityChanged && quantityError)) change.mutate();
       }}
       onExited={() => {
-        setQuantity(String(allocation.quantity ?? ""));
-        setNote(allocation.note ?? "");
+        setQuantity(base.quantity);
+        setNote(base.note);
         setReason("");
         setChecked(false);
         change.reset();
@@ -299,6 +316,8 @@ export function MoveDialog({
       allocationId={allocation.id!}
       action="옮기기"
       pending={move.isPending}
+      busy={move.isPending}
+      dirty={project !== null || loan !== null || quantity !== "" || reason.trim() !== ""}
       error={move.error}
       onClose={onClose}
       onSubmit={() => {
@@ -403,6 +422,8 @@ export function ReleaseDialog({
       action="해제"
       danger
       pending={release.isPending}
+      busy={release.isPending}
+      dirty={reason.trim() !== ""}
       error={release.error}
       onClose={onClose}
       onSubmit={() => release.mutate()}

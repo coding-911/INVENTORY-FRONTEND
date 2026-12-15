@@ -46,6 +46,7 @@ import {
 } from "./extraCosts";
 import { AMOUNT, checkExchangeRate } from "./PriceDialog";
 import { formatAmount, periodLabel } from "./prices";
+import { dialogClose } from "../common/dialog";
 
 const PAGE_SIZE = 20;
 
@@ -376,7 +377,12 @@ function ExtraCostDialog({
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack
