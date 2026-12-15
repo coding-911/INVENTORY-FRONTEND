@@ -18,6 +18,7 @@ import { Can, useCan } from "../../auth/can";
 import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
 import { LocationConfirmDialog, LocationFormDialog } from "./LocationDialogs";
 import type { ConfirmAction } from "./WarehouseDialogs";
+import { WarehousePicker } from "./WarehousePicker";
 import {
   LOCATION_TYPES,
   locationTypeLabel,
@@ -25,7 +26,6 @@ import {
   slotOf,
   toLocationQuery,
   useLocationList,
-  useWarehouseOptions,
   type Location,
   type LocationSortField,
   type LocationType,
@@ -50,7 +50,6 @@ export function LocationTab() {
   const [search, setSearch] = useSearchParams();
   const query = toLocationQuery(search);
   const list = useLocationList(query);
-  const warehouses = useWarehouseOptions();
   const canManage = useCan("MASTER_MANAGE");
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedTypes = query.locationType ?? [];
@@ -103,24 +102,10 @@ export function LocationTab() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 180 }}>
-          <InputLabel id="location-warehouse-filter">창고</InputLabel>
-          <Select
-            labelId="location-warehouse-filter"
-            label="창고"
-            value={
-              warehouses.data?.some((w) => w.id === query.warehouseId) ? query.warehouseId : ""
-            }
-            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {warehouses.data?.map((w) => (
-              <MenuItem key={w.id} value={w.id}>
-                {`${w.warehouseCode} ${w.warehouseName}`}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <WarehousePicker
+          value={query.warehouseId}
+          onChange={(warehouseId) => update({ warehouseId })}
+        />
         <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="location-type-filter">유형</InputLabel>
           <Select<string[]>

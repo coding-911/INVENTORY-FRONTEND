@@ -24,7 +24,7 @@ import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
-import { useWarehouseOptions } from "../warehouse/warehouses";
+import { WarehousePicker } from "../warehouse/WarehousePicker";
 import {
   conditionLabel,
   DISPOSAL_PATH,
@@ -137,7 +137,6 @@ export function StockListScreen() {
   const grouping: StockGrouping = query.groupBy ?? "NONE";
   const columns = COLUMNS[grouping];
   const list = useStockList(query);
-  const warehouses = useWarehouseOptions();
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const conditions = query.stockCondition ?? [];
   const defaultSort = grouping === "LOCATION" ? "locationCode" : "itemCode";
@@ -205,22 +204,10 @@ export function StockListScreen() {
           onChange={(categoryId) => update({ categoryId })}
           sx={{ minWidth: 200 }}
         />
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="warehouse-filter">창고</InputLabel>
-          <Select
-            labelId="warehouse-filter"
-            label="창고"
-            value={query.warehouseId ?? ""}
-            onChange={(e) => update({ warehouseId: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {warehouses.data?.map((w) => (
-              <MenuItem key={w.id} value={w.id}>
-                {w.warehouseName}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <WarehousePicker
+          value={query.warehouseId}
+          onChange={(warehouseId) => update({ warehouseId })}
+        />
         <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="condition-filter">상태</InputLabel>
           <Select<string[]>

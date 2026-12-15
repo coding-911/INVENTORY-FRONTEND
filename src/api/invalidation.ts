@@ -195,11 +195,12 @@ export function afterBundleDelete(queryClient: QueryClient, id: string) {
 export const warehouseKeys = {
   all: ["warehouse"] as const,
   list: (params: object) => ["warehouse", "list", params] as const,
+  detail: (id: string) => ["warehouse", "detail", id] as const,
   locations: ["warehouse", "location"] as const,
   locationList: (params: object) => ["warehouse", "location", params] as const,
 };
 
-/** 창고 추가·수정·삭제: 창고 목록과 위치 목록(창고 이름이 보인다). 고르기용 창고 목록도 함께. */
+/** 창고 추가·수정·삭제: 창고 목록·상세와 위치 목록(창고 이름이 보인다). 고르기용 창고 목록도 함께. */
 export function afterWarehouseChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: warehouseKeys.all });
 }

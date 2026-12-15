@@ -84,6 +84,9 @@ const server = setupServer(
     locationUrls.push(new URL(request.url));
     return page([SHELF, REPAIR]);
   }),
+  http.get("*/api/v1/warehouse/:id", ({ params }) =>
+    ok([MAIN, OLD].find((w) => w.id === params.id)),
+  ),
   http.get("*/api/v1/partner", () =>
     page([{ id: P1, partnerName: "한빛전자", isActive: true, version: 0 }]),
   ),
@@ -138,6 +141,9 @@ describe("S-25 창고 탭", () => {
 
     expect(await screen.findByRole("table", { name: "위치 목록" })).toBeInTheDocument();
     expect(router.state.location.search).toBe(`?tab=location&warehouseId=${W1}`);
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "창고" })).toHaveValue("W-MAIN 본사 창고"),
+    );
     await waitFor(() =>
       expect(locationUrls[locationUrls.length - 1]?.searchParams.get("warehouseId")).toBe(W1),
     );

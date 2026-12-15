@@ -77,18 +77,41 @@ export function useWarehouseList(query: WarehouseListQuery) {
   });
 }
 
-/**
- * 고르기용 창고 목록(코드 순, 한 번에 200개). 창고는 몇 개뿐인 기준 정보라 화면을 옮겨도 다시
- * 부르지 않는다 (컨벤션 1절). isActive가 없으면 사용 중지된 창고도.
- */
-export function useWarehouseOptions(isActive?: boolean) {
-  const query: WarehouseListQuery = { isActive, size: 200 };
+/** 창고는 드물게 바뀌는 기준 정보라 고르기용 조회는 5분 동안 다시 부르지 않는다 (컨벤션 1절). */
+const STALE_MS = 5 * 60_000;
+const MAX_OPTIONS = 20;
+
+/** 고르기용 창고 목록(코드 순 20개). 나머지는 검색어로 찾는다. isActive가 없으면 사용 중지된 창고도. */
+export function useWarehouseOptions(
+  { keyword, isActive }: Pick<WarehouseListQuery, "keyword" | "isActive">,
+  enabled = true,
+) {
+  const query: WarehouseListQuery = { keyword, isActive, size: MAX_OPTIONS };
   return useQuery({
     queryKey: warehouseKeys.list(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/warehouse", { params: { query } })),
-    select: (page) => page.items ?? [],
-    staleTime: 5 * 60_000,
+    staleTime: STALE_MS,
+    placeholderData: keepPreviousData,
+    enabled,
   });
+}
+
+/** 창고 한 건. 주소에 든 창고 id를 이름으로 보일 때 쓴다(고르기 목록 20개에 없을 수 있다). */
+export function useWarehouse(id: string | undefined) {
+  return useQuery({
+    queryKey: warehouseKeys.detail(id ?? ""),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/warehouse/{id}", { params: { path: { id: id! } } })),
+    staleTime: STALE_MS,
+    enabled: !!id,
+  });
+}
+
+/** "W-MAIN 본사 창고"처럼 코드와 이름. 사용 중지된 창고는 표시한다. */
+export function warehouseLabel(warehouse: Warehouse | null): string {
+  if (!warehouse) return "";
+  const name = [warehouse.warehouseCode, warehouse.warehouseName].filter(Boolean).join(" ");
+  return warehouse.isActive === false ? `${name} (사용 중지)` : name;
 }
 
 export function useLocationList(query: LocationListQuery) {

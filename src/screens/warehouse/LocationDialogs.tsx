@@ -20,13 +20,9 @@ import { afterLocationChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { PartnerPicker } from "../partner/PartnerPicker";
 import type { ConfirmAction } from "./WarehouseDialogs";
+import { WarehousePicker } from "./WarehousePicker";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import {
-  LOCATION_TYPES,
-  useWarehouseOptions,
-  type Location,
-  type LocationType,
-} from "./warehouses";
+import { LOCATION_TYPES, type Location, type LocationType } from "./warehouses";
 import { dialogClose } from "../common/dialog";
 
 const slot = z.string().trim().max(30, "30자까지 넣을 수 있습니다");
@@ -117,7 +113,6 @@ export function LocationFormDialog({
   const queryClient = useQueryClient();
   const original = toForm(location);
   const form = useForm<LocationForm>({ resolver: zodResolver(schema), values: original });
-  const warehouses = useWarehouseOptions(true);
   const save = useMutation({
     mutationFn: async (values: LocationForm) =>
       unwrap(
@@ -147,13 +142,6 @@ export function LocationFormDialog({
   const type = useWatch({ control: form.control, name: "locationType" });
   const locked = !!location?.hasHistory;
   const title = location ? `${location.locationCode} 고치기` : "위치 추가";
-
-  // 사용 중지된 창고는 고를 수 없지만, 지금 가리키는 창고는 보여 준다.
-  const warehouseOptions = [...(warehouses.data ?? [])];
-  const current = location?.warehouse;
-  if (current?.id && !warehouseOptions.some((w) => w.id === current.id)) {
-    warehouseOptions.unshift(current);
-  }
 
   function close() {
     form.reset(original);
@@ -221,20 +209,14 @@ export function LocationFormDialog({
               control={form.control}
               name="warehouseId"
               render={({ field }) => (
-                <TextField
-                  select
-                  label="창고"
-                  {...field}
+                <WarehousePicker
+                  value={field.value || undefined}
+                  onChange={(id) => field.onChange(id ?? "")}
+                  activeOnly
                   disabled={locked}
                   error={!!errors.warehouseId}
                   helperText={errors.warehouseId?.message ?? "사용 중인 창고만 고를 수 있습니다"}
-                >
-                  {warehouseOptions.map((w) => (
-                    <MenuItem key={w.id} value={w.id}>
-                      {`${w.warehouseCode} ${w.warehouseName}`}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               )}
             />
           ) : (

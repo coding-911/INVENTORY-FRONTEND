@@ -12,7 +12,7 @@
 - 화면 하나 = 사용자가 한 가지 일을 하는 단위. ID는 `S-번호`이고 앞자리가 영역이다(0 공통, 1 홈, 2 기준 정보, 3 프로젝트·거래 문서, 4 입고·재고, 5 배정, 6 출고·납품·문제 처리, 7 차입·대여, 8 정기 업무·처음 시작·금액, 9 관리·운영).
 - **들어가는 권한**: 이 화면을 메뉴에 보여 줄 조건. 표기는 권한 매트릭스 1.8절과 같다(모두 = 로그인한 사람 누구나 / 권한 코드 = 그 권한이 있는 사람 / A 그리고 B). 조회가 되는 화면은 모두, 쓰기만 하는 화면은 그 쓰기 권한이다.
 - **쓰는 API**: 화면이 부르는 API와 그 API의 권한 조건. 들어가는 권한보다 좁은 API는 해당 버튼·영역을 그 권한이 있는 사람에게만 보여 준다.
-- 여러 화면에서 고르기용으로 쓰는 조회 API(제품·품목군·창고·위치·거래처·프로젝트·통화 목록)는 그 API가 주인공인 화면에만 적었다. 다른 입력 화면에서도 선택 목록으로 부른다.
+- 여러 화면에서 고르기용으로 쓰는 조회 API(제품·품목군·창고·위치·거래처·프로젝트·통화 목록, 고른 창고 이름을 읽는 창고 상세)는 그 API가 주인공인 화면에만 적었다. 다른 입력 화면에서도 선택 목록으로 부른다.
 - 근거 칸의 A1·B2 같은 코드는 노션 기능별 가이드, UI-xx는 요구사항이다.
 
 ## 2. 모든 화면 공통 규칙
@@ -84,7 +84,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 | S-22 | **제품 상세** | 제품 정보를 보고 고치거나 지우고, 사용 중지·다시 사용, 변경 이력을 본다 | 모두 | [제품 상세](https://app.notion.com/p/421b82ca31e58117ac44fab5619de40e) `GET` · 모두<br>[제품 수정](https://app.notion.com/p/421b82ca31e581539055ff7c030b7cd4) `PATCH` · `PRODUCT_MANAGE`<br>[제품 삭제](https://app.notion.com/p/421b82ca31e5819ca427df70027d6b01) `DELETE` · `PRODUCT_MANAGE`<br>[제품 사용 중지](https://app.notion.com/p/421b82ca31e5811298b9cae9e543895b) `POST` · `MASTER_MANAGE`<br>[제품 다시 사용](https://app.notion.com/p/421b82ca31e58175aa28c80640d9f1a7) `POST` · `MASTER_MANAGE`<br>[제품 변경 이력](https://app.notion.com/p/421b82ca31e581a083e1f7da9d5c95b2) `GET` · `AUDIT_VIEW` | A1, A2, A3, O4 | 이력 있는 제품의 Item Code 변경은 `PRODUCT_MANAGE` 그리고 `RECORD_CORRECT`, 사유 필수(INV-72). 이력 있는 제품은 삭제 대신 사용 중지. 이력 있는 제품은 시리얼 관리 여부를 바꿀 수 없다. 잘못 정했으면 새 제품으로 등록한다(A3) |
 | S-23 | **구성 묶음 목록** | 구성 묶음(세트)을 묶음 코드·이름·들어간 제품·상태로 찾는다 | 모두 | [구성 묶음 목록](https://app.notion.com/p/421b82ca31e581be97a4c5748ef5c78e) `GET` · 모두 | A4 | 기준 정보의 "구성 묶음" 탭. 구성품을 "UPS ×1 · 배터리 ×4"처럼 펼쳐 보인다. 만들기(`/bundles/new`)는 `MASTER_MANAGE` |
 | S-24 | **구성 묶음 상세** | 묶음을 만들고 구성품·세트당 수량을 고치거나 지운다 | 모두 | [구성 묶음 상세](https://app.notion.com/p/421b82ca31e581b2a5b1df475f37c51c) `GET` · 모두<br>[구성 묶음 만들기](https://app.notion.com/p/421b82ca31e581c388d7d72dddc01e19) `POST` · `MASTER_MANAGE`<br>[구성 묶음 수정](https://app.notion.com/p/421b82ca31e5819a8bdae1e5d6d34ad1) `PATCH` · `MASTER_MANAGE`<br>[구성 묶음 삭제](https://app.notion.com/p/421b82ca31e58140ab5bf6e4fed084bf) `DELETE` · `MASTER_MANAGE` | A4 | 묶음 자체에는 재고가 없다. 구성품은 비워 둘 수 있고(구성비 확정 전) 같은 제품은 한 줄만. 구성품 고르기는 사용 중인 제품만(이미 든 사용 중지 제품은 둘 수 있다). 사용 중지·다시 사용은 수정 API의 `isActive`. 납품에 쓴 묶음(`hasHistory`)은 삭제 버튼이 없고 사용 중지한다. 구성을 바꿔도 지난 납품은 그대로다 |
-| S-25 | **창고·위치 관리** | 창고와 보관 위치, 외부 위치(수리처·대여처·고객사 현장)를 등록·수정·삭제한다 | 모두 | [창고 목록](https://app.notion.com/p/421b82ca31e581a8bbfbc7e2d036084d) `GET` · 모두<br>[창고 등록](https://app.notion.com/p/421b82ca31e5819185c8f27f835b468c) `POST` · `MASTER_MANAGE`<br>[창고 수정](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) `PATCH` · `MASTER_MANAGE`<br>[창고 삭제](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) `DELETE` · `MASTER_MANAGE`<br>[위치 목록](https://app.notion.com/p/421b82ca31e5815391f9e090560c08c7) `GET` · 모두<br>[위치 등록](https://app.notion.com/p/421b82ca31e5813d8937fc4d149a2c4e) `POST` · `MASTER_MANAGE`<br>[위치 수정](https://app.notion.com/p/421b82ca31e581feba10c61fda87f526) `PATCH` · `MASTER_MANAGE`<br>[위치 삭제](https://app.notion.com/p/421b82ca31e581749572c392075524d7) `DELETE` · `MASTER_MANAGE` | A5 | 조회는 모두, 등록·수정·삭제는 `MASTER_MANAGE` |
+| S-25 | **창고·위치 관리** | 창고와 보관 위치, 외부 위치(수리처·대여처·고객사 현장)를 등록·수정·삭제한다 | 모두 | [창고 목록](https://app.notion.com/p/421b82ca31e581a8bbfbc7e2d036084d) `GET` · 모두<br>[창고 상세](https://app.notion.com/p/421b82ca31e5818b8b34ead618857a12) `GET` · 모두<br>[창고 등록](https://app.notion.com/p/421b82ca31e5819185c8f27f835b468c) `POST` · `MASTER_MANAGE`<br>[창고 수정](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) `PATCH` · `MASTER_MANAGE`<br>[창고 삭제](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) `DELETE` · `MASTER_MANAGE`<br>[위치 목록](https://app.notion.com/p/421b82ca31e5815391f9e090560c08c7) `GET` · 모두<br>[위치 등록](https://app.notion.com/p/421b82ca31e5813d8937fc4d149a2c4e) `POST` · `MASTER_MANAGE`<br>[위치 수정](https://app.notion.com/p/421b82ca31e581feba10c61fda87f526) `PATCH` · `MASTER_MANAGE`<br>[위치 삭제](https://app.notion.com/p/421b82ca31e581749572c392075524d7) `DELETE` · `MASTER_MANAGE` | A5 | 조회는 모두, 등록·수정·삭제는 `MASTER_MANAGE` |
 | S-26 | **거래처 목록** | 거래처를 찾는다 | 모두 | [거래처 목록](https://app.notion.com/p/421b82ca31e581d0b0cfed044585962f) `GET` · 모두 | A6, B7 |  |
 | S-27 | **거래처 등록·상세** | 거래처를 구분·담당자와 함께 등록하고, 수정·삭제하고 담당자를 관리한다. 연결된 프로젝트를 본다 | 모두 | [거래처 등록 (구분·담당자 함께)](https://app.notion.com/p/421b82ca31e58116be08e12aea345309) `POST` · `PARTNER_MANAGE`<br>[거래처 상세 (담당자 포함)](https://app.notion.com/p/421b82ca31e58197abe2dea4b504587d) `GET` · 모두<br>[거래처 수정 (구분 포함)](https://app.notion.com/p/421b82ca31e5811c98c8cd5c79a489f0) `PATCH` · `PARTNER_MANAGE`<br>[거래처 삭제](https://app.notion.com/p/421b82ca31e5818aa05aeef51dcbb480) `DELETE` · `PARTNER_MANAGE`<br>[담당자 추가](https://app.notion.com/p/421b82ca31e58172a4fcfed371073aef) `POST` · `PARTNER_MANAGE`<br>[담당자 수정](https://app.notion.com/p/421b82ca31e581e0806ee08cc34e90de) `PATCH` · `PARTNER_MANAGE`<br>[담당자 삭제](https://app.notion.com/p/421b82ca31e581dea469f667a470429d) `DELETE` · `PARTNER_MANAGE`<br>[프로젝트 목록](https://app.notion.com/p/421b82ca31e58173b92dec331201910a) `GET` · 모두<br>[거래 문서 목록](https://app.notion.com/p/421b82ca31e5813c92fcfe3d74a402eb) `GET` · 모두 | A6, B7 | 지운 거래처는 되살리지 않는다. 다시 쓸 수 있어야 하면 사용 중지한다. 연결된 프로젝트(B7)는 프로젝트 목록 `partnerId`(고객사이거나 거래 문서의 거래처인 프로젝트)와 거래 문서 목록 `partnerId`로 보여 준다 |
 
@@ -193,7 +193,7 @@ UI-06에 따라 제품 선정·경쟁사 비교·추천 메뉴는 만들지 않�
 
 ## 17. API별로 쓰는 화면
 
-API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는다. "없음"은 화면이 목록 응답으로 충분해 부르지 않는 API다(창고·위치·역할 상세). 다른 시스템 연동·한 건 다시 읽기용으로 남긴다.
+API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는다. "없음"은 화면이 목록 응답으로 충분해 부르지 않는 API다(위치·역할 상세). 다른 시스템 연동·한 건 다시 읽기용으로 남긴다.
 
 | 모듈 | API | 메서드·경로 | 권한 | 쓰는 화면 |
 |---|---|---|---|---|
@@ -244,7 +244,7 @@ API 목록 순서다. API를 바꾸면 여기서 영향받는 화면을 찾는�
 | warehouse | [위치 상세](https://app.notion.com/p/421b82ca31e581118220e918d73f0271) | `GET` `/api/v1/warehouse/location/{id}` | 모두 | 없음 |
 | warehouse | [위치 수정](https://app.notion.com/p/421b82ca31e581feba10c61fda87f526) | `PATCH` `/api/v1/warehouse/location/{id}` | `MASTER_MANAGE` | S-25 |
 | warehouse | [위치 삭제](https://app.notion.com/p/421b82ca31e581749572c392075524d7) | `DELETE` `/api/v1/warehouse/location/{id}` | `MASTER_MANAGE` | S-25 |
-| warehouse | [창고 상세](https://app.notion.com/p/421b82ca31e5818b8b34ead618857a12) | `GET` `/api/v1/warehouse/{id}` | 모두 | 없음 |
+| warehouse | [창고 상세](https://app.notion.com/p/421b82ca31e5818b8b34ead618857a12) | `GET` `/api/v1/warehouse/{id}` | 모두 | S-25 |
 | warehouse | [창고 수정](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) | `PATCH` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
 | warehouse | [창고 삭제](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) | `DELETE` `/api/v1/warehouse/{id}` | `MASTER_MANAGE` | S-25 |
 | admin | [정합성 점검 결과 목록](https://app.notion.com/p/421b82ca31e58192ad6edb7066e78e0f) | `GET` `/api/v1/admin/integrity-check` | `AUDIT_VIEW` | S-10, S-95 |

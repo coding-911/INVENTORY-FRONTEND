@@ -30,7 +30,7 @@ test("S-25 창고·위치 추가부터 삭제까지", async ({ page }) => {
   form = page.getByRole("form", { name: "위치 추가" });
   await form.getByLabel("위치 코드").fill(locationCode);
   await form.getByLabel("위치 이름").fill("E2E 선반");
-  await form.getByRole("combobox", { name: "창고" }).click();
+  await form.getByRole("combobox", { name: "창고" }).fill(warehouseCode);
   await page.getByRole("option", { name: new RegExp(warehouseCode) }).click();
   await form.getByLabel("구역").fill("A");
   await form.getByLabel("랙").fill("01");
