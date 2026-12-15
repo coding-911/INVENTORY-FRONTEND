@@ -48,7 +48,7 @@ import {
 export function EquipmentDetailScreen() {
   const { id = "" } = useParams();
   const equipment = useEquipment(id);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState({ open: false, key: 0 });
   const [fieldRepair, setFieldRepair] = useState({ open: false, key: 0 });
   const allocations = useAllocationList({ equipmentId: id, status: ["ACTIVE"], page: 1, size: 1 });
   const allocation = allocations.data?.items?.[0];
@@ -131,7 +131,10 @@ export function EquipmentDetailScreen() {
                       현장 수리 기록
                     </Button>
                   )}
-                  <Button variant="outlined" onClick={() => setEditing(true)}>
+                  <Button
+                    variant="outlined"
+                    onClick={() => setEditing((f) => ({ open: true, key: f.key + 1 }))}
+                  >
                     시리얼·메모 수정
                   </Button>
                 </Can>
@@ -182,13 +185,17 @@ export function EquipmentDetailScreen() {
               onClose={() => setFieldRepair((f) => ({ ...f, open: false }))}
             />
           )}
-          <EquipmentEditDialog
-            key={`edit-${e.version}`}
-            open={editing}
-            equipment={e}
-            onClose={() => setEditing(false)}
-          />
-          {e.status !== "RECEIPT_CANCELLED" && <WarrantySection equipmentId={e.id!} />}
+          {editing.key > 0 && (
+            <EquipmentEditDialog
+              // 열 때마다 저장된 값으로 새로 만든다. 열어 둔 사이 장비를 다시 읽어 와도 넣던 값은 그대로 두고, 대화상자가
+              // 연 때의 version을 보내 다른 사람의 변경을 덮지 않게 한다.
+              key={`edit-${editing.key}-${e.id}`}
+              open={editing.open}
+              equipment={e}
+              onClose={() => setEditing((f) => ({ ...f, open: false }))}
+            />
+          )}
+          {e.status !== "RECEIPT_CANCELLED" && <WarrantySection key={e.id} equipmentId={e.id!} />}
 
           <Typography variant="h6" component="h2" gutterBottom>
             이력

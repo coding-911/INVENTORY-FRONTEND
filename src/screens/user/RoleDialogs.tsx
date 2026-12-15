@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Checkbox,
   Dialog,
@@ -20,11 +19,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterRoleChange } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useMe } from "../../auth/me";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { usePermissions } from "./roles";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Role } from "./users";
@@ -81,6 +81,7 @@ export function RoleFormDialog({
   const permissions = usePermissions();
   const original = toForm(role);
   const form = useForm<RoleForm>({ resolver: zodResolver(schema), values: original });
+  const refresh = () => afterRoleChange(queryClient, !!role && me.data?.role?.id === role.id);
   const save = useMutation({
     mutationFn: async (values: RoleForm) => {
       const chosen = values.permissions as PermissionCode[];
@@ -98,15 +99,18 @@ export function RoleFormDialog({
       );
     },
     onSuccess: async () => {
-      await afterRoleChange(queryClient, !!role && me.data?.role?.id === role.id);
+      await refresh();
       close();
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const title = role ? `${role.name} 고치기` : "역할 만들기";
 
   function close() {
+    // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (save.isError) void refresh();
     form.reset(original);
     save.reset();
     onClose();
@@ -130,7 +134,7 @@ export function RoleFormDialog({
           aria-label={title}
           onSubmit={form.handleSubmit((values) => save.mutate(values))}
         >
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} listFields={false} />}
           <TextField
             label="역할 코드"
             autoComplete="off"
@@ -187,10 +191,18 @@ export function RoleFormDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button type="submit" form="role-form" variant="contained" disabled={save.isPending}>
-          {role ? "저장" : "만들기"}
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button type="submit" form="role-form" variant="contained" disabled={save.isPending}>
+            {role ? "저장" : "만들기"}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -222,6 +234,7 @@ export function RoleDeleteDialog({
   });
 
   function close() {
+    if (run.isError) void afterRoleChange(queryClient, false);
     run.reset();
     onClose();
   }

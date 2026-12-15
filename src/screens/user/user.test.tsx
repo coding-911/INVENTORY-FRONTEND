@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -43,6 +43,8 @@ function user(id: string, loginId: string, name: string, role = OPERATOR_ROLE) {
   };
 }
 
+const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";
+
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, errors?: unknown[]) =>
@@ -72,6 +74,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ADMIN_ME;
   users = [user(ME_ID, "admin", "관리자", ADMIN_ROLE), user(LEE_ID, "lee", "이입력")];
@@ -212,6 +215,21 @@ describe("S-91 계정 만들기", () => {
     const dialog = await fillCreate();
     expect(await within(dialog).findByText("이미 있는 로그인 ID입니다")).toBeInTheDocument();
   });
+
+  it("응답을 못 받으면 먼저 확인하게 하고, 닫으면 만들어진 계정이 목록에 보인다", async () => {
+    server.use(
+      http.post("*/api/v1/user", () => {
+        users = [...users, user("0195f0b2-0000-7000-8000-000000000003", "park", "박신규")];
+        return HttpResponse.error();
+      }),
+    );
+    open("/admin/users");
+    const dialog = await fillCreate();
+    expect(await within(dialog).findByText(LOST)).toBeInTheDocument();
+    expect(screen.queryByText("park")).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(await screen.findByText("park")).toBeInTheDocument();
+  });
 });
 
 describe("S-91 계정 상세", () => {
@@ -266,6 +284,86 @@ describe("S-91 계정 상세", () => {
     users = [users[0]!, { ...users[1]!, name: "이최신", version: 5 }];
     await ui.click(screen.getByRole("button", { name: "최신 내용 다시 보기" }));
     await waitFor(() => expect(within(form).getByLabelText("이름")).toHaveValue("이최신"));
+  });
+
+  it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
+    server.use(
+      http.patch("*/api/v1/user/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return fail(409, "VERSION_CONFLICT");
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("이름"), "2");
+
+    // 다른 사람이 사용을 끄고 역할을 바꿨다.
+    users = [users[0]!, { ...users[1]!, role: ADMIN_ROLE, isActive: false, version: 4 }];
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await screen.findByText("사용 안 함")).toBeInTheDocument();
+    expect(within(form).getByLabelText("이름")).toHaveValue("이입력2");
+
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(lastBody).toMatchObject({ name: "이입력2", isActive: true, version: 3 });
+    await waitFor(() => expect(within(form).getByLabelText("이름")).toHaveValue("이입력"));
+    expect(within(form).getByRole("switch", { name: "사용" })).not.toBeChecked();
+  });
+
+  it("넣던 이름이 있는 채 비밀번호를 초기화해도 이름을 새 version으로 저장한다", async () => {
+    server.use(
+      http.post("*/api/v1/user/:id/password-reset", () => {
+        users = [users[0]!, { ...users[1]!, mustChangePassword: true, version: 4 }];
+        return ok(null);
+      }),
+      http.patch("*/api/v1/user/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return ok({ ...users[1], name: "이입력2", version: 5 });
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    const reset = screen.getByRole("form", { name: "비밀번호 초기화" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("이름"), "2");
+    await ui.type(within(reset).getByLabelText("새 비밀번호"), "reset-pw");
+    await ui.type(within(reset).getByLabelText("새 비밀번호 확인"), "reset-pw");
+    await ui.click(within(reset).getByRole("button", { name: "비밀번호 초기화" }));
+    await screen.findByText("비밀번호 변경 필요");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(lastBody).toMatchObject({ name: "이입력2", version: 4 }));
+  });
+
+  it("수정·비밀번호 초기화·삭제의 응답을 못 받으면 먼저 확인하게 한다", async () => {
+    server.use(
+      http.patch("*/api/v1/user/:id", () => HttpResponse.error()),
+      http.post("*/api/v1/user/:id/password-reset", () => HttpResponse.error()),
+      http.delete("*/api/v1/user/:id", () => {
+        users = [users[0]!];
+        return HttpResponse.error();
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    const reset = screen.getByRole("form", { name: "비밀번호 초기화" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("이름"), "2");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText(LOST)).toBeInTheDocument();
+
+    await ui.type(within(reset).getByLabelText("새 비밀번호"), "reset-pw");
+    await ui.type(within(reset).getByLabelText("새 비밀번호 확인"), "reset-pw");
+    await ui.click(within(reset).getByRole("button", { name: "비밀번호 초기화" }));
+    expect(await within(reset).findByText(LOST)).toBeInTheDocument();
+
+    await ui.click(screen.getByRole("button", { name: "계정 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "계정 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(await within(dialog).findByText(LOST)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("없거나 삭제된 계정입니다.")).toBeInTheDocument();
   });
 
   it("비밀번호를 초기화한다", async () => {

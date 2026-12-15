@@ -1,5 +1,5 @@
-import { Alert, Button, TextField } from "@mui/material";
-import { useState, type KeyboardEvent } from "react";
+import { Alert, Button, TextField, type ButtonProps } from "@mui/material";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
 
@@ -21,19 +21,38 @@ function isLost(error: unknown): boolean {
 const renewAfterCheck = new WeakMap<object, () => void>();
 
 /**
+ * 서버가 키를 보기 전에 낼 수 있는 오류(로그인·권한·본문 형식). 같은 키로 앞서 보낸 요청의 결과를 알려 주지
+ * 않는다. 코드 없는 4xx(서버 앞단)도 같다.
+ */
+const BEFORE_KEY = new Set([
+  "VALIDATION_FAILED",
+  "UNAUTHENTICATED",
+  "PASSWORD_CHANGE_REQUIRED",
+  "FORBIDDEN",
+]);
+
+/**
  * 중복 요청 키. 폼을 열 때 하나 만들고 성공하면 바꾼다. 업무 오류(4xx)도 서버가 그 응답을 키에 저장하므로
  * 바꾼다. 그래야 고친 내용을 보낼 때 REQUEST_KEY_REUSED가 나지 않는다 (API 명세서 1.5). 키를 그대로 두는
- * 경우: 처리됐는지 알 수 없음(isLost, 같은 내용으로 다시 보내면 서버가 처음 응답을 돌려줌), 처리 중(409),
- * REQUEST_KEY_REUSED(앞서 보낸 처리가 반영됐을 수 있어 사용자가 확인하고 WorkError의 버튼으로 바꿈).
+ * 경우: 처리됐는지 알 수 없음(isLost, 같은 내용으로 다시 보내면 서버가 처음 응답을 돌려줌), 서버 오류(5xx,
+ * 서버가 키를 지워 같은 키로 다시 보낼 수 있음), 처리 중(409), REQUEST_KEY_REUSED(앞서 보낸 처리가 반영됐을 수
+ * 있어 사용자가 확인하고 WorkError의 버튼으로 바꿈). 앞 요청의 결과를 모르는 동안은 서버가 키를 보기 전에 낸
+ * 오류(BEFORE_KEY)에도 그대로 둔다. 바꾸면 처음 내용으로 되돌려 보낸 것이 두 번째 처리가 된다.
  */
 export function useIdempotencyKey() {
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const renew = () => setKey(crypto.randomUUID());
+  /** 지금 키로 보낸 요청 중 결과를 모르는 것이 있다. */
+  const unsure = useRef(false);
+  const renew = () => {
+    unsure.current = false;
+    setKey(crypto.randomUUID());
+  };
   return {
     key,
     renew,
     afterError: (error: unknown) => {
       if (!(error instanceof ApiError) || isLost(error)) {
+        unsure.current = true;
         if (typeof error === "object" && error !== null) lostWithKey.add(error);
         return;
       }
@@ -41,7 +60,12 @@ export function useIdempotencyKey() {
         renewAfterCheck.set(error, renew);
         return;
       }
-      if (error.code !== "REQUEST_IN_PROGRESS") renew();
+      if (error.status >= 500 || error.code === "REQUEST_IN_PROGRESS") {
+        unsure.current = true;
+        return;
+      }
+      if (unsure.current && (!error.code || BEFORE_KEY.has(error.code))) return;
+      renew();
     },
   };
 }
@@ -119,18 +143,38 @@ function lineLabel(field: string): string {
 }
 
 /**
+ * 처리 폼의 보내기 버튼. busy(보내는 중, 시리얼을 찾는 중)이면 눌러도 보내지 않지만 포커스는 남는다. disabled로 막으면 Tab이
+ * 건너뛰어 옆의 취소로 가고, 누른 뒤에는 포커스가 버튼을 떠나 같은 버튼을 다시 누를 수 없다.
+ */
+export function SubmitButton({ busy, onClick, ...props }: ButtonProps & { busy: boolean }) {
+  return (
+    <Button
+      type="submit"
+      variant="contained"
+      {...props}
+      aria-disabled={busy || undefined}
+      className={busy ? "Mui-disabled" : undefined}
+      onClick={busy ? (e) => e.preventDefault() : onClick}
+    />
+  );
+}
+
+/**
  * 업무 동작이 실패했을 때의 안내. 서버가 칸별 오류를 주면 줄 번호와 함께 나열한다. 보낸 줄이 화면의 줄과
- * 다르거나(실사처럼 고친 줄만 보냄) 줄이 아닌 칸이 있으면 fieldLabel로 칸 이름을 준다.
+ * 다르거나(실사처럼 고친 줄만 보냄) 줄이 아닌 칸이 있으면 fieldLabel로 칸 이름을 준다. 폼이 칸별 오류를 칸
+ * 옆에 보이면(setFieldErrors) listFields를 꺼 두 번 보이지 않게 한다.
  */
 export function WorkError({
   error,
   fieldLabel = lineLabel,
+  listFields = true,
 }: {
   error: unknown;
   fieldLabel?: (field: string) => string;
+  listFields?: boolean;
 }) {
   const [renewedFor, setRenewedFor] = useState<unknown>(null);
-  const fields = error instanceof ApiError ? error.fieldErrors : [];
+  const fields = listFields && error instanceof ApiError ? error.fieldErrors : [];
   const lost = isLost(error);
   const renew =
     typeof error === "object" && error !== null ? renewAfterCheck.get(error) : undefined;

@@ -240,6 +240,31 @@ describe("S-02 비밀번호 변경", () => {
     expect(lastBody).toEqual({ password: "1234" });
   });
 
+  it("탈퇴를 보내는 동안에는 확인 대화상자를 닫을 수 없다", async () => {
+    session = ME;
+    let answer = () => {};
+    server.use(
+      http.delete("*/api/v1/user/me", async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return fail(400, "PASSWORD_MISMATCH");
+      }),
+    );
+    const user = userEvent.setup();
+    open("/me/password");
+    const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
+    await user.type(within(withdraw).getByLabelText("비밀번호"), "x");
+    await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
+    const dialog = await screen.findByRole("dialog", { name: "회원 탈퇴" });
+    await user.click(within(dialog).getByRole("button", { name: "탈퇴" }));
+
+    expect(within(dialog).getByRole("button", { name: "닫기" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(screen.getByRole("dialog", { name: "회원 탈퇴" })).toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
   it("탈퇴 비밀번호가 틀리면 오류 문구를 보여 준다", async () => {
     session = ME;
     server.use(http.delete("*/api/v1/user/me", () => fail(400, "PASSWORD_MISMATCH")));

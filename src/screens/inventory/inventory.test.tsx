@@ -569,7 +569,7 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
     const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
     expect(
-      within(confirm).getByText("1줄은 이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다."),
+      await within(confirm).findByText("1줄은 이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다."),
     ).toBeInTheDocument();
     // 서버는 막지 않으니 넣기는 막지 않는다.
     expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled();
@@ -745,6 +745,9 @@ describe("S-84 초기 재고 넣기", () => {
       within(confirm).getByText("시리얼을 넣지 않은 장비 1대는 미확인 장비로 들어갑니다."),
     ).toBeInTheDocument();
     expect(posts).toHaveLength(0);
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled(),
+    );
     await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
 
     // 이어서 넣을 수 있게 화면에 남고, 넣은 처리로 가는 길을 보인다.
@@ -815,6 +818,9 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.type(quantity, "2");
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
     const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled(),
+    );
     await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
 
     expect(await screen.findByText(/초기 재고를 넣었습니다/)).toBeInTheDocument();
@@ -856,6 +862,9 @@ describe("S-84 초기 재고 넣기", () => {
     await pick(ui, line, "위치", /^A-01/);
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
     const confirm = await screen.findByRole("dialog", { name: "초기 재고 넣기" });
+    await waitFor(() =>
+      expect(within(confirm).getByRole("button", { name: "넣기" })).toBeEnabled(),
+    );
     await ui.click(within(confirm).getByRole("button", { name: "넣기" }));
     expect(
       await screen.findByText("첫 월 마감 뒤에는 초기 재고를 넣을 수 없습니다"),

@@ -370,10 +370,48 @@ describe("S-60 창고 출고", () => {
     ).toBeInTheDocument();
     await ui.clear(box);
     await ui.type(box, "SN-999{Enter}");
-    expect(within(ups).getByText("SN-999은(는) 이 위치·상태에 없습니다")).toBeInTheDocument();
+    expect(
+      await within(ups).findByText("SN-999은(는) 이 위치·상태에 없습니다"),
+    ).toBeInTheDocument();
     expect(within(ups).getByText("1대")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
   });
+
+  it.each([
+    { serial: "sn-001", reason: null },
+    { serial: "SN-999", reason: "SN-999은(는) 이 위치·상태에 없습니다" },
+    { serial: "SN-000", reason: "SN-000은(는) P-2 부산에 배정돼 있어 고를 수 없습니다" },
+  ])(
+    "$serial을 치고 Enter 없이 출고를 눌러도 그 장비가 빠진 채 나가지 않는다",
+    async ({ serial, reason }) => {
+      me = withPermissions("STOCK_OPERATE");
+      capture();
+      open(`/stock/issue?documentId=${DOC_ID}`);
+      const ui = userEvent.setup();
+      const cable = await screen.findByRole("group", { name: "1번 품목" });
+      const ups = screen.getByRole("group", { name: "2번 품목" });
+      await pick(ui, document.body, "모든 품목 위치", /^A-01/);
+      await ui.type(within(cable).getByLabelText("내보낼 수량"), "4");
+      const box = within(ups).getByRole("combobox", { name: "내보낼 장비" });
+      await ui.click(box);
+      await screen.findByRole("option", { name: /^SN-000.*배정$/ });
+      await ui.keyboard(serial);
+      await ui.click(screen.getByRole("button", { name: "출고" }));
+      if (reason) {
+        expect(await within(ups).findByText(reason)).toBeInTheDocument();
+        await new Promise((r) => setTimeout(r, 50));
+        expect(posts).toHaveLength(0);
+        return;
+      }
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0]!.body).toMatchObject({
+        lines: [
+          { tradeLineId: LINE_CABLE, quantity: 4 },
+          { tradeLineId: LINE_UPS, quantity: 1, equipmentIds: [E1.id] },
+        ],
+      });
+    },
+  );
 
   it("FM9 모든 품목 위치를 바꿀 때 비울 장비가 있으면 먼저 묻는다", async () => {
     server.use(http.get("*/api/v1/warehouse/location", () => page([A01, A02])));
@@ -402,6 +440,85 @@ describe("S-60 창고 출고", () => {
     expect(within(ups).getByRole("combobox", { name: "위치" })).toHaveValue(
       "A-02 1층 선반 (본사 창고)",
     );
+  });
+
+  it("위치를 바꿔 장비를 비우거나 위치를 채우면 앞서 보내려다 난 오류가 풀린다", async () => {
+    const more = ["SN-003", "SN-004"].map((serialNo) => ({ id: serialNo, serialNo }));
+    server.use(
+      http.get("*/api/v1/warehouse/location", () => page([A01, A02])),
+      http.get("*/api/v1/equipment", () => page([E1, ...more])),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    capture();
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const ups = screen.getByRole("group", { name: "2번 품목" });
+    const issueButton = screen.getByRole("button", { name: "출고" });
+    const scanThree = async () => {
+      const box = within(ups).getByRole("combobox", { name: "내보낼 장비" });
+      await ui.type(box, "SN-001{Enter}SN-003{Enter}SN-004{Enter}");
+      expect(await within(ups).findByText("3대")).toBeInTheDocument();
+    };
+    await pick(ui, ups, "위치", /^A-01/);
+    await scanThree();
+    await ui.type(within(cable).getByLabelText("내보낼 수량"), "4");
+    await ui.click(issueButton);
+    expect(await within(ups).findByText("잔량(2)보다 많습니다")).toBeInTheDocument();
+    expect(within(cable).getByText("위치를 골라 주세요")).toBeInTheDocument();
+
+    await pick(ui, document.body, "모든 품목 위치", /^A-02/);
+    await ui.click(await screen.findByRole("button", { name: "위치 바꾸기" }));
+    expect(await within(ups).findByText("0대")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(ups).queryByText("잔량(2)보다 많습니다")).not.toBeInTheDocument(),
+    );
+    expect(within(cable).queryByText("위치를 골라 주세요")).not.toBeInTheDocument();
+
+    // 품목 하나의 위치를 바꿔도 같다.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await scanThree();
+    expect(await within(ups).findByText("잔량(2)보다 많습니다")).toBeInTheDocument();
+    await pick(ui, ups, "위치", /^A-01/);
+    expect(await within(ups).findByText("0대")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(ups).queryByText("잔량(2)보다 많습니다")).not.toBeInTheDocument(),
+    );
+    expect(posts).toHaveLength(0);
+  });
+
+  it("위치를 막 골라 목록이 오기 전에 스캔해도, 그 장비를 찾을 때까지 출고를 막고 함께 보낸다", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/v1/equipment", async ({ request }) => {
+        // 목록은 오지 않고, 시리얼로 물은 것만 나중에 답한다.
+        if (!new URL(request.url).searchParams.get("serialNo")) return new Promise(() => {});
+        await gate;
+        return page([E1]);
+      }),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    capture();
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const ups = screen.getByRole("group", { name: "2번 품목" });
+    await pick(ui, document.body, "모든 품목 위치", /^A-01/);
+    await ui.type(within(cable).getByLabelText("내보낼 수량"), "4");
+    await ui.type(within(ups).getByRole("combobox", { name: "내보낼 장비" }), "SN-001{Enter}");
+    const issueButton = screen.getByRole("button", { name: "출고" });
+    await waitFor(() => expect(issueButton).toHaveAttribute("aria-disabled", "true"));
+    release();
+    await waitFor(() => expect(issueButton).not.toHaveAttribute("aria-disabled"));
+    await ui.click(issueButton);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      lines: [
+        { tradeLineId: LINE_CABLE, quantity: 4 },
+        { tradeLineId: LINE_UPS, quantity: 1, equipmentIds: [E1.id] },
+      ],
+    });
   });
 
   it("FB1 응답을 못 받으면 같은 키로 다시 보내게 하고, 키가 걸리면 확인한 뒤에만 새 키를 쓴다", async () => {
@@ -464,7 +581,7 @@ describe("S-60 창고 출고", () => {
       await screen.findByText(/응답을 받지 못해 처리됐는지 알 수 없습니다/),
     ).toBeInTheDocument();
 
-    // 백엔드가 낸 5xx(코드 있음)는 처리하지 않은 것이라 새 키로 다시 보낸다.
+    // 백엔드가 낸 5xx(코드 있음)는 서버가 키를 지우므로 같은 키로 다시 보낸다.
     reply = () => fail(500, "INTERNAL_ERROR");
     await ui.click(screen.getByRole("button", { name: "출고" }));
     await waitFor(() => expect(posts).toHaveLength(2));
@@ -474,7 +591,7 @@ describe("S-60 창고 출고", () => {
     expect(
       await screen.findByText(/납품 DL-20261204-000001을\(를\) 만들었습니다/),
     ).toBeInTheDocument();
-    expect(posts[2]!.key).not.toBe(posts[0]!.key);
+    expect(posts[2]!.key).toBe(posts[0]!.key);
   });
 
   it("STOCK_OPERATE가 있을 때만 바로가기와 재고 머리에 출고가 있다", async () => {

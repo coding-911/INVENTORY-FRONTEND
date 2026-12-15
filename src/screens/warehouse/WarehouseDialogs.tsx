@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -14,9 +13,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterWarehouseChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Warehouse } from "./warehouses";
 import { dialogClose } from "../common/dialog";
@@ -85,10 +85,13 @@ export function WarehouseFormDialog({
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const title = warehouse ? `${warehouse.warehouseCode} 고치기` : "창고 추가";
 
   function close() {
+    // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (save.isError) void afterWarehouseChange(queryClient);
     form.reset(original);
     save.reset();
     onClose();
@@ -112,7 +115,7 @@ export function WarehouseFormDialog({
           aria-label={title}
           onSubmit={form.handleSubmit((values) => save.mutate(values))}
         >
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} listFields={false} />}
           <TextField
             label="창고 코드"
             autoComplete="off"
@@ -143,10 +146,18 @@ export function WarehouseFormDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button type="submit" form="warehouse-form" variant="contained" disabled={save.isPending}>
-          {warehouse ? "저장" : "추가"}
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button type="submit" form="warehouse-form" variant="contained" disabled={save.isPending}>
+            {warehouse ? "저장" : "추가"}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -189,6 +200,7 @@ export function WarehouseConfirmDialog({
   });
 
   function close() {
+    if (run.isError) void afterWarehouseChange(queryClient);
     run.reset();
     onClose();
   }

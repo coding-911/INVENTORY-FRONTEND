@@ -121,6 +121,7 @@ function capture(method: "post" | "patch" | "delete", path: string, respond?: ()
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ME;
   current = loan();
@@ -386,6 +387,123 @@ describe("S-72 대차 문서 상세", () => {
     ).toBeVisible();
     expect(sent[0]!.body).toEqual({ version: 4 });
   });
+
+  const ACTIONS: {
+    button: string;
+    path: string;
+    method?: "post" | "delete";
+    picker?: string;
+    reason?: boolean;
+    extra?: Record<string, unknown>;
+  }[] = [
+    { button: "기한 바꾸기", path: "/due-date", picker: "확인자", reason: true },
+    {
+      button: "승인 요청",
+      path: "/approval-request",
+      picker: "승인자",
+      extra: { approval: { status: "REJECTED" } },
+    },
+    { button: "삭제", path: "", method: "delete" },
+    {
+      button: "되살리기",
+      path: "/restore",
+      extra: { deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } },
+    },
+  ];
+
+  it.each(ACTIONS)(
+    "$button: 연 동안 다른 사람이 고친 것을 다시 읽어 와도 연 때의 version을 보내 충돌로 알고, 다시 열면 새 version을 보낸다",
+    async ({ button, path, method = "post", picker, reason = false, extra = {} }) => {
+      me = OPERATOR;
+      current = loan(extra);
+      capture(method, `*/api/v1/loan/:id${path}`, () => fail(409, "VERSION_CONFLICT"));
+      const ui = userEvent.setup();
+      open(`/stock/loans/${LOAN}`);
+      const send = async (whileOpen = () => Promise.resolve()) => {
+        await ui.click(
+          await screen.findByRole("button", { name: `대여 LN-20261209-000001 ${button}` }),
+        );
+        const dialog = screen.getByRole("dialog");
+        await whileOpen();
+        if (picker) await pick(ui, dialog, picker, /박승인/);
+        if (reason) await ui.type(within(dialog).getByLabelText(/사유/), "업체 요청");
+        await ui.click(within(dialog).getByRole("button", { name: button }));
+        return within(dialog).findByRole("button", { name: "최신 내용 다시 보기" });
+      };
+      const reload = await send(async () => {
+        current = { ...current, dueDate: "2027-03-31", note: "다른 사람 메모", version: 5 };
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        await screen.findByText("다른 사람 메모");
+      });
+      expect(sent[0]!.body).toMatchObject({ version: 4 });
+      await ui.click(reload);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await send();
+      expect(sent[1]!.body).toMatchObject({ version: 5 });
+      if (button === "기한 바꾸기") {
+        expect(sent.map((s) => (s.body as { dueDate: string }).dueDate)).toEqual([
+          "2026-12-01",
+          "2027-03-31",
+        ]);
+      }
+    },
+  );
+
+  it.each<{ button: string; filled: string; picker?: string }>([
+    { button: "기한 바꾸기", filled: "확인자", picker: "확인자" },
+    { button: "기한 바꾸기", filled: "날짜" },
+    { button: "승인 요청", filled: "승인자", picker: "승인자" },
+  ])("$button: $filled 하나만 넣어도 Esc로 닫지 않는다", async (c) => {
+    me = OPERATOR;
+    current = loan({ approval: { status: "REJECTED" } });
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: `대여 LN-20261209-000001 ${c.button}` }),
+    );
+    const dialog = screen.getByRole("dialog");
+    if (c.picker) {
+      await pick(ui, dialog, c.picker, /박승인/);
+    } else {
+      const date = within(dialog).getByLabelText(/새 기한/);
+      await ui.clear(date);
+      await ui.type(date, "2027-01-15");
+      expect(date).toHaveValue("2027-01-15");
+    }
+    await ui.keyboard("{Escape}");
+    // 닫히는 대화상자도 사라지는 효과(195ms) 동안은 남아 있다.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it.each(ACTIONS)(
+    "$button 응답을 못 받으면 대화상자를 닫을 때 문서를 다시 읽는다. 연 동안에는 읽지 않는다",
+    async ({ button, path, method = "post", picker, reason = false, extra = {} }) => {
+      me = OPERATOR;
+      current = loan(extra);
+      capture(method, `*/api/v1/loan/:id${path}`, () => {
+        current = { ...current, note: "반영된 문서", version: 5 };
+        return HttpResponse.error();
+      });
+      const ui = userEvent.setup();
+      open(`/stock/loans/${LOAN}`);
+      await ui.click(
+        await screen.findByRole("button", { name: `대여 LN-20261209-000001 ${button}` }),
+      );
+      const dialog = screen.getByRole("dialog");
+      if (picker) await pick(ui, dialog, picker, /박승인/);
+      if (reason) await ui.type(within(dialog).getByLabelText(/사유/), "업체 요청");
+      await ui.click(within(dialog).getByRole("button", { name: button }));
+      expect(
+        await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
+      ).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByText("반영된 문서")).not.toBeInTheDocument();
+      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      expect(await screen.findByText("반영된 문서")).toBeInTheDocument();
+    },
+  );
 });
 
 describe("S-96 삭제된 대차 문서", () => {
@@ -409,5 +527,28 @@ describe("S-96 삭제된 대차 문서", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/loan/${LOAN}/restore`);
     expect(sent[0]!.body).toEqual({ version: 4 });
+  });
+
+  it("되살리기가 충돌하면 최신 내용 다시 보기로 목록을 다시 읽어 새 version으로 보낸다", async () => {
+    me = OPERATOR;
+    const deleted = { deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } };
+    current = loan(deleted);
+    capture("post", "*/api/v1/loan/:id/restore", () => {
+      if (sent.length > 1) return ok(current);
+      current = loan({ ...deleted, deletedBy: { name: "이재고" }, version: 6 });
+      return fail(409, "VERSION_CONFLICT");
+    });
+    const ui = userEvent.setup();
+    open("/deleted-documents/loans");
+    const restore = { name: "대여 LN-20261209-000001 되살리기" };
+    await ui.click(await screen.findByRole("button", restore));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
+    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText("이재고")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", restore));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ version: 6 });
   });
 });

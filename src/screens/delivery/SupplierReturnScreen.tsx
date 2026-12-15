@@ -26,15 +26,17 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { QueryNotice } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
 import type { Equipment } from "../equipment/equipment";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import {
   STOCK_PATH,
   TRANSACTIONS_PATH,
@@ -189,8 +191,11 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
       ? document.data?.partner?.partnerName
       : receipt.data?.counterpartyPartner?.partnerName;
 
+  const lookingUp = useSerialLookupBusy();
+
   /** 출처를 바꾸면 줄은 그 출처의 품목이 아니니 비운다. */
   function changeSource(nextKind: SourceKind, nextId: string) {
+    if (nextKind === current && nextId === currentId) return;
     form.setValue("kind", nextKind);
     form.setValue("sourceId", nextId, { shouldValidate: form.formState.isSubmitted });
     form.setValue("lines", [emptyLine(nextKind)]);
@@ -308,6 +313,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
             )}
           />
         </Stack>
+        <QueryNotice query={current === "PURCHASE" ? document : receipt} />
         {supplier && (
           <Alert severity="info">
             공급사 {supplier}에 돌려보냅니다.
@@ -374,9 +380,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
         )}
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={send.isPending}>
-            공급사에 반품
-          </Button>
+          <SubmitButton busy={send.isPending || lookingUp}>공급사에 반품</SubmitButton>
           <Button component={Link} to={STOCK_PATH}>
             취소
           </Button>
@@ -453,6 +457,7 @@ function SupplierReturnLineFields({
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 clearEquipment();
               }}
@@ -555,7 +560,8 @@ function PurchaseDocumentPicker({
   const list = useTradeDocumentList({
     tradeType: PURCHASE_SIDE,
     status: ["CONFIRMED", "COMPLETED"],
-    documentNo: keyword && keyword !== value?.documentNo ? keyword : undefined,
+    documentNo:
+      keyword && keyword !== (value ? documentLabel(value).trim() : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,desc"],
   });
@@ -607,7 +613,7 @@ function UnplannedReceiptPicker({
   const keyword = useKeyword(input);
   const list = useTransactionList({
     transactionType: ["UNPLANNED_RECEIPT"],
-    transactionNo: keyword && keyword !== value?.transactionNo ? keyword : undefined,
+    transactionNo: keyword && keyword !== (value ? receiptLabel(value) : "") ? keyword : undefined,
     size: 20,
     sort: ["businessDate,desc"],
   });

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -48,6 +48,8 @@ function product(id: string, itemCode: string, extra: Record<string, unknown> = 
     ...extra,
   };
 }
+
+const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
@@ -112,6 +114,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ME;
   products = [product(P1, "01230850"), product(P2, "01230851", { hasHistory: true })];
@@ -130,6 +133,12 @@ function open(path: string) {
     </QueryClientProvider>,
   );
   return router;
+}
+
+/** 다른 창에 갔다가 돌아온 것처럼 화면을 다시 읽게 한다. */
+function comeBack() {
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
 }
 
 const lastListUrl = () => listUrls[listUrls.length - 1]!;
@@ -266,6 +275,14 @@ describe("S-21 제품 등록", () => {
     const form = await fill("01230850");
     expect(await within(form).findByText("이미 있는 Item Code입니다")).toBeInTheDocument();
   });
+
+  it("등록의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    server.use(http.post("*/api/v1/product", () => HttpResponse.error()));
+    open("/products/new");
+    const form = await fill();
+    expect(await within(form).findByText(LOST)).toBeInTheDocument();
+  });
 });
 
 describe("S-22 제품 상세", () => {
@@ -316,6 +333,113 @@ describe("S-22 제품 상세", () => {
     products = [{ ...products[0]!, manufacturer: "Vertiv Co.", version: 5 }, products[1]!];
     await ui.click(screen.getByRole("button", { name: "최신 내용 다시 보기" }));
     await waitFor(() => expect(within(form).getByLabelText("제조사")).toHaveValue("Vertiv Co."));
+  });
+
+  it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    server.use(
+      http.patch("*/api/v1/product/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return fail(409, "VERSION_CONFLICT");
+      }),
+    );
+    open(`/products/${P1}`);
+    const form = await screen.findByRole("form", { name: "제품 정보" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("제조사"), " Korea");
+
+    // 다른 사람이 Item Code를 고쳤고, 화면에 돌아와 다시 받아 온다.
+    products = [product(P1, "0777", { version: 3 }), products[1]!];
+    comeBack();
+    expect(await screen.findByRole("heading", { name: "0777" })).toBeInTheDocument();
+    expect(within(form).getByLabelText("제조사")).toHaveValue("Vertiv Korea");
+    expect(within(form).getByLabelText("Item Code")).toHaveValue("01230850");
+
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(lastBody).toEqual({ manufacturer: "Vertiv Korea", version: 2 });
+    await waitFor(() => expect(within(form).getByLabelText("Item Code")).toHaveValue("0777"));
+    expect(within(form).getByLabelText("제조사")).toHaveValue("Vertiv");
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  it("넣던 값이 있는 채 이 화면에서 사용 중지해도 그 값을 새 version으로 저장하고, 이어서 또 고친다", async () => {
+    me = withPermissions("PRODUCT_MANAGE", "MASTER_MANAGE");
+    server.use(
+      http.post("*/api/v1/product/:id/deactivate", () => {
+        products = [{ ...products[0]!, isActive: false, version: 3 }, products[1]!];
+        return ok(products[0]);
+      }),
+      http.patch("*/api/v1/product/:id", async ({ request }) => {
+        lastBody = await request.json();
+        const { version, ...changes } = lastBody as { version: number };
+        products = [{ ...products[0]!, ...changes, version: version + 1 }, products[1]!];
+        return ok(products[0]);
+      }),
+    );
+    open(`/products/${P1}`);
+    const form = await screen.findByRole("form", { name: "제품 정보" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("제조사"), " Korea");
+    await ui.click(screen.getByRole("button", { name: "01230850 사용 중지" }));
+    const dialog = await screen.findByRole("dialog", { name: "01230850 사용 중지" });
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "01230850 다시 사용" })).toBeInTheDocument();
+
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("저장했습니다.")).toBeInTheDocument();
+    expect(lastBody).toEqual({ manufacturer: "Vertiv Korea", version: 3 });
+    await ui.type(within(form).getByLabelText("모델명"), "-B");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(lastBody).toEqual({ modelName: "GXT5-3000-B", version: 4 }));
+  });
+
+  it("삭제의 응답을 못 받으면 닫을 때 다시 읽어 없는 제품으로 보인다", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    server.use(
+      http.delete("*/api/v1/product/:id", () => {
+        products = [products[1]!];
+        return HttpResponse.error();
+      }),
+    );
+    open(`/products/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "01230850 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "01230850 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(await within(dialog).findByText(LOST)).toBeInTheDocument();
+    expect(screen.queryByText("없거나 삭제된 제품입니다.")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("없거나 삭제된 제품입니다.")).toBeInTheDocument();
+  });
+
+  it("사용 중지는 연 때의 version으로 보내고, 충돌하면 최신 내용 다시 보기 뒤 새 version으로 보낸다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    server.use(
+      http.post("*/api/v1/product/:id/deactivate", async ({ request }) => {
+        lastBody = await request.json();
+        return (lastBody as { version: number }).version === products[0]!.version
+          ? ok(products[0])
+          : fail(409, "VERSION_CONFLICT");
+      }),
+    );
+    open(`/products/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "01230850 사용 중지" }));
+    let dialog = await screen.findByRole("dialog", { name: "01230850 사용 중지" });
+    products = [product(P1, "0777", { version: 3 }), products[1]!];
+    comeBack();
+    await screen.findByRole("heading", { name: "0777", hidden: true });
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(lastBody).toEqual({ version: 2 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: "0777 사용 중지" }));
+    dialog = await screen.findByRole("dialog", { name: "0777 사용 중지" });
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(lastBody).toEqual({ version: 3 }));
   });
 
   it("이력 있는 제품: 시리얼 관리는 잠기고, RECORD_CORRECT 없이는 Item Code도 잠기며 삭제 대신 사용 중지를 안내한다", async () => {

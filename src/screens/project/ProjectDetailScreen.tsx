@@ -17,8 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
@@ -34,6 +33,8 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { readLatest, useEditForm, useKeepFocus } from "../common/useEditForm";
+import { WorkError } from "../common/work";
 import {
   ProjectFields,
   projectSchema,
@@ -71,13 +72,13 @@ export function ProjectDetailScreen() {
       notFound="없거나 삭제된 프로젝트입니다."
       back={{ to: PROJECTS_PATH, label: "프로젝트 목록" }}
     >
-      {(data) => <ProjectDetail project={data} />}
+      {(data) => <ProjectDetail key={data.id} project={data} />}
     </QueryState>
   );
 }
 
 function ProjectDetail({ project }: { project: Project }) {
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState({ open: false, key: 0 });
   return (
     <Box sx={{ maxWidth: 960 }}>
       <PageHeader
@@ -100,7 +101,7 @@ function ProjectDetail({ project }: { project: Project }) {
                 color="error"
                 variant="outlined"
                 aria-label={`${project.projectName} 삭제`}
-                onClick={() => setDeleting(true)}
+                onClick={() => setDeleting((d) => ({ open: true, key: d.key + 1 }))}
               >
                 삭제
               </Button>
@@ -137,7 +138,12 @@ function ProjectDetail({ project }: { project: Project }) {
         <Divider sx={{ my: 4 }} />
         <ExtraCostSection project={project} />
       </Can>
-      <DeleteDialog project={project} open={deleting} onClose={() => setDeleting(false)} />
+      <DeleteDialog
+        key={deleting.key}
+        project={project}
+        open={deleting.open}
+        onClose={() => setDeleting((d) => ({ ...d, open: false }))}
+      />
     </Box>
   );
 }
@@ -150,31 +156,58 @@ function toForm(project: Project): ProjectForm {
   };
 }
 
+/**
+ * 수정·상태 바꾸기의 오류. 처리됐는지 알 수 없으면 그렇게 알린다(WorkError). 칸별 오류는 칸 옆에 보인다. 다른 사람이 먼저
+ * 고쳤으면 최신 내용을 다시 받는 버튼을 둔다.
+ */
+function SaveError({ error, onReload }: { error: unknown; onReload: () => void }) {
+  if (!(error instanceof ApiError && error.code === "VERSION_CONFLICT")) {
+    return <WorkError error={error} listFields={false} />;
+  }
+  return (
+    <Alert
+      severity="error"
+      action={
+        <Button color="inherit" size="small" onClick={onReload}>
+          최신 내용 다시 보기
+        </Button>
+      }
+    >
+      {errorMessage(error)}
+    </Alert>
+  );
+}
+
 /** 이름·고객사·메모 수정. 바꾼 칸만 보낸다. DOCUMENT_MANAGE가 없으면 보기만 한다. */
 function EditForm({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const canManage = useCan("DOCUMENT_MANAGE");
-  const original = useMemo(() => toForm(project), [project]);
-  const form = useForm<ProjectForm>({ resolver: zodResolver(projectSchema), values: original });
+  const edit = useEditForm({
+    latest: project,
+    toForm,
+    resolver: () => zodResolver(projectSchema),
+    queryKey: projectKeys.detail(project.id!),
+  });
+  const { form, original } = edit;
   const update = useMutation({
     mutationFn: async (values: ProjectForm) =>
       unwrap(
         await api.PATCH("/api/v1/project/{id}", {
           params: { path: { id: project.id! } },
-          body: changedFields(original, values, project.version!),
+          body: changedFields(original, values, edit.version),
         }),
       ),
-    onSuccess: async () => {
-      await afterProjectChange(queryClient, project.id!);
+    onSuccess: (saved) => {
+      edit.refill(saved);
+      void afterProjectChange(queryClient, project.id!);
     },
     onError: (error) => setProjectFieldErrors(form, error),
   });
-  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
+  useKeepFocus(update.isPending);
   const { isDirty } = form.formState;
 
   async function reload() {
-    update.reset();
-    await queryClient.invalidateQueries({ queryKey: projectKeys.detail(project.id!) });
+    if (await edit.reload()) update.reset();
   }
 
   return (
@@ -183,23 +216,11 @@ function EditForm({ project }: { project: Project }) {
       noValidate
       spacing={2}
       aria-label="프로젝트 정보"
+      inert={update.isPending}
       onSubmit={form.handleSubmit((values) => update.mutate(values))}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && (
-        <Alert
-          severity="error"
-          action={
-            conflict && (
-              <Button color="inherit" size="small" onClick={() => void reload()}>
-                최신 내용 다시 보기
-              </Button>
-            )
-          }
-        >
-          {errorMessage(update.error)}
-        </Alert>
-      )}
+      {update.isError && <SaveError error={update.error} onReload={() => void reload()} />}
       <ProjectFields form={form} readOnly={!canManage} />
       {canManage && (
         <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
@@ -311,34 +332,55 @@ const STATUS_HELP: Record<ProjectStatus, string> = {
   CANCELLED: "모든 문서가 취소됐을 때 취소할 수 있습니다.",
 };
 
-/** 상태 바꾸기 (DOCUMENT_MANAGE). 문서 조건이 안 맞으면 서버가 이유와 함께 막는다(INV-66). 스탁은 바꿀 수 없다. */
+/**
+ * 상태 바꾸기 (DOCUMENT_MANAGE). 문서 조건이 안 맞으면 서버가 이유와 함께 막는다(INV-66). 스탁은 바꿀 수 없다. 고른 사이
+ * 다른 사람이 상태를 바꿨으면 고를 때의 version을 보내 버전 충돌로 알게 한다. 이름 수정처럼 상태가 그대로인 변경은 따라간다.
+ */
 function StatusSection({ project }: { project: Project }) {
   const queryClient = useQueryClient();
-  const [next, setNext] = useState<ProjectStatus>(project.status ?? "ACTIVE");
+  /** 고른 상태와 고를 때의 프로젝트. */
+  const [choice, setChoice] = useState<{ status: ProjectStatus; from: Project }>();
+  const next = choice?.status ?? project.status ?? "ACTIVE";
+  const base = choice && choice.from.status !== project.status ? choice.from : project;
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.PATCH("/api/v1/project/{id}", {
           params: { path: { id: project.id! } },
-          body: { version: project.version!, status: next },
+          body: { version: base.version!, status: next },
         }),
       ),
-    onSuccess: () => afterProjectChange(queryClient, project.id!),
+    onSuccess: async () => {
+      await afterProjectChange(queryClient, project.id!);
+      setChoice(undefined);
+    },
   });
+
+  async function reload() {
+    const fresh = await readLatest<Project>(queryClient, projectKeys.detail(project.id!));
+    if (!fresh) return;
+    run.reset();
+    // 다른 사람이 상태를 바꿨으면 고른 것을 버리고 지금 상태를 보인다.
+    setChoice((c) => (c?.from.status === fresh.status ? c : undefined));
+  }
 
   return (
     <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
       <Typography variant="h6" component="h2">
         상태
       </Typography>
-      {run.isError && <Alert severity="error">{errorMessage(run.error)}</Alert>}
+      {run.isError && <SaveError error={run.error} onReload={() => void reload()} />}
       <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
         <TextField
           select
           size="small"
           label="상태"
           value={next}
-          onChange={(e) => setNext(e.target.value as ProjectStatus)}
+          onChange={(e) => {
+            const status = e.target.value as ProjectStatus;
+            setChoice(status === project.status ? undefined : { status, from: project });
+          }}
+          disabled={run.isPending}
           sx={{ minWidth: 160 }}
         >
           {PROJECT_STATUSES.map((s) => (
@@ -362,9 +404,12 @@ function StatusSection({ project }: { project: Project }) {
   );
 }
 
-/** 프로젝트 삭제 (DOCUMENT_MANAGE). 문서가 하나라도 있으면(삭제된 문서 포함) 서버가 막는다. */
+/**
+ * 프로젝트 삭제 (DOCUMENT_MANAGE). 문서가 하나라도 있으면(삭제된 문서 포함) 서버가 막는다. 연 때의 version을 보낸다(key로
+ * 새로 만든다).
+ */
 function DeleteDialog({
-  project,
+  project: latest,
   open,
   onClose,
 }: {
@@ -374,6 +419,7 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [project] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -397,7 +443,11 @@ function DeleteDialog({
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 지워졌으면 다시 읽은 상세가 없는 프로젝트로 보인다.
+        if (remove.isError) void afterProjectChange(queryClient, project.id!);
+      }}
     >
       <Typography>
         프로젝트를 지웁니다. 되돌릴 수 없습니다. 거래 문서가 있는 프로젝트(삭제된 문서 포함)는 지울

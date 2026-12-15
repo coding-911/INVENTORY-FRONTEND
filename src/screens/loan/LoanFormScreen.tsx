@@ -18,11 +18,13 @@ import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterLoanChange, loanKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
 import { PageHeader } from "../common/PageHeader";
+import { QueryState, useOpened } from "../common/QueryState";
+import { readLatest } from "../common/useEditForm";
 import { WorkError, preventEnterSubmit } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -103,9 +105,6 @@ export function LoanCreateScreen() {
   const [search] = useSearchParams();
   const projectId = search.get("projectId") ?? "";
   const project = useProject(projectId);
-  if (projectId && project.isPending) {
-    return <CircularProgress />;
-  }
   const initial: LoanForm = {
     direction: DIRECTIONS.find((d) => d.value === search.get("direction"))?.value ?? "IN",
     preCutover: false,
@@ -117,46 +116,44 @@ export function LoanCreateScreen() {
     reviewer: null,
     lines: [EMPTY_LINE],
   };
-  return <LoanFormBody initial={initial} />;
+  // 프로젝트를 못 읽어도 비워 두고 연다. 읽은 것이 없으면 다시 읽을 때마다 isPending이 되므로, 연 폼을 내리지 않게 붙잡는다.
+  const opened = useOpened(projectId, projectId && project.isPending ? undefined : initial, true);
+  return opened ? <LoanFormBody initial={opened} /> : <CircularProgress />;
 }
 
 /** S-71 대차 문서 수정. 진행 중인 문서만 고친다. 기한은 상세(S-72)에서 사유와 함께 바꾼다. */
 export function LoanEditScreen() {
   const { id = "" } = useParams();
   const loan = useLoan(id);
-  if (loan.isPending) {
-    return <CircularProgress />;
-  }
-  if (loan.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {loan.error instanceof ApiError && loan.error.status === 404
-            ? "없는 대차 문서입니다."
-            : errorMessage(loan.error)}
-        </Alert>
-        <Button component={Link} to={LOANS_PATH}>
-          대차 목록
-        </Button>
-      </Stack>
-    );
-  }
-  const doc = loan.data;
-  if (doc.deletedAt || doc.status !== "OPEN") {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="info">
-          {doc.deletedAt
-            ? "삭제된 문서는 고칠 수 없습니다."
-            : "진행 중인 대차 문서만 고칠 수 있습니다."}
-        </Alert>
-        <Button component={Link} to={`${LOANS_PATH}/${doc.id}`}>
-          대차 상세
-        </Button>
-      </Stack>
-    );
-  }
-  return <LoanFormBody initial={toForm(doc)} loan={doc} />;
+  const editable = !!loan.data && !loan.data.deletedAt && loan.data.status === "OPEN";
+  // 연 뒤에 다시 읽어 고칠 수 없게 됐으면 폼 위에 알리기만 하고 넣던 값은 그대로 둔다.
+  const opened = useOpened(id, editable ? loan.data : undefined, !loan.isFetching);
+  return (
+    <QueryState
+      query={loan}
+      opened={!!opened}
+      notFound="없는 대차 문서입니다."
+      back={{ to: LOANS_PATH, label: "대차 목록" }}
+    >
+      {(doc) => (
+        <>
+          {!editable && (
+            <Stack spacing={2} sx={{ alignItems: "flex-start", mb: 2 }}>
+              <Alert severity="info">
+                {doc.deletedAt
+                  ? "삭제된 문서는 고칠 수 없습니다."
+                  : "진행 중인 대차 문서만 고칠 수 있습니다."}
+              </Alert>
+              <Button component={Link} to={`${LOANS_PATH}/${doc.id}`}>
+                대차 상세
+              </Button>
+            </Stack>
+          )}
+          {opened && <LoanFormBody key={id} initial={toForm(opened)} loan={opened} />}
+        </>
+      )}
+    </QueryState>
+  );
 }
 
 function toForm(doc: Loan): LoanForm {
@@ -256,11 +253,11 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
   }
 
   async function reload() {
-    save.reset();
     if (!loan) return;
-    await queryClient.invalidateQueries({ queryKey: loanKeys.detail(loan.id!) });
-    const fresh = queryClient.getQueryData<Loan>(loanKeys.detail(loan.id!));
+    const fresh = await readLatest<Loan>(queryClient, loanKeys.detail(loan.id!));
+    // 못 읽었으면 넣던 값과 오류를 그대로 둔다. 다시 누를 수 있다.
     if (!fresh) return;
+    save.reset();
     setBase({ initial: toForm(fresh), loan: fresh });
     form.reset(toForm(fresh));
   }

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -160,6 +160,35 @@ describe("S-90 승인·확인 대기함", () => {
     ]);
   });
 
+  it("확인의 응답을 못 받으면 키가 없는 동작으로 안내하고, 닫으면 처리된 상태를 다시 읽는다", async () => {
+    me = withPermissions("APPROVE");
+    requests = { [CONFIRM_ID]: CONFIRM_REQUEST };
+    let sends = 0;
+    server.use(
+      http.post("*/api/v1/admin/review/:id/confirm", () => {
+        sends += 1;
+        if (sends > 1) return fail(400, "REVIEW_ALREADY_DECIDED");
+        requests = { [CONFIRM_ID]: { ...CONFIRM_REQUEST, status: "CONFIRMED" } };
+        return HttpResponse.error();
+      }),
+    );
+    open(`/admin/review/${CONFIRM_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "확인" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "확인" }));
+    expect(
+      await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/같은 버튼을 다시 누르세요/)).not.toBeInTheDocument();
+
+    await ui.click(within(dialog).getByRole("button", { name: "확인" }));
+    expect(await within(dialog).findByText("이미 처리된 승인·확인 요청입니다")).toBeInTheDocument();
+    expect(screen.getByText("대기", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+  });
+
   it("승인 요청의 반려는 사유가 필요하고 중복 요청 키를 보낸다", async () => {
     me = withPermissions("APPROVE");
     requests = { [APPROVAL_ID]: APPROVAL_REQUEST };
@@ -185,6 +214,37 @@ describe("S-90 승인·확인 대기함", () => {
       body: { version: 3, reason: "수량 다시 세기" },
     });
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("승인의 응답을 잃은 뒤 연 채 다시 읽어 와도 같은 버튼이 같은 요청을 보낸다", async () => {
+    me = withPermissions("APPROVE");
+    requests = { [APPROVAL_ID]: APPROVAL_REQUEST };
+    const approvals: { body: unknown; key: string | null }[] = [];
+    server.use(
+      http.post("*/api/v1/admin/review/:id/approve", async ({ request }) => {
+        approvals.push({
+          body: await request.json(),
+          key: request.headers.get("Idempotency-Key"),
+        });
+        requests = { [APPROVAL_ID]: { ...APPROVAL_REQUEST, status: "APPROVED", version: 4 } };
+        return approvals.length === 1 ? HttpResponse.error() : ok(requests[APPROVAL_ID]);
+      }),
+    );
+    open(`/admin/review/${APPROVAL_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "승인" }));
+    const dialog = await screen.findByRole("dialog");
+    const submit = within(dialog).getByRole("button", { name: "승인" });
+    await ui.click(submit);
+    await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await screen.findByText("승인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+    await ui.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(approvals).toHaveLength(2);
+    expect(approvals[1]).toEqual(approvals[0]);
   });
 
   it("이미 처리된 요청이면 이유를 알린다", async () => {

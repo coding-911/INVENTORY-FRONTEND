@@ -192,6 +192,81 @@ describe("S-25 창고 탭", () => {
   });
 });
 
+// 창고와 위치의 대화상자는 같은 모양이라 함께 본다.
+describe.each([
+  {
+    kind: "창고",
+    path: "/admin/warehouses",
+    code: "W-MAIN",
+    nameLabel: "창고 이름",
+    version: 2,
+    urls: () => warehouseUrls,
+    item: "*/api/v1/warehouse/:id",
+  },
+  {
+    kind: "위치",
+    path: "/admin/warehouses?tab=location",
+    code: "L-A01",
+    nameLabel: "위치 이름",
+    version: 4,
+    urls: () => locationUrls,
+    item: "*/api/v1/warehouse/location/:id",
+  },
+])("S-25 $kind 대화상자의 오류로 끝난 요청", ({ path, code, nameLabel, version, urls, item }) => {
+  it("응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+    me = MANAGER;
+    capture("patch", item, () => HttpResponse.error());
+    open(path);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: `${code} 고치기` }));
+    const form = screen.getByRole("form", { name: `${code} 고치기` });
+    await ui.type(within(form).getByLabelText(nameLabel), " 2");
+    const before = urls().length;
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    expect(
+      await within(form).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
+    ).toBeInTheDocument();
+    expect(urls()).toHaveLength(before);
+    await ui.click(screen.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(urls().length).toBeGreaterThan(before));
+  });
+
+  it("다른 사람이 먼저 고쳤으면 저장·삭제 대신 최신 내용 다시 보기를 두고, 누르면 닫고 목록을 다시 읽는다", async () => {
+    me = MANAGER;
+    capture("patch", item, () => fail(409, "VERSION_CONFLICT"));
+    capture("delete", item, () => fail(409, "VERSION_CONFLICT"));
+    open(path);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: `${code} 고치기` }));
+    await ui.type(
+      within(screen.getByRole("form", { name: `${code} 고치기` })).getByLabelText(nameLabel),
+      " 2",
+    );
+    let before = urls().length;
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    const reload = await screen.findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(lastBody).toMatchObject({ version });
+    expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(reload);
+    await waitFor(() => expect(urls().length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: `${code} 삭제` }));
+    const dialog = screen.getByRole("dialog");
+    before = urls().length;
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(urls().length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // 다시 열면 앞의 오류 없이 처음부터다.
+    await ui.click(screen.getByRole("button", { name: `${code} 삭제` }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("S-25 위치 탭", () => {
   it("창고·상대 업체와 구역-랙-선반을 보여 주고 유형으로 필터한다", async () => {
     open("/admin/warehouses?tab=location&locationType=REPAIR&locationType=LOAN_OUT");

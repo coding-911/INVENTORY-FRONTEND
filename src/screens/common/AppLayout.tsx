@@ -22,13 +22,15 @@ import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { AccountIcon, MenuIcon } from "./icons";
 import { PASSWORD_PATH } from "./paths";
+import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
 
 const MENU_WIDTH = 232;
 
 /**
  * 로그인한 뒤의 화면 틀: 위 막대(재고관리·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
- * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다.
+ * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. 내 정보를 읽은 뒤에는 다시 읽다 실패해도 화면을
+ * 내리지 않고 한 줄로 알린다(넣던 값이 사라지지 않게).
  */
 export function AppLayout() {
   const me = useMe();
@@ -41,7 +43,7 @@ export function AppLayout() {
   if (me.isPending) {
     return <CircularProgress sx={{ m: 4 }} />;
   }
-  if (me.isError) {
+  if (me.data === undefined) {
     return <Typography sx={{ m: 4 }}>내 정보를 불러오지 못했습니다. 새로고침해 주세요.</Typography>;
   }
   if (!me.data) {
@@ -124,7 +126,9 @@ export function AppLayout() {
       </Box>
       <Box component="main" id="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
         <Toolbar variant="dense" />
-        <Outlet />
+        <QueryNotice query={me}>
+          <Outlet />
+        </QueryNotice>
       </Box>
     </Box>
   );

@@ -123,23 +123,28 @@ export function ReversalDialog({
       onClose();
       navigate(`${TRANSACTIONS_PATH}/${created.id}`);
     },
-    onError: async (error) => {
-      idempotency.afterError(error);
-      if (error instanceof ApiError && error.code === "REVERSAL_NOT_ALLOWED") {
-        await afterReversal(queryClient);
-      }
-    },
+    onError: idempotency.afterError,
   });
+
+  // 연 채 다시 읽어 와 보니 남은 줄이 없다: 응답을 못 받은 취소가 반영됐거나 다른 사람이 취소했다. 묶음 전체만
+  // 취소하는 유형은 줄을 보내지 않아 같은 버튼이 처음 결과를 받는다.
+  const nothingLeft = !whole && lines.length === 0 && !reverse.isPending && !reverse.isSuccess;
 
   function submit() {
     setChecked(true);
     if (!reasonError && !selectError) reverse.mutate();
   }
 
+  function close() {
+    onClose();
+    // 오류로 끝났어도 반영됐을 수 있다. 닫으면 뒤의 처리 상세를 다시 읽는다.
+    if (reverse.isError) void afterReversal(queryClient);
+  }
+
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         // 처음엔 남은 줄을 다 고른다. 줄을 빼기만 해도 넣은 것으로 본다.
         dirty: reason.trim() !== "" || !all,
         pending: reverse.isPending,
@@ -151,7 +156,11 @@ export function ReversalDialog({
       <DialogTitle id="reversal-title">처리 취소</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {reverse.isError && <ReversalError error={reverse.error} onLeave={onClose} />}
+          {nothingLeft ? (
+            <Alert severity="info">이미 모두 취소된 처리입니다</Alert>
+          ) : (
+            reverse.isError && <ReversalError error={reverse.error} onLeave={close} />
+          )}
           <Typography>
             {transaction.transactionNo}의 줄을 지우지 않고 반대 수량으로 기록합니다. 처리 날짜는
             원래 처리 날짜({transaction.businessDate})입니다.
@@ -179,7 +188,7 @@ export function ReversalDialog({
                   나가는 줄과 들어오는 줄은 짝이라 함께 취소됩니다.
                 </Typography>
               )}
-              {checked && selectError && (
+              {checked && selectError && !nothingLeft && (
                 <Typography variant="body2" color="error">
                   {selectError}
                 </Typography>
@@ -197,11 +206,13 @@ export function ReversalDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={close} disabled={reverse.isPending}>
+          닫기
+        </Button>
         <Button
           variant="contained"
           color="error"
-          disabled={tooOld || reverse.isPending}
+          disabled={tooOld || nothingLeft || reverse.isPending}
           onClick={submit}
         >
           처리 취소

@@ -29,7 +29,7 @@ import { afterExtraCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { setFieldErrors } from "../common/forms";
-import { today } from "../common/work";
+import { today, WorkError } from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
 import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
@@ -368,9 +368,12 @@ function ExtraCostDialog({
       if (loan) form.setError("loan", { message: loan.message });
     },
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
 
   function close() {
+    // 오류로 끝났어도 들어갔을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (save.isError) void afterExtraCostChange(queryClient);
     save.reset();
     form.reset();
     onClose();
@@ -394,7 +397,7 @@ function ExtraCostDialog({
           aria-label={title}
           onSubmit={form.handleSubmit((values) => save.mutate(values))}
         >
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} listFields={false} />}
           <Stack direction="row" spacing={2}>
             <Controller
               control={form.control}
@@ -556,10 +559,23 @@ function ExtraCostDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button type="submit" form="extra-cost-form" variant="contained" disabled={save.isPending}>
-          저장
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            form="extra-cost-form"
+            variant="contained"
+            disabled={save.isPending}
+          >
+            저장
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -589,6 +605,8 @@ function DeleteExtraCostDialog({
   });
 
   function close() {
+    // 오류로 끝났어도 지워졌을 수 있다.
+    if (remove.isError) void afterExtraCostChange(queryClient);
     remove.reset();
     onClose();
   }

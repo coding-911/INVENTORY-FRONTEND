@@ -77,7 +77,7 @@ export function LoanDetailScreen() {
       notFound="없는 대차 문서입니다."
       back={{ to: LOANS_PATH, label: "대차 목록" }}
     >
-      {(data) => <LoanDetail loan={data} />}
+      {(data) => <LoanDetail key={data.id} loan={data} />}
     </QueryState>
   );
 }

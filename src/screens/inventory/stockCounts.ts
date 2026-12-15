@@ -72,6 +72,10 @@ export function serialDifferences(line: StockCountLine): number {
 export const lineName = (l: StockCountLine) =>
   `${l.product?.itemCode ?? ""} ${l.location?.locationCode ?? ""}`.trim();
 
+/** 실물 수량 → 입력 칸 글자. 안 센 품목은 빈칸. */
+export const quantityText = (quantity: number | null | undefined) =>
+  quantity == null ? "" : String(quantity);
+
 /** 서버 칸 오류(lines[i])를 보낸 품목 이름으로. 보낸 품목은 화면 줄 순서와 다르다(고친 것만 보냄). */
 export function sentLineLabel(sent: (StockCountLine | undefined)[]) {
   return (field: string) => {

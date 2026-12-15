@@ -55,6 +55,12 @@ export function FieldRepairDialog({
     },
   });
 
+  function close() {
+    onClose();
+    // 오류로 끝났어도 기록됐을 수 있어 이 화면을 다시 읽는다.
+    if (record.isError) void afterFieldRepair(queryClient, equipment.id!);
+  }
+
   function submit() {
     setChecked(true);
     if (!noteError && businessDate) record.mutate();
@@ -63,7 +69,7 @@ export function FieldRepairDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         dirty: note.trim() !== "" || businessDate !== openedDate,
         pending: record.isPending,
       })}
@@ -89,7 +95,9 @@ export function FieldRepairDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>취소</Button>
+        <Button onClick={close} disabled={record.isPending}>
+          취소
+        </Button>
         <Button variant="contained" disabled={record.isPending} onClick={submit}>
           기록
         </Button>

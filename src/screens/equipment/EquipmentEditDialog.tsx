@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -11,11 +10,19 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterEquipmentChange } from "../../api/invalidation";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import type { Equipment } from "./equipment";
 import { dialogClose } from "../common/dialog";
+import { WorkError } from "../common/work";
+
+const FIELD_LABELS: Record<string, string> = {
+  serialNo: "시리얼",
+  note: "메모",
+  reason: "바꾸는 사유",
+  reviewerId: "승인자",
+};
 
 /**
  * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
@@ -24,7 +31,7 @@ import { dialogClose } from "../common/dialog";
  */
 export function EquipmentEditDialog({
   open,
-  equipment,
+  equipment: latest,
   onClose,
 }: {
   open: boolean;
@@ -32,6 +39,9 @@ export function EquipmentEditDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  // 연 때의 장비. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 덮지 않게).
+  // 화면이 열 때마다 새로 그리므로 마운트 때가 연 때다.
+  const [equipment] = useState(latest);
   const [serialNo, setSerialNo] = useState(equipment.serialNo ?? "");
   const [note, setNote] = useState(equipment.note ?? "");
   const [reason, setReason] = useState("");
@@ -68,6 +78,14 @@ export function EquipmentEditDialog({
     },
   });
 
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
+
+  function close() {
+    onClose();
+    // 오류로 끝났어도 반영됐을 수 있어 이 화면을 다시 읽는다.
+    if (save.isError) void afterEquipmentChange(queryClient, equipment.id!);
+  }
+
   function submit() {
     setChecked(true);
     if (!serialError && !reasonError && !reviewerError) save.mutate();
@@ -76,7 +94,7 @@ export function EquipmentEditDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         dirty:
           serialNo !== (equipment.serialNo ?? "") ||
           note !== (equipment.note ?? "") ||
@@ -90,7 +108,9 @@ export function EquipmentEditDialog({
       <DialogTitle id="equipment-edit-title">시리얼·메모 수정</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && (
+            <WorkError error={save.error} fieldLabel={(field) => FIELD_LABELS[field] ?? field} />
+          )}
           <TextField
             label="시리얼"
             value={serialNo}
@@ -131,14 +151,22 @@ export function EquipmentEditDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button
-          variant="contained"
-          disabled={(!serialChanged && !noteChanged) || save.isPending}
-          onClick={submit}
-        >
-          저장
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button
+            variant="contained"
+            disabled={(!serialChanged && !noteChanged) || save.isPending}
+            onClick={submit}
+          >
+            저장
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

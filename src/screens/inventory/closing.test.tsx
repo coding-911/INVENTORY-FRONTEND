@@ -316,6 +316,39 @@ describe("S-82 월 마감", () => {
     expect(posts[0]!.key).not.toBe(posts[1]!.key);
   });
 
+  it("보내는 중에는 닫을 수 없고, 응답을 못 받으면 연 동안에는 달을 다시 읽지 않다가 닫을 때 읽어 마감된 것이 보인다", async () => {
+    me = withPermissions("CLOSING");
+    let reads = 0;
+    let reply = () => {};
+    const held = new Promise<void>((resolve) => (reply = resolve));
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", () => {
+        reads += 1;
+        return ok(details["2026-11"]);
+      }),
+      http.post("*/api/v1/inventory/period-closing/:period/close", async () => {
+        details = { ...DETAILS, "2026-11": period("2026-11", "CLOSED") };
+        await held;
+        return HttpResponse.error();
+      }),
+    );
+    const ui = userEvent.setup();
+    open("/admin/closing/2026-11");
+    await ui.click(await screen.findByRole("button", { name: "2026-11 마감" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    const close = within(dialog).getByRole("button", { name: "닫기" });
+    await waitFor(() => expect(close).toBeDisabled());
+    reply();
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(reads).toBe(1);
+
+    await ui.click(close);
+    expect(await screen.findByText("마감", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2026-11 마감" })).not.toBeInTheDocument();
+  });
+
   it("해제는 사유가 필요하다", async () => {
     me = withPermissions("CLOSING");
     const ui = userEvent.setup();

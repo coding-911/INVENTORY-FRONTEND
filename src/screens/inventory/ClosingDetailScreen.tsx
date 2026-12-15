@@ -201,12 +201,14 @@ function ClosingDialog({
       await afterPeriodChange(queryClient);
       onClose();
     },
-    onError: async (error) => {
-      idempotency.afterError(error);
-      // 마감 직전 점검 결과·다른 사람의 마감이 목록에 보이게 한다.
-      await afterPeriodChange(queryClient);
-    },
+    onError: idempotency.afterError,
   });
+
+  function close() {
+    onClose();
+    // 오류로 끝났어도 반영됐을 수 있고, 막혔어도 마감 직전 점검 결과·다른 사람의 마감이 보여야 한다.
+    if (mutation.isError) void afterPeriodChange(queryClient);
+  }
 
   function submit() {
     setChecked(true);
@@ -216,7 +218,7 @@ function ClosingDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty: reason.trim() !== "", pending: mutation.isPending })}
+      onClose={dialogClose(close, { dirty: reason.trim() !== "", pending: mutation.isPending })}
       aria-labelledby="closing-title"
       maxWidth="sm"
       fullWidth
@@ -252,7 +254,9 @@ function ClosingDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={close} disabled={mutation.isPending}>
+          닫기
+        </Button>
         <Button
           variant="contained"
           color={reopen ? "error" : "primary"}

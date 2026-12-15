@@ -16,7 +16,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import { afterTradeDocumentChange } from "../../api/invalidation";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
@@ -66,7 +66,8 @@ export function TradeDocumentDetailScreen() {
       notFound="없는 거래 문서입니다."
       back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
     >
-      {(data) => <DocumentDetail document={data} />}
+      {/* 다른 문서로 옮겨 가면 새로 만든다. 열어 둔 대화상자가 그 문서에 보내지 않게 한다. */}
+      {(data) => <DocumentDetail key={data.id} document={data} />}
     </QueryState>
   );
 }
@@ -322,12 +323,14 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
+  // 연 때의 version을 보낸다(TradeDocumentActions와 같은 규칙).
+  const [openedVersion, setOpenedVersion] = useState(document.version!);
   const confirm = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/project/trade-document/{id}/confirm", {
           params: { path: { id: document.id! }, header: { "Idempotency-Key": idempotency.key } },
-          body: { version: document.version! },
+          body: { version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -340,6 +343,7 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
 
   function start() {
     confirm.reset();
+    setOpenedVersion(document.version!);
     setOpen(true);
   }
 
@@ -355,10 +359,11 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
         pending={confirm.isPending}
         error={confirm.error}
         onConfirm={() => confirm.mutate()}
-        onClose={() => setOpen(false)}
-        onReload={() =>
-          void queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(document.id!) })
-        }
+        onClose={() => {
+          setOpen(false);
+          // 오류로 끝났어도 반영됐을 수 있다(TradeDocumentActions와 같은 규칙).
+          if (confirm.isError) void afterTradeDocumentChange(queryClient, document.id);
+        }}
       >
         <Typography>
           확정하면 입고·출고 같은 처리에 쓸 수 있습니다. 확정 뒤에는 처리된 수량보다 적게 줄이거나
@@ -374,12 +379,13 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(document.version!);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.DELETE("/api/v1/project/trade-document/{id}", {
           params: { path: { id: document.id! } },
-          body: { version: document.version! },
+          body: { version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -391,6 +397,7 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
 
   function start() {
     remove.reset();
+    setOpenedVersion(document.version!);
     setOpen(true);
   }
 
@@ -407,7 +414,10 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
         pending={remove.isPending}
         error={remove.error}
         onConfirm={() => remove.mutate()}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          if (remove.isError) void afterTradeDocumentChange(queryClient, document.id);
+        }}
       >
         <Typography>
           문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸 수

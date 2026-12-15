@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   FormControlLabel,
   MenuItem,
   Paper,
@@ -15,11 +14,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterAdjustment } from "../../api/invalidation";
 import type { components } from "../../api/schema";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import {
+  BusinessDateField,
+  today,
+  SubmitButton,
+  useIdempotencyKey,
+  WorkError,
+} from "../common/work";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -38,6 +43,7 @@ import {
   useTransaction,
 } from "./inventory";
 import { PageHeader } from "../common/PageHeader";
+import { QueryState, useOpened } from "../common/QueryState";
 
 type AdjustmentLine = components["schemas"]["AdjustmentLine"];
 type Place = Pick<Location, "id" | "locationCode" | "locationName">;
@@ -161,22 +167,46 @@ export function AdjustmentScreen() {
   const transaction = useTransaction(id);
   const closing = useClosedMonth(transaction.data?.businessDate);
 
-  if (transaction.isPending || closing.isPending) return <CircularProgress />;
-  if (transaction.isError) return <Alert severity="error">{errorMessage(transaction.error)}</Alert>;
-  if (closing.error) return <Alert severity="error">{errorMessage(closing.error)}</Alert>;
   const t = transaction.data;
-  if (t.status !== "POSTED" || !closing.closed) {
-    return (
-      <Box>
-        <Alert severity="info" sx={{ mb: 1 }}>
-          마감된 달의 확정된 처리만 재고 조정으로 바로잡습니다. 열린 달의 처리는 처리 상세에서
-          취소하거나 정정합니다.
-        </Alert>
-        <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
-      </Box>
-    );
-  }
-  return <AdjustmentForm source={t} />;
+  const settled = !transaction.isFetching && !closing.isFetching;
+  // 화면을 열며 한 번 새로 읽었다(실패 포함). 그 뒤 다시 읽는 동안에는 조정할 수 없다는 안내를 내리지 않는다.
+  const read = useOpened(id, (!!t && !closing.isPending) || undefined, settled);
+  const month = {
+    isError: !!closing.error,
+    error: closing.error,
+    data: t && !closing.isPending && !closing.error ? closing : undefined,
+    refetch: closing.refetch,
+    isFetching: closing.isFetching,
+    isFetchedAfterMount: !!read,
+  };
+  const adjustable = t?.status === "POSTED" && closing.closed;
+  // 연 뒤에 다시 읽어 조정할 수 없게 됐으면 폼 위에 알리기만 하고 넣던 값은 그대로 둔다.
+  const source = useOpened(id, adjustable ? t : undefined, settled);
+
+  return (
+    <QueryState
+      query={transaction}
+      others={[month]}
+      opened={!!source}
+      notFound="없는 처리입니다."
+      back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
+    >
+      {() => (
+        <>
+          {!adjustable && (
+            <Box sx={{ mb: 2 }}>
+              <Alert severity="info" sx={{ mb: 1 }}>
+                마감된 달의 확정된 처리만 재고 조정으로 바로잡습니다. 열린 달의 처리는 처리 상세에서
+                취소하거나 정정합니다.
+              </Alert>
+              <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
+            </Box>
+          )}
+          {source && <AdjustmentForm key={id} source={source} />}
+        </>
+      )}
+    </QueryState>
+  );
 }
 
 function AdjustmentForm({ source }: { source: StockTransaction }) {
@@ -199,6 +229,7 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
   const errors = rows.map(rowError);
   const nothing = !rows.some(changed);
   const reasonError = !reason.trim();
+  const lookingUp = useSerialLookupBusy();
 
   function update(key: number, change: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -308,9 +339,9 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           sx={{ maxWidth: 640 }}
         />
         <Box>
-          <Button variant="contained" onClick={submit} disabled={adjust.isPending}>
+          <SubmitButton type="button" onClick={submit} busy={adjust.isPending || lookingUp}>
             조정하기
-          </Button>
+          </SubmitButton>
         </Box>
       </Stack>
     </Box>
@@ -355,12 +386,18 @@ function AdjustmentRow({
           <>
             <ProductPicker
               value={row.product}
-              onChange={(product) => onChange({ product, equipment: [], serials: "" })}
+              onChange={(product) => {
+                if (product?.id === row.product?.id) return;
+                onChange({ product, equipment: [], serials: "" });
+              }}
             />
             <LocationPicker
               label="위치"
               value={row.location as Location | null}
-              onChange={(location) => onChange({ location, equipment: [] })}
+              onChange={(location) => {
+                if (location?.id === row.location?.id) return;
+                onChange({ location, equipment: [] });
+              }}
             />
             <TextField
               select

@@ -134,7 +134,8 @@ function DecisionDialog({
   const idempotency = useIdempotencyKey();
   const spec = DECISIONS[kind];
   const id = review.id!;
-  const version = review.version ?? 0;
+  // 연 때의 version. 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보낸다.
+  const [version] = useState(review.version ?? 0);
 
   const decide = useMutation({
     mutationFn: async (text: string) => {
@@ -168,7 +169,10 @@ function DecisionDialog({
       await afterReviewDecision(queryClient, id, decided?.requestType);
       onClose();
     },
-    onError: idempotency.afterError,
+    // 확인은 키를 보내지 않으므로 키가 있는 동작의 안내(같은 버튼을 다시 누르기)를 쓰지 않는다.
+    onError: (error) => {
+      if (kind !== "confirm") idempotency.afterError(error);
+    },
   });
 
   return (
@@ -181,7 +185,11 @@ function DecisionDialog({
       pending={decide.isPending}
       error={decide.error}
       onConfirm={(text) => decide.mutate(text)}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있다.
+        if (decide.isError) void afterReviewDecision(queryClient, id, review.requestType);
+      }}
     />
   );
 }

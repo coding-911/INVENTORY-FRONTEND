@@ -20,6 +20,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { permits } from "../../auth/can";
 import { usePendingReviewCount } from "../admin/reviews";
+import { dialogClose } from "./dialog";
 import {
   bestMatch,
   defaultShortcutKeys,
@@ -181,11 +182,12 @@ function ShortcutDialog({
   onSave: (keys: string[]) => void;
 }) {
   const [checked, setChecked] = useState(keys);
+  const dirty = checked.length !== keys.length || checked.some((k) => !keys.includes(k));
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={dialogClose(onClose, { dirty })}
       aria-labelledby="shortcut-dialog-title"
       slotProps={{ transition: { onEnter: () => setChecked(keys) } }}
     >

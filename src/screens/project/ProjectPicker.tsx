@@ -43,7 +43,8 @@ export function ProjectPicker({
   }, [input]);
   const list = useProjectList(
     {
-      keyword: keyword || undefined,
+      // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 프로젝트도 보인다.
+      keyword: keyword && keyword !== projectLabel(value) ? keyword : undefined,
       status: anyStatus ? undefined : ["ACTIVE"],
       includeStock: noStock ? false : undefined,
       size: 20,

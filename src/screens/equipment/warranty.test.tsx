@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -106,6 +106,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   urls = [];
   bodies = [];
@@ -233,6 +234,62 @@ describe("S-46 장비 상세의 보증", () => {
     expect(bodies[0]).toMatchObject({ endDate: "2028-12-31", reason: "연장 보증", version: 0 });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await within(section).findByText("2028-12-31")).toBeInTheDocument();
+  });
+
+  it("연 채 다시 읽어 와도 연 때의 값·version으로 보내고, 충돌하면 최신 내용 다시 보기로 새 내용에서 다시 연다", async () => {
+    server.use(
+      http.patch("*/api/v1/equipment/:id/warranty", async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(
+          { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+          { status: 409 },
+        );
+      }),
+    );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    const ui = userEvent.setup();
+    await ui.click(await within(section).findByRole("button", { name: "보증 고치기" }));
+    let dialog = await screen.findByRole("dialog", { name: "보증 고치기" });
+    await ui.type(within(dialog).getByLabelText("비고"), "메모");
+
+    // 다른 사람이 만료일을 늦췄고, 화면에 돌아와 다시 받아 온다.
+    warranty = { ...CONFIRMED, endDate: "2030-12-31", version: 5 };
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await within(section).findByText("2030-12-31")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("바꾸는 사유")).not.toBeInTheDocument();
+
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(bodies[0]).toMatchObject({ endDate: CONFIRMED.endDate, note: "메모", version: 0 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(within(section).getByRole("button", { name: "보증 고치기" }));
+    dialog = await screen.findByRole("dialog", { name: "보증 고치기" });
+    expect(within(dialog).getByLabelText("만료일")).toHaveValue("2030-12-31");
+  });
+
+  it("저장의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 보증을 다시 읽는다", async () => {
+    server.use(
+      http.patch("*/api/v1/equipment/:id/warranty", () => {
+        warranty = { ...CONFIRMED, note: "연장 예정", version: 1 };
+        return HttpResponse.error();
+      }),
+    );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const section = await screen.findByRole("region", { name: "보증" });
+    const ui = userEvent.setup();
+    await ui.click(await within(section).findByRole("button", { name: "보증 고치기" }));
+    const dialog = await screen.findByRole("dialog", { name: "보증 고치기" });
+    await ui.type(within(dialog).getByLabelText("비고"), "연장 예정");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
+    ).toBeInTheDocument();
+    expect(within(section).queryByText("연장 예정")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(await within(section).findByText("연장 예정")).toBeInTheDocument();
   });
 
   it("시작 기준만 바꿔도 Esc로 닫지 않는다", async () => {

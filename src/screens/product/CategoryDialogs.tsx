@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -14,9 +13,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterCategoryChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Category } from "./categories";
 import { dialogClose } from "../common/dialog";
@@ -74,6 +74,8 @@ export function CategoryFormDialog({
   const title = editing ? `${category.code} 고치기` : "품목군 추가";
 
   function close() {
+    // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (save.isError) void afterCategoryChange(queryClient);
     form.reset(toForm(category));
     save.reset();
     onClose();
@@ -97,7 +99,7 @@ export function CategoryFormDialog({
           aria-label={title}
           onSubmit={form.handleSubmit((values) => save.mutate(values))}
         >
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} listFields={false} />}
           <TextField
             label="코드"
             autoComplete="off"
@@ -123,7 +125,9 @@ export function CategoryFormDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
+        <Button onClick={close} disabled={save.isPending}>
+          취소
+        </Button>
         <Button type="submit" form="category-form" variant="contained" disabled={save.isPending}>
           {editing ? "저장" : "추가"}
         </Button>
@@ -168,6 +172,7 @@ export function CategoryConfirmDialog({
   });
 
   function close() {
+    if (run.isError) void afterCategoryChange(queryClient);
     run.reset();
     onClose();
   }

@@ -59,6 +59,7 @@ const fail = (status: number, code: string) =>
 
 let me: Record<string, unknown> = MANAGER;
 let meCalls = 0;
+let roleCalls = 0;
 let lastBody: unknown;
 
 const server = setupServer(
@@ -67,7 +68,10 @@ const server = setupServer(
     meCalls += 1;
     return ok(me);
   }),
-  http.get("*/api/v1/user/role", () => ok(ROLES)),
+  http.get("*/api/v1/user/role", () => {
+    roleCalls += 1;
+    return ok(ROLES);
+  }),
   http.get("*/api/v1/user/permission", () => ok(PERMISSIONS)),
 );
 
@@ -76,6 +80,7 @@ afterEach(() => {
   server.resetHandlers();
   me = MANAGER;
   meCalls = 0;
+  roleCalls = 0;
   lastBody = undefined;
 });
 afterAll(() => server.close());
@@ -163,6 +168,45 @@ describe("S-97 역할 관리", () => {
       expect(lastBody).toEqual({ version: 3, permissions: ["PRODUCT_MANAGE", "COST_VIEW"] }),
     );
     await waitFor(() => expect(meCalls).toBeGreaterThan(before));
+  });
+
+  it("만들기의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+    capture("post", "*/api/v1/user/role", () => HttpResponse.error());
+    open("/admin/roles");
+    const ui = userEvent.setup();
+    await screen.findByText("OPERATOR_BASIC");
+    await ui.click(screen.getByRole("button", { name: "역할 만들기" }));
+    const form = screen.getByRole("form", { name: "역할 만들기" });
+    await ui.type(within(form).getByLabelText("역할 코드"), "TEAM_LEAD");
+    await ui.type(within(form).getByLabelText("역할 이름"), "팀장");
+    await ui.click(screen.getByRole("button", { name: "만들기" }));
+    expect(
+      await within(form).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
+    ).toBeInTheDocument();
+    expect(roleCalls).toBe(1);
+    await ui.click(screen.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(roleCalls).toBe(2));
+  });
+
+  it("다른 사람이 먼저 고쳤으면 저장·삭제 대신 최신 내용 다시 보기를 두고, 누르면 목록을 다시 읽는다", async () => {
+    capture("patch", "*/api/v1/user/role/:id", () => fail(409, "VERSION_CONFLICT"));
+    capture("delete", "*/api/v1/user/role/:id", () => fail(409, "VERSION_CONFLICT"));
+    open("/admin/roles");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "일반 운영자 고치기" }));
+    const form = screen.getByRole("form", { name: "일반 운영자 고치기" });
+    await ui.type(within(form).getByLabelText("역할 이름"), "2");
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(roleCalls).toBe(2);
+
+    await ui.click(screen.getByRole("button", { name: "일반 사용자 삭제" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(roleCalls).toBe(3);
   });
 
   it("그 역할인 계정이 있으면 지우지 못하고 이유를 보여 준다", async () => {

@@ -53,18 +53,19 @@ export function AllocationDetailScreen() {
 
 function AllocationDetail({ id }: { id: string }) {
   const allocation = useAllocation(id);
-  const [action, setAction] = useState<AllocationAction>("change");
-  const [open, setOpen] = useState(false);
+  // key를 바꿔 열 때마다 대화상자를 새로 그린다. 지금 배정 값·version과 새 중복 요청 키로 시작한다.
+  const [dialog, setDialog] = useState<{ action: AllocationAction; open: boolean; key: number }>({
+    action: "change",
+    open: false,
+    key: 0,
+  });
   const [moved, setMoved] = useState<Allocation | null>(null);
-  // 수량·비고 대화상자는 열 때마다 새로 그려 지금 배정 값으로 채운다(옮기기 뒤 줄어든 수량 등).
-  const [changeKey, setChangeKey] = useState(0);
 
-  function start(next: AllocationAction) {
-    setAction(next);
+  function start(action: AllocationAction) {
     setMoved(null);
-    if (next === "change") setChangeKey((k) => k + 1);
-    setOpen(true);
+    setDialog((d) => ({ action, open: true, key: d.key + 1 }));
   }
+  const close = () => setDialog((d) => ({ ...d, open: false }));
 
   const a = allocation.data;
   const label = `${a?.product?.itemCode ?? ""} ${targetLabel(a?.target)}`;
@@ -186,23 +187,21 @@ function AllocationDetail({ id }: { id: string }) {
             </Table>
           </TableContainer>
 
-          <ChangeDialog
-            key={changeKey}
-            open={open && action === "change"}
-            allocation={a}
-            onClose={() => setOpen(false)}
-          />
-          <MoveDialog
-            open={open && action === "move"}
-            allocation={a}
-            onClose={() => setOpen(false)}
-            onMoved={setMoved}
-          />
-          <ReleaseDialog
-            open={open && action === "release"}
-            allocation={a}
-            onClose={() => setOpen(false)}
-          />
+          {dialog.action === "change" && (
+            <ChangeDialog key={dialog.key} open={dialog.open} allocation={a} onClose={close} />
+          )}
+          {dialog.action === "move" && (
+            <MoveDialog
+              key={dialog.key}
+              open={dialog.open}
+              allocation={a}
+              onClose={close}
+              onMoved={setMoved}
+            />
+          )}
+          {dialog.action === "release" && (
+            <ReleaseDialog key={dialog.key} open={dialog.open} allocation={a} onClose={close} />
+          )}
         </Box>
       )}
     </QueryState>

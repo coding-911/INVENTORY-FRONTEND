@@ -170,7 +170,8 @@ export function LoanLinePicker({
         value={loan}
         onChange={(next) => {
           setLoan(next);
-          onChange(null);
+          // 같은 문서를 다시 고른 것이면 고른 품목을 그대로 둔다.
+          if (next?.id !== loan?.id) onChange(null);
         }}
         error={error && !loan}
         helperText={!loan ? (helperText ?? "원물 반환 차입은 납품할 수 없습니다") : undefined}

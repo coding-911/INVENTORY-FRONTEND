@@ -39,7 +39,8 @@ export function PartnerPicker({
     return () => clearTimeout(timer);
   }, [input]);
   const query = {
-    keyword: keyword || undefined,
+    // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 거래처도 보인다.
+    keyword: keyword && keyword !== value?.partnerName?.trim() ? keyword : undefined,
     isActive: true,
     size: 20,
     sort: ["partnerName,asc"],

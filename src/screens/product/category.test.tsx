@@ -147,6 +147,36 @@ describe("S-92 품목군 관리", () => {
     expect(lastId).toBe(UPS_ID);
   });
 
+  it("응답을 못 받으면 실패라고 하지 않고, 닫을 때 목록을 다시 읽는다. 연 동안에는 읽지 않는다", async () => {
+    server.use(
+      http.post("*/api/v1/product/category", () => HttpResponse.error()),
+      http.patch("*/api/v1/product/category/:id", () => HttpResponse.error()),
+    );
+    open();
+    const ui = userEvent.setup();
+    const lost = /처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요/;
+
+    await screen.findByRole("button", { name: "UPS 사용 중지" });
+    await ui.click(screen.getByRole("button", { name: "품목군 추가" }));
+    const form = screen.getByRole("form", { name: "품목군 추가" });
+    await ui.type(within(form).getByLabelText("코드"), "BAT");
+    await ui.type(within(form).getByLabelText("이름"), "배터리");
+    await ui.click(screen.getByRole("button", { name: "추가" }));
+    expect(await within(form).findByText(lost)).toBeInTheDocument();
+    expect(listCalls).toBe(1);
+    await ui.click(screen.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(listCalls).toBe(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: "UPS 사용 중지" }));
+    const dialog = screen.getByRole("dialog", { name: "UPS(UPS) 사용 중지" });
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    expect(await within(dialog).findByText(lost)).toBeInTheDocument();
+    expect(listCalls).toBe(2);
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(listCalls).toBe(3));
+  });
+
   it("순서에 숫자가 아니면 보내지 않는다", async () => {
     capturePatch();
     open();

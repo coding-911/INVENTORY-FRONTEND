@@ -356,6 +356,91 @@ describe("S-36 부대비용 (S-31 안)", () => {
     });
     await waitFor(() => expect(called("/margin")).toHaveLength(2));
   });
+
+  it("넣기 응답을 잃으면 처리됐는지 알 수 없다고 알리고, 닫으면 목록을 다시 읽는다", async () => {
+    costs = [];
+    server.use(
+      http.post("*/api/v1/cost/extra-cost", () => {
+        costs = [SHIPPING];
+        return new HttpResponse(null, { status: 502 });
+      }),
+    );
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    expect(await screen.findByText("넣은 부대비용이 없습니다.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "센터 부대비용 넣기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 넣기" }));
+    await user.type(dialog.getByLabelText("금액"), "300000");
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(
+      await dialog.findByText(/처리됐는지 알 수 없습니다\. 다시 보내기 전에 결과를 확인해 주세요/),
+    ).toBeInTheDocument();
+    expect(dialog.getByLabelText("금액")).toHaveValue("300000");
+    await user.click(dialog.getByRole("button", { name: "취소" }));
+    expect(
+      await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),
+    ).toBeInTheDocument();
+    expect(called("/margin")).toHaveLength(2);
+  });
+
+  it("삭제 응답을 잃은 뒤 닫으면 목록을 다시 읽는다", async () => {
+    costs = [SHIPPING];
+    server.use(
+      http.delete("*/api/v1/cost/extra-cost/:id", () => {
+        costs = [];
+        return HttpResponse.error();
+      }),
+    );
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 삭제" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 삭제" }));
+    await user.type(dialog.getByLabelText(/사유/), "중복 입력");
+    await user.click(dialog.getByRole("button", { name: "삭제" }));
+    expect(await dialog.findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("넣은 부대비용이 없습니다.")).toBeInTheDocument();
+  });
+
+  it.each([
+    { button: "고치기", confirm: "저장", method: "patch" as const },
+    { button: "삭제", confirm: "삭제", method: "delete" as const },
+  ])(
+    "$button 대화상자가 충돌하면 최신 내용 다시 보기로 목록을 다시 읽어 새 version으로 보낸다",
+    async ({ button, confirm, method }) => {
+      costs = [SHIPPING];
+      server.use(
+        http[method]("*/api/v1/cost/extra-cost/:id", async ({ request }) => {
+          await record(request);
+          if (sent.length > 1) return ok(SHIPPING);
+          costs = [{ ...SHIPPING, note: "다른 사람 메모", version: 7 }];
+          return HttpResponse.json(
+            { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+            { status: 409 },
+          );
+        }),
+      );
+      const user = userEvent.setup();
+      open(`/projects/${PJ}`, ...EDITOR);
+      const name = `2026-12-05 운송 부대비용 ${button}`;
+      await user.click(await screen.findByRole("button", { name }));
+      let dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText(/사유/), "정정");
+      await user.click(dialog.getByRole("button", { name: confirm }));
+      const reload = await dialog.findByRole("button", { name: "최신 내용 다시 보기" });
+      expect(dialog.queryByRole("button", { name: confirm })).not.toBeInTheDocument();
+      await user.click(reload);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(await screen.findByText("다른 사람 메모")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name }));
+      dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText(/사유/), "정정");
+      await user.click(dialog.getByRole("button", { name: confirm }));
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent.map((s) => (s.body as { version: number }).version)).toEqual([3, 7]);
+    },
+  );
 });
 
 describe("S-72 대여료", () => {
@@ -409,6 +494,41 @@ describe("S-72 대여료", () => {
       currency: "KRW",
       attributionBasis: "SETTLED_DATE",
     });
+  });
+
+  it("고치는 사이 대여료를 다시 읽어도 넣던 값과 연 때의 version을 지키고, 충돌하면 다시 보게 한다", async () => {
+    server.use(
+      http.patch("*/api/v1/cost/loan-fee/:id", async ({ request }) => {
+        await record(request);
+        return HttpResponse.json(
+          { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+          { status: 409 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    await user.click(await screen.findByRole("button", { name: "대여 LN-1 대여료 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
+    await user.clear(dialog.getByLabelText("대여료"));
+    await user.type(dialog.getByLabelText("대여료"), "450000");
+    await user.type(dialog.getByLabelText("사유"), "계약 변경");
+
+    // 다른 사람이 고쳤고, 창으로 돌아와 다시 읽었다.
+    fee = { ...FEE, amount: "600000.0000", version: 5 };
+    window.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByText("600,000 KRW")).toBeInTheDocument();
+    expect(dialog.getByLabelText("대여료")).toHaveValue("450000");
+    expect(dialog.getByLabelText("사유")).toHaveValue("계약 변경");
+
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    await user.click(await dialog.findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(sent[0]!.body).toMatchObject({ amount: "450000", version: 4 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 고치기" }));
+    const again = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
+    expect(again.getByLabelText("대여료")).toHaveValue("600000");
   });
 
   it("기한이 없는 대여는 기한 기준을 고를 수 없다", async () => {

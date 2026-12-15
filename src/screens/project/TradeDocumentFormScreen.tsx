@@ -16,7 +16,7 @@ import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
@@ -26,6 +26,8 @@ import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
 import { PageHeader } from "../common/PageHeader";
+import { QueryState, useOpened } from "../common/QueryState";
+import { readLatest } from "../common/useEditForm";
 import {
   documentStatusLabel,
   preferredRole,
@@ -115,9 +117,6 @@ export function TradeDocumentCreateScreen() {
   const project = useProject(projectId);
   const tradeType = TRADE_TYPES.find((t) => t.value === search.get("tradeType"))?.value;
 
-  if (projectId && project.isPending) {
-    return <CircularProgress />;
-  }
   const initial: DocumentForm = {
     tradeType: tradeType ?? "PURCHASE",
     // 진행 중인 프로젝트만 문서를 받는다.
@@ -132,45 +131,50 @@ export function TradeDocumentCreateScreen() {
     projectId && project.data
       ? { to: `${PROJECTS_PATH}/${projectId}`, label: "프로젝트 상세" }
       : undefined;
-  return <DocumentFormBody initial={initial} back={back} />;
+  // 프로젝트를 못 읽어도 비워 두고 연다. 읽은 것이 없으면 다시 읽을 때마다 isPending이 되므로, 연 폼을 내리지 않게 붙잡는다.
+  const opened = useOpened(
+    projectId,
+    projectId && project.isPending ? undefined : { initial, back },
+    true,
+  );
+  return opened ? <DocumentFormBody {...opened} /> : <CircularProgress />;
 }
 
 /** S-33 거래 문서 수정. 상태별로 고칠 수 있는 것이 다르다(원장 규칙 11절). */
 export function TradeDocumentEditScreen() {
   const { id = "" } = useParams();
   const document = useTradeDocument(id);
+  const editable =
+    !!document.data && !document.data.deletedAt && document.data.status !== "CANCELLED";
+  // 연 뒤에 다시 읽어 고칠 수 없게 됐으면 폼 위에 알리기만 하고 넣던 값은 그대로 둔다.
+  const opened = useOpened(id, editable ? document.data : undefined, !document.isFetching);
 
-  if (document.isPending) {
-    return <CircularProgress />;
-  }
-  if (document.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {document.error instanceof ApiError && document.error.status === 404
-            ? "없는 거래 문서입니다."
-            : errorMessage(document.error)}
-        </Alert>
-        <Button component={Link} to={TRADE_DOCUMENTS_PATH}>
-          거래 문서 목록
-        </Button>
-      </Stack>
-    );
-  }
-  const doc = document.data;
-  if (doc.deletedAt || doc.status === "CANCELLED") {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="info">
-          {doc.deletedAt ? "삭제된 문서는 고칠 수 없습니다." : "취소된 문서는 고칠 수 없습니다."}
-        </Alert>
-        <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-          문서 상세
-        </Button>
-      </Stack>
-    );
-  }
-  return <DocumentFormBody initial={toForm(doc)} document={doc} />;
+  return (
+    <QueryState
+      query={document}
+      opened={!!opened}
+      notFound="없는 거래 문서입니다."
+      back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+    >
+      {(doc) => (
+        <>
+          {!editable && (
+            <Stack spacing={2} sx={{ alignItems: "flex-start", mb: 2 }}>
+              <Alert severity="info">
+                {doc.deletedAt
+                  ? "삭제된 문서는 고칠 수 없습니다."
+                  : "취소된 문서는 고칠 수 없습니다."}
+              </Alert>
+              <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+                문서 상세
+              </Button>
+            </Stack>
+          )}
+          {opened && <DocumentFormBody key={id} initial={toForm(opened)} document={opened} />}
+        </>
+      )}
+    </QueryState>
+  );
 }
 
 function toForm(doc: TradeDocument): DocumentForm {
@@ -264,11 +268,14 @@ function DocumentFormBody(props: {
   });
 
   async function reload() {
-    save.reset();
     if (!document) return;
-    await queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(document.id!) });
-    const fresh = queryClient.getQueryData<TradeDocument>(tradeDocumentKeys.detail(document.id!));
+    const fresh = await readLatest<TradeDocument>(
+      queryClient,
+      tradeDocumentKeys.detail(document.id!),
+    );
+    // 못 읽었으면 넣던 값과 오류를 그대로 둔다. 다시 누를 수 있다.
     if (!fresh) return;
+    save.reset();
     setBase({ initial: toForm(fresh), document: fresh, back });
     form.reset(toForm(fresh));
   }

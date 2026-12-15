@@ -4,16 +4,14 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterLoanChange, afterLoanSettle, loanKeys } from "../../api/invalidation";
+import { afterLoanChange, afterLoanSettle } from "../../api/invalidation";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey } from "../common/work";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
 
-function useReload(id: string) {
-  const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: loanKeys.detail(id) });
-}
+// 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. version은 대화상자를
+// 연 때의 것을 보낸다. 연 동안 화면을 다시 읽어 와도 바꾸지 않아, 다른 사람이 먼저 고쳤으면 충돌로 안다.
 
 /**
  * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
@@ -21,8 +19,9 @@ function useReload(id: string) {
  */
 export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
-  const reload = useReload(loan.id!);
   const [open, setOpen] = useState(false);
+  // 연 때의 문서
+  const [opened, setOpened] = useState(loan);
   const [dueDate, setDueDate] = useState("");
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const change = useMutation({
@@ -30,7 +29,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       unwrap(
         await api.POST("/api/v1/loan/{id}/due-date", {
           params: { path: { id: loan.id! } },
-          body: { dueDate, reason, reviewerId: reviewer?.id, version: loan.version! },
+          body: { dueDate, reason, reviewerId: reviewer?.id, version: opened.version! },
         }),
       ),
     onSuccess: async () => {
@@ -45,6 +44,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
 
   function start() {
     change.reset();
+    setOpened(loan);
     setDueDate(loan.dueDate ?? "");
     setReviewer(null);
     setOpen(true);
@@ -62,10 +62,13 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         reason={{ label: "사유", required: true }}
         pending={change.isPending}
         error={dateError ? undefined : change.error}
+        dirty={reviewer !== null || dueDate !== (opened.dueDate ?? "")}
         confirmDisabled={!dueDate || !reviewer}
         onConfirm={(reason) => change.mutate(reason)}
-        onClose={() => setOpen(false)}
-        onReload={reload}
+        onClose={() => {
+          setOpen(false);
+          if (change.isError) void afterLoanChange(queryClient, loan.id);
+        }}
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>
@@ -96,15 +99,15 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
 /** 대여 승인 요청 (STOCK_OPERATE). 반려됐거나 삭제·복구로 요청이 닫힌 대여만 다시 요청한다. */
 export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
-  const reload = useReload(loan.id!);
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(loan.version!);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const request = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/approval-request", {
           params: { path: { id: loan.id! } },
-          body: { reviewerId: reviewer?.id, version: loan.version! },
+          body: { reviewerId: reviewer?.id, version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -115,6 +118,7 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
 
   function start() {
     request.reset();
+    setOpenedVersion(loan.version!);
     setReviewer(null);
     setOpen(true);
   }
@@ -130,10 +134,13 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
         confirmLabel="승인 요청"
         pending={request.isPending}
         error={request.error}
+        dirty={reviewer !== null}
         confirmDisabled={!reviewer}
         onConfirm={() => request.mutate()}
-        onClose={() => setOpen(false)}
-        onReload={reload}
+        onClose={() => {
+          setOpen(false);
+          if (request.isError) void afterLoanChange(queryClient, loan.id);
+        }}
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>대여는 승인을 받아야 내보낼 수 있습니다.</Typography>
@@ -148,14 +155,14 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
 export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const reload = useReload(loan.id!);
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(loan.version!);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.DELETE("/api/v1/loan/{id}", {
           params: { path: { id: loan.id! } },
-          body: { version: loan.version! },
+          body: { version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -172,6 +179,7 @@ export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string })
         variant="outlined"
         onClick={() => {
           remove.reset();
+          setOpenedVersion(loan.version!);
           setOpen(true);
         }}
         aria-label={`${title} 삭제`}
@@ -186,8 +194,10 @@ export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string })
         pending={remove.isPending}
         error={remove.error}
         onConfirm={() => remove.mutate()}
-        onClose={() => setOpen(false)}
-        onReload={reload}
+        onClose={() => {
+          setOpen(false);
+          if (remove.isError) void afterLoanChange(queryClient, loan.id);
+        }}
       >
         <Typography>
           문서를 지웁니다. 지운 문서는 목록에 나오지 않고 삭제된 문서에서 되살릴 수 있습니다.
@@ -213,12 +223,13 @@ export function RestoreLoanButton({
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(version);
   const restore = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/restore", {
           params: { path: { id } },
-          body: { version },
+          body: { version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -235,6 +246,7 @@ export function RestoreLoanButton({
         variant="outlined"
         onClick={() => {
           restore.reset();
+          setOpenedVersion(version);
           setOpen(true);
         }}
         aria-label={`${title} 되살리기`}
@@ -248,7 +260,10 @@ export function RestoreLoanButton({
         pending={restore.isPending}
         error={restore.error}
         onConfirm={() => restore.mutate()}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          if (restore.isError) void afterLoanChange(queryClient, id);
+        }}
       >
         <Typography>
           지우기 전 상태 그대로 목록에 다시 나옵니다. 삭제할 때 닫힌 대여 승인 요청은 다시 요청해야
@@ -273,7 +288,6 @@ export function SettlementCancelButton({
   label: string;
 }) {
   const queryClient = useQueryClient();
-  const reload = useReload(loan.id!);
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const cancel = useMutation({
@@ -315,8 +329,10 @@ export function SettlementCancelButton({
         pending={cancel.isPending}
         error={cancel.error}
         onConfirm={(reason) => cancel.mutate(reason)}
-        onClose={() => setOpen(false)}
-        onReload={reload}
+        onClose={() => {
+          setOpen(false);
+          if (cancel.isError) void afterLoanSettle(queryClient, loan.id!);
+        }}
       >
         <Typography sx={{ pt: 1 }}>
           {settlement.settledDate}에 정산한 {settlement.quantity}개를 되돌립니다. 정산 수량이 줄고

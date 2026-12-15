@@ -32,7 +32,7 @@ import { Can } from "../../auth/can";
 import { OPENING_COSTS_PATH } from "../cost/prices";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import {
   afterCutoverChange,
   afterReversal,
@@ -63,6 +63,7 @@ import {
   type TransactionQuery,
 } from "./inventory";
 import { HubTabs, PageHeader } from "../common/PageHeader";
+import { QueryNotice, QueryState, useOpened } from "../common/QueryState";
 import { ADMIN_HUB } from "../common/menu";
 import { dialogClose } from "../common/dialog";
 
@@ -193,10 +194,33 @@ function useAlreadyOpened(
   return { already, checking, failed, retry };
 }
 
+/**
+ * 이번에 넣는 줄마다 제품·위치·상태가 같은 다른 줄의 번호. 한 줄을 두 번 친 것일 수 있어 알리기만 한다. 대차에
+ * 연결하면 품목이 다른 줄은 제품·위치가 같아도 따로 넣는 것이 맞아 보지 않는다.
+ */
+function sameLinesOf(
+  lines: readonly Pick<LineForm, "product" | "location" | "stockCondition" | "loanLineId">[],
+): number[][] {
+  const keys = lines.map(
+    (l) =>
+      l.product &&
+      l.location &&
+      [l.product.id, l.location.id, l.stockCondition, l.loanLineId].join("|"),
+  );
+  return keys.map((key, i) =>
+    key ? keys.flatMap((other, j) => (j !== i && other === key ? [j + 1] : [])) : [],
+  );
+}
+
 const ALREADY_SIZE = 200;
 const RECENT_SIZE = 20;
+/** 최근 목록처럼 넣은 순서의 반대로 연다. 초기 재고는 처리 날짜가 모두 기준일이라 처리 번호로 정렬한다. */
+const ALL_OPENINGS = `${TRANSACTIONS_PATH}?view=line&transactionType=OPENING&sort=transactionNo,desc`;
 
-/** 최근에 넣은 초기 재고 줄(넣은 시각 순). 모두는 처리 이력에서 초기 재고로 필터해 본다. */
+/**
+ * 최근에 넣은 초기 재고 줄(넣은 시각 순). 모두는 처리 이력에서 초기 재고로 필터해 본다. 아래에서 넣던 줄이
+ * 사라지지 않게 링크는 새 탭으로 연다.
+ */
 function RecentOpeningTable() {
   const recent = useTransactionLines({
     transactionType: ["OPENING"],
@@ -206,20 +230,28 @@ function RecentOpeningTable() {
   });
   const items = recent.data?.items ?? [];
   const total = recent.data?.totalCount ?? 0;
+  // 못 읽었거나 다시 읽다 실패하고 있으면 줄 수가 없거나 옛것이라 말하지 않는다.
+  const known = recent.isSuccess && recent.failureCount === 0;
+  const failed = recent.isError && !recent.isFetching;
   return (
     <Paper component="section" variant="outlined" sx={{ p: 2 }} aria-labelledby="recent-opening">
       <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "baseline" }}>
         <Typography id="recent-opening" variant="subtitle1" component="h2">
-          넣은 초기 재고 {total}줄
+          {known ? `넣은 초기 재고 ${total}줄` : "넣은 초기 재고"}
         </Typography>
         {total > 0 && (
-          <Link to={`${TRANSACTIONS_PATH}?view=line&transactionType=OPENING`}>
+          <Link to={ALL_OPENINGS} target="_blank" rel="noreferrer">
             처리 이력에서 모두 보기
           </Link>
         )}
       </Stack>
-      {recent.isError && <Alert severity="error">{errorMessage(recent.error)}</Alert>}
-      {recent.data && total === 0 && (
+      {failed && (
+        <Alert severity="error" action={<RecheckButton onClick={() => void recent.refetch()} />}>
+          {errorMessage(recent.error)}
+        </Alert>
+      )}
+      {!known && !failed && <Typography color="text.secondary">불러오는 중입니다.</Typography>}
+      {known && total === 0 && (
         <Typography color="text.secondary">아직 넣은 초기 재고가 없습니다.</Typography>
       )}
       {items.length > 0 && (
@@ -239,7 +271,11 @@ function RecentOpeningTable() {
               {items.map(({ transaction, line, reversedByTransactionId }) => (
                 <TableRow key={line?.id}>
                   <TableCell>
-                    <Link to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
+                    <Link
+                      to={`${TRANSACTIONS_PATH}/${transaction?.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       {transaction?.transactionNo}
                     </Link>
                     {reversedByTransactionId && (
@@ -290,8 +326,11 @@ export function OpeningScreen() {
   const cutover = useCutover();
   const [search] = useSearchParams();
   const loanId = search.get("loanId") ?? "";
-  const [editing, setEditing] = useState(false);
+  // key를 바꿔 열 때마다 기준일 대화상자를 새로 만든다.
+  const [editing, setEditing] = useState({ open: false, key: 0 });
   const date = cutover.data?.cutoverDate;
+  // 넣는 사이 기준일이 앞날로 바뀌어도 넣던 줄을 지우지 않는다. 날짜는 새로 읽은 것을 쓰므로 다시 읽기를 기다리지 않고 연다.
+  const entering = useOpened(loanId, date && date <= today() ? date : undefined, true);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -307,7 +346,6 @@ export function OpeningScreen() {
       />
       <HubTabs hub={ADMIN_HUB} />
 
-      {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
       {cutover.data && (
         <Paper component="section" variant="outlined" sx={{ p: 2, mb: 3 }} aria-label="기준일">
           <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
@@ -320,7 +358,7 @@ export function OpeningScreen() {
             <Button
               variant="outlined"
               disabled={cutover.data.locked}
-              onClick={() => setEditing(true)}
+              onClick={() => setEditing((e) => ({ open: true, key: e.key + 1 }))}
             >
               기준일 정하기
             </Button>
@@ -332,29 +370,38 @@ export function OpeningScreen() {
         </Paper>
       )}
       {cutover.data && (
-        <CutoverDialog open={editing} cutover={cutover.data} onClose={() => setEditing(false)} />
+        <CutoverDialog
+          key={editing.key}
+          open={editing.open}
+          current={cutover.data}
+          onClose={() => setEditing((e) => ({ ...e, open: false }))}
+        />
       )}
 
       {cutover.data && !date && <Alert severity="info">기준일을 먼저 정해 주세요.</Alert>}
       {date && date > today() && (
         <Alert severity="info">기준일({date})이 지나야 초기 재고를 넣을 수 있습니다.</Alert>
       )}
-      {date && date <= today() && !loanId && <OpeningEntry businessDate={date} />}
-      {date && date <= today() && loanId && <LoanOpening businessDate={date} loanId={loanId} />}
+      <QueryNotice query={cutover}>
+        {entering && !loanId && <OpeningEntry businessDate={date ?? entering} />}
+        {entering && loanId && <LoanOpening businessDate={date ?? entering} loanId={loanId} />}
+      </QueryNotice>
     </Box>
   );
 }
 
 function CutoverDialog({
   open,
-  cutover,
+  current,
   onClose,
 }: {
   open: boolean;
-  cutover: Cutover;
+  current: Cutover;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  // 연 때의 기준일로 채우고 그 version을 보낸다. 열려 있는 동안 다시 읽어 와도 다른 사람이 정한 것을 덮어쓰지 않는다.
+  const [cutover] = useState(current);
   const [value, setValue] = useState(cutover.cutoverDate ?? "");
   const save = useMutation({
     mutationFn: async () =>
@@ -368,17 +415,27 @@ function CutoverDialog({
       onClose();
     },
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
+
+  function close() {
+    onClose();
+    // 오류로 끝났어도 반영됐을 수 있다. 닫으면 뒤의 기준일을 다시 읽는다.
+    if (save.isError) void afterCutoverChange(queryClient);
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { pending: save.isPending })}
+      onClose={dialogClose(close, {
+        dirty: value !== (cutover.cutoverDate ?? ""),
+        pending: save.isPending,
+      })}
       aria-labelledby="cutover-title"
     >
       <DialogTitle id="cutover-title">기준일 정하기</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} fieldLabel={() => "기준일"} />}
           <TextField
             type="date"
             label="기준일"
@@ -390,14 +447,22 @@ function CutoverDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button
-          variant="contained"
-          disabled={!value || save.isPending}
-          onClick={() => save.mutate()}
-        >
-          저장
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button
+            variant="contained"
+            disabled={!value || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            저장
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -437,30 +502,51 @@ function LoanOpening({ businessDate, loanId }: { businessDate: string; loanId: s
         unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
     })),
   });
-  if (loan.isPending || products.some((p) => p.isPending)) return null;
-  const failed = loan.isError ? loan : products.find((p) => p.isError);
-  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-  const doc = loan.data!;
-  const link = <Link to={`${LOANS_PATH}/${doc.id}`}>{loanTitle(doc)}</Link>;
-  if (!doc.preCutover || doc.status !== "OPEN" || doc.deletedAt) {
-    return (
-      <Alert severity="info">
-        {link}은(는) 진행 중인 기준일 전 대차가 아니라 초기 재고를 연결할 수 없습니다.
-      </Alert>
-    );
-  }
   const productOf = (id?: string) => products.find((p) => p.data?.id === id)?.data ?? null;
+  const open = loan.data?.preCutover && loan.data.status === "OPEN" && !loan.data.deletedAt;
+  // 넣고 나서도 이 화면에서 이어 넣으므로 문서는 새로 읽은 것(남은 수량)을 쓰고, 폼이 열린 것만 붙잡는다.
+  const opened = useOpened(
+    loanId,
+    (open && products.every((p) => p.data !== undefined)) || undefined,
+    !loan.isFetching,
+  );
   return (
-    <>
-      <Alert severity="info" sx={{ mb: 2 }}>
-        {link} · {doc.partner?.partnerName}의 재고를 넣습니다.{" "}
-        {doc.direction === "IN"
-          ? "그 업체 소유로 자사 창고·수리처에 넣습니다(원물 반환이면 고객사 현장도)."
-          : "자사 소유로 그 업체의 대여처 위치에 넣습니다."}{" "}
-        대차 품목의 {doc.direction === "IN" ? "받은" : "내보낸"} 수량이 오릅니다.
-      </Alert>
-      <OpeningEntry key={doc.id} businessDate={businessDate} loan={doc} product={productOf} />
-    </>
+    <QueryState
+      query={loan}
+      others={products}
+      opened={!!opened}
+      notFound="없는 대차 문서입니다."
+      back={{ to: LOANS_PATH, label: "대차 목록" }}
+    >
+      {(doc) => {
+        const link = <Link to={`${LOANS_PATH}/${doc.id}`}>{loanTitle(doc)}</Link>;
+        return (
+          <>
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {open ? (
+                <>
+                  {link} · {doc.partner?.partnerName}의 재고를 넣습니다.{" "}
+                  {doc.direction === "IN"
+                    ? "그 업체 소유로 자사 창고·수리처에 넣습니다(원물 반환이면 고객사 현장도)."
+                    : "자사 소유로 그 업체의 대여처 위치에 넣습니다."}{" "}
+                  대차 품목의 {doc.direction === "IN" ? "받은" : "내보낸"} 수량이 오릅니다.
+                </>
+              ) : (
+                <>{link}은(는) 진행 중인 기준일 전 대차가 아니라 초기 재고를 연결할 수 없습니다.</>
+              )}
+            </Alert>
+            {opened && (
+              <OpeningEntry
+                key={doc.id}
+                businessDate={businessDate}
+                loan={doc}
+                product={productOf}
+              />
+            )}
+          </>
+        );
+      }}
+    </QueryState>
   );
 }
 
@@ -517,6 +603,10 @@ function OpeningEntry({
       : { ownerType: "OWN" };
   const watched = useWatch({ control: form.control, name: "lines" });
   const { already, checking, failed, retry } = useAlreadyOpened(watched ?? [], owner, !correcting);
+  const same = sameLinesOf(watched ?? []);
+  /** 위의 최근 목록과 줄마다 이미 넣은 것을 다시 읽는다(둘 다 처리 이력 조회다). */
+  const rereadOpened = () =>
+    void queryClient.invalidateQueries({ queryKey: inventoryKeys.transactions });
   const [confirming, setConfirming] = useState<OpeningForm | null>(null);
   const [done, setDone] = useState<StockTransaction | null>(null);
 
@@ -560,6 +650,8 @@ function OpeningEntry({
       }
       return unwrap(await api.POST("/api/v1/inventory/opening", { params, body }));
     },
+    // 앞에 넣은 것의 안내가 이번 결과로 보이지 않게 지운다.
+    onMutate: () => setDone(null),
     onSuccess: async (transaction) => {
       idempotency.renew();
       if (!correcting) {
@@ -572,7 +664,11 @@ function OpeningEntry({
       if (loan) await queryClient.invalidateQueries({ queryKey: loanKeys.all });
       if (correcting) void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
-    onError: idempotency.afterError,
+    onError: (error) => {
+      idempotency.afterError(error);
+      // 응답만 잃고 반영됐을 수 있다. 위 표에서 바로 확인하고, 다시 넣으면 겹친다고 알 수 있게 다시 읽는다.
+      if (!correcting) rereadOpened();
+    },
   });
 
   return (
@@ -586,8 +682,13 @@ function OpeningEntry({
         const ok = correction.check();
         void form.handleSubmit((values) => {
           if (!ok) return;
-          if (correcting) open.mutate(values);
-          else setConfirming(values);
+          if (correcting) {
+            open.mutate(values);
+            return;
+          }
+          setConfirming(values);
+          // 줄을 채운 뒤 다른 사람이 넣었을 수 있다. 다시 읽는 동안 확인 창의 "넣기"는 막힌다.
+          rereadOpened();
         })(e);
       }}
     >
@@ -595,7 +696,9 @@ function OpeningEntry({
       {done && (
         <Alert severity="success" onClose={() => setDone(null)}>
           초기 재고를 넣었습니다:{" "}
-          <Link to={`${TRANSACTIONS_PATH}/${done.id}`}>{done.transactionNo}</Link>
+          <Link to={`${TRANSACTIONS_PATH}/${done.id}`} target="_blank" rel="noreferrer">
+            {done.transactionNo}
+          </Link>
         </Alert>
       )}
       {open.isError && <WorkError error={open.error} />}
@@ -608,6 +711,7 @@ function OpeningEntry({
           index={index}
           loan={loan}
           product={product}
+          same={same[index] ?? []}
           already={already[index]}
           checkFailed={failed[index]}
           onRecheck={retry}
@@ -647,7 +751,7 @@ function OpeningEntry({
   );
 }
 
-/** 넣기 전 확인: 줄 수·수량 합계·미확인 장비·이미 넣은 것과 겹치는 줄·겹치는지 못 본 줄. */
+/** 넣기 전 확인: 줄 수·수량 합계·미확인 장비·이번 줄끼리 겹치는 줄·이미 넣은 것과 겹치는 줄·겹치는지 못 본 줄. */
 function OpeningSummary({
   values,
   businessDate,
@@ -668,6 +772,7 @@ function OpeningSummary({
   const unknown = values.lines
     .filter((l) => l.product?.serialManaged)
     .reduce((n, l) => n + Number(l.quantity) - serialsOf(l.serials).length, 0);
+  const same = sameLinesOf(values.lines).filter((others) => others.length > 0).length;
   return (
     <Stack spacing={1}>
       <Typography>
@@ -675,6 +780,11 @@ function OpeningSummary({
       </Typography>
       {unknown > 0 && (
         <Typography>시리얼을 넣지 않은 장비 {unknown}대는 미확인 장비로 들어갑니다.</Typography>
+      )}
+      {same > 0 && (
+        <Alert severity="warning">
+          {same}줄은 이번에 넣는 다른 줄과 제품·위치·상태가 같아 수량이 더해집니다.
+        </Alert>
       )}
       {checking && (
         <Typography color="text.secondary">
@@ -698,7 +808,7 @@ function OpeningSummary({
   );
 }
 
-/** 이미 넣은 초기 재고를 못 읽은 줄을 다시 읽는다. */
+/** 못 읽은 초기 재고(최근 목록, 줄마다 이미 넣은 것)를 다시 읽는다. */
 function RecheckButton({ onClick }: { onClick: () => void }) {
   return (
     <Button color="inherit" size="small" onClick={onClick}>
@@ -712,6 +822,7 @@ function OpeningLineFields({
   index,
   loan,
   product: productOf,
+  same,
   already,
   checkFailed = false,
   onRecheck,
@@ -721,6 +832,8 @@ function OpeningLineFields({
   index: number;
   loan?: Loan;
   product: (id: string) => ProductChoice | null;
+  /** 이 줄과 제품·위치·상태가 같은, 이번에 넣는 다른 줄의 번호. */
+  same: number[];
   /** 이 줄과 제품·위치·상태·소유가 같은, 이미 넣은 초기 재고. 정정이면 없다. */
   already?: AlreadyOpened;
   /** 이미 넣은 초기 재고를 못 읽었다. */
@@ -796,6 +909,8 @@ function OpeningLineFields({
               partnerId={loan?.direction === "OUT" ? loan.partner?.id : undefined}
               value={field.value}
               onChange={(next) => {
+                // 같은 위치를 다시 고른 것이면 고른 상태를 그대로 둔다.
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 const condition: StockCondition =
                   next?.locationType === "REPAIR" ? "IN_REPAIR" : "AVAILABLE";
@@ -853,6 +968,11 @@ function OpeningLineFields({
           </IconButton>
         )}
       </Stack>
+      {same.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          {same.join(", ")}번 줄과 제품·위치·상태가 같습니다. 넣으면 수량이 더해집니다.
+        </Alert>
+      )}
       {already && (
         <Alert severity="warning" sx={{ mt: 2 }}>
           이 제품·위치·상태로 이미 {already.quantity}개 넣었습니다(

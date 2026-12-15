@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Stack } from "@mui/material";
+import { Box, Button, Stack } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterProductCreate } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import {
   EMPTY_PRODUCT,
   ProductFormFields,
@@ -62,7 +63,7 @@ export function ProductCreateScreen() {
         aria-label="제품 등록"
         onSubmit={form.handleSubmit((values) => create.mutate(values))}
       >
-        {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+        {create.isError && <WorkError error={create.error} listFields={false} />}
         <ProductFormFields
           form={form}
           helpers={{

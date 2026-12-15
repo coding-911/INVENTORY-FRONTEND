@@ -333,6 +333,64 @@ describe("S-64 고객 반품 받기", () => {
   });
 });
 
+describe("S-64 고객 반품의 장비 줄", () => {
+  it("스캔(Enter)으로 장비를 고르고, 장비가 빈 줄이 있으면 빼고 보내지 않고 막는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open("/stock/customer-return");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "고객 반품 받기" });
+    const receive = within(form).getByRole("button", { name: "반품 받기" });
+    await pick(ui, form, "받을 위치", /^A-01/);
+    await ui.type(within(form).getByLabelText(/반품 사유/), "고장");
+    await ui.click(receive);
+    expect(await within(form).findByText("반품 받을 장비를 골라 주세요")).toBeInTheDocument();
+
+    const serialOf = (name: string) =>
+      within(within(form).getByRole("group", { name })).getByRole("combobox", {
+        name: "반품 장비 (시리얼)",
+      });
+    await ui.type(serialOf("1번 줄"), "sn-001{Enter}");
+    await waitFor(() => expect(serialOf("1번 줄")).toHaveValue("SN-001"));
+    expect(within(form).queryByText("반품 받을 장비를 골라 주세요")).not.toBeInTheDocument();
+
+    await ui.click(within(form).getByRole("button", { name: "장비 추가" }));
+    await ui.type(serialOf("2번 줄"), "SN-001{Enter}");
+    expect(await within(form).findByText("SN-001은(는) 다른 줄에서 이미 골랐습니다")).toBeVisible();
+    await ui.click(receive);
+    expect(await within(form).findByText("장비를 고르거나 줄을 빼 주세요")).toBeInTheDocument();
+    // 막은 까닭과 스캔이 안 된 까닭이 함께 보인다.
+    expect(within(form).getByText("SN-001은(는) 다른 줄에서 이미 골랐습니다")).toBeVisible();
+    expect(posts).toHaveLength(0);
+
+    await ui.click(within(form).getByRole("button", { name: "2번 줄 빼기" }));
+    await ui.click(receive);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({ lines: [{ equipmentId: DELIVERED.id }] });
+  });
+
+  it.each([
+    ["/stock/customer-return", "고객 반품 받기", "반품 장비 (시리얼)", "반품 받기"],
+    ["/stock/exchange", "교체해 주기", "회수 장비 (시리얼)", "교체하기"],
+  ])("%s 는 시리얼을 찾는 동안 보내지 않는다", async (path, formName, label, send) => {
+    server.use(
+      http.get("*/api/v1/equipment", ({ request }) =>
+        new URL(request.url).searchParams.get("size") === "200"
+          ? new Promise(() => {})
+          : page([DELIVERED]),
+      ),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    open(path);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: formName });
+    const button = within(form).getByRole("button", { name: send });
+    expect(button).toBeEnabled();
+    await ui.type(within(form).getByRole("combobox", { name: label }), "SN-001{Enter}");
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
+    expect(button).toBeEnabled();
+  });
+});
+
 describe("S-67 교체해 주기", () => {
   it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
     open("/stock/exchange");
@@ -382,6 +440,23 @@ describe("S-67 교체해 주기", () => {
   });
 });
 
+describe("S-67 교체해 주기의 회수 장비", () => {
+  it("같은 회수 장비를 다시 골라도 대체 장비가 남는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/exchange?equipment=${DELIVERED.id}`);
+    const ui = userEvent.setup();
+    const item = await screen.findByRole("group", { name: "1번 교체" });
+    await ui.type(
+      within(item).getByRole("combobox", { name: "대체 장비 (시리얼)" }),
+      "SN-002{Enter}",
+    );
+    const replacement = within(item).getByRole("combobox", { name: "대체 장비 (시리얼)" });
+    await waitFor(() => expect(replacement).toHaveValue("SN-002"));
+    await pick(ui, item, "회수 장비 (시리얼)", /SN-001/);
+    expect(replacement).toHaveValue("SN-002");
+  });
+});
+
 describe("S-65 공급사 반품", () => {
   it("STOCK_OPERATE가 없으면 화면을 보여 주지 않는다", async () => {
     open("/stock/supplier-return");
@@ -421,6 +496,26 @@ describe("S-65 공급사 반품", () => {
         },
       ],
     });
+  });
+
+  it("고른 발주 문서 칸을 다시 열면 문서가 보이고, 같은 문서를 또 골라도 줄이 남는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    server.use(
+      http.get("*/api/v1/project/trade-document", ({ request }) => {
+        const no = new URL(request.url).searchParams.get("documentNo") ?? "";
+        return page([DOC].filter((d) => d.documentNo.includes(no)));
+      }),
+    );
+    open(`/stock/supplier-return?purchase=${DOC.id}`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "공급사 반품" });
+    const line = within(form).getByRole("group", { name: "1번 줄" });
+    expect(await within(form).findByText(/공급사 버티브에 돌려보냅니다/)).toBeInTheDocument();
+    await pick(ui, line, "품목", /1번 · C-100/);
+    // 검색은 입력이 0.3초 멈춘 뒤에 나간다.
+    await new Promise((r) => setTimeout(r, 400));
+    await pick(ui, form, /발주 문서/, /PO-1 · 버티브/);
+    expect(within(line).getByRole("combobox", { name: "품목" })).toHaveTextContent(/C-100/);
   });
 
   it("발주 없이 입고한 처리(S-49)에서 열면 입고 위치·검수 대기로 채워 돌려보낸다", async () => {

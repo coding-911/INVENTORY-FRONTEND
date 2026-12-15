@@ -1,17 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Stack } from "@mui/material";
+import { Box, Button, Stack } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterBundleChange } from "../../api/invalidation";
-import { setFieldErrors } from "../common/forms";
 import { PageHeader } from "../common/PageHeader";
+import { WorkError } from "../common/work";
 import {
   BundleFormFields,
   bundleSchema,
   EMPTY_BUNDLE,
+  setBundleErrors,
   toComponentsBody,
   type BundleForm,
 } from "./BundleFormFields";
@@ -41,7 +42,7 @@ export function BundleCreateScreen() {
       await afterBundleChange(queryClient);
       void navigate(bundlePath(bundle!.id!), { replace: true });
     },
-    onError: (error) => setFieldErrors(form, error),
+    onError: (error) => setBundleErrors(form, error),
   });
 
   return (
@@ -54,7 +55,7 @@ export function BundleCreateScreen() {
         aria-label="구성 묶음 만들기"
         onSubmit={form.handleSubmit((values) => create.mutate(values))}
       >
-        {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+        {create.isError && <WorkError error={create.error} listFields={false} />}
         <BundleFormFields form={form} />
         <Stack direction="row" spacing={1}>
           <Button type="submit" variant="contained" disabled={create.isPending}>

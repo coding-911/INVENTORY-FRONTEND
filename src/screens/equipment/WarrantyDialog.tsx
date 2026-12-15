@@ -12,10 +12,18 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterWarrantyChange } from "../../api/invalidation";
 import { WARRANTY_BASES, type Warranty, type WarrantyBasis } from "./warranties";
 import { dialogClose } from "../common/dialog";
+import { WorkError } from "../common/work";
+
+const FIELD_LABELS: Record<string, string> = {
+  startDate: "시작일",
+  endDate: "만료일",
+  basis: "시작 기준",
+  note: "비고",
+};
 
 /**
  * 장비 보증 넣기·고치기 (S-46, STOCK_OPERATE). 보낸 값으로 바꾼다(비운 날짜·비고는 지운다). 두 날짜가 다 있으면
@@ -25,7 +33,7 @@ import { dialogClose } from "../common/dialog";
 export function WarrantyDialog({
   open,
   equipmentId,
-  warranty,
+  warranty: latest,
   onClose,
 }: {
   open: boolean;
@@ -34,6 +42,9 @@ export function WarrantyDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  // 연 때의 보증. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 덮지 않게).
+  // 화면이 열 때마다 새로 그리므로 마운트 때가 연 때다.
+  const [warranty] = useState(latest);
   const [startDate, setStartDate] = useState(warranty.startDate ?? "");
   const [endDate, setEndDate] = useState(warranty.endDate ?? "");
   const [basis, setBasis] = useState<WarrantyBasis>(
@@ -82,6 +93,14 @@ export function WarrantyDialog({
       ? save.error.fieldErrors.find((e) => e.field === "reason")?.message
       : undefined;
 
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
+
+  function close() {
+    onClose();
+    // 오류로 끝났어도 반영됐을 수 있어 이 화면을 다시 읽는다.
+    if (save.isError) void afterWarrantyChange(queryClient, equipmentId);
+  }
+
   function submit() {
     setChecked(true);
     if (!orderError && !reasonError) save.mutate();
@@ -90,7 +109,7 @@ export function WarrantyDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         dirty: changed || note !== (warranty.note ?? "") || reason.trim() !== "",
         pending: save.isPending,
       })}
@@ -104,7 +123,7 @@ export function WarrantyDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {save.isError && !serverReason && (
-            <Alert severity="error">{errorMessage(save.error)}</Alert>
+            <WorkError error={save.error} fieldLabel={(field) => FIELD_LABELS[field] ?? field} />
           )}
           <Stack direction="row" spacing={2}>
             <TextField
@@ -162,10 +181,18 @@ export function WarrantyDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button variant="contained" disabled={!changed || save.isPending} onClick={submit}>
-          저장
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button variant="contained" disabled={!changed || save.isPending} onClick={submit}>
+            저장
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

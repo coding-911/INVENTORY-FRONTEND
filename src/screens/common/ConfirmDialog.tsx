@@ -15,8 +15,9 @@ import { WorkError } from "./work";
 /**
  * 확인·사유 대화상자 (docs/screens/components.md). 설명(children)을 보이고, reason을 주면 사유 칸을 둔다.
  * 확인 버튼 이름은 동작 이름과 같게 쓴다(예: "처리 취소"). 위험한 동작은 destructive로 빨간 버튼.
- * 처리 중에는 버튼을 막고, 서버 오류는 대화상자 안에 보인다. 사유는 닫힌 뒤 비운다. 다른 사람이 먼저
- * 고쳤으면(VERSION_CONFLICT) onReload가 있을 때 확인 버튼 대신 "최신 내용 다시 보기"를 둔다.
+ * 처리 중에는 닫기까지 버튼을 모두 막고, 서버 오류는 대화상자 안에 보인다. 사유는 닫힌 뒤 비운다. 요청이
+ * 오류로 끝났으면 부르는 쪽이 onClose에서 성공했을 때와 같은 조회를 다시 읽는다. 다른 사람이 먼저 고쳤으면
+ * (VERSION_CONFLICT) 확인 버튼 대신 "최신 내용 다시 보기"를 두며, 누르면 닫는 것과 같다.
  */
 export function ConfirmDialog({
   open,
@@ -27,11 +28,11 @@ export function ConfirmDialog({
   reason,
   pending = false,
   error,
+  dirty = false,
   confirmDisabled = false,
   maxWidth = "sm",
   onConfirm,
   onClose,
-  onReload,
   children,
 }: {
   open: boolean;
@@ -43,12 +44,12 @@ export function ConfirmDialog({
   pending?: boolean;
   /** 실패한 요청의 오류. 화면에 맞는 안내가 따로 있으면 children에 넣고 비운다. */
   error?: unknown;
+  /** 사유 말고 children의 칸에 넣거나 고른 것이 있다. Esc로 닫지 않는다. */
+  dirty?: boolean;
   confirmDisabled?: boolean;
   maxWidth?: "xs" | "sm" | "md";
   onConfirm: (reason: string) => void;
   onClose: () => void;
-  /** 최신 내용을 다시 받는다. 주면 VERSION_CONFLICT일 때 확인 대신 이 버튼을 둔다. 대화상자는 닫는다. */
-  onReload?: () => void;
   children?: ReactNode;
 }) {
   const titleId = useId();
@@ -65,7 +66,7 @@ export function ConfirmDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty: text.trim() !== "", pending })}
+      onClose={dialogClose(onClose, { dirty: dirty || text.trim() !== "", pending })}
       aria-labelledby={titleId}
       maxWidth={maxWidth}
       fullWidth
@@ -99,15 +100,11 @@ export function ConfirmDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        {conflict && onReload ? (
-          <Button
-            variant="contained"
-            onClick={() => {
-              onClose();
-              onReload();
-            }}
-          >
+        <Button onClick={onClose} disabled={pending}>
+          닫기
+        </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={onClose}>
             최신 내용 다시 보기
           </Button>
         ) : (

@@ -150,10 +150,16 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
     },
   });
 
+  function close() {
+    onClose();
+    // 오류로 끝났어도 만들어졌을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (prepare.isError) void afterStockCountPrepare(queryClient);
+  }
+
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty: form.formState.isDirty, pending: prepare.isPending })}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: prepare.isPending })}
       aria-labelledby="prepare-title"
       fullWidth
       maxWidth="md"
@@ -210,7 +216,9 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={close} disabled={prepare.isPending}>
+          닫기
+        </Button>
         <Button type="submit" form="prepare-form" variant="contained" disabled={prepare.isPending}>
           준비
         </Button>

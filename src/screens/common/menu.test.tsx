@@ -115,6 +115,30 @@ describe("왼쪽 메뉴", () => {
     );
   });
 
+  it("바로가기 체크를 바꾼 뒤에는 바깥을 누르거나 Esc를 눌러도 닫히지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const ui = userEvent.setup();
+    open();
+    const nav = await menu();
+    const openDialog = async () => {
+      await ui.click(within(nav).getByRole("button", { name: "바로가기 편집" }));
+      return screen.findByRole("dialog", { name: "바로가기 편집" });
+    };
+    // 바꾼 것이 없으면 Esc로 닫힌다.
+    await openDialog();
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const dialog = await openDialog();
+    await ui.click(within(dialog).getByRole("checkbox", { name: "검수" }));
+    await ui.keyboard("{Escape}");
+    await ui.click(document.querySelector(".MuiDialog-container")!);
+    // 닫히는 대화상자도 사라지는 효과(195ms) 동안은 남아 있다.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByRole("dialog", { name: "바로가기 편집" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: "검수" })).not.toBeChecked();
+  });
+
   it("승인·확인 옆에 대기 건수를 보이고, 없으면 숫자를 그리지 않는다", async () => {
     me = withPermissions("APPROVE");
     let pending = 3;
