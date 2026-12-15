@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -29,8 +28,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
-import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
+import { ApiError, unwrap } from "../../api/errors";
+import { afterTradeDocumentChange } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { booleanOf, nextSearch } from "../common/lists";
 import { WorkError } from "../common/work";
@@ -53,6 +52,7 @@ import {
   comparisonResultTone,
 } from "./projects";
 import { PageHeader } from "../common/PageHeader";
+import { QueryNotice, QueryState } from "../common/QueryState";
 import { StatusChip } from "../common/DetailList";
 import { dialogClose } from "../common/dialog";
 
@@ -67,6 +67,17 @@ type ProjectDocument = NonNullable<Project["documents"]>[number];
 interface Picked {
   side: Side;
   lines: { productId: string; line: ComparisonLine; label: string }[];
+}
+
+/** 고른 것 가운데 지금 비교에서도 한쪽에만 있는 품목. 다시 읽어 와 반대쪽에도 생긴 품목(복사된 것)은 빠진다. */
+function stillOneSided(picked: Picked | null, items: ComparisonItem[]): Picked | null {
+  if (!picked) return null;
+  const purchase = picked.side === "PURCHASE";
+  const pickable = items
+    .filter((item) => item.result === (purchase ? "PURCHASE_ONLY" : "SALES_ONLY"))
+    .flatMap((item) => (purchase ? item.purchaseLines : item.salesLines) ?? []);
+  const lines = picked.lines.filter((p) => pickable.some((line) => line.id === p.line.id));
+  return lines.length ? { ...picked, lines } : null;
 }
 
 const docLabel = (doc: { tradeType?: ProjectDocument["tradeType"]; documentNo?: string }) =>
@@ -87,38 +98,43 @@ function toComparisonQuery(search: URLSearchParams): ComparisonQuery {
  */
 export function PurchaseSalesComparisonScreen() {
   const { id = "" } = useParams();
+  const project = useProject(id);
+  return (
+    <QueryState
+      query={project}
+      notFound="없는 프로젝트입니다."
+      back={{ to: PROJECTS_PATH, label: "프로젝트 목록" }}
+    >
+      {(p) => <Comparison id={id} project={p} />}
+    </QueryState>
+  );
+}
+
+/** 오류로 끝난 마지막 복사의 때. 화면을 나갔다 와도 그 뒤에 읽은 비교가 올 때까지 막게 화면 밖에 둔다. */
+let lastUnsureAt = 0;
+const markUnsure = () => (lastUnsureAt = Date.now());
+
+function Comparison({ id, project }: { id: string; project: Project }) {
   const [search, setSearch] = useSearchParams();
   const query = toComparisonQuery(search);
-  const project = useProject(id);
   const comparison = useComparison(id, query);
-  const [picked, setPicked] = useState<Picked | null>(null);
-  const [copyOpen, setCopyOpen] = useState(false);
+  const [chosen, setChosen] = useState<Picked | null>(null);
+  // key를 바꿔 열 때마다 복사 대화상자를 새로 만든다.
+  const [copy, setCopy] = useState({ open: false, key: 0 });
+  const closeCopy = () => setCopy((c) => ({ ...c, open: false }));
+  // 오류로 끝난 복사를 닫은 때. 복사됐을 수 있어 그 뒤에 읽은 비교가 올 때까지 복사 버튼을 막는다. 옛 비교를 보고 다른
+  // 문서로 복사하면 같은 품목이 두 번 들어간다.
+  const [unsureAt, setUnsureAt] = useState(lastUnsureAt);
+  const stale = comparison.dataUpdatedAt < unsureAt;
 
-  if (project.isPending) {
-    return <CircularProgress />;
-  }
-  if (project.isError) {
-    return (
-      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          {project.error instanceof ApiError && project.error.status === 404
-            ? "없는 프로젝트입니다."
-            : errorMessage(project.error)}
-        </Alert>
-        <Button component={Link} to={PROJECTS_PATH}>
-          프로젝트 목록
-        </Button>
-      </Stack>
-    );
-  }
-
-  const documents = (project.data.documents ?? []).filter((d) => d.status !== "CANCELLED");
+  const documents = (project.documents ?? []).filter((d) => d.status !== "CANCELLED");
   const purchaseDocs = documents.filter((d) => isPurchaseSide(d.tradeType));
   const salesDocs = documents.filter((d) => d.tradeType === "SALES");
   const items = comparison.data?.items ?? [];
+  const picked = stillOneSided(chosen, items);
 
   function update(changes: Record<string, string | undefined>) {
-    setPicked(null);
+    setChosen(null);
     setSearch(nextSearch(search, changes));
   }
 
@@ -131,13 +147,19 @@ export function PurchaseSalesComparisonScreen() {
       same?.line.id === line.id
         ? rest
         : [...rest, { productId, line, label: productLabel(item.product) }];
-    setPicked(lines.length ? { side, lines } : null);
+    setChosen(lines.length ? { side, lines } : null);
+  }
+
+  /** 대화상자에는 연 때 고른 것을 준다. 연 동안 비교를 다시 읽어 와도 같은 버튼은 같은 품목을 보낸다. */
+  function openCopy() {
+    setChosen(picked);
+    setCopy((c) => ({ open: true, key: c.key + 1 }));
   }
 
   return (
     <Box sx={{ maxWidth: 1300 }}>
       <PageHeader
-        back={{ to: `${PROJECTS_PATH}/${id}`, label: projectLabel(project.data) }}
+        back={{ to: `${PROJECTS_PATH}/${id}`, label: projectLabel(project) }}
         title="매입·매출 비교"
       />
 
@@ -166,8 +188,8 @@ export function PurchaseSalesComparisonScreen() {
         <Can need="DOCUMENT_MANAGE">
           <Button
             variant="contained"
-            disabled={!picked}
-            onClick={() => setCopyOpen(true)}
+            disabled={!picked || stale}
+            onClick={openCopy}
             aria-label="고른 품목 반대쪽으로 복사"
           >
             {picked
@@ -182,7 +204,21 @@ export function PurchaseSalesComparisonScreen() {
         반대쪽 문서로 복사할 수 있습니다(한 번에 한쪽, 제품마다 한 줄).
       </Typography>
 
-      {comparison.isError && <Alert severity="error">{errorMessage(comparison.error)}</Alert>}
+      {stale && (comparison.isError || comparison.isPaused) ? (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => void comparison.refetch()}>
+              다시 시도
+            </Button>
+          }
+        >
+          앞서 보낸 복사가 반영됐을 수 있습니다. 비교를 다시 읽어야 복사할 수 있습니다.
+        </Alert>
+      ) : (
+        <QueryNotice query={comparison} />
+      )}
       {comparison.isFetching && <LinearProgress />}
 
       <TableContainer>
@@ -255,18 +291,22 @@ export function PurchaseSalesComparisonScreen() {
         </Table>
       </TableContainer>
 
-      {picked && (
+      {chosen && (
         <CopyLineDialog
-          open={copyOpen}
+          key={copy.key}
+          open={copy.open}
           projectId={id}
-          picked={picked}
-          targets={(picked.side === "PURCHASE" ? salesDocs : purchaseDocs).filter(
+          picked={chosen}
+          targets={(chosen.side === "PURCHASE" ? salesDocs : purchaseDocs).filter(
             (d) => d.status === "DRAFT" || d.status === "CONFIRMED",
           )}
-          onClose={() => setCopyOpen(false)}
+          onClose={(unsure) => {
+            closeCopy();
+            if (unsure) setUnsureAt(markUnsure());
+          }}
           onCopied={() => {
-            setCopyOpen(false);
-            setPicked(null);
+            closeCopy();
+            setChosen(null);
           }}
         />
       )}
@@ -375,8 +415,9 @@ function LineList({
 }
 
 /**
- * 고른 품목을 반대쪽 문서(작성 중·확정)로 복사. 대상 문서의 version은 문서 상세에서 읽는다. 다른 사람이
- * 먼저 고쳤으면(VERSION_CONFLICT) 대상 문서를 다시 읽어 다시 보낼 수 있게 한다.
+ * 고른 품목을 반대쪽 문서(작성 중·확정)로 복사. 대상 문서의 version은 문서 상세에서 읽는다. 오류로 끝난 요청도
+ * 반영됐을 수 있어, 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT)
+ * 복사 대신 다시 불러오기(닫기와 같다)를 보여 준다. 고른 품목은 닫아도 남고, 복사된 것은 다시 읽어 오면 빠진다.
  */
 function CopyLineDialog({
   open,
@@ -390,12 +431,15 @@ function CopyLineDialog({
   projectId: string;
   picked: Picked;
   targets: ProjectDocument[];
-  onClose: () => void;
+  /** unsure: 오류로 끝난 채 닫아 복사가 반영됐는지 모른다. */
+  onClose: (unsure: boolean) => void;
   onCopied: () => void;
 }) {
   const queryClient = useQueryClient();
   const [targetId, setTargetId] = useState("");
   const target = useTradeDocument(targetId, open && !!targetId);
+  // 오류로 끝난 요청이 있다. 문서를 다시 골라 오류를 지워도 닫을 때 다시 읽게 따로 둔다.
+  const [failed, setFailed] = useState(false);
   const copy = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -413,12 +457,19 @@ function CopyLineDialog({
       setTargetId("");
       onCopied();
     },
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "VERSION_CONFLICT") {
-        void queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(targetId) });
-      }
+    onError: () => {
+      // 대화상자를 닫지 않고 화면을 나갈 수도 있다.
+      markUnsure();
+      setFailed(true);
     },
   });
+  const conflict = copy.error instanceof ApiError && copy.error.code === "VERSION_CONFLICT";
+
+  function close() {
+    onClose(failed);
+    if (failed) void afterTradeDocumentChange(queryClient, targetId);
+  }
+
   const sideLabel = picked.side === "PURCHASE" ? "매출" : "매입";
   const lineLabel = (field: string) => {
     const match = /^sourceLineIds\[(\d+)\]/.exec(field);
@@ -428,7 +479,7 @@ function CopyLineDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { pending: copy.isPending })}
+      onClose={dialogClose(close, { dirty: targetId !== "", pending: copy.isPending })}
       fullWidth
       maxWidth="sm"
     >
@@ -446,7 +497,7 @@ function CopyLineDialog({
         {targets.length === 0 ? (
           <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel} 문서가 없습니다.</Alert>
         ) : (
-          <FormControl fullWidth sx={{ mt: 1 }}>
+          <FormControl fullWidth sx={{ mt: 1 }} disabled={copy.isPending}>
             <InputLabel id="copy-line-target">복사할 문서</InputLabel>
             <Select
               labelId="copy-line-target"
@@ -468,20 +519,28 @@ function CopyLineDialog({
         )}
         {target.isFetching && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
         {target.isError && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            {errorMessage(target.error)}
-          </Alert>
+          <Box sx={{ mt: 2 }}>
+            <QueryNotice query={target} />
+          </Box>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button
-          variant="contained"
-          disabled={!target.data || target.isFetching || copy.isPending}
-          onClick={() => copy.mutate()}
-        >
-          복사
+        <Button onClick={close} disabled={copy.isPending}>
+          닫기
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button
+            variant="contained"
+            disabled={!target.data || target.isFetching || copy.isPending}
+            onClick={() => copy.mutate()}
+          >
+            복사
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

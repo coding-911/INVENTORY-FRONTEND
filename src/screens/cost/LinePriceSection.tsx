@@ -200,6 +200,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
         }}
         extra="taxType"
         onSave={save}
+        onReload={() => afterLinePriceChange(queryClient, document.id!)}
         onClose={() => setOpen(false)}
       />
     </section>

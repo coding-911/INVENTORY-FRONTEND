@@ -15,11 +15,7 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import {
-  afterLineClose,
-  afterTradeDocumentChange,
-  tradeDocumentKeys,
-} from "../../api/invalidation";
+import { afterLineClose, afterTradeDocumentChange } from "../../api/invalidation";
 import type { ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useIdempotencyKey, WorkError, today } from "../common/work";
@@ -29,14 +25,15 @@ import { TRADE_DOCUMENTS_PATH, useProject, type TradeDocument, type TradeLine } 
 import { dialogClose } from "../common/dialog";
 
 // S-34 거래 문서 상세의 동작: 취소·잔량 마감(사유, 중복 요청 키), 매출로 복사, 되살리기(S-96과 같이 씀).
+// 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. version은 대화상자를
+// 연 때의 것을 보낸다. 연 동안 화면을 다시 읽어 와도 바꾸지 않아, 다른 사람이 먼저 고쳤으면 충돌로 안다.
 
-/** 사유를 받아 보내는 대화상자. 다른 사람이 먼저 고쳤으면 보내기 대신 다시 불러오기를 보여 준다. */
+/** 사유를 받아 보내는 대화상자. */
 function ReasonDialog({
   open,
   title,
   text,
   action,
-  documentId,
   onClose,
   onSubmit,
   pending,
@@ -46,13 +43,11 @@ function ReasonDialog({
   title: string;
   text: ReactNode;
   action: string;
-  documentId: string;
   onClose: () => void;
   onSubmit: (reason: string) => void;
   pending: boolean;
   error: unknown;
 }) {
-  const queryClient = useQueryClient();
   return (
     <ConfirmDialog
       open={open}
@@ -64,9 +59,6 @@ function ReasonDialog({
       error={error}
       onConfirm={onSubmit}
       onClose={onClose}
-      onReload={() =>
-        void queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(documentId) })
-      }
     >
       <Typography>{text}</Typography>
     </ConfirmDialog>
@@ -81,12 +73,13 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(document.version!);
   const cancel = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
         await api.POST("/api/v1/project/trade-document/{id}/cancel", {
           params: { path: { id: document.id! }, header: { "Idempotency-Key": idempotency.key } },
-          body: { reason, version: document.version! },
+          body: { reason, version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -104,6 +97,7 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
         variant="outlined"
         onClick={() => {
           cancel.reset();
+          setOpenedVersion(document.version!);
           setOpen(true);
         }}
         aria-label={`${title} 취소`}
@@ -115,8 +109,10 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
         title={`${title} 취소`}
         text="취소한 문서는 입고·출고에 쓸 수 없고 되돌릴 수 없습니다. 문서와 품목은 이력으로 남습니다."
         action="문서 취소"
-        documentId={document.id!}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          if (cancel.isError) void afterTradeDocumentChange(queryClient, document.id);
+        }}
         onSubmit={(reason) => cancel.mutate(reason)}
         pending={cancel.isPending}
         error={cancel.error}
@@ -144,6 +140,7 @@ export function CloseLineButton({
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(document.version!);
   const close = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -152,7 +149,7 @@ export function CloseLineButton({
             path: { id: document.id!, lineId: line.id! },
             header: { "Idempotency-Key": idempotency.key },
           },
-          body: { reason, version: document.version! },
+          body: { reason, version: openedVersion },
         }),
       ),
     onSuccess: async (closed) => {
@@ -172,6 +169,7 @@ export function CloseLineButton({
         size="small"
         onClick={() => {
           close.reset();
+          setOpenedVersion(document.version!);
           setOpen(true);
         }}
         aria-label={`${label} 잔량 마감`}
@@ -183,8 +181,11 @@ export function CloseLineButton({
         title={`${label} 잔량 마감`}
         text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
         action="마감"
-        documentId={document.id!}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          // 예정 배정이 풀렸는지 응답이 없어 모르므로 풀린 것으로 본다.
+          if (close.isError) void afterLineClose(queryClient, document.id!, true);
+        }}
         onSubmit={(reason) => close.mutate(reason)}
         pending={close.isPending}
         error={close.error}
@@ -242,6 +243,11 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
     setOpen(true);
   }
 
+  function close() {
+    setOpen(false);
+    if (copy.isError) void afterTradeDocumentChange(queryClient, document.id);
+  }
+
   return (
     <>
       <Button variant="outlined" onClick={start} aria-label={`${title} 매출로 복사`}>
@@ -249,7 +255,7 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
       </Button>
       <Dialog
         open={open}
-        onClose={dialogClose(() => setOpen(false), {
+        onClose={dialogClose(close, {
           dirty: partner !== null || documentNo.trim() !== "" || documentDate !== openedDate,
           pending: copy.isPending,
         })}
@@ -291,7 +297,9 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setOpen(false)}>닫기</Button>
+          <Button onClick={close} disabled={copy.isPending}>
+            닫기
+          </Button>
           <Button
             variant="contained"
             disabled={copy.isPending}
@@ -325,12 +333,13 @@ export function RestoreButton({
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState(version);
   const restore = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/project/trade-document/{id}/restore", {
           params: { path: { id } },
-          body: { version },
+          body: { version: openedVersion },
         }),
       ),
     onSuccess: async () => {
@@ -347,6 +356,7 @@ export function RestoreButton({
         variant="outlined"
         onClick={() => {
           restore.reset();
+          setOpenedVersion(version);
           setOpen(true);
         }}
         aria-label={`${title} 되살리기`}
@@ -360,7 +370,10 @@ export function RestoreButton({
         pending={restore.isPending}
         error={restore.error}
         onConfirm={() => restore.mutate()}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          if (restore.isError) void afterTradeDocumentChange(queryClient, id);
+        }}
       >
         <Typography>
           지우기 전 상태 그대로 목록에 다시 나옵니다. 진행 중인 프로젝트의 문서만 되살릴 수

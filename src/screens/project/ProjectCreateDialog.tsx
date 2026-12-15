@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -13,9 +12,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterProjectCreate } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { dialogClose } from "../common/dialog";
 
@@ -113,6 +113,8 @@ export function ProjectCreateDialog({
   });
 
   function close() {
+    // 오류로 끝났어도 만들어졌을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (create.isError) void afterProjectCreate(queryClient);
     form.reset(EMPTY);
     create.reset();
     onClose();
@@ -136,12 +138,14 @@ export function ProjectCreateDialog({
           aria-label="프로젝트 만들기"
           onSubmit={form.handleSubmit((values) => create.mutate(values))}
         >
-          {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+          {create.isError && <WorkError error={create.error} listFields={false} />}
           <ProjectFields form={form} />
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
+        <Button onClick={close} disabled={create.isPending}>
+          취소
+        </Button>
         <Button type="submit" form="project-create" variant="contained" disabled={create.isPending}>
           만들기
         </Button>

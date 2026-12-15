@@ -17,7 +17,7 @@ import { Link, useParams } from "react-router";
 import { bundleLabel, bundlePath } from "../product/bundles";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterDirectDelivery, deliveryKeys } from "../../api/invalidation";
+import { afterDirectDelivery } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
@@ -44,7 +44,8 @@ import { CUSTOMER_RETURN_PATH, returnableOf } from "./returns";
 export function DeliveryDetailScreen() {
   const { id = "" } = useParams();
   const delivery = useDelivery(id);
-  const [cancelling, setCancelling] = useState(false);
+  // key를 바꿔 열 때마다 취소 대화상자를 새로 만든다.
+  const [cancelling, setCancelling] = useState({ open: false, key: 0 });
   const back = { to: DELIVERIES_PATH, label: "납품 현황" };
 
   return (
@@ -87,7 +88,7 @@ export function DeliveryDetailScreen() {
                     <Button
                       variant="outlined"
                       color="error"
-                      onClick={() => setCancelling(true)}
+                      onClick={() => setCancelling((c) => ({ open: true, key: c.key + 1 }))}
                       aria-label={`납품 ${d.deliveryNo} 직납 취소`}
                     >
                       직납 취소
@@ -139,7 +140,12 @@ export function DeliveryDetailScreen() {
           </DetailList>
           <DeliveryLines delivery={d} />
           {(d.returns?.length ?? 0) > 0 && <DeliveryReturns delivery={d} />}
-          <CancelDialog delivery={d} open={cancelling} onClose={() => setCancelling(false)} />
+          <CancelDialog
+            key={cancelling.key}
+            delivery={d}
+            open={cancelling.open}
+            onClose={() => setCancelling((c) => ({ ...c, open: false }))}
+          />
         </Box>
       )}
     </QueryState>
@@ -254,12 +260,14 @@ function CancelDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  // 연 때의 version. 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보낸다.
+  const [version] = useState(delivery.version!);
   const cancel = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
         await api.POST("/api/v1/delivery/{id}/cancel", {
           params: { path: { id: delivery.id! }, header: { "Idempotency-Key": idempotency.key } },
-          body: { reason, version: delivery.version! },
+          body: { reason, version },
         }),
       ),
     onSuccess: async () => {
@@ -284,12 +292,9 @@ function CancelDialog({
       }
       onConfirm={(reason) => cancel.mutate(reason.trim())}
       onClose={() => {
-        cancel.reset();
         onClose();
-      }}
-      onReload={() => {
-        cancel.reset();
-        void queryClient.invalidateQueries({ queryKey: deliveryKeys.detail(delivery.id!) });
+        // 오류로 끝났어도 취소됐을 수 있다.
+        if (cancel.isError) void afterDirectDelivery(queryClient);
       }}
     >
       <DialogContentText>

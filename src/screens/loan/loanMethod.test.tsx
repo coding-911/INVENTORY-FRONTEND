@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -147,10 +147,13 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function open(path: string) {
+/** retry가 false면 조회가 실패한 것을 바로 본다(기본은 세 번 더 읽은 뒤다). */
+function open(path: string, retry?: false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry } });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -259,6 +262,80 @@ describe("S-72-method 정산 방식 바꾸기", () => {
       lines: [{ tradeLineId: TL1, locationId: SITE.id, quantity: 2, equipmentIds: [E1, E2] }],
     });
     expect((sent[0]?.body as { businessDate?: string }).businessDate).toBeTruthy();
+  });
+
+  it("임시 설치 장비를 못 읽었으면 없다고 하지 않고, 다시 시도하면 보인다", async () => {
+    me = CORRECTOR;
+    current = loan({ lines: [line(L1, 1, UPS)] });
+    let down = true;
+    server.use(
+      http.get("*/api/v1/equipment", () =>
+        down ? new HttpResponse("Bad Gateway", { status: 502 }) : page(INSTALLED),
+      ),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settlement-method`, false);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^현물/ }));
+    const retry = await within(form).findByRole("button", { name: "다시 시도" });
+    expect(within(form).queryByText(/임시 설치된 장비가 없습니다/)).not.toBeInTheDocument();
+    down = false;
+    await ui.click(retry);
+    expect(
+      await within(form).findByRole("group", { name: "0123 UPS 임시 설치 장비" }),
+    ).toBeInTheDocument();
+  });
+
+  it("연 뒤에 문서를 다시 읽어 와도 연 때의 방식과 version으로 보낸다", async () => {
+    me = CORRECTOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    let reads = 0;
+    server.use(
+      http.get("*/api/v1/loan/:id", () => {
+        reads += 1;
+        return ok(current);
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
+    await ui.type(within(form).getByLabelText(/사유/), "사기로 함");
+    current = loan({ settlementMethod: "RETURN_ORIGINAL", version: 2 });
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(reads).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(form).getByText("현물")).toBeVisible();
+    await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toEqual({
+      settlementMethod: "CONVERT",
+      reason: "사기로 함",
+      version: 1,
+    });
+    focusManager.setFocused(undefined);
+  });
+
+  it("다른 사람이 먼저 고쳤으면 최신 내용이 있는 대차 상세로 보낸다", async () => {
+    me = CORRECTOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    server.use(
+      http.post("*/api/v1/loan/:id/settlement-method", () =>
+        HttpResponse.json(
+          { status: 409, code: "VERSION_CONFLICT", message: "먼저 수정", data: null },
+          { status: 409 },
+        ),
+      ),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
+    await ui.type(within(form).getByLabelText(/사유/), "사기로 함");
+    await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
+    await ui.click(await within(form).findByRole("link", { name: "최신 내용 다시 보기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
   });
 
   it("수량 제품은 현장과 수량을 넣은 것만 보내고, 비우면 넣지 않는다", async () => {

@@ -62,7 +62,8 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   const done = page.getByRole("alert").filter({ hasText: "초기 재고를 넣었습니다" });
   await expect(done).toBeVisible();
   await expect(page.getByRole("table", { name: "넣은 초기 재고" })).toContainText(itemCode);
-  await done.getByRole("link").click();
+  // 링크는 넣던 줄을 잃지 않게 새 탭으로 열린다. 여기서는 같은 탭에서 이어 본다.
+  await page.goto((await done.getByRole("link").getAttribute("href"))!);
 
   // S-49: 넣은 2대(시리얼 1대 + 미확인 1대)
   let lines = page.getByRole("table", { name: "원장 줄" });

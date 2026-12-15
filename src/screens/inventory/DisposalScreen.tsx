@@ -17,8 +17,8 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterDisposalRequest } from "../../api/invalidation";
 import { PageHeader } from "../common/PageHeader";
-import { useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { SubmitButton, useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
@@ -91,6 +91,7 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: defaults(equipment) });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const errors = form.formState.errors;
+  const lookingUp = useSerialLookupBusy();
 
   const request = useMutation({
     mutationFn: async (values: Form) =>
@@ -168,9 +169,7 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
           )}
         />
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={request.isPending}>
-            폐기 요청
-          </Button>
+          <SubmitButton busy={request.isPending || lookingUp}>폐기 요청</SubmitButton>
           <Button component={Link} to={STOCK_PATH}>
             취소
           </Button>
@@ -208,6 +207,7 @@ function DisposalLineFields({
             <ProductPicker
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 clearEquipment();
               }}
@@ -225,6 +225,7 @@ function DisposalLineFields({
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 clearEquipment();
               }}

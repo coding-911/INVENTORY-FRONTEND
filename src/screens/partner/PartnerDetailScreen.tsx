@@ -1,8 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
@@ -15,6 +14,7 @@ import { setFieldErrors } from "../common/forms";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import { PartnerLinks } from "../project/PartnerLinks";
 import {
@@ -46,15 +46,21 @@ export function PartnerDetailScreen() {
       notFound="없거나 삭제된 거래처입니다."
       back={{ to: PARTNERS_PATH, label: "거래처 목록" }}
     >
-      {(data) => <PartnerDetail partner={data} />}
+      {(data) => <PartnerDetail key={data.id} partner={data} />}
     </QueryState>
   );
 }
 
 function PartnerDetail({ partner }: { partner: Partner }) {
   const [dialog, setDialog] = useState<"activation" | "delete">();
-  const [activationKey, setActivationKey] = useState(0);
+  const [dialogKey, setDialogKey] = useState(0);
   const verb = partner.isActive ? "사용 중지" : "다시 사용";
+
+  function start(next: "activation" | "delete") {
+    setDialogKey((k) => k + 1);
+    setDialog(next);
+  }
+
   return (
     <Box>
       <PageHeader
@@ -72,10 +78,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
             <Button
               variant="outlined"
               aria-label={`${partner.partnerName} ${verb}`}
-              onClick={() => {
-                setActivationKey((k) => k + 1);
-                setDialog("activation");
-              }}
+              onClick={() => start("activation")}
             >
               {verb}
             </Button>
@@ -83,7 +86,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
               color="error"
               variant="outlined"
               aria-label={`${partner.partnerName} 삭제`}
-              onClick={() => setDialog("delete")}
+              onClick={() => start("delete")}
             >
               삭제
             </Button>
@@ -98,12 +101,13 @@ function PartnerDetail({ partner }: { partner: Partner }) {
         <PartnerLinks partnerId={partner.id!} />
       </Box>
       <ActivationDialog
-        key={activationKey}
+        key={`activation-${dialogKey}`}
         partner={partner}
         open={dialog === "activation"}
         onClose={() => setDialog(undefined)}
       />
       <DeleteDialog
+        key={`delete-${dialogKey}`}
         partner={partner}
         open={dialog === "delete"}
         onClose={() => setDialog(undefined)}
@@ -116,27 +120,33 @@ function PartnerDetail({ partner }: { partner: Partner }) {
 function EditForm({ partner }: { partner: Partner }) {
   const queryClient = useQueryClient();
   const canManage = useCan("PARTNER_MANAGE");
-  const original = useMemo(() => toPartnerForm(partner), [partner]);
-  const form = useForm<PartnerForm>({ resolver: zodResolver(partnerSchema), values: original });
+  const edit = useEditForm({
+    latest: partner,
+    toForm: toPartnerForm,
+    resolver: () => zodResolver(partnerSchema),
+    queryKey: partnerKeys.detail(partner.id!),
+  });
+  const { form, original } = edit;
   const update = useMutation({
     mutationFn: async (values: PartnerForm) =>
       unwrap(
         await api.PATCH("/api/v1/partner/{id}", {
           params: { path: { id: partner.id! } },
-          body: changedFields(original, values, partner.version!),
+          body: changedFields(original, values, edit.version),
         }),
       ),
-    onSuccess: async () => {
-      await afterPartnerChange(queryClient, partner.id!);
+    onSuccess: (saved) => {
+      edit.refill(saved);
+      void afterPartnerChange(queryClient, partner.id!);
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  useKeepFocus(update.isPending);
   const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
   const { isDirty } = form.formState;
 
   async function reload() {
-    update.reset();
-    await queryClient.invalidateQueries({ queryKey: partnerKeys.detail(partner.id!) });
+    if (await edit.reload()) update.reset();
   }
 
   return (
@@ -145,6 +155,7 @@ function EditForm({ partner }: { partner: Partner }) {
       noValidate
       spacing={2}
       aria-label="거래처 정보"
+      inert={update.isPending}
       onSubmit={form.handleSubmit((values) => update.mutate(values))}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
@@ -200,47 +211,36 @@ function ContactsSection({ partner }: { partner: Partner }) {
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
 
-  /** 실패해도 최신 내용을 다시 받는다. 다른 사람이 먼저 고쳤으면 다시 열 때 새 내용으로 고친다. */
-  async function call<T>(request: Promise<T>): Promise<T> {
-    try {
-      return await request;
-    } finally {
-      await afterPartnerChange(queryClient, id);
-    }
-  }
+  const refresh = () => void afterPartnerChange(queryClient, id);
 
   async function save(values: ContactForm) {
-    if (target === null) {
-      return call(
-        api
-          .POST("/api/v1/partner/{id}/contact", {
+    unwrap(
+      target === null
+        ? await api.POST("/api/v1/partner/{id}/contact", {
             params: { path: { id } },
             body: toContactBody(values),
           })
-          .then(unwrap),
-      );
-    }
-    return call(
-      api
-        .PATCH("/api/v1/partner/contact/{id}", {
-          params: { path: { id: target.id! } },
-          body: changedContactFields(toContactForm(target), values, target.version!),
-        })
-        .then(unwrap),
+        : await api.PATCH("/api/v1/partner/contact/{id}", {
+            params: { path: { id: target.id! } },
+            body: changedContactFields(toContactForm(target), values, target.version!),
+          }),
     );
+    await afterPartnerChange(queryClient, id);
   }
 
+  // 연 때의 담당자(removeTarget)를 받아 그 version을 보낸다.
   const remove = useMutation({
     mutationFn: async (contact: Contact) =>
-      call(
-        api
-          .DELETE("/api/v1/partner/contact/{id}", {
-            params: { path: { id: contact.id! } },
-            body: { version: contact.version! },
-          })
-          .then(unwrap),
+      unwrap(
+        await api.DELETE("/api/v1/partner/contact/{id}", {
+          params: { path: { id: contact.id! } },
+          body: { version: contact.version! },
+        }),
       ),
-    onSuccess: () => setRemoveOpen(false),
+    onSuccess: async () => {
+      await afterPartnerChange(queryClient, id);
+      setRemoveOpen(false);
+    },
   });
 
   function edit(contact: Contact | null) {
@@ -295,7 +295,11 @@ function ContactsSection({ partner }: { partner: Partner }) {
         title={target === null ? "담당자 추가" : "담당자 수정"}
         initial={target === null ? EMPTY_CONTACT : toContactForm(target)}
         save={save}
-        onClose={() => setEditOpen(false)}
+        onClose={(failed) => {
+          setEditOpen(false);
+          // 오류로 끝났어도 저장됐거나 다른 사람이 먼저 고쳤을 수 있어 다시 읽는다. 다시 열면 새 내용으로 고친다.
+          if (failed) refresh();
+        }}
       />
       <ConfirmDialog
         open={removeOpen}
@@ -305,7 +309,11 @@ function ContactsSection({ partner }: { partner: Partner }) {
         pending={remove.isPending}
         error={remove.error}
         onConfirm={() => removeTarget && remove.mutate(removeTarget)}
-        onClose={() => setRemoveOpen(false)}
+        onClose={() => {
+          setRemoveOpen(false);
+          // 오류로 끝났어도 지워졌을 수 있어 이 화면을 다시 읽는다.
+          if (remove.isError) refresh();
+        }}
       >
         <Typography>담당자를 지웁니다. 되돌릴 수 없습니다.</Typography>
       </ConfirmDialog>
@@ -328,11 +336,11 @@ function changedContactFields(
 }
 
 /**
- * 사용 중지·다시 사용 (PARTNER_MANAGE, 거래처 수정의 isActive). 동작은 열 때 정한다(key로 새로 만든다).
+ * 사용 중지·다시 사용 (PARTNER_MANAGE, 거래처 수정의 isActive). 동작과 보낼 version은 열 때 정한다(key로 새로 만든다).
  * 사용 중지한 거래처는 새 거래에서 고를 수 없다.
  */
 function ActivationDialog({
-  partner,
+  partner: latest,
   open,
   onClose,
 }: {
@@ -341,8 +349,9 @@ function ActivationDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [partner] = useState(latest);
   const id = partner.id!;
-  const [activate] = useState(!partner.isActive);
+  const activate = !partner.isActive;
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -366,7 +375,11 @@ function ActivationDialog({
       pending={run.isPending}
       error={run.error}
       onConfirm={() => run.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있어 이 화면을 다시 읽는다.
+        if (run.isError) void afterPartnerChange(queryClient, id);
+      }}
     >
       <Typography>
         {activate
@@ -377,9 +390,12 @@ function ActivationDialog({
   );
 }
 
-/** 거래처 삭제 (PARTNER_MANAGE). 이력이 있으면 서버가 막고(PARTNER_HAS_HISTORY) 사용 중지를 안내한다. */
+/**
+ * 거래처 삭제 (PARTNER_MANAGE). 이력이 있으면 서버가 막고(PARTNER_HAS_HISTORY) 사용 중지를 안내한다. 연 때의 version을
+ * 보낸다(key로 새로 만든다).
+ */
 function DeleteDialog({
-  partner,
+  partner: latest,
   open,
   onClose,
 }: {
@@ -389,6 +405,7 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [partner] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -412,7 +429,11 @@ function DeleteDialog({
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 지워졌으면 다시 읽은 상세가 없는 거래처로 보인다.
+        if (remove.isError) void afterPartnerChange(queryClient, partner.id!);
+      }}
     >
       <Typography>
         거래처와 담당자를 지웁니다. 되돌릴 수 없고, 같은 사업자등록번호는 다시 쓸 수 없습니다.

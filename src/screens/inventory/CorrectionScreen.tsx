@@ -1,9 +1,11 @@
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { Alert, Box, Typography } from "@mui/material";
 import { useQueries } from "@tanstack/react-query";
+import { useReducer } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { productKeys } from "../../api/invalidation";
+import { QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import type { ProductChoice } from "../product/ProductPicker";
 import { correctable, CorrectionHeader, useCanCorrect } from "./correction";
 import { InspectionDialog } from "./InspectionScreen";
@@ -19,6 +21,7 @@ const noPermission = <Typography>이 처리를 정정할 권한이 없습니다.
 /** 정정 화면 (/stock/transactions/{id}/correction). 처리 유형에 맞는 입력 화면을 연다. */
 export function CorrectionScreen() {
   const { id = "" } = useParams();
+  const [generation, reopen] = useReducer((n: number) => n + 1, 0);
   const transaction = useTransaction(id);
   const t = transaction.data;
   const allowed = useCanCorrect(t);
@@ -35,47 +38,98 @@ export function CorrectionScreen() {
     })),
   });
 
-  if (transaction.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
-  if (transaction.isError) return <Alert severity="error">{errorMessage(transaction.error)}</Alert>;
-  const failed = products.find((p) => p.isError);
-  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-  if (!allowed) return noPermission;
-  if (!correctable(transaction.data)) {
-    return (
-      <Box>
-        <Alert severity="info" sx={{ mb: 1 }}>
-          정정할 수 없는 처리입니다. 취소 처리, 모두 취소된 처리, 화면에서 넣지 않는 유형은 정정하지
-          않습니다.
-        </Alert>
-        <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
-      </Box>
-    );
-  }
-  const product = (productId: string): ProductChoice | null =>
-    products.find((p) => p.data?.id === productId)?.data ?? null;
+  const can = !!t && allowed && correctable(t);
+  const key = `${id}#${generation}`;
+  // 연 뒤에 다시 읽어 정정할 수 없게 됐으면 폼 위에 알리기만 하고 넣던 값은 그대로 둔다.
+  const entry = useOpened(
+    key,
+    can && products.every((p) => p.data !== undefined)
+      ? { correcting: t, products: products.map((p) => p.data) }
+      : undefined,
+    !transaction.isFetching,
+  );
+  // 정정은 남은 줄을 취소하고 폼의 값을 모두 다시 기록한다. 그 사이 취소된 줄을 폼에 둔 채 보내면 그 줄이 되살아난다.
+  const partlyReversed =
+    can &&
+    !!entry &&
+    reversibleLines(t).length !== reversibleLines(entry.correcting).length &&
+    "그 사이 원래 처리의 일부 줄이 취소됐습니다.";
 
-  switch (transaction.data.transactionType) {
+  return (
+    <QueryState
+      query={transaction}
+      others={products}
+      opened={!!entry}
+      notFound="없는 처리입니다."
+      back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
+    >
+      {() => (
+        <>
+          {!can &&
+            (allowed ? (
+              <Box sx={{ mb: 2 }}>
+                <Alert severity="info" sx={{ mb: 1 }}>
+                  정정할 수 없는 처리입니다. 취소 처리, 모두 취소된 처리, 화면에서 넣지 않는 유형은
+                  정정하지 않습니다.
+                </Alert>
+                <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
+              </Box>
+            ) : (
+              noPermission
+            ))}
+          {entry && (
+            <ReopenGuard key={key} changed={partlyReversed} onReopen={reopen}>
+              <CorrectionEntry
+                correcting={entry.correcting}
+                product={(productId) => entry.products.find((p) => p?.id === productId) ?? null}
+                blocked={!!partlyReversed}
+              />
+            </ReopenGuard>
+          )}
+        </>
+      )}
+    </QueryState>
+  );
+}
+
+function CorrectionEntry({
+  correcting,
+  product,
+  blocked,
+}: {
+  correcting: StockTransaction;
+  product: (id: string) => ProductChoice | null;
+  blocked: boolean;
+}) {
+  switch (correcting.transactionType) {
     case "OPENING":
-      return <OpeningCorrection correcting={transaction.data} product={product} />;
+      return <OpeningCorrection correcting={correcting} product={product} />;
     case "TRANSFER":
-      return <TransferScreen correcting={transaction.data} product={product} />;
+      return <TransferScreen correcting={correcting} product={product} />;
     case "RECEIPT":
-      return <ReceiptScreen correcting={transaction.data} />;
+      return <ReceiptScreen correcting={correcting} />;
     case "ISSUE":
-      return <IssueScreen correcting={transaction.data} />;
+      return <IssueScreen correcting={correcting} />;
     default:
-      return <InspectionCorrection correcting={transaction.data} />;
+      return <InspectionCorrection correcting={correcting} blocked={blocked} />;
   }
 }
 
-function InspectionCorrection({ correcting }: { correcting: StockTransaction }) {
+function InspectionCorrection({
+  correcting,
+  blocked,
+}: {
+  correcting: StockTransaction;
+  blocked: boolean;
+}) {
   const navigate = useNavigate();
   const back = () => void navigate(`${TRANSACTIONS_PATH}/${correcting.id}`);
   return (
     <Box>
       <CorrectionHeader transaction={correcting} title="검수 판정" />
       <InspectionDialog
-        open
+        // 대화상자는 "다시 열기"를 가린다.
+        open={!blocked}
         correcting={correcting}
         onClose={back}
         onDone={(correctionId) =>

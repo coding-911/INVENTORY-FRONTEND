@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -15,9 +14,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterLocationChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { PartnerPicker } from "../partner/PartnerPicker";
 import type { ConfirmAction } from "./WarehouseDialogs";
 import { WarehousePicker } from "./WarehousePicker";
@@ -138,12 +138,15 @@ export function LocationFormDialog({
       }
     },
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const type = useWatch({ control: form.control, name: "locationType" });
   const locked = !!location?.hasHistory;
   const title = location ? `${location.locationCode} 고치기` : "위치 추가";
 
   function close() {
+    // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (save.isError) void afterLocationChange(queryClient);
     form.reset(original);
     save.reset();
     onClose();
@@ -174,7 +177,7 @@ export function LocationFormDialog({
           aria-label={title}
           onSubmit={form.handleSubmit((values) => save.mutate(values))}
         >
-          {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
+          {save.isError && <WorkError error={save.error} listFields={false} />}
           <TextField
             label="위치 코드"
             autoComplete="off"
@@ -257,10 +260,18 @@ export function LocationFormDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
-        <Button type="submit" form="location-form" variant="contained" disabled={save.isPending}>
-          {location ? "저장" : "추가"}
+        <Button onClick={close} disabled={save.isPending}>
+          취소
         </Button>
+        {conflict ? (
+          <Button variant="contained" onClick={close}>
+            최신 내용 다시 보기
+          </Button>
+        ) : (
+          <Button type="submit" form="location-form" variant="contained" disabled={save.isPending}>
+            {location ? "저장" : "추가"}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -301,6 +312,7 @@ export function LocationConfirmDialog({
   });
 
   function close() {
+    if (run.isError) void afterLocationChange(queryClient);
     run.reset();
     onClose();
   }

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -54,6 +54,8 @@ function partner(id: string, partnerName: string, extra: Record<string, unknown>
   };
 }
 
+const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";
+
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, data: unknown = null) =>
@@ -89,6 +91,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ME;
   partners = [
@@ -108,6 +111,12 @@ function open(path: string) {
     </QueryClientProvider>,
   );
   return router;
+}
+
+/** 다른 창에 갔다가 돌아온 것처럼 화면을 다시 읽게 한다. */
+function comeBack() {
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
 }
 
 const lastListUrl = () => listUrls[listUrls.length - 1]!;
@@ -262,6 +271,33 @@ describe("S-27 거래처 등록", () => {
       `/partners/${P2}`,
     );
   });
+
+  it("등록의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
+    me = MANAGER;
+    capture("post", "*/api/v1/partner", () => HttpResponse.error());
+    open("/partners/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "거래처 등록" });
+    await ui.type(within(form).getByLabelText("거래처명"), "한빛");
+    await ui.click(within(form).getByRole("button", { name: "등록" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent(LOST);
+  });
+
+  it("서버가 준 칸별 오류는 칸 옆에만 보인다", async () => {
+    me = MANAGER;
+    capture("post", "*/api/v1/partner", () =>
+      fail(400, "VALIDATION_FAILED", {
+        errors: [{ field: "phone", message: "쓸 수 없는 번호입니다" }],
+      }),
+    );
+    open("/partners/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "거래처 등록" });
+    await ui.type(within(form).getByLabelText("거래처명"), "한빛");
+    await ui.click(within(form).getByRole("button", { name: "등록" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("입력 내용을 확인해 주세요");
+    expect(within(form).getAllByText(/쓸 수 없는 번호입니다/)).toHaveLength(1);
+  });
 });
 
 describe("S-27 거래처 상세", () => {
@@ -315,6 +351,144 @@ describe("S-27 거래처 상세", () => {
     expect(await screen.findByRole("button", { name: "최신 내용 다시 보기" })).toBeInTheDocument();
   });
 
+  it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/partner/:id", () => fail(409, "VERSION_CONFLICT"));
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "거래처 정보" });
+    await ui.type(within(form).getByLabelText("비고"), "메모");
+
+    // 다른 사람이 이름을 고쳤고, 화면에 돌아와 다시 받아 온다.
+    partners = [partner(P1, "한빛전자(주)", { version: 4 })];
+    comeBack();
+    expect(await screen.findByRole("heading", { name: "한빛전자(주)" })).toBeInTheDocument();
+    expect(within(form).getByLabelText("비고")).toHaveValue("메모");
+    expect(within(form).getByLabelText("거래처명")).toHaveValue("한빛전자");
+
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(lastBody).toEqual({ version: 3, note: "메모" });
+    await waitFor(() =>
+      expect(within(form).getByLabelText("거래처명")).toHaveValue("한빛전자(주)"),
+    );
+    expect(within(form).getByLabelText("비고")).toHaveValue("");
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  it.each([
+    {
+      name: "사용 중지",
+      method: "patch" as const,
+      path: "*/api/v1/partner/:id",
+      opener: "한빛전자 사용 중지",
+      confirm: "사용 중지",
+      sends: { version: 3, isActive: false },
+      then: { version: 4, isActive: false },
+    },
+    {
+      name: "삭제",
+      method: "delete" as const,
+      path: "*/api/v1/partner/:id",
+      opener: "한빛전자 삭제",
+      confirm: "삭제",
+      sends: { version: 3 },
+      then: { version: 4 },
+    },
+    {
+      name: "담당자 삭제",
+      method: "delete" as const,
+      path: "*/api/v1/partner/contact/:id",
+      opener: "이담당 삭제",
+      confirm: "삭제",
+      sends: { version: 1 },
+      then: { version: 2 },
+    },
+  ])(
+    "$name: 연 채 다시 읽어 와도 연 때의 version을 보내고, 충돌하면 최신 내용 다시 보기 뒤 새로 연다",
+    async (c) => {
+      me = MANAGER;
+      capture(c.method, c.path, () => fail(409, "VERSION_CONFLICT"));
+      open(`/partners/${P1}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: c.opener }));
+      let dialog = await screen.findByRole("dialog");
+      // 다른 사람이 거래처와 담당자를 고쳤고, 화면에 돌아와 다시 받아 온다.
+      partners = [
+        partner(P1, "한빛전자", {
+          version: 4,
+          address: "부산시",
+          contacts: [KIM, { ...LEE, version: 2 }],
+        }),
+      ];
+      comeBack();
+      await waitFor(() => expect(screen.getByLabelText("주소")).toHaveValue("부산시"));
+      await ui.click(within(dialog).getByRole("button", { name: c.confirm }));
+      await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+      expect(lastBody).toEqual(c.sends);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await ui.click(screen.getByRole("button", { name: c.opener }));
+      dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+      await ui.click(within(dialog).getByRole("button", { name: c.confirm }));
+      await waitFor(() => expect(lastBody).toEqual(c.then));
+    },
+  );
+
+  it("담당자 저장이 실패하면 연 동안에는 다시 읽지 않고, 닫으면 다시 읽어 새 version으로 고친다", async () => {
+    me = MANAGER;
+    let reads = 0;
+    capture("patch", "*/api/v1/partner/contact/:id", () => fail(409, "VERSION_CONFLICT"));
+    server.use(
+      http.get("*/api/v1/partner/:id", () => {
+        reads++;
+        return ok(partners[0]);
+      }),
+    );
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "이담당 수정" }));
+    let dialog = await screen.findByRole("form", { name: "담당자 수정" });
+    partners = [
+      partner(P1, "한빛전자", { contacts: [KIM, { ...LEE, phone: "02-1", version: 2 }] }),
+    ];
+    await ui.type(within(dialog).getByLabelText("부서"), "영업팀");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(lastBody).toEqual({ version: 1, department: "영업팀" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(reads).toBe(1);
+
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(await screen.findByRole("cell", { name: "02-1" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "이담당 수정" }));
+    dialog = await screen.findByRole("form", { name: "담당자 수정" });
+    expect(within(dialog).getByLabelText("부서")).toHaveValue("");
+    await ui.type(within(dialog).getByLabelText("부서"), "구매팀");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(lastBody).toEqual({ version: 2, department: "구매팀" }));
+  });
+
+  it("다른 사람이 먼저 고친 담당자는 저장 대신 최신 내용 다시 보기를 두고, 누르면 닫고 다시 읽는다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/partner/contact/:id", () => fail(409, "VERSION_CONFLICT"));
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "이담당 수정" }));
+    const dialog = await screen.findByRole("form", { name: "담당자 수정" });
+    partners = [
+      partner(P1, "한빛전자", { contacts: [KIM, { ...LEE, phone: "02-1", version: 2 }] }),
+    ];
+    await ui.type(within(dialog).getByLabelText("부서"), "영업팀");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    const again = await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(within(dialog).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(again);
+    expect(await screen.findByRole("cell", { name: "02-1" })).toBeInTheDocument();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
   it("사용 중지는 isActive만 version과 함께 보낸다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/partner/:id", () =>
@@ -326,6 +500,38 @@ describe("S-27 거래처 상세", () => {
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
     await waitFor(() => expect(lastBody).toEqual({ version: 3, isActive: false }));
+  });
+
+  it("사용 중지의 응답을 못 받으면 대화상자를 닫을 때 다시 읽는다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/partner/:id", () => {
+      partners = [partner(P1, "한빛전자", { isActive: false, version: 4 })];
+      return HttpResponse.error();
+    });
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "한빛전자 사용 중지" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    expect(await within(dialog).findByText(LOST)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByRole("button", { name: "한빛전자 다시 사용" })).toBeInTheDocument();
+  });
+
+  it("삭제의 응답을 못 받으면 대화상자를 닫을 때 다시 읽어 없는 거래처로 보인다", async () => {
+    me = MANAGER;
+    capture("delete", "*/api/v1/partner/:id", () => {
+      partners = [];
+      return HttpResponse.error();
+    });
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "한빛전자 삭제" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(await within(dialog).findByText(LOST)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("없거나 삭제된 거래처입니다.")).toBeInTheDocument();
   });
 
   it("이력이 있어 지울 수 없으면 서버 안내를 보여 준다", async () => {
@@ -367,6 +573,18 @@ describe("S-27 거래처 상세", () => {
     await waitFor(() =>
       expect(screen.queryByRole("form", { name: "담당자 추가" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("담당자 추가의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
+    me = MANAGER;
+    capture("post", "*/api/v1/partner/:id/contact", () => HttpResponse.error());
+    open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "담당자 추가" }));
+    const dialog = await screen.findByRole("form", { name: "담당자 추가" });
+    await ui.type(within(dialog).getByLabelText("이름"), "박담당");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(LOST);
   });
 
   it("담당자 칸에 넣은 것이 있으면 Esc로 닫지 않는다", async () => {

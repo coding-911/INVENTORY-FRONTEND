@@ -1,8 +1,8 @@
-import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { errorMessage } from "../../api/errors";
+import { QueryNotice } from "../common/QueryState";
 import {
   DocumentSummary,
   IssueDone,
@@ -65,7 +65,8 @@ function BundleChoice({
   const document = useTradeDocument(documentId);
   return (
     <Stack spacing={2}>
-      {document.isError && <Alert severity="error">{errorMessage(document.error)}</Alert>}
+      {/* 묶음을 고르면 아래 품목 입력이 같은 문서의 실패를 알린다. */}
+      {!bundle && <QueryNotice query={document} />}
       {document.data && <DocumentSummary document={document.data} />}
       <Stack
         direction="row"

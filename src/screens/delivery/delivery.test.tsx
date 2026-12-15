@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -567,6 +567,91 @@ describe("S-62 납품 회차 상세", () => {
     expect(
       await within(dialog).findByText("반품을 받은 품목이 있어 취소할 수 없습니다."),
     ).toBeInTheDocument();
+  });
+
+  it("직납 취소의 응답을 못 받으면 대화상자를 닫을 때 회차를 다시 읽어 취소된 것이 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    let detail: object = DIRECT;
+    server.use(http.get(`*/api/v1/delivery/${DIRECT_ID}`, () => ok(detail)));
+    capture(`${DIRECT_ID}/cancel`, () => {
+      detail = { ...DIRECT, status: "CANCELLED", cancelReason: "잘못 기록함", version: 4 };
+      return HttpResponse.error();
+    });
+    open(`/deliveries/${DIRECT_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(
+      await screen.findByRole("button", { name: "납품 DL-20261204-000002 직납 취소" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByRole("textbox", { name: /취소 사유/ }), "잘못 기록");
+    await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText("잘못 기록함")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("잘못 기록함")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /직납 취소/ })).not.toBeInTheDocument();
+  });
+
+  it("직납 취소의 응답을 잃은 뒤 연 채 다시 읽어 와도 같은 버튼이 같은 요청을 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    let detail: object = DIRECT;
+    server.use(http.get(`*/api/v1/delivery/${DIRECT_ID}`, () => ok(detail)));
+    capture(`${DIRECT_ID}/cancel`, () => {
+      if (posts.length > 1) return ok(detail);
+      detail = { ...DIRECT, status: "CANCELLED", cancelReason: "잘못 기록함", version: 4 };
+      return HttpResponse.error();
+    });
+    open(`/deliveries/${DIRECT_ID}`);
+    const ui = userEvent.setup();
+    await ui.click(
+      await screen.findByRole("button", { name: "납품 DL-20261204-000002 직납 취소" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByRole("textbox", { name: /취소 사유/ }), "잘못 기록");
+    const submit = within(dialog).getByRole("button", { name: "직납 취소" });
+    await ui.click(submit);
+    await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await screen.findByText("잘못 기록함")).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+    await ui.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+  });
+
+  it("직납 취소가 충돌하면 최신 내용 다시 보기로 닫고, 다시 열면 빈 사유와 새 version으로 시작한다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    let detail = DIRECT;
+    server.use(http.get(`*/api/v1/delivery/${DIRECT_ID}`, () => ok(detail)));
+    capture(`${DIRECT_ID}/cancel`, () => {
+      if (posts.length > 1) return ok(detail);
+      detail = { ...DIRECT, place: "현장 B동", version: 4 };
+      return fail(409, "VERSION_CONFLICT", "먼저 수정했습니다");
+    });
+    open(`/deliveries/${DIRECT_ID}`);
+    const ui = userEvent.setup();
+    const send = async () => {
+      await ui.click(
+        await screen.findByRole("button", { name: "납품 DL-20261204-000002 직납 취소" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      const reason = within(dialog).getByRole("textbox", { name: /취소 사유/ });
+      expect(reason).toHaveValue("");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+      await ui.type(reason, "잘못 기록");
+      await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
+    };
+    await send();
+    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(await screen.findByText("현장 B동")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await send();
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts.map((p) => (p.body as { version: number }).version)).toEqual([3, 4]);
   });
 
   it("STOCK_OPERATE가 없으면 직납 취소 버튼이 없다", async () => {

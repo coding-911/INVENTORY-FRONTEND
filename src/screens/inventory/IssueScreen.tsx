@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   FormHelperText,
   Paper,
   Stack,
@@ -11,23 +10,25 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterIssue, afterReversal, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import {
   BusinessDateField,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { bundleLabel, type Bundle } from "../product/bundles";
@@ -61,12 +62,9 @@ export interface BundleIssue {
   invalid?: boolean;
 }
 
-/** 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다). 정정은 원래 출고를
- * 취소한 수량만큼 잔량이 돌아온 것으로 본다. */
-function issuable(line: TradeLine, prefill: Map<string, TradeLinePrefill>): boolean {
-  const back = prefill.get(line.id ?? "")?.quantity ?? 0;
-  return line.route === "WAREHOUSE" && (line.remainingQuantity ?? 0) + back > 0;
-}
+/** 더 내보낼 수 있는 수량. 정정은 원래 출고를 취소한 수량만큼 잔량이 돌아온 것으로 본다. */
+const issuable = (line: TradeLine | undefined, prefill: Map<string, TradeLinePrefill>) =>
+  (line?.remainingQuantity ?? 0) + (prefill.get(line?.id ?? "")?.quantity ?? 0);
 
 const lineSchema = z
   .object({
@@ -256,6 +254,7 @@ export function IssueForDocument({
   onDone: (result: IssueResult) => void;
 }) {
   const document = useTradeDocument(documentId);
+  const [generation, reopen] = useReducer((n: number) => n + 1, 0);
   const prefill = useMemo(
     () => (correcting ? tradeLinePrefill(correcting) : new Map<string, TradeLinePrefill>()),
     [correcting],
@@ -273,8 +272,12 @@ export function IssueForDocument({
         }
       : undefined);
   const components = new Set(bundle?.bundle.components?.map((c) => c.product?.id));
+  // 창고 경유이고 잔량이 남은 품목만 출고한다(현장 직납·끝난 품목은 서버가 막는다).
   const lines = (document.data?.lines ?? []).filter(
-    (line) => issuable(line, prefill) && (!bundle || components.has(line.product?.id)),
+    (line) =>
+      line.route === "WAREHOUSE" &&
+      issuable(line, prefill) > 0 &&
+      (!bundle || components.has(line.product?.id)),
   );
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
@@ -285,48 +288,67 @@ export function IssueForDocument({
     })),
   });
 
-  if (
-    document.isPending ||
-    products.some((p) => p.isPending) ||
-    (!!correcting && original.isPending)
-  )
-    return <CircularProgress />;
-  if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
-  const failed = products.find((p) => p.isError);
-  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-
   const doc = document.data;
-  const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
-  const open = doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED");
-  if (bundle && doc.tradeType === "SALES" && open && lines.length === 0) {
-    return (
-      <Alert severity="info">
-        {title}에는 {bundleLabel(bundle.bundle)}의 구성품 중 출고할 품목이 없습니다. 창고 경유 품목
-        중 잔량이 남은 구성품만 세트로 출고합니다.
-      </Alert>
-    );
-  }
-  if (doc.tradeType !== "SALES" || !open || lines.length === 0) {
-    return (
-      <Alert severity="info">
-        {title}은(는) 출고할 품목이 없습니다. 확정된 매출 문서의 창고 경유 품목 중 잔량이 남은 것만
-        출고합니다.
-      </Alert>
-    );
-  }
+  const others = correcting ? [...products, original] : products;
+  const open =
+    doc?.tradeType === "SALES" &&
+    (doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED"));
+  const issuing = open && lines.length > 0;
   const serialManaged = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  // 연 때의 품목을 붙잡는다. 연 뒤에 출고할 품목이 없어졌으면 폼 위에 알리기만 하고, 잔량은 새로 읽은 것을 보인다.
+  const entry = useOpened(
+    `${documentId}#${generation}`,
+    issuing && others.every((q) => q.data !== undefined)
+      ? { lines, serialManaged, place: originalDelivery?.place ?? "", bundle }
+      : undefined,
+    !document.isFetching,
+  );
+
   return (
-    <IssueEntry
-      document={doc}
-      lines={lines}
-      serialManaged={(id) => serialManaged.get(id) ?? false}
-      onDone={onDone}
-      correcting={correcting}
-      prefill={prefill}
-      place={originalDelivery?.place ?? ""}
-      bundle={bundle}
-      showDocument={showDocument}
-    />
+    <QueryState
+      query={document}
+      others={others}
+      opened={!!entry}
+      notFound="없는 거래 문서입니다."
+      back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+    >
+      {(now) => {
+        const title = `${tradeTypeLabel(now.tradeType)} ${now.documentNo ?? "(번호 없음)"}`;
+        return (
+          <>
+            {!issuing && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {open && bundle
+                  ? `${title}에는 ${bundleLabel(bundle.bundle)}의 구성품 중 출고할 품목이 없습니다. 창고 경유 품목 중 잔량이 남은 구성품만 세트로 출고합니다.`
+                  : `${title}은(는) 출고할 품목이 없습니다. 확정된 매출 문서의 창고 경유 품목 중 잔량이 남은 것만 출고합니다.`}
+              </Alert>
+            )}
+            {entry && (
+              <ReopenGuard
+                key={generation}
+                changed={
+                  productSwapped(entry.lines, now.lines) && "문서 품목의 제품이 바뀌었습니다."
+                }
+                onReopen={reopen}
+              >
+                <IssueEntry
+                  document={now}
+                  lines={entry.lines}
+                  serialManaged={(id) => entry.serialManaged.get(id) ?? false}
+                  onDone={onDone}
+                  correcting={correcting}
+                  prefill={prefill}
+                  place={entry.place}
+                  // 세트 수는 부모가 바꾼다. 정정의 묶음은 연 때의 것이다.
+                  bundle={chosenBundle ?? entry.bundle}
+                  showDocument={showDocument}
+                />
+              </ReopenGuard>
+            )}
+          </>
+        );
+      }}
+    </QueryState>
   );
 }
 
@@ -393,7 +415,7 @@ function IssueEntry({
           productId: line.product?.id ?? "",
           product: productLabel(line.product),
           ordered: line.quantity ?? 0,
-          remaining: (line.remainingQuantity ?? 0) + (before?.quantity ?? 0),
+          remaining: issuable(line, prefill),
           serialManaged: serial,
           quantity: before && !serial ? String(before.quantity) : quantity,
           location: before?.location ?? null,
@@ -426,6 +448,7 @@ function IssueEntry({
       form.setValue(`lines.${i}.equipment`, []);
       form.setValue(`lines.${i}.original`, []);
     });
+    recheck(form);
   }
 
   const issue = useMutation({
@@ -471,7 +494,19 @@ function IssueEntry({
     },
     onError: idempotency.afterError,
   });
+  // 수량·잔량은 새로 읽은 문서를 따른다. 보내는 중이거나 보냈으면 그대로 둔다(보낸 것이 빠진 잔량으로 검사하지 않게).
+  const sending = issue.isPending || issue.isSuccess;
+  useEffect(() => {
+    if (sending) return;
+    form.getValues("lines").forEach((line, i) => {
+      const now = document.lines?.find((l) => l.id === line.tradeLineId);
+      form.setValue(`lines.${i}.ordered`, now?.quantity ?? 0);
+      form.setValue(`lines.${i}.remaining`, issuable(now, prefill));
+    });
+    recheck(form);
+  }, [form, document, prefill, sending]);
 
+  const lookingUp = useSerialLookupBusy();
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
 
@@ -566,9 +601,9 @@ function IssueEntry({
       ))}
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
-        <Button type="submit" variant="contained" disabled={issue.isPending || !!bundle?.invalid}>
+        <SubmitButton busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
           {correcting ? "정정" : "출고"}
-        </Button>
+        </SubmitButton>
       </Box>
     </Stack>
   );
@@ -611,6 +646,11 @@ function fillQuantities(lines: FillLine[], bundle: BundleIssue | undefined): str
   });
 }
 
+/** 이미 한 번 보내려 했으면 다시 검사한다. setValue로 바꾼 칸에 옛 오류가 남지 않게. */
+function recheck(form: UseFormReturn<IssueForm>) {
+  if (form.formState.isSubmitted) void form.trigger();
+}
+
 /**
  * 세트 수에 맞춰 보낼 수(expected)를 바꾸고 수량을 다시 채운다. all이 아니면 사람이 고친 수량(채운 값과 다른 것)은 남긴다.
  * 이미 한 번 보내려 했으면 검사를 다시 한다.
@@ -634,7 +674,7 @@ function refill(form: UseFormReturn<IssueForm>, bundle: BundleIssue, all: boolea
       form.setValue(`lines.${i}.filled`, quantities[i]!);
     }
   });
-  if (form.formState.isSubmitted) void form.trigger();
+  recheck(form);
 }
 
 /**
@@ -684,7 +724,7 @@ function BundleSummary({
   );
 }
 
-// 품목 정보는 폼 값에서 읽는다. 출고가 끝나면 문서를 다시 읽어 내보낼 품목이 줄어든다.
+// 품목 정보는 폼 값에서 읽는다. 문서를 다시 읽어 내보낼 품목이 줄어도 이 폼은 연 때의 품목 그대로 남아야 한다.
 function IssueLineFields({
   form,
   index,
@@ -723,6 +763,7 @@ function IssueLineFields({
                 // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다(원래 장비도 그 위치 것이다).
                 form.setValue(`lines.${index}.equipment`, []);
                 form.setValue(`lines.${index}.original`, []);
+                recheck(form);
               }}
               error={!!fieldState.error}
               helperText={fieldState.error?.message}

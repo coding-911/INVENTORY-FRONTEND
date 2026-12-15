@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   FormControlLabel,
   Paper,
   Radio,
@@ -13,14 +12,15 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterDirectDelivery, productKeys } from "../../api/invalidation";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
@@ -201,6 +201,7 @@ function DirectForDocument({
   onDone: (delivery: Delivery) => void;
 }) {
   const document = useTradeDocument(documentId);
+  const [generation, reopen] = useReducer((n: number) => n + 1, 0);
   const lines = (document.data?.lines ?? []).filter(directable);
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
@@ -211,30 +212,57 @@ function DirectForDocument({
     })),
   });
 
-  if (document.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
-  if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
-  const failed = products.find((p) => p.isError);
-  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-
   const doc = document.data;
-  const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
-  if (doc.tradeType !== "SALES" || doc.status !== "CONFIRMED" || lines.length === 0) {
-    return (
-      <Alert severity="info">
-        {title}은(는) 직납할 품목이 없습니다. 확정된 매출 문서의 직납 경로 품목 중 잔량이 남은 것만
-        기록합니다.
-      </Alert>
-    );
-  }
+  const delivering = doc?.tradeType === "SALES" && doc.status === "CONFIRMED" && lines.length > 0;
   const serialManaged = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  // 연 때의 품목을 붙잡는다. 연 뒤에 직납할 품목이 없어졌으면 폼 위에 알리기만 하고, 잔량은 새로 읽은 것을 보인다.
+  const entry = useOpened(
+    `${documentId}#${generation}`,
+    delivering && products.every((p) => p.data !== undefined)
+      ? { lines, serialManaged }
+      : undefined,
+    !document.isFetching,
+  );
+
   return (
-    <DirectEntry
-      document={doc}
-      title={title}
-      lines={lines}
-      serialManaged={(id) => serialManaged.get(id) ?? false}
-      onDone={onDone}
-    />
+    <QueryState
+      query={document}
+      others={products}
+      opened={!!entry}
+      notFound="없는 거래 문서입니다."
+      back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+    >
+      {(now) => {
+        const title = `${tradeTypeLabel(now.tradeType)} ${now.documentNo ?? "(번호 없음)"}`;
+        return (
+          <>
+            {!delivering && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {title}은(는) 직납할 품목이 없습니다. 확정된 매출 문서의 직납 경로 품목 중 잔량이
+                남은 것만 기록합니다.
+              </Alert>
+            )}
+            {entry && (
+              <ReopenGuard
+                key={generation}
+                changed={
+                  productSwapped(entry.lines, now.lines) && "문서 품목의 제품이 바뀌었습니다."
+                }
+                onReopen={reopen}
+              >
+                <DirectEntry
+                  document={now}
+                  title={title}
+                  lines={entry.lines}
+                  serialManaged={(id) => entry.serialManaged.get(id) ?? false}
+                  onDone={onDone}
+                />
+              </ReopenGuard>
+            )}
+          </>
+        );
+      }}
+    </QueryState>
   );
 }
 
@@ -311,6 +339,16 @@ function DirectEntry({
     },
     onError: idempotency.afterError,
   });
+  // 수량·잔량은 새로 읽은 문서를 따른다. 보내는 동안은 그대로 둔다(보낸 것이 빠진 잔량으로 검사하지 않게).
+  useEffect(() => {
+    if (direct.isPending) return;
+    form.getValues("lines").forEach((line, i) => {
+      const now = document.lines?.find((l) => l.id === line.salesLineId);
+      form.setValue(`lines.${i}.ordered`, now?.quantity ?? 0);
+      form.setValue(`lines.${i}.remaining`, now?.remainingQuantity ?? 0);
+    });
+    if (form.formState.isSubmitted) void form.trigger();
+  }, [form, document, direct.isPending]);
 
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;

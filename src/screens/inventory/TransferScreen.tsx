@@ -22,11 +22,12 @@ import { afterReversal, afterStockMove } from "../../api/invalidation";
 import {
   BusinessDateField,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -152,6 +153,7 @@ export function TransferScreen({
     defaultValues: defaultsOf(correcting, product),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const lookingUp = useSerialLookupBusy();
   const back = correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH;
 
   const transfer = useMutation({
@@ -225,9 +227,9 @@ export function TransferScreen({
         </Box>
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={transfer.isPending}>
+          <SubmitButton busy={transfer.isPending || lookingUp}>
             {correcting ? "정정" : "옮기기"}
-          </Button>
+          </SubmitButton>
           <Button component={Link} to={back}>
             취소
           </Button>
@@ -271,6 +273,7 @@ function TransferLineFields({
             <ProductPicker
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 clearEquipment();
               }}
@@ -288,6 +291,7 @@ function TransferLineFields({
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 clearEquipment();
               }}

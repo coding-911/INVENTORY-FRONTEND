@@ -59,7 +59,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ROLE_COST_EDIT_WITHOUT_VIEW: "금액 수정에는 금액 보기가 함께 있어야 합니다",
   BUSINESS_DATE_FUTURE: "미래 날짜로는 처리할 수 없습니다",
   BUSINESS_DATE_TOO_OLD: "7일보다 지난 날짜는 기록 정정 권한이 있어야 처리할 수 있습니다",
-  PERIOD_CLOSED: "마감된 기간입니다",
+  // PERIOD_CLOSED는 넣지 않는다. 서버가 무엇이 막았는지(업무 날짜·옮길 귀속월·단가가 잠긴 문서)를 문구로 준다.
   // 아래 넷은 details(사유·먼저 할 달·막는 실사·열린 점검 수)를 뒤에 붙인다(withDetails).
   PERIOD_STATE_INVALID: "마감·해제할 수 없는 달입니다",
   PERIOD_ORDER: "마감은 앞 달부터, 해제는 뒤 달부터 합니다",
@@ -74,7 +74,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   EQUIPMENT_STATE_INVALID: "장비 상태가 맞지 않아 처리할 수 없습니다",
   EQUIPMENT_DATE_ORDER: "장비의 마지막 처리일보다 앞선 날짜입니다",
   WARRANTY_DATE_ORDER: "보증 만료일이 시작일보다 앞섭니다",
-  SERIAL_DUPLICATE: "이미 등록된 시리얼입니다",
+  // SERIAL_DUPLICATE는 한 요청 안에서 겹친 것도 같은 코드다. details.serialNos(겹친 시리얼)를 뒤에 붙인다(withDetails).
+  SERIAL_DUPLICATE: "이미 등록됐거나 두 번 넣은 시리얼입니다",
   SERIAL_COUNT_MISMATCH: "수량과 장비 수가 다릅니다",
   PRODUCT_INACTIVE: "사용 중지된 제품입니다",
   LOCATION_INACTIVE: "사용 중지된 위치입니다",
@@ -180,9 +181,12 @@ const PERIOD_REASONS: Record<string, string> = {
   NOT_CLOSED: "마감되지 않은 달입니다",
 };
 
+const SERIALS_SHOWN = 5;
+
 /**
  * 오류마다 하나뿐인 추가 정보를 문구에 붙인다. 실사 잠금·마감은 어느 실사가 막는지(INV-48·49), 마감 순서는
- * 먼저 마감할 달, 점검은 열린 결과 수, 마감 상태는 사유, 재고 부족은 어느 재고(여러 줄 처리에서 줄을 찾게).
+ * 먼저 마감할 달, 점검은 열린 결과 수, 마감 상태는 사유, 재고 부족은 어느 재고(여러 줄 처리에서 줄을 찾게),
+ * 시리얼 겹침은 겹친 시리얼 앞 5개.
  */
 function withDetails(code: string | undefined, message: string, details: unknown): string {
   const d = (details ?? {}) as Record<string, unknown>;
@@ -193,6 +197,12 @@ function withDetails(code: string | undefined, message: string, details: unknown
         return `${message} (${d.countNos.join(", ")})`;
       }
       return message;
+    case "SERIAL_DUPLICATE": {
+      if (!Array.isArray(d.serialNos) || !d.serialNos.length) return message;
+      const more = d.serialNos.length - SERIALS_SHOWN;
+      const shown = d.serialNos.slice(0, SERIALS_SHOWN).join(", ");
+      return `${message} (${shown}${more > 0 ? ` 외 ${more}개` : ""})`;
+    }
     case "RETURN_EXCEEDS_DELIVERED":
       return typeof d.returnable === "number" && typeof d.requested === "number"
         ? `${message} (반품할 수 있는 수량 ${d.returnable}, 요청 ${d.requested})`

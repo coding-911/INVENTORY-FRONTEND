@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -67,7 +67,7 @@ let contentStatus = 200;
 let listUrls: URL[] = [];
 let uploads: { fields: URLSearchParams; search: string; key: string | null; fileName: string }[] =
   [];
-let respond: (() => Response) | undefined;
+let respond: (() => Response | Promise<Response>) | undefined;
 
 // 첨부 응답이 layoutHandlers의 기본(빈 목록)보다 먼저 맞도록 뒤에 둔다.
 const server = setupServer(
@@ -97,9 +97,9 @@ const server = setupServer(
       fileName: file.name,
     });
     if (respond) {
-      const response = respond();
+      const answer = respond;
       respond = undefined;
-      return response;
+      return answer();
     }
     total += 1;
     return ok(attachment(total), 201);
@@ -147,14 +147,14 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-function openScreen() {
+function openScreen(id = DOC) {
+  const router = createMemoryRouter(routes, { initialEntries: [`/trade-documents/${id}`] });
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider
-        router={createMemoryRouter(routes, { initialEntries: [`/trade-documents/${DOC}`] })}
-      />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 const pdf = (name = "세금계산서.pdf") =>
@@ -248,6 +248,25 @@ describe("S-34 증빙 첨부", () => {
     expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
   });
 
+  it("떼기의 응답을 못 받으면 대화상자를 닫을 때 목록을 다시 읽는다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    server.use(
+      http.delete("*/api/v1/importing/attachment/:id", () => {
+        total -= 1;
+        return HttpResponse.error();
+      }),
+    );
+    const ui = userEvent.setup();
+    openScreen();
+    const table = await screen.findByRole("table", { name: "증빙 첨부" });
+    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 떼기" }));
+    const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
+    await ui.click(within(dialog).getByRole("button", { name: "떼기" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
+  });
+
   it("첨부가 많으면 20개씩 쪽을 나눠 본다", async () => {
     total = 25;
     const ui = userEvent.setup();
@@ -284,6 +303,25 @@ describe("S-34 증빙 첨부", () => {
     expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
   });
 
+  it("올리기의 응답을 못 받으면 대화상자를 닫을 때 목록을 다시 읽는다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    respond = () => {
+      total += 1;
+      return HttpResponse.error();
+    };
+    const ui = userEvent.setup();
+    openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "증빙 첨부", hidden: true });
+    expect(within(table).queryByText("견적서-2.pdf")).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
+  });
+
   it("형식·크기·파일 이름 300자·메모 1000자를 미리 막는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup({ applyAccept: false });
@@ -310,26 +348,29 @@ describe("S-34 증빙 첨부", () => {
     expect(uploads).toHaveLength(0);
   });
 
+  /** 같은 내용의 파일이 다른 문서에 이미 붙어 있다. */
+  const duplicated = () =>
+    fail(400, "CONFIRMATION_REQUIRED", {
+      details: {
+        warnings: [
+          {
+            code: "FILE_DUPLICATE",
+            message: "같은 내용의 파일이 이미 붙어 있습니다",
+            attachments: [
+              {
+                id: "0195f0b2-0000-7000-8000-0000000000aa",
+                originalName: "세금계산서-원본.pdf",
+                target: { id: OTHER_DOC, label: "PO-2 · 버티브코리아 · 부산 센터" },
+              },
+            ],
+          },
+        ],
+      },
+    });
+
   it("같은 내용의 파일이 이미 붙어 있으면 그 문서를 보여 주고, 확인하면 따로 올린다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
-    respond = () =>
-      fail(400, "CONFIRMATION_REQUIRED", {
-        details: {
-          warnings: [
-            {
-              code: "FILE_DUPLICATE",
-              message: "같은 내용의 파일이 이미 붙어 있습니다",
-              attachments: [
-                {
-                  id: "0195f0b2-0000-7000-8000-0000000000aa",
-                  originalName: "세금계산서-원본.pdf",
-                  target: { id: OTHER_DOC, label: "PO-2 · 버티브코리아 · 부산 센터" },
-                },
-              ],
-            },
-          ],
-        },
-      });
+    respond = duplicated;
     const ui = userEvent.setup();
     openScreen();
     await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
@@ -348,6 +389,134 @@ describe("S-34 증빙 첨부", () => {
     expect(uploads).toHaveLength(2);
     expect(uploads[1]!.fields.get("confirmedWarnings")).toBe("FILE_DUPLICATE");
     expect(uploads[1]!.key).not.toBe(uploads[0]!.key);
+  });
+
+  it("확인하고 올린 응답을 못 받으면 같은 버튼이 확인을 붙인 같은 요청을 같은 키로 다시 보낸다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    respond = duplicated;
+    const ui = userEvent.setup();
+    openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    const confirm = await within(dialog).findByRole("button", { name: "그래도 올리기" });
+    respond = () => HttpResponse.error();
+    await ui.click(confirm);
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/같은 내용의 파일이 이미 붙어 있습니다/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "그래도 올리기" }));
+    await waitFor(() => expect(uploads).toHaveLength(3));
+    expect(uploads[2]!.key).toBe(uploads[1]!.key);
+    expect([...uploads[2]!.fields]).toEqual([...uploads[1]!.fields]);
+    expect(uploads[2]!.fields.get("confirmedWarnings")).toBe("FILE_DUPLICATE");
+  });
+
+  it("확인하고 올리는 중에 같은 파일이 붙은 문서를 눌러도 새 탭에서 열어, 늦게 온 오류를 이 대화상자에서 본다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    respond = duplicated;
+    const ui = userEvent.setup();
+    const router = openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    let reply = () => {};
+    const held = new Promise<void>((resolve) => (reply = resolve));
+    respond = async () => {
+      await held;
+      return HttpResponse.error();
+    };
+    await ui.click(await within(dialog).findByRole("button", { name: "그래도 올리기" }));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    const link = within(dialog).getByRole("link", { name: "PO-2 · 버티브코리아 · 부산 센터" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer");
+    await ui.click(link);
+    reply();
+    expect(await screen.findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/trade-documents/${DOC}`);
+  });
+
+  it("파일 올리기를 연 채 앞에서 본 문서로 돌아가면 대화상자가 남지 않는다(다른 문서에 올리지 않게)", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    server.use(
+      http.get("*/api/v1/project/trade-document/:id", ({ params }) =>
+        ok({ ...DOCUMENT, id: params.id, documentNo: params.id === DOC ? "PO-1" : "PO-2" }),
+      ),
+    );
+    const ui = userEvent.setup();
+    const router = openScreen(OTHER_DOC);
+    await screen.findByRole("heading", { name: "발주서 PO-2" });
+    await act(() => router.navigate(`/trade-documents/${DOC}`));
+    await screen.findByRole("heading", { name: "발주서 PO-1" });
+    await ui.click(screen.getByRole("button", { name: "파일 올리기" }));
+    await ui.upload(within(await screen.findByRole("dialog")).getByLabelText("올릴 파일"), pdf());
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole("heading", { name: "발주서 PO-2" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("파일을 골랐으면 메모를 비워 두어도 Esc로 닫지 않는다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    const ui = userEvent.setup();
+    openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.keyboard("{Escape}");
+    // 닫히는 대화상자도 사라지는 효과(195ms) 동안은 남아 있다.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^세금계산서.pdf/)).toBeInTheDocument();
+  });
+
+  it("중복 확인은 그 파일에만 쓰고, 파일을 바꾸면 처음부터 다시 확인한다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    respond = duplicated;
+    const ui = userEvent.setup();
+    openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    await within(dialog).findByRole("button", { name: "그래도 올리기" });
+    await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf("다른 파일.pdf"));
+    expect(within(dialog).queryByText(/같은 내용의 파일/)).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    expect(uploads[1]!.fields.get("confirmedWarnings")).toBeNull();
+  });
+
+  it("올리는 중에는 닫거나 파일을 바꿀 수 없고, 응답을 못 받은 뒤 파일을 바꿨어도 닫을 때 목록을 다시 읽는다", async () => {
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    let reply = () => {};
+    const held = new Promise<void>((resolve) => (reply = resolve));
+    respond = async () => {
+      total += 1;
+      await held;
+      return HttpResponse.error();
+    };
+    const ui = userEvent.setup();
+    openScreen();
+    await ui.click(await screen.findByRole("button", { name: "파일 올리기" }));
+    const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
+    const input = within(dialog).getByLabelText("올릴 파일");
+    await ui.upload(input, pdf());
+    await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    const close = within(dialog).getByRole("button", { name: "닫기" });
+    expect(close).toBeDisabled();
+    expect(input).toBeDisabled();
+    reply();
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await ui.upload(input, pdf("다른 파일.pdf"));
+    expect(within(dialog).queryByText(/처리됐는지 알 수 없습니다/)).not.toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "증빙 첨부", hidden: true });
+    expect(within(table).queryByText("견적서-2.pdf")).not.toBeInTheDocument();
+    await ui.click(close);
+    expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
   });
 
   it("서버가 형식을 거절하면 그 문구를 보인다", async () => {

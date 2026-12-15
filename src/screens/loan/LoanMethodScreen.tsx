@@ -2,6 +2,7 @@ import {
   Alert,
   Autocomplete,
   Box,
+  Button,
   FormControl,
   FormControlLabel,
   FormHelperText,
@@ -18,9 +19,9 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterLoanMethodChange } from "../../api/invalidation";
 import {
   BusinessDateField,
@@ -29,6 +30,7 @@ import {
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
+import { QueryNotice } from "../common/QueryState";
 import { useEquipmentList } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { useTradeDocument, useTradeDocumentList, type TradeDocument } from "../project/projects";
@@ -81,12 +83,14 @@ export function LoanMethodScreen() {
 }
 
 function MethodForm({
-  loan,
+  loan: latest,
   serialManaged,
 }: {
   loan: Loan;
   serialManaged: (productId?: string) => boolean;
 }) {
+  // 폼을 연 때의 문서와 version을 쓴다. 그 사이 바뀐 문서는 보낼 때 버전 충돌로 알게 한다.
+  const [loan] = useState(latest);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
@@ -211,6 +215,14 @@ function MethodForm({
       {change.isError && (
         <WorkError error={change.error} fieldLabel={methodFieldLabel(rowLabels)} />
       )}
+      {/* 연 때의 version을 보내므로 이 화면에서 다시 보내면 또 막힌다. 대차 상세가 새로 읽는다. */}
+      {change.error instanceof ApiError && change.error.code === "VERSION_CONFLICT" && (
+        <Box>
+          <Button component={Link} to={`${LOANS_PATH}/${loan.id}`} variant="outlined">
+            최신 내용 다시 보기
+          </Button>
+        </Box>
+      )}
       <Typography>
         지금 정산 방식: <b>{settlementLabel(current)}</b>. 정산하기 전에만 바꿀 수 있고, 사유는 변경
         이력에 남습니다.
@@ -256,7 +268,7 @@ function MethodForm({
       />
       {delivering && (
         <InstalledSection
-          loading={installed.isPending}
+          installed={installed}
           equipmentRows={equipmentRows}
           quantityLines={quantityLines}
           hasDelivery={hasDelivery}
@@ -285,7 +297,7 @@ function MethodForm({
 }
 
 function InstalledSection({
-  loading,
+  installed,
   equipmentRows,
   quantityLines,
   hasDelivery,
@@ -305,7 +317,7 @@ function InstalledSection({
   rowError,
   quantityError,
 }: {
-  loading: boolean;
+  installed: ReturnType<typeof useEquipmentList>;
   equipmentRows: EquipmentRow[];
   quantityLines: LoanLine[];
   hasDelivery: boolean;
@@ -334,9 +346,11 @@ function InstalledSection({
         이 대차로 고객사 현장에 임시 설치된 것은 모두 그 자리에서 매출 납품으로 바뀝니다(납품 회차가
         생기고 매출 잔량이 줄며 장비는 납품 완료). 수량 제품은 임시 설치한 현장과 수량을 넣습니다.
       </Typography>
-      {loading ? (
+      <QueryNotice query={installed} />
+      {installed.isPending ? (
         <Typography>임시 설치된 장비를 찾는 중…</Typography>
       ) : (
+        installed.data &&
         !hasDelivery &&
         quantityLines.length === 0 && (
           <Typography>임시 설치된 장비가 없습니다. 방식만 바뀝니다.</Typography>
@@ -464,7 +478,8 @@ function TradeLineSelect({
   );
 }
 
-const documentLabel = (d: DocumentChoice) => `${d.documentNo ?? ""} · ${d.documentDate ?? ""}`;
+const documentLabel = (d: DocumentChoice) =>
+  `${d.documentNo ?? "(번호 없음)"} · ${d.documentDate ?? ""}`;
 
 /** 확정 매출 문서를 문서번호로 찾는다(프로젝트가 있으면 그 프로젝트, 최근 20개). */
 function SalesDocumentPicker({
@@ -488,7 +503,8 @@ function SalesDocumentPicker({
     tradeType: ["SALES"],
     projectId,
     status: ["CONFIRMED"],
-    documentNo: keyword && keyword !== value?.documentNo ? keyword : undefined,
+    // 고른 문서의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 문서도 보인다.
+    documentNo: keyword && keyword !== (value ? documentLabel(value) : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,desc"],
   });

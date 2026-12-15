@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  CircularProgress,
   FormControl,
   FormControlLabel,
   InputLabel,
@@ -16,12 +15,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import {
@@ -57,6 +56,7 @@ import {
   type StockTransaction,
 } from "./inventory";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { RECEIPT_TABS } from "../inventory/inventory";
 import { PendingDocumentList } from "./PendingDocumentList";
 
@@ -177,6 +177,10 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
   );
 }
 
+/** 더 받을 수 있는 수량. 정정은 원래 입고를 취소한 수량만큼 잔량이 돌아온 것으로 본다. */
+const receivable = (line: TradeLine | undefined, prefill: Map<string, TradeLinePrefill>) =>
+  (line?.remainingQuantity ?? 0) + (prefill.get(line?.id ?? "")?.quantity ?? 0);
+
 function ReceiptForDocument({
   documentId,
   correcting,
@@ -185,16 +189,14 @@ function ReceiptForDocument({
   correcting?: StockTransaction;
 }) {
   const document = useTradeDocument(documentId);
-  // 창고 경유이고 잔량이 남은 품목만 입고한다(현장 직납·끝난 품목은 서버가 막는다).
-  // 정정은 원래 입고를 취소한 수량만큼 잔량이 돌아온 것으로 보고 받을 품목을 정한다(마감된 품목도).
+  const [generation, reopen] = useReducer((n: number) => n + 1, 0);
   const prefill = useMemo(
     () => (correcting ? tradeLinePrefill(correcting) : new Map<string, TradeLinePrefill>()),
     [correcting],
   );
+  // 창고 경유이고 잔량이 남은 품목만 입고한다(현장 직납·끝난 품목은 서버가 막는다). 정정은 마감된 품목도 받는다.
   const lines = (document.data?.lines ?? []).filter(
-    (line) =>
-      line.route === "WAREHOUSE" &&
-      (line.remainingQuantity ?? 0) + (prefill.get(line.id ?? "")?.quantity ?? 0) > 0,
+    (line) => line.route === "WAREHOUSE" && receivable(line, prefill) > 0,
   );
   // 시리얼 관리 여부는 문서 품목에 없어 제품 상세에서 읽는다(제품 상세 캐시를 같이 쓴다).
   const products = useQueries({
@@ -205,32 +207,60 @@ function ReceiptForDocument({
     })),
   });
 
-  if (document.isPending || products.some((p) => p.isPending)) return <CircularProgress />;
-  if (document.isError) return <Alert severity="error">{errorMessage(document.error)}</Alert>;
-  const failed = products.find((p) => p.isError);
-  if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-
   const doc = document.data;
-  const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo ?? "(번호 없음)"}`;
-  const open = doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED");
-  if (doc.tradeType === "SALES" || !open || lines.length === 0) {
-    return (
-      <Alert severity="info">
-        {title}은(는) 입고할 품목이 없습니다. 확정된 발주서·선발주의 창고 경유 품목 중 잔량이 남은
-        것만 입고합니다.
-      </Alert>
-    );
-  }
+  const receiving =
+    !!doc &&
+    doc.tradeType !== "SALES" &&
+    (doc.status === "CONFIRMED" || (!!correcting && doc.status === "COMPLETED")) &&
+    lines.length > 0;
   const serialManaged = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  // 연 때의 품목을 붙잡는다. 연 뒤에 입고할 품목이 없어졌으면 폼 위에 알리기만 하고, 잔량은 새로 읽은 것을 보인다.
+  const entry = useOpened(
+    `${documentId}#${generation}`,
+    receiving && products.every((p) => p.data !== undefined) ? { lines, serialManaged } : undefined,
+    !document.isFetching,
+  );
+
   return (
-    <ReceiptEntry
-      document={doc}
-      title={title}
-      lines={lines}
-      serialManaged={(id) => serialManaged.get(id) ?? false}
-      correcting={correcting}
-      prefill={prefill}
-    />
+    <QueryState
+      query={document}
+      others={products}
+      opened={!!entry}
+      notFound="없는 거래 문서입니다."
+      back={{ to: TRADE_DOCUMENTS_PATH, label: "거래 문서 목록" }}
+    >
+      {(now) => {
+        const title = `${tradeTypeLabel(now.tradeType)} ${now.documentNo ?? "(번호 없음)"}`;
+        return (
+          <>
+            {!receiving && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {title}은(는) 입고할 품목이 없습니다. 확정된 발주서·선발주의 창고 경유 품목 중
+                잔량이 남은 것만 입고합니다.
+              </Alert>
+            )}
+            {entry && (
+              <ReopenGuard
+                key={generation}
+                changed={
+                  productSwapped(entry.lines, now.lines) && "문서 품목의 제품이 바뀌었습니다."
+                }
+                onReopen={reopen}
+              >
+                <ReceiptEntry
+                  document={now}
+                  title={title}
+                  lines={entry.lines}
+                  serialManaged={(id) => entry.serialManaged.get(id) ?? false}
+                  correcting={correcting}
+                  prefill={prefill}
+                />
+              </ReopenGuard>
+            )}
+          </>
+        );
+      }}
+    </QueryState>
   );
 }
 
@@ -266,7 +296,7 @@ function ReceiptEntry({
           lineNo: line.lineNo ?? 0,
           product: productLabel(line.product),
           ordered: line.quantity ?? 0,
-          remaining: (line.remainingQuantity ?? 0) + (before?.quantity ?? 0),
+          remaining: receivable(line, prefill),
           serialManaged: serialManaged(line.product?.id),
           quantity: before ? String(before.quantity) : "",
           location: before?.location ?? null,
@@ -330,6 +360,17 @@ function ReceiptEntry({
     },
     onError: idempotency.afterError,
   });
+  // 수량·잔량은 새로 읽은 문서를 따른다. 보내는 중이거나 보냈으면 그대로 둔다(보낸 것이 빠진 잔량으로 검사하지 않게).
+  const sending = receive.isPending || receive.isSuccess;
+  useEffect(() => {
+    if (sending) return;
+    form.getValues("lines").forEach((line, i) => {
+      const now = document.lines?.find((l) => l.id === line.tradeLineId);
+      form.setValue(`lines.${i}.ordered`, now?.quantity ?? 0);
+      form.setValue(`lines.${i}.remaining`, receivable(now, prefill));
+    });
+    if (form.formState.isSubmitted) void form.trigger();
+  }, [form, document, prefill, sending]);
 
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
@@ -401,8 +442,7 @@ function ReceiptEntry({
   );
 }
 
-// 품목 정보는 폼 값에서 읽는다. 입고가 끝나면 문서를 다시 읽어 받을 품목이 줄어드는데, 처리 상세로
-// 가기 전까지 이 폼은 처음 품목 그대로 남아야 한다.
+// 품목 정보는 폼 값에서 읽는다. 문서를 다시 읽어 받을 품목이 줄어도 이 폼은 연 때의 품목 그대로 남아야 한다.
 function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; index: number }) {
   const canClose = useCan("CLOSING");
   const values = form.watch(`lines.${index}`);

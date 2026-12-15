@@ -23,7 +23,8 @@ export function BundlePicker({
     return () => clearTimeout(timer);
   }, [input]);
   const list = useBundleList({
-    keyword: keyword || undefined,
+    // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 묶음도 보인다.
+    keyword: keyword && keyword !== bundleLabel(value) ? keyword : undefined,
     isActive: true,
     size: 20,
     sort: ["bundleCode,asc"],

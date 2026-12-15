@@ -128,9 +128,10 @@ export function ownerLabel(ownerType: string | undefined, partnerName?: string):
   return ownerType === "THIRD_PARTY" ? `타사(${partnerName ?? ""})` : "자사";
 }
 
-/** 수량 변화는 +3, −2처럼 부호를 붙인다. */
+/** 수량 변화는 +3, −2처럼 부호를 붙인다. 0에는 붙이지 않는다. */
 export function signed(quantity: number | undefined): string {
   if (quantity === undefined) return "";
+  if (quantity === 0) return "0";
   return quantity > 0 ? `+${quantity}` : `−${Math.abs(quantity)}`;
 }
 

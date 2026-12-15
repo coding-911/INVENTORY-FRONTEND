@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Chip,
   Dialog,
@@ -21,8 +20,9 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { errorMessage } from "../../api/errors";
+import { ApiError } from "../../api/errors";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { contactSchema, type ContactForm } from "./PartnerFormFields";
 import { dialogClose } from "../common/dialog";
 
@@ -76,7 +76,7 @@ export function ContactTable({
 
 /**
  * 담당자 추가·수정 대화상자. 여는 쪽이 formKey를 바꿔 열 때마다 칸을 새로 채운다. save가 끝나면
- * 닫고, 실패하면 서버의 칸별 오류를 칸에 붙인다.
+ * 닫고, 실패하면 서버의 칸별 오류를 칸에 붙인다. 오류로 끝난 뒤 닫으면 onClose에 true를 준다.
  */
 export function ContactDialog({
   open,
@@ -91,7 +91,7 @@ export function ContactDialog({
   title: string;
   initial: ContactForm;
   save: (values: ContactForm) => Promise<unknown>;
-  onClose: () => void;
+  onClose: (failed: boolean) => void;
 }) {
   return (
     <ContactDialogForm
@@ -116,7 +116,7 @@ function ContactDialogForm({
   title: string;
   initial: ContactForm;
   save: (values: ContactForm) => Promise<unknown>;
-  onClose: () => void;
+  onClose: (failed: boolean) => void;
 }) {
   const form = useForm<ContactForm>({
     resolver: zodResolver(contactSchema),
@@ -124,10 +124,12 @@ function ContactDialogForm({
   });
   const run = useMutation({
     mutationFn: save,
-    onSuccess: onClose,
+    onSuccess: () => onClose(false),
     onError: (error) => setFieldErrors(form, error),
   });
+  const conflict = run.error instanceof ApiError && run.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
+  const close = () => onClose(run.isError);
   const text = (name: Exclude<keyof ContactForm, "isPrimary">, label: string) => (
     <TextField
       label={label}
@@ -141,7 +143,7 @@ function ContactDialogForm({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty: form.formState.isDirty, pending: run.isPending })}
+      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: run.isPending })}
       fullWidth
       maxWidth="xs"
     >
@@ -153,7 +155,7 @@ function ContactDialogForm({
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {run.isError && <Alert severity="error">{errorMessage(run.error)}</Alert>}
+            {run.isError && <WorkError error={run.error} listFields={false} />}
             {text("name", "이름")}
             {text("department", "부서")}
             {text("position", "직책")}
@@ -178,10 +180,18 @@ function ContactDialogForm({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>취소</Button>
-          <Button type="submit" variant="contained" disabled={run.isPending}>
-            저장
+          <Button onClick={close} disabled={run.isPending}>
+            취소
           </Button>
+          {conflict ? (
+            <Button variant="contained" onClick={close}>
+              최신 내용 다시 보기
+            </Button>
+          ) : (
+            <Button type="submit" variant="contained" disabled={run.isPending}>
+              저장
+            </Button>
+          )}
         </DialogActions>
       </form>
     </Dialog>

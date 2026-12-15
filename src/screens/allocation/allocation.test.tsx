@@ -230,7 +230,11 @@ function loginWith(...permissions: string[]) {
 }
 
 /** 바꾸는 요청을 받아 둔다. */
-function capture(method: "post" | "patch", path: string, respond: () => Response) {
+function capture(
+  method: "post" | "patch",
+  path: string,
+  respond: () => Response | Promise<Response>,
+) {
   server.use(
     http[method](path, async ({ request }) => {
       sent.push({
@@ -532,6 +536,146 @@ describe("S-50 배정 상세", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "최신 내용 다시 보기" })).toBeInTheDocument();
   });
+
+  it.each([
+    { button: /배정 수량 바꾸기/, confirm: "저장", path: "", method: "patch" as const },
+    { button: /배정 옮기기/, confirm: "옮기기", path: "/move", method: "post" as const },
+    { button: /배정 해제/, confirm: "해제", path: "/release", method: "post" as const },
+  ])(
+    "$confirm: 보내는 중에는 닫을 수 없고, 응답을 못 받으면 닫을 때 배정을 다시 읽는다. 연 동안에는 읽지 않는다",
+    async ({ button, confirm, path, method }) => {
+      loginWith("STOCK_OPERATE");
+      let detail: object = A1_DETAIL;
+      let reply = () => {};
+      const held = new Promise<void>((resolve) => (reply = resolve));
+      server.use(http.get(`*/api/v1/allocation/${A1.id}`, () => ok(detail)));
+      capture(method, `*/api/v1/allocation/:id${path}`, async () => {
+        detail = { ...A1_DETAIL, note: "반영된 배정", version: 1 };
+        await held;
+        return HttpResponse.error();
+      });
+      open(`/allocations/${A1.id}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: button }));
+      const dialog = await screen.findByRole("dialog");
+      if (confirm === "저장") await ui.type(within(dialog).getByLabelText("비고"), "메모");
+      if (confirm === "옮기기") {
+        await ui.click(within(dialog).getByRole("combobox", { name: "옮길 프로젝트" }));
+        await ui.click(await screen.findByRole("option", { name: /부산 센터/ }));
+      }
+      await ui.click(within(dialog).getByRole("button", { name: confirm }));
+      const close = within(dialog).getByRole("button", { name: "닫기" });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(close).toBeDisabled();
+      reply();
+      expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByText("반영된 배정")).not.toBeInTheDocument();
+      await ui.click(close);
+      expect(await screen.findByText("반영된 배정")).toBeInTheDocument();
+    },
+  );
+
+  describe("응답을 잃은 옮기기·해제", () => {
+    /**
+     * 서버가 요청을 처리하고 첫 응답만 잃는다. 같은 키로 같은 내용이 또 오면 처음 응답을 돌려주고, 내용이 다르면
+     * REQUEST_KEY_REUSED로 막는다(API 명세서 1.5).
+     */
+    function loseFirstReply(path: string, apply: (quantity: number) => object) {
+      const remembered = new Map<string, { body: string; data: object }>();
+      let detail = { ...A1_DETAIL };
+      server.use(http.get(`*/api/v1/allocation/${A1.id}`, () => ok(detail)));
+      capture("post", `*/api/v1/allocation/:id${path}`, () => {
+        const { key, body } = sent.at(-1)!;
+        const content = JSON.stringify(body);
+        const first = remembered.get(key!);
+        if (first) return first.body === content ? ok(first.data) : fail("REQUEST_KEY_REUSED");
+        const { quantity = 0, version } = body as { quantity?: number; version: number };
+        if (version !== detail.version) return fail("VERSION_CONFLICT");
+        detail = { ...detail, ...apply(quantity), version: detail.version + 11 };
+        const data = {
+          from: detail,
+          to: { ...A1, id: A2_ID, target: { type: "PROJECT", project: P2 }, quantity },
+        };
+        remembered.set(key!, { body: content, data });
+        return remembered.size === 1 ? HttpResponse.error() : ok(data);
+      });
+    }
+    const moveOut = (quantity: number) => ({
+      quantity: A1.quantity - quantity,
+      remainingQuantity: A1.remainingQuantity - quantity,
+    });
+    async function fillMove(ui: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+      await ui.click(within(dialog).getByRole("combobox", { name: "옮길 프로젝트" }));
+      await ui.click(await screen.findByRole("option", { name: /부산 센터/ }));
+      await ui.type(within(dialog).getByLabelText("옮길 수량"), "1");
+    }
+    const detailValue = (name: string) =>
+      screen.getByText(name, { selector: "dt" }).nextElementSibling;
+
+    it.each([
+      { button: /배정 옮기기/, confirm: "옮기기", path: "/move", apply: moveOut },
+      {
+        button: /배정 해제/,
+        confirm: "해제",
+        path: "/release",
+        apply: () => ({ status: "RELEASED", remainingQuantity: 0 }),
+      },
+    ])(
+      "$confirm: 연 채 다시 읽어 와도 같은 버튼이 같은 요청을 보내 처음 결과를 받는다",
+      async ({ button, confirm, path, apply }) => {
+        loginWith("STOCK_OPERATE");
+        loseFirstReply(path, apply);
+        open(`/allocations/${A1.id}`);
+        const ui = userEvent.setup();
+        await ui.click(await screen.findByRole("button", { name: button }));
+        const dialog = await screen.findByRole("dialog");
+        if (confirm === "옮기기") await fillMove(ui, dialog);
+        await ui.click(within(dialog).getByRole("button", { name: confirm }));
+        await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+
+        // 다른 창에서 확인하고 돌아와 배정을 다시 받아 온다.
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        await waitFor(() =>
+          expect(detailValue("남은 수량")).toHaveTextContent(confirm === "옮기기" ? "2" : "0"),
+        );
+        focusManager.setFocused(undefined);
+        expect(within(dialog).getByText(/남은 3/)).toBeInTheDocument();
+
+        await ui.click(within(dialog).getByRole("button", { name: confirm }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        expect(sent).toHaveLength(2);
+        expect(sent[1]).toEqual(sent[0]);
+      },
+    );
+
+    it("닫고 다시 열어 옮기면 새 키와 지금 version·남은 수량으로 보낸다", async () => {
+      loginWith("STOCK_OPERATE");
+      loseFirstReply("/move", moveOut);
+      open(`/allocations/${A1.id}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: /배정 옮기기/ }));
+      let dialog = await screen.findByRole("dialog");
+      await fillMove(ui, dialog);
+      await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(detailValue("남은 수량")).toHaveTextContent("2"));
+
+      await ui.click(screen.getByRole("button", { name: /배정 옮기기/ }));
+      dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+      expect(within(dialog).getByLabelText("옮길 수량")).toHaveValue("");
+      expect(within(dialog).getByText("비우면 남은 2 전부를 옮깁니다")).toBeInTheDocument();
+      await fillMove(ui, dialog);
+      await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
+      expect(await screen.findByText(/부산 센터에 1개를 옮겼습니다/)).toBeInTheDocument();
+      expect(sent.map((s) => (s.body as { version: number }).version)).toEqual([0, 11]);
+      expect(sent[1]!.key).not.toBe(sent[0]!.key);
+    });
+  });
 });
 
 describe("S-51 배정하기", () => {
@@ -596,6 +740,59 @@ describe("S-51 배정하기", () => {
       await screen.findByText("배정 가능 수량을 넘습니다 (지금 배정 가능 1)"),
     ).toBeInTheDocument();
     await waitFor(() => expect(availableCalls).toBe(2));
+  });
+
+  it("응답을 못 받은 배정이 반영돼 가능 수량이 없어지면 고르라고 하지 않고 배정 현황을 보게 한다", async () => {
+    loginWith("STOCK_OPERATE");
+    let left = 3;
+    server.use(
+      http.get("*/api/v1/allocation/available", () =>
+        ok({
+          productId: UPS.id,
+          availableQuantity: left,
+          owners: [
+            {
+              ownerType: "OWN",
+              stockQuantity: 8,
+              allocatedQuantity: 8 - left,
+              availableQuantity: left,
+            },
+          ],
+          plannedCandidates: [{ ...PLANNED_CANDIDATES[0], plannedAllocated: 10 }],
+        }),
+      ),
+    );
+    capture("post", "*/api/v1/allocation", () => {
+      left = 0;
+      return HttpResponse.error();
+    });
+    open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
+    const ui = userEvent.setup();
+    const owners = await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    await ui.type(screen.getByLabelText("수량"), "3");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    await screen.findByText(/처리됐는지 알 수 없습니다/);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(within(owners).getByLabelText("자사 고르기")).toBeDisabled());
+    focusManager.setFocused(undefined);
+    expect(
+      screen.getByText("배정 가능 수량이 없습니다. 배정 현황에서 이미 배정됐는지 확인해 주세요"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("소유를 골라 주세요")).not.toBeInTheDocument();
+
+    await ui.click(screen.getByRole("radio", { name: "발주 예정으로" }));
+    expect(
+      screen.getByText(
+        "예정 배정 가능 수량이 없습니다. 배정 현황에서 이미 배정됐는지 확인해 주세요",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("발주 품목을 골라 주세요")).not.toBeInTheDocument();
   });
 
   it("시리얼 제품은 장비 한 대를 골라 배정한다", async () => {

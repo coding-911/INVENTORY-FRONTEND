@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Checkbox,
   Dialog,
@@ -17,9 +16,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterCurrencyChange } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Currency } from "./currencies";
 import { dialogClose } from "../common/dialog";
@@ -67,6 +67,8 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
   const { errors } = form.formState;
 
   function close() {
+    // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다(아래 대화상자도 같다).
+    if (add.isError) void afterCurrencyChange(queryClient);
     form.reset(ADD_EMPTY);
     add.reset();
     onClose();
@@ -90,7 +92,7 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
           aria-label="통화 추가"
           onSubmit={form.handleSubmit((values) => add.mutate(values))}
         >
-          {add.isError && <Alert severity="error">{errorMessage(add.error)}</Alert>}
+          {add.isError && <WorkError error={add.error} listFields={false} />}
           <TextField
             label="통화 코드"
             autoComplete="off"
@@ -142,7 +144,9 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
+        <Button onClick={close} disabled={add.isPending}>
+          취소
+        </Button>
         <Button type="submit" form="currency-add" variant="contained" disabled={add.isPending}>
           추가
         </Button>
@@ -186,6 +190,7 @@ export function CurrencyRenameDialog({
   const { errors } = form.formState;
 
   function close() {
+    if (rename.isError) void afterCurrencyChange(queryClient);
     form.reset({ name: currency?.name ?? "" });
     rename.reset();
     onClose();
@@ -209,7 +214,7 @@ export function CurrencyRenameDialog({
           aria-label="통화 이름 바꾸기"
           onSubmit={form.handleSubmit((values) => rename.mutate(values))}
         >
-          {rename.isError && <Alert severity="error">{errorMessage(rename.error)}</Alert>}
+          {rename.isError && <WorkError error={rename.error} listFields={false} />}
           <TextField
             label="이름"
             {...form.register("name")}
@@ -219,7 +224,9 @@ export function CurrencyRenameDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
+        <Button onClick={close} disabled={rename.isPending}>
+          취소
+        </Button>
         <Button
           type="submit"
           form="currency-rename"
@@ -263,6 +270,7 @@ export function CurrencyActiveDialog({
   });
 
   function close() {
+    if (change.isError) void afterCurrencyChange(queryClient);
     change.reset();
     onClose();
   }

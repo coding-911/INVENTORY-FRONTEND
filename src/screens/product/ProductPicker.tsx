@@ -17,6 +17,10 @@ export function productLabel(product: ProductChoice | undefined | null): string 
   return product ? `${product.itemCode ?? ""} ${product.productName ?? ""}`.trim() : "";
 }
 
+/** 고르기 칸에 보이는 글자. 사용 중지된 제품에는 표시를 붙인다. */
+const optionLabel = (product: ProductChoice) =>
+  product.isActive === false ? `${productLabel(product)} (사용 중지)` : productLabel(product);
+
 /**
  * 제품 고르기 (공통 부품 "고르기"). Item Code·제품명·모델명으로 검색하고, 사용 중인 제품만 20개까지
  * 보여 준다. 지난 일을 넣을 때(기준일 전 납품 장비)는 includeInactive로 사용 중지된 제품도 보여 주고
@@ -46,7 +50,8 @@ export function ProductPicker({
     return () => clearTimeout(timer);
   }, [input]);
   const list = useProductList({
-    keyword: keyword || undefined,
+    // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 제품도 보인다.
+    keyword: keyword && keyword !== (value ? optionLabel(value) : "") ? keyword : undefined,
     isActive: includeInactive ? undefined : true,
     size: 20,
     sort: ["itemCode,asc"],
@@ -61,9 +66,7 @@ export function ProductPicker({
       options={list.data?.items ?? []}
       // 검색은 서버가 한다.
       filterOptions={(options) => options}
-      getOptionLabel={(option) =>
-        option.isActive === false ? `${productLabel(option)} (사용 중지)` : productLabel(option)
-      }
+      getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       loading={list.isFetching}
       disabled={disabled}

@@ -1,5 +1,5 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -184,8 +184,80 @@ afterEach(() => {
   urls = [];
   sent = [];
   patchReply = null;
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
 });
 afterAll(() => server.close());
+
+interface Entry {
+  lineId?: string;
+  countedQuantity: number;
+  recounted?: boolean;
+  note?: string;
+  serials?: string[];
+}
+/** 실사에 수량을 저장하고 version을 1 올린다. 다른 사람의 저장도 이것으로 흉내 낸다. */
+function saveLines(entries: Entry[]) {
+  const lines = (count.lines as (Record<string, unknown> & { bookQuantity: number })[]).map((l) => {
+    const entry = entries.find((e) => e.lineId === l.id);
+    if (!entry) return l;
+    return {
+      ...l,
+      countedQuantity: entry.countedQuantity,
+      difference: entry.countedQuantity - l.bookQuantity,
+      recounted: entry.recounted ?? false,
+      note: entry.note,
+      serials: (entry.serials ?? [])
+        .filter(Boolean)
+        .map((serialNo) => ({ serialNo, result: "UNEXPECTED" })),
+    };
+  });
+  count = { ...count, lines, version: (count.version as number) + 1 };
+}
+/** 실사 중 예외 처리로 랙이 book개가 됐다. 서버는 장부를 고치고 그 제품의 센 수량을 비우며 version을 올린다. */
+function moveStock(book: number) {
+  const lines = (count.lines as Record<string, unknown>[]).map((l) =>
+    l.id === PLAIN_LINE
+      ? { ...l, bookQuantity: book, countedQuantity: null, difference: null, recounted: false }
+      : l,
+  );
+  count = { ...count, lines, version: (count.version as number) + 1 };
+}
+/**
+ * 서버처럼 받은 version이 지금과 다르면 막고, 같으면 저장한 뒤 실사를 다시 읽어 답한다. reply를 주면 저장한 뒤 그때까지
+ * 답하지 않는다.
+ */
+function checkVersions(reply: Promise<void> = Promise.resolve()) {
+  server.use(
+    http.patch("*/api/v1/inventory/stock-count/:id/line", async ({ request }) => {
+      await record("line", request);
+      const body = sent.at(-1)!.body as { version: number; lines: Entry[] };
+      if (body.version !== count.version) return versionConflict();
+      saveLines(body.lines);
+      await reply;
+      return ok(count);
+    }),
+    ...["submit", "cancel", "start"].map((action) =>
+      http.post(`*/api/v1/inventory/stock-count/:id/${action}`, async ({ request }) => {
+        await record(action, request);
+        const { version } = sent.at(-1)!.body as { version: number };
+        if (version !== count.version) return versionConflict();
+        const status = { submit: "REVIEW", cancel: "CANCELLED", start: "IN_PROGRESS" }[action];
+        count = { ...count, status, version: version + 1 };
+        return ok(action === "submit" ? { stockCount: count, reviewRequestId: REVIEW } : count);
+      }),
+    ),
+  );
+}
+/** 다른 탭에 갔다 온다. 실사를 자동으로 다시 받는다. */
+const comeBack = () =>
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+const RELOAD = { name: "최신 내용 다시 보기" };
+const STALE = /^최신 내용을 불러오지 못했습니다/;
+const versionsSent = () => sent.map((s) => (s.body as { version: number }).version);
 
 function open(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -269,6 +341,33 @@ describe("S-80 실사 목록", () => {
     expect(
       await within(dialog).findByText("실사 중인 위치·제품입니다 (SC-20261201-000009)"),
     ).toBeInTheDocument();
+  });
+
+  it("실사 준비를 보내는 동안에는 닫을 수 없고, 응답을 못 받으면 닫을 때 목록을 다시 읽는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const reply = gate();
+    server.use(
+      http.post("*/api/v1/inventory/stock-count", async () => {
+        await reply.opened;
+        return HttpResponse.error();
+      }),
+    );
+    open("/stock/count");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "실사 준비" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 준비" });
+    await choose(ui, "위치", /^A-01/);
+    await ui.click(within(dialog).getByRole("button", { name: "준비" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "닫기" })).toBeDisabled(),
+    );
+    reply.release();
+    expect(
+      await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
+    ).toBeInTheDocument();
+    expect(urls).toHaveLength(1);
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(urls).toHaveLength(2));
   });
 });
 
@@ -622,116 +721,6 @@ describe("S-81 실사 상세", () => {
     });
   });
 
-  it("OP1 저장하고 계속을 누르고 제출 대화상자를 닫은 뒤 표에 넣은 수량은 저장이 끝나도 남는다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    count = countOf("IN_PROGRESS", [plainLine(5), secondLine()]);
-    const reply = gate();
-    server.use(
-      http.patch("*/api/v1/inventory/stock-count/:id/line", async ({ request }) => {
-        await record("line", request);
-        await reply.opened;
-        count = countOf("IN_PROGRESS", [plainLine(4), secondLine()]);
-        return ok(count);
-      }),
-    );
-    open(`/stock/count/${ID}`);
-    const ui = userEvent.setup();
-    const first = await screen.findByLabelText("02000001 A-01 실물 수량");
-    const second = screen.getByLabelText("02000002 A-01 실물 수량");
-    await ui.clear(first);
-    await ui.type(first, "4");
-    await ui.click(screen.getByRole("button", { name: "제출" }));
-    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
-    await ui.click(within(dialog).getByRole("button", { name: "저장하고 계속" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    // 응답 전에 대화상자를 닫고 다른 품목을 넣는다.
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
-    await outlastExit();
-    await ui.type(second, "7");
-    reply.release();
-
-    // 보낸 4는 저장된 값이 되고, 닫은 뒤 넣은 7은 저장하지 않은 수량으로 남는다.
-    expect(await screen.findByRole("button", { name: "차이 1" })).toBeInTheDocument();
-    await outlastExit();
-    expect(first).toHaveValue("4");
-    expect(second).toHaveValue("7");
-    expect(screen.getByRole("button", { name: "입력한 수량 저장 (1)" })).toBeInTheDocument();
-  });
-
-  it("OP1 품목 대화상자를 저장 중에 닫고 다른 품목을 열어도, 저장이 끝나면 표의 초안을 버린다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    count = countOf("IN_PROGRESS", [serialLine(2), plainLine(5)]);
-    const reply = gate();
-    server.use(
-      http.patch("*/api/v1/inventory/stock-count/:id/line", async ({ request }) => {
-        await record("line", request);
-        await reply.opened;
-        count = countOf("IN_PROGRESS", [serialLine(2), plainLine(6)]);
-        return ok(count);
-      }),
-    );
-    open(`/stock/count/${ID}`);
-    const ui = userEvent.setup();
-    const cell = await screen.findByLabelText("02000001 A-01 실물 수량");
-    await ui.clear(cell);
-    await ui.type(cell, "3");
-    await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
-    const dialog = await screen.findByRole("dialog");
-    const quantity = within(dialog).getByLabelText(/실물 수량/);
-    await ui.clear(quantity);
-    await ui.type(quantity, "6");
-    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    // 응답 전에 닫고 다른 품목을 열면 앞 대화상자는 없어진다.
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
-    await ui.click(await screen.findByRole("button", { name: "01230850 A-01 입력" }));
-    const other = await screen.findByRole("dialog", { name: /01230850/ });
-    reply.release();
-
-    // 저장한 6이 보이고, 남은 초안 3이 6을 덮지 않는다.
-    await waitFor(() => expect(cell).toHaveValue("6"));
-    await ui.click(within(other).getByRole("button", { name: "닫기" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: /입력한 수량 저장/ })).not.toBeInTheDocument();
-  });
-
-  it("OP1 품목 대화상자를 저장 중에 닫고 표에서 다시 고친 수량은 저장이 끝나도 남는다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    count = countOf("IN_PROGRESS", [serialLine(2), plainLine(5)]);
-    const reply = gate();
-    server.use(
-      http.patch("*/api/v1/inventory/stock-count/:id/line", async ({ request }) => {
-        await record("line", request);
-        await reply.opened;
-        count = countOf("IN_PROGRESS", [serialLine(2), plainLine(6)]);
-        return ok(count);
-      }),
-    );
-    open(`/stock/count/${ID}`);
-    const ui = userEvent.setup();
-    const cell = await screen.findByLabelText("02000001 A-01 실물 수량");
-    // 표의 초안 없이 연다.
-    await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
-    const dialog = await screen.findByRole("dialog");
-    const quantity = within(dialog).getByLabelText(/실물 수량/);
-    await ui.clear(quantity);
-    await ui.type(quantity, "6");
-    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    // 응답 전에 닫고 표에서 8로 고친다.
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
-    await outlastExit();
-    await ui.clear(cell);
-    await ui.type(cell, "8");
-    reply.release();
-
-    // 저장한 6이 반영되어도, 닫은 뒤 넣은 8은 저장하지 않은 수량으로 남는다.
-    expect(await screen.findByRole("button", { name: "차이 1" })).toBeInTheDocument();
-    await outlastExit();
-    expect(cell).toHaveValue("8");
-    expect(screen.getByRole("button", { name: "입력한 수량 저장 (1)" })).toBeInTheDocument();
-  });
-
   it("OP1 숫자가 아닌 칸이 지금 보기에 숨어 있으면 저장할 때 전체로 바꾸고 그 품목을 알려 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [serialLine(), plainLine(5)]);
@@ -905,5 +894,803 @@ describe("S-81 실사 상세", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ version: 3, reason: "범위 잘못 잡음" });
     expect(await screen.findByText("취소")).toBeInTheDocument();
+  });
+});
+
+describe("S-81 여럿이 함께 세는 실사", () => {
+  const cellName = "02000001 A-01 실물 수량";
+  const secondName = "02000002 A-01 실물 수량";
+
+  async function start(...lines: unknown[]) {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", lines);
+    open(`/stock/count/${ID}`);
+    await screen.findByRole("table", { name: "실사 품목" });
+    return userEvent.setup();
+  }
+  async function fill(ui: ReturnType<typeof userEvent.setup>, cell: HTMLElement, value: string) {
+    await ui.clear(cell);
+    await ui.type(cell, value);
+  }
+
+  it("품목 입력을 열고 닫은 뒤에도 제출·실사 취소·품목 추가 대화상자가 닫힌다", async () => {
+    const ui = await start(plainLine(5));
+    for (const name of ["실사 취소", "품목 추가", "제출"]) {
+      await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
+      await ui.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "닫기" }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await ui.click(screen.getByRole("button", { name }));
+      const dialog = await screen.findByRole("dialog");
+      await ui.click(
+        within(dialog).getByRole("button", { name: name === "제출" ? "제출" : "닫기" }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+    expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
+  });
+
+  it("차이가 없으면 부호 없이 0으로 보인다", async () => {
+    await start(plainLine(5));
+    const table = screen.getByRole("table", { name: "실사 품목" });
+    expect(within(table).getByText("0")).toBeInTheDocument();
+    expect(within(table).queryByText("−0")).not.toBeInTheDocument();
+  });
+
+  it("같은 품목을 다른 사람이 저장했으면 다시 본 뒤 저장된 값을 보이고, 그다음에만 덮을 수 있다", async () => {
+    const ui = await start(plainLine(5), secondLine());
+    checkVersions();
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "1");
+    await ui.type(screen.getByLabelText(secondName), "2");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (2)" }));
+    await ui.click(await screen.findByRole("button", RELOAD));
+
+    // 바뀐 품목에만 저장된 값을 보이고, 넣은 값은 그대로 둔다. 저장된 값으로 센 차이(−1)는 보이지 않는다.
+    expect(await screen.findByText("저장된 값 4 · 다른 사람이 저장")).toBeInTheDocument();
+    expect(screen.getAllByText(/다른 사람이 저장/)).toHaveLength(1);
+    expect(cell).toHaveValue("1");
+    expect(screen.queryByText("−1")).not.toBeInTheDocument();
+    expect(count.version).toBe(4);
+
+    await ui.click(await screen.findByRole("button", { name: "입력한 수량 저장 (2)" }));
+    await waitFor(() => expect(count.version).toBe(5));
+    expect(versionsSent()).toEqual([3, 4]);
+    await waitFor(() => expect(screen.queryByText(/다른 사람이 저장/)).not.toBeInTheDocument());
+    expect(cell).toHaveValue("1");
+    expect(screen.getByText("−4")).toBeInTheDocument();
+  });
+
+  it("다른 탭에 갔다 와도 표의 저장은 넣기 시작한 때의 version으로 나가 충돌로 알려진다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "1");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    comeBack();
+    expect(await screen.findByText("저장된 값 4 · 다른 사람이 저장")).toBeInTheDocument();
+    expect(cell).toHaveValue("1");
+
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    expect(await screen.findByText(/다른 사용자가 먼저 수정했습니다/)).toBeInTheDocument();
+    expect(sent[0]!.body).toMatchObject({ version: 3 });
+    expect(count.version).toBe(4);
+
+    // 저장된 값으로 고치면 저장할 것이 없다.
+    await ui.click(screen.getByRole("button", RELOAD));
+    await fill(ui, cell, "4");
+    expect(screen.queryByText(/다른 사람이 저장/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /입력한 수량 저장/ })).not.toBeInTheDocument();
+  });
+
+  it("넣었다가 저장된 값으로 되돌린 칸은 다른 사람이 저장한 값을 그대로 보인다", async () => {
+    const ui = await start(plainLine(5), secondLine());
+    checkVersions();
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "1");
+    await fill(ui, cell, "5");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    comeBack();
+    await waitFor(() => expect(cell).toHaveValue("4"));
+    expect(screen.queryByText(/다른 사람이 저장/)).not.toBeInTheDocument();
+
+    // 새로 넣기 시작한 값은 지금 version으로 나가 충돌하지 않는다.
+    await ui.type(screen.getByLabelText(secondName), "7");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(count.version).toBe(5));
+    expect(sent[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it("품목 대화상자는 연 때의 version으로 저장하고, 충돌하면 넣은 값을 둔 채 저장된 내용을 보인다", async () => {
+    const ui = await start(serialLine(), plainLine(5));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "01230850 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    const quantity = within(dialog).getByLabelText(/실물 수량/);
+    const serials = within(dialog).getByLabelText("시리얼 (한 줄에 하나)");
+    await ui.type(quantity, "1");
+    await ui.type(serials, "SN-1");
+    saveLines([
+      {
+        lineId: SERIAL_LINE,
+        countedQuantity: 2,
+        recounted: true,
+        note: "동료 메모",
+        serials: ["SN-8", "SN-9"],
+      },
+    ]);
+    comeBack();
+    const others = /저장된 값 2 · 시리얼 SN-8, SN-9 · 다시 셈 · 메모 동료 메모/;
+    expect(await within(dialog).findByText(others)).toBeInTheDocument();
+
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    const reload = await within(dialog).findByRole("button", RELOAD);
+    expect(within(dialog).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    expect(sent[0]!.body).toMatchObject({ version: 3 });
+    expect(count.version).toBe(4);
+    await ui.click(reload);
+    const save = await within(dialog).findByRole("button", { name: "저장" });
+    expect(quantity).toHaveValue("1");
+    expect(serials).toHaveValue("SN-1");
+    expect(within(dialog).getByText(others)).toBeInTheDocument();
+
+    await ui.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent[1]!.body).toMatchObject({
+      version: 4,
+      lines: [{ lineId: SERIAL_LINE, countedQuantity: 1, serials: ["SN-1"] }],
+    });
+  });
+
+  it("다른 품목이 바뀌어 품목 대화상자가 충돌하면 저장된 내용 안내 없이 다시 저장할 수 있다", async () => {
+    const ui = await start(serialLine(), plainLine(5));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "01230850 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/실물 수량/), "2");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    const save = await within(dialog).findByRole("button", { name: "저장" });
+    expect(within(dialog).queryByText(/다른 사람이 이 품목을 저장했습니다/)).toBeNull();
+    await ui.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent[1]!.body).toMatchObject({ version: 4 });
+  });
+
+  it("표의 초안으로 연 품목 대화상자는 그 초안을 넣기 시작한 때를 기준으로 한다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    await fill(ui, screen.getByLabelText(cellName), "1");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4, note: "뒤쪽 선반" }]);
+    comeBack();
+    await screen.findByText("저장된 값 4 · 다른 사람이 저장");
+    await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/저장된 값 4 · 메모 뒤쪽 선반/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByRole("button", RELOAD)).toBeInTheDocument();
+    expect(sent[0]!.body).toMatchObject({ version: 3 });
+  });
+
+  it("내가 품목 대화상자로 저장한 것은 표의 초안과 부딪히지 않는다", async () => {
+    const ui = await start(plainLine(5), secondLine());
+    checkVersions();
+    await fill(ui, screen.getByLabelText(cellName), "4");
+    await ui.click(screen.getByRole("button", { name: "02000002 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/실물 수량/), "7");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(count.version).toBe(5));
+    expect(versionsSent()).toEqual([3, 4]);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /입력한 수량 저장/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/다른 사용자가 먼저 수정했습니다/)).not.toBeInTheDocument();
+  });
+
+  it("표를 저장하는 동안 다시 고친 칸과 연 품목 대화상자는 내 저장을 다른 사람의 저장으로 보지 않는다", async () => {
+    const ui = await start(plainLine(5), secondLine());
+    const reply = gate();
+    checkVersions(reply.opened);
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "4");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 저장된 값(5)과 같게 다시 고친 것도 저장이 끝나면 저장하지 않은 값이다.
+    await fill(ui, cell, "5");
+    await ui.click(screen.getByRole("button", { name: "02000002 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/실물 수량/), "7");
+    reply.release();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "입력한 수량 저장 (1)", hidden: true }),
+      ).toBeEnabled(),
+    );
+    expect(cell).toHaveValue("5");
+    expect(screen.queryByText(/다른 사람이 저장/)).not.toBeInTheDocument();
+
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(versionsSent()).toEqual([3, 4, 5]);
+    await waitFor(() => expect(count.version).toBe(6));
+  });
+
+  it("제출 대화상자의 저장하고 계속도 충돌 뒤 다른 사람이 저장한 값을 보인다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    await fill(ui, screen.getByLabelText(cellName), "1");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    await ui.click(within(dialog).getByRole("button", { name: "저장하고 계속" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    expect(
+      await within(dialog).findByText(/02000001 A-01 저장된 값 4, 넣은 값 1/),
+    ).toBeInTheDocument();
+    await ui.click(await within(dialog).findByRole("button", { name: "저장하고 계속" }));
+    expect(await within(dialog).findByText(/차이가 있는 품목이 1개 있습니다/)).toBeInTheDocument();
+    expect(count.version).toBe(5);
+  });
+
+  it("제출이 충돌하면 고른 승인자를 둔 채 최신 내용을 다시 받아 낼 수 있다", async () => {
+    const ui = await start(plainLine(4), secondLine(5));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    await choose(ui, "승인자", /박승인/);
+    saveLines([{ lineId: SECOND_LINE, countedQuantity: 3 }]);
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    expect(await within(dialog).findByText(/차이가 있는 품목이 2개 있습니다/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "승인자" })).toHaveValue("박승인");
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
+    expect(sent[1]!.body).toEqual({ version: 4, reviewerId: APPROVERS[1]!.id });
+  });
+
+  it("실사 취소가 충돌하면 넣은 사유를 둔 채 다시 보낼 수 있고, 이미 취소됐으면 닫는다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "실사 취소" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 취소" });
+    const reason = within(dialog).getByLabelText(/취소 사유/);
+    await ui.type(reason, "범위 잘못 잡음");
+    saveLines([]);
+    await ui.click(within(dialog).getByRole("button", { name: "실사 취소" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    const again = await within(dialog).findByRole("button", { name: "실사 취소" });
+    expect(reason).toHaveValue("범위 잘못 잡음");
+
+    count = { ...count, status: "CANCELLED", version: 5 };
+    await ui.click(again);
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "실사 취소" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { button: "실사 시작", confirm: "시작", before: "PREPARED", after: "IN_PROGRESS" },
+    { button: "제출", confirm: "제출", before: "IN_PROGRESS", after: "REVIEW" },
+  ])(
+    "$confirm: 다른 사람이 먼저 했으면 최신 내용 다시 보기를 눌러 대화상자를 닫고 지금 상태를 본다",
+    async ({ button, confirm, before, after }) => {
+      me = withPermissions("STOCK_OPERATE");
+      count = countOf(before, [plainLine(5)]);
+      checkVersions();
+      open(`/stock/count/${ID}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: button }));
+      const dialog = await screen.findByRole("dialog");
+      count = { ...count, status: after, version: 4 };
+      await ui.click(within(dialog).getByRole("button", { name: confirm }));
+      await ui.click(await within(dialog).findByRole("button", RELOAD));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: button })).not.toBeInTheDocument();
+      expect(sent).toHaveLength(1);
+    },
+  );
+
+  /** 충돌한 대화상자에서 최신 내용 다시 보기를 누르고 답이 오기 전에 닫는다. 답은 돌려주는 release로 준다. */
+  async function closeWhileReading(ui: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+    const reload = await within(dialog).findByRole("button", RELOAD);
+    const reply = gate();
+    server.use(
+      http.get("*/api/v1/inventory/stock-count/:id", async () => {
+        await reply.opened;
+        return ok(count);
+      }),
+    );
+    await ui.click(reload);
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    return reply.release;
+  }
+
+  it.each([
+    { button: "실사 시작", confirm: "시작", before: "PREPARED", after: "IN_PROGRESS" },
+    { button: "제출", confirm: "제출", before: "IN_PROGRESS", after: "REVIEW" },
+  ])(
+    "$confirm: 닫은 뒤에 끝난 최신 내용 다시 보기는 그사이 연 대화상자를 닫지 않는다",
+    async ({ button, confirm, before, after }) => {
+      me = withPermissions("STOCK_OPERATE");
+      count = countOf(before, [plainLine(5)]);
+      checkVersions();
+      open(`/stock/count/${ID}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: button }));
+      const dialog = await screen.findByRole("dialog");
+      count = { ...count, status: after, version: 4 };
+      await ui.click(within(dialog).getByRole("button", { name: confirm }));
+      const release = await closeWhileReading(ui, dialog);
+
+      await ui.click(screen.getByRole("button", { name: "실사 취소" }));
+      const cancel = await screen.findByRole("dialog", { name: "실사 취소" });
+      await ui.type(within(cancel).getByLabelText(/취소 사유/), "범위 잘못 잡음");
+      release();
+      await waitFor(() => expect(screen.queryByText(button)).not.toBeInTheDocument());
+      await outlastExit();
+      expect(screen.getByRole("dialog", { name: "실사 취소" })).toBeInTheDocument();
+      expect(within(cancel).getByLabelText(/취소 사유/)).toHaveValue("범위 잘못 잡음");
+    },
+  );
+
+  it("닫은 뒤에 끝난 최신 내용 다시 보기는 그사이 연 품목 대화상자의 version을 바꾸지 않는다", async () => {
+    const ui = await start(plainLine(5), secondLine(5));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
+    const first = await screen.findByRole("dialog", { name: "02000001 랙 · A-01" });
+    saveLines([{ lineId: SECOND_LINE, countedQuantity: 9 }]);
+    await ui.click(within(first).getByRole("button", { name: "저장" }));
+    const release = await closeWhileReading(ui, first);
+
+    await ui.click(screen.getByRole("button", { name: "02000002 A-01 입력" }));
+    const second = await screen.findByRole("dialog", { name: "02000002 랙 · A-01" });
+    await fill(ui, within(second).getByLabelText(/실물 수량/), "4");
+    release();
+    await within(second).findByText(/다른 사람이 이 품목을 저장했습니다/);
+    await ui.click(within(second).getByRole("button", { name: "저장" }));
+    expect(await within(second).findByRole("button", RELOAD)).toBeInTheDocument();
+    expect(versionsSent()).toEqual([3, 3]);
+  });
+
+  it("품목 추가가 충돌하면 넣은 값을 둔 채 다시 추가할 수 있다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    server.use(http.get("*/api/v1/product", () => page([{ ...RACK, serialManaged: false }])));
+    await ui.click(screen.getByRole("button", { name: "품목 추가" }));
+    const dialog = await screen.findByRole("dialog");
+    await choose(ui, "제품", /랙/);
+    await choose(ui, "위치", /^A-01/);
+    await ui.type(within(dialog).getByLabelText("메모"), "구석에서 찾음");
+    saveLines([]);
+    await ui.click(within(dialog).getByRole("button", { name: "추가" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    const add = await within(dialog).findByRole("button", { name: "추가" });
+    expect(within(dialog).getByLabelText("메모")).toHaveValue("구석에서 찾음");
+    await ui.click(add);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent[1]!.body).toMatchObject({
+      version: 4,
+      lines: [{ productId: RACK.id, note: "구석에서 찾음" }],
+    });
+  });
+
+  interface DialogCase {
+    button: string;
+    dialogName: string;
+    confirm: string;
+    method?: "patch";
+    path: string;
+    status?: string;
+    /** 열기 전에 표에 넣는다. */
+    before?: (ui: ReturnType<typeof userEvent.setup>) => Promise<void>;
+    fill?: (ui: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) => Promise<void>;
+  }
+  const DIALOGS: DialogCase[] = [
+    {
+      button: "실사 시작",
+      dialogName: "실사 시작",
+      confirm: "시작",
+      path: "start",
+      status: "PREPARED",
+    },
+    { button: "제출", dialogName: "실사 제출", confirm: "제출", path: "submit" },
+    {
+      button: "제출",
+      dialogName: "실사 제출",
+      confirm: "저장하고 계속",
+      method: "patch",
+      path: "line",
+      before: (ui) => fill(ui, screen.getByLabelText(cellName), "4"),
+    },
+    {
+      button: "실사 취소",
+      dialogName: "실사 취소",
+      confirm: "실사 취소",
+      path: "cancel",
+      fill: (ui, dialog) => ui.type(within(dialog).getByLabelText(/취소 사유/), "범위 잘못 잡음"),
+    },
+    {
+      button: "02000001 A-01 입력",
+      dialogName: "02000001 랙 · A-01",
+      confirm: "저장",
+      method: "patch",
+      path: "line",
+    },
+    {
+      button: "품목 추가",
+      dialogName: "장부에 없던 품목 추가",
+      confirm: "추가",
+      method: "patch",
+      path: "line",
+      fill: async (ui) => {
+        await choose(ui, "제품", /UPS/);
+        await choose(ui, "위치", /^A-01/);
+      },
+    },
+  ];
+  /** 대화상자를 열어 채우고 보낸다. 서버는 respond로 답한다. */
+  async function send(c: DialogCase, respond: () => Response | Promise<Response>) {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf(c.status ?? "IN_PROGRESS", [plainLine(5)]);
+    server.use(
+      http[c.method ?? "post"](`*/api/v1/inventory/stock-count/:id/${c.path}`, () => respond()),
+    );
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    const button = await screen.findByRole("button", { name: c.button });
+    await c.before?.(ui);
+    await ui.click(button);
+    const dialog = await screen.findByRole("dialog", { name: c.dialogName });
+    await c.fill?.(ui, dialog);
+    await ui.click(within(dialog).getByRole("button", { name: c.confirm }));
+    return { ui, dialog };
+  }
+
+  it.each(DIALOGS)(
+    "$dialogName($confirm): 보내는 동안에는 닫을 수 없고, 응답을 못 받으면 닫을 때 실사를 다시 읽는다. 연 동안에는 읽지 않는다",
+    async (c) => {
+      const reply = gate();
+      const { ui, dialog } = await send(c, async () => {
+        await reply.opened;
+        count = { ...count, note: "반영된 실사", version: 4 };
+        return HttpResponse.error();
+      });
+      const close = within(dialog).getByRole("button", { name: "닫기" });
+      await waitFor(() => expect(close).toBeDisabled());
+      reply.release();
+      expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByText("반영된 실사")).not.toBeInTheDocument();
+      await ui.click(close);
+      expect(await screen.findByText("반영된 실사")).toBeInTheDocument();
+    },
+  );
+
+  it.each(DIALOGS)(
+    "$dialogName($confirm): 충돌 뒤 최신 내용을 못 읽으면 넣은 값과 오류를 둔 채 알리고, 다시 누르면 읽는다",
+    async (c) => {
+      const { ui, dialog } = await send(c, versionConflict);
+      const reload = await within(dialog).findByRole("button", RELOAD);
+      const typed = () =>
+        [...dialog.querySelectorAll<HTMLInputElement>("input, textarea")].map((e) => e.value);
+      const before = typed();
+      let down = true;
+      server.use(
+        http.get("*/api/v1/inventory/stock-count/:id", () =>
+          down ? new HttpResponse(null, { status: 503 }) : ok(count),
+        ),
+      );
+      await ui.click(reload);
+      expect(await within(dialog).findByText(STALE)).toBeInTheDocument();
+      expect(within(dialog).getByText(/다른 사용자가 먼저 수정했습니다/)).toBeInTheDocument();
+      expect(typed()).toEqual(before);
+
+      down = false;
+      await ui.click(reload);
+      await waitFor(() => expect(screen.queryByRole("button", RELOAD)).not.toBeInTheDocument());
+      expect(screen.queryByText(STALE)).not.toBeInTheDocument();
+    },
+  );
+
+  it("인터넷이 끊겨 최신 내용을 못 읽으면 표에 넣은 값과 오류를 두고, 연결된 뒤 다시 받아 저장한다", async () => {
+    const ui = await start(plainLine(5));
+    checkVersions();
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "1");
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 4 }]);
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    const reload = await screen.findByRole("button", RELOAD);
+    let offline = true;
+    server.use(
+      http.get("*/api/v1/inventory/stock-count/:id", () =>
+        offline ? HttpResponse.error() : ok(count),
+      ),
+    );
+    onlineManager.setOnline(false);
+    await ui.click(reload);
+    expect(await screen.findByText(STALE)).toBeInTheDocument();
+    expect(screen.getByText(/다른 사용자가 먼저 수정했습니다/)).toBeInTheDocument();
+    expect(cell).toHaveValue("1");
+
+    offline = false;
+    onlineManager.setOnline(true);
+    await ui.click(reload);
+    expect(await screen.findByText("저장된 값 4 · 다른 사람이 저장")).toBeInTheDocument();
+    await ui.click(await screen.findByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(count.version).toBe(5));
+    expect(versionsSent()).toEqual([3, 4]);
+  });
+
+  it.each([
+    { view: "안 셈", mine: undefined, theirs: 4 },
+    { view: "차이", mine: 4, theirs: 5 },
+  ])(
+    "$view 보기: 다른 사람이 저장해 보기에서 빠질 품목도 넣은 값이 있으면 남고, 표 위에 이름을 알린다",
+    async ({ view, mine, theirs }) => {
+      const ui = await start(plainLine(mine), secondLine(5));
+      checkVersions();
+      await ui.click(screen.getByRole("button", { name: `${view} 1` }));
+      expect(screen.queryByLabelText(secondName)).not.toBeInTheDocument();
+      await fill(ui, screen.getByLabelText(cellName), "1");
+      saveLines([{ lineId: PLAIN_LINE, countedQuantity: theirs }]);
+      await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+      await ui.click(await screen.findByRole("button", RELOAD));
+
+      expect(await screen.findByText(`저장된 값 ${theirs} · 다른 사람이 저장`)).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        `02000001 A-01 저장된 값 ${theirs}, 넣은 값 1`,
+      );
+      expect(screen.getByLabelText(cellName)).toHaveValue("1");
+      expect(screen.queryByLabelText(secondName)).not.toBeInTheDocument();
+
+      await ui.click(await screen.findByRole("button", { name: "입력한 수량 저장 (1)" }));
+      await waitFor(() => expect(count.version).toBe(5));
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    },
+  );
+
+  it.each([
+    { name: "저장된 수량이 비워진 품목", counted: 4, view: "차이" },
+    { name: "세기 전이라 장부만 바뀐 품목", counted: undefined, view: "안 셈" },
+  ])(
+    "$name: 충돌 뒤 다시 세라고 알리고, 보기에서 빠지지 않은 채 다시 넣어 새 version으로 저장한다",
+    async ({ counted, view }) => {
+      const ui = await start(plainLine(counted));
+      checkVersions();
+      await ui.click(screen.getByRole("button", { name: `${view} 1` }));
+      const cell = screen.getByLabelText(cellName);
+      await fill(ui, cell, "6");
+      moveStock(3);
+      await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+      await ui.click(await screen.findByRole("button", RELOAD));
+      expect(await screen.findByText("재고 처리가 있었음 · 다시 세어 주세요")).toBeInTheDocument();
+      const notice = /02000001 A-01 재고 처리가 있었음 · 다시 세어 주세요, 넣은 값 6/;
+      expect(screen.getByRole("alert")).toHaveTextContent(notice);
+      expect(screen.queryByText(/null|다른 사람이 저장/)).not.toBeInTheDocument();
+
+      await ui.click(screen.getByRole("button", { name: "제출" }));
+      const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+      expect(within(dialog).getByText(notice)).toBeInTheDocument();
+      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      // 다시 센 값을 넣으면 알림이 사라진다.
+      await fill(ui, cell, "3");
+      expect(cell).toHaveValue("3");
+      expect(screen.queryByText(/다시 세어 주세요/)).not.toBeInTheDocument();
+      await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+      await waitFor(() => expect(count.version).toBe(5));
+      expect(sent[1]!.body).toMatchObject({
+        version: 4,
+        lines: [{ lineId: PLAIN_LINE, countedQuantity: 3 }],
+      });
+    },
+  );
+
+  it("비워진 품목의 넣은 값을 지우지 않고 바로 덮어써도 다시 센 것으로 본다", async () => {
+    const ui = await start(plainLine(4));
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "6");
+    moveStock(3);
+    comeBack();
+    expect(await screen.findByText("재고 처리가 있었음 · 다시 세어 주세요")).toBeInTheDocument();
+    await ui.type(cell, "3", { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    expect(cell).toHaveValue("3");
+    expect(screen.queryByText(/다시 세어 주세요/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: "다시 센 값을 넣고", typed: "3" },
+    { name: "앞에 넣은 값을 지우고", typed: "" },
+  ])("차이 보기에서 비워진 품목에 $name 같은 줄의 입력으로 가도 줄이 남는다", async ({ typed }) => {
+    const ui = await start(plainLine(4));
+    await ui.click(screen.getByRole("button", { name: "차이 1" }));
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "6");
+    moveStock(3);
+    comeBack();
+    await screen.findByText("재고 처리가 있었음 · 다시 세어 주세요");
+    await ui.clear(cell);
+    if (typed) await ui.type(cell, typed);
+
+    const enter = screen.getByRole("button", { name: "02000001 A-01 입력" });
+    // 브라우저는 포커스가 칸을 나간 뒤 버튼에 들어오기 전에도 화면을 그릴 수 있다.
+    fireEvent.focusOut(cell, { relatedTarget: enter });
+    expect(enter).toBeInTheDocument();
+    await ui.tab();
+    expect(enter).toHaveFocus();
+    await ui.click(cell);
+    await ui.click(enter);
+    const dialog = await screen.findByRole("dialog", { name: "02000001 랙 · A-01" });
+    expect(within(dialog).getByLabelText(/실물 수량/)).toHaveValue(typed);
+  });
+
+  it("안 셈 보기에서 빠질 줄은 아래 줄을 누르는 도중에 빠지지 않고, 누른 품목이 열린 뒤 빠진다", async () => {
+    const ui = await start(plainLine(), secondLine());
+    await ui.click(screen.getByRole("button", { name: "안 셈 2" }));
+    const cell = screen.getByLabelText(cellName);
+    await ui.click(cell);
+    saveLines([{ lineId: PLAIN_LINE, countedQuantity: 5 }]);
+    comeBack();
+    await screen.findByRole("button", { name: "안 셈 1" });
+    expect(cell).toBeInTheDocument();
+
+    const enter = screen.getByRole("button", { name: secondName.replace("실물 수량", "입력") });
+    await ui.pointer({ keys: "[MouseLeft>]", target: enter });
+    expect(cell).toBeInTheDocument();
+    await ui.pointer({ keys: "[/MouseLeft]", target: enter });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(cell).not.toBeInTheDocument();
+  });
+
+  it("보기에서 빠질 품목도 그 줄의 입력을 열었다 닫으면 줄과 포커스가 남는다", async () => {
+    const ui = await start(plainLine(4));
+    await ui.click(screen.getByRole("button", { name: "차이 1" }));
+    const cell = screen.getByLabelText(cellName);
+    await fill(ui, cell, "6");
+    moveStock(3);
+    comeBack();
+    await screen.findByText("재고 처리가 있었음 · 다시 세어 주세요");
+    await ui.clear(cell);
+    const enter = screen.getByRole("button", { name: "02000001 A-01 입력" });
+    await ui.click(enter);
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: /닫기|취소/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(enter).toHaveFocus();
+  });
+
+  it("차이 보기에서 비워진 품목에 다시 넣은 값은 저장할 때까지 줄을 떠나도 보인다", async () => {
+    const ui = await start(plainLine(4), secondLine(4));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "차이 2" }));
+    const cell = screen.getByLabelText(cellName);
+    moveStock(3);
+    await fill(ui, cell, "6");
+    comeBack();
+    await screen.findByText("재고 처리가 있었음 · 다시 세어 주세요");
+    await fill(ui, cell, "3");
+    await ui.click(screen.getByLabelText(secondName));
+    expect(screen.getByLabelText(cellName)).toHaveValue("3");
+  });
+
+  it("품목 대화상자도 비워진 품목은 다시 세라고 알리고 지금 장부 수량을 보인다", async () => {
+    const ui = await start(plainLine(4));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    const quantity = within(dialog).getByLabelText(/실물 수량/);
+    await fill(ui, quantity, "6");
+    moveStock(3);
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    expect(
+      await within(dialog).findByText("재고 처리가 있었음 · 다시 세어 주세요"),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/다른 사람이 이 품목을 저장했습니다/)).toBeNull();
+    expect(within(dialog).getByText("장부 3")).toBeInTheDocument();
+    await fill(ui, quantity, "3");
+    await ui.click(await within(dialog).findByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent[1]!.body).toMatchObject({ version: 4, lines: [{ countedQuantity: 3 }] });
+  });
+
+  it("응답을 못 받은 내 저장을 품목 대화상자가 다른 사람의 저장으로 알리지 않는다", async () => {
+    const ui = await start(serialLine());
+    checkVersions();
+    server.use(
+      http.patch(
+        "*/api/v1/inventory/stock-count/:id/line",
+        async ({ request }) => {
+          await record("line", request);
+          saveLines((sent.at(-1)!.body as { lines: Entry[] }).lines);
+          return HttpResponse.error();
+        },
+        { once: true },
+      ),
+    );
+    await ui.click(screen.getByRole("button", { name: "01230850 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/실물 수량/), "2");
+    await ui.type(within(dialog).getByLabelText("시리얼 (한 줄에 하나)"), "SN-2\nSN-1");
+    await ui.type(within(dialog).getByLabelText("메모"), "안쪽 ");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await ui.click(await within(dialog).findByRole("button", RELOAD));
+    const again = await within(dialog).findByRole("button", { name: "저장" });
+    const theirs = /다른 사람이 이 품목을 저장했습니다/;
+    expect(within(dialog).queryByText(theirs)).not.toBeInTheDocument();
+
+    // 저장된 것과 다르게 고치면 덮게 되므로 알린다.
+    await ui.type(within(dialog).getByLabelText("메모"), "선반");
+    expect(within(dialog).getByText(theirs)).toBeInTheDocument();
+    await ui.click(again);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(versionsSent()).toEqual([3, 3, 4]);
+  });
+
+  it.each([
+    { button: "02000002 A-01 입력", confirm: "저장" },
+    { button: "품목 추가", confirm: "추가" },
+    { button: "제출", confirm: "저장하고 계속" },
+  ])("표를 저장하는 동안에는 $confirm 버튼을 막아 내 저장끼리 부딪히지 않게 한다", async (c) => {
+    const ui = await start(plainLine(5), secondLine(4));
+    const reply = gate();
+    checkVersions(reply.opened);
+    await fill(ui, screen.getByLabelText(cellName), "4");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 저장하는 동안 더 넣은 값은 저장이 끝나도 남는다.
+    await fill(ui, screen.getByLabelText(secondName), "3");
+    await ui.click(screen.getByRole("button", { name: c.button }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: c.confirm })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "닫기" })).toBeEnabled();
+    reply.release();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: c.confirm })).toBeEnabled(),
+    );
+  });
+
+  it("저장의 응답에 다른 사람의 저장도 들었으면 남은 값은 앞 version으로 보내 충돌로 알게 한다", async () => {
+    const ui = await start(plainLine(5), secondLine());
+    const reply = gate();
+    checkVersions(reply.opened);
+    await fill(ui, screen.getByLabelText(cellName), "4");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    await waitFor(() => expect(count.version).toBe(4));
+    await ui.type(screen.getByLabelText(secondName), "7");
+    saveLines([{ lineId: SECOND_LINE, countedQuantity: 9 }]);
+    reply.release();
+    expect(await screen.findByText("저장된 값 9 · 다른 사람이 저장")).toBeInTheDocument();
+
+    const save = screen.getByRole("button", { name: "입력한 수량 저장 (1)" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await ui.click(save);
+    expect(await screen.findByText(/다른 사용자가 먼저 수정했습니다/)).toBeInTheDocument();
+    expect(versionsSent()).toEqual([3, 3]);
+    expect((count.lines as { countedQuantity: number }[])[1]!.countedQuantity).toBe(9);
+  });
+
+  it("승인자를 고른 제출 대화상자는 Esc로 닫히지 않는다", async () => {
+    const ui = await start(plainLine(4));
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    await screen.findByRole("dialog", { name: "실사 제출" });
+    await choose(ui, "승인자", /박승인/);
+    await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
+    await ui.keyboard("{Escape}");
+    await outlastExit();
+    expect(screen.getByRole("dialog", { name: "실사 제출" })).toBeInTheDocument();
   });
 });

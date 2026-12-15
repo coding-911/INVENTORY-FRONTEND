@@ -14,8 +14,9 @@ import {
   Select,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
@@ -27,6 +28,7 @@ import {
 } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { REVIEWS_PATH } from "../admin/reviews";
+import { readLatest } from "../common/useEditForm";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -37,11 +39,15 @@ import { STOCK_CONDITIONS, type StockCondition } from "./inventory";
 import {
   hasDifference,
   lineName,
+  quantityText,
   sentLineLabel,
   type StockCount,
   type StockCountLine,
 } from "./stockCounts";
 import { dialogClose } from "../common/dialog";
+
+// S-81 실사 상세의 동작과 수량 입력. 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은
+// 화면을 다시 읽는다. 연 동안에는 "최신 내용 다시 보기"를 누를 때만 읽는다(보낼 version이 저절로 바뀌지 않게).
 
 export type LineInput = components["schemas"]["Line"];
 
@@ -73,16 +79,91 @@ function serialsToSend(quantity: number, serials: string[] | null): string[] {
   return [...serials, ...Array<string>(Math.max(0, quantity - serials.length)).fill("")];
 }
 
-/** 표에서 고쳤지만 저장하지 않은 수량. 품목 id → 넣은 값이고, 저장된 값과 다른 것만. */
-export type Drafts = Record<string, string>;
+/** 표에 넣고 저장하지 않은 수량. base는 넣기 시작할 때 저장돼 있던 품목이다. */
+interface Draft {
+  value: string;
+  base: StockCountLine;
+}
 
+/**
+ * 표의 초안(품목 id → 넣은 수량). version은 첫 초안을 넣을 때의 실사 version이다. 저장은 이것으로 보내, 화면에
+ * 돌아올 때 실사를 다시 받았어도 다른 사람이 먼저 저장한 것을 말없이 덮지 않고 충돌로 알게 한다.
+ */
+export interface Drafts {
+  version?: number;
+  lines: Record<string, Draft>;
+}
+
+/** 저장된 값과 다른 초안: [품목 id, 넣은 값]. */
 export function changedDrafts(lines: StockCountLine[], drafts: Drafts): [string, string][] {
-  return Object.entries(drafts).filter(([id, value]) => {
+  return Object.entries(drafts.lines).flatMap(([id, { value }]): [string, string][] => {
     const line = lines.find((l) => l.id === id);
     // 이 실사에 없는 품목(지워졌거나 다른 실사의 것)은 세지 않는다.
-    if (!line) return false;
-    return value !== (line.countedQuantity == null ? "" : String(line.countedQuantity));
+    return line && value !== quantityText(line.countedQuantity) ? [[id, value]] : [];
   });
+}
+
+/**
+ * 넣기 시작한 때(base)의 수량이 지금과 다르다. 실사 중 예외 처리가 장부 수량만 고친 품목도 든다. 그 전에 센 값을 그대로
+ * 저장하면 없는 차이가 생긴다.
+ */
+const countChanged = (base: StockCountLine, now: StockCountLine) =>
+  quantityText(base.countedQuantity) !== quantityText(now.countedQuantity) ||
+  base.bookQuantity !== now.bookQuantity;
+
+/** 바뀐 품목에 저장된 수량이 없으면 실사 중 예외 처리가 비운 것이다(재고 원장 처리 규칙 #85). */
+export const RECOUNT = "재고 처리가 있었음 · 다시 세어 주세요";
+
+/** 초안을 넣은 뒤 다른 사람이 저장했거나 예외 처리로 비워진 품목. 저장하면 덮으므로 저장된 값을 함께 보인다. */
+export function changedByOthers(lines: StockCountLine[], drafts: Drafts): StockCountLine[] {
+  const ids = new Set(changedDrafts(lines, drafts).map(([id]) => id));
+  return lines.filter((l) => ids.has(l.id!) && countChanged(drafts.lines[l.id!]!.base, l));
+}
+
+/** changedByOthers의 품목을 이름으로 알린다. 긴 표에서 그 줄이 화면 밖에 있어도 저장하기 전에 알게 한다. */
+export function ChangedByOthersAlert({
+  lines,
+  drafts,
+}: {
+  lines: StockCountLine[];
+  drafts: Drafts;
+}) {
+  if (lines.length === 0) return null;
+  return (
+    <Alert severity="warning">
+      수량을 넣은 뒤 바뀐 품목이 있습니다. 저장하면 넣은 값으로 바뀝니다:{" "}
+      {lines
+        .map((l) => {
+          const stored = l.countedQuantity == null ? RECOUNT : `저장된 값 ${l.countedQuantity}`;
+          return `${lineName(l)} ${stored}, 넣은 값 ${drafts.lines[l.id!]!.value || "없음"}`;
+        })
+        .join(" / ")}
+    </Alert>
+  );
+}
+
+/**
+ * 표의 한 칸을 고친다. 저장하지 않은 초안이 없으면 지금 실사의 version에서 새로 시작하고, 저장된 값으로 되돌린
+ * 초안은 버린다. 저장하는 중(saving)에는 저장된 값이 곧 바뀌므로 지금 값과 같은 초안도 남긴다. 저장된 수량이 없는
+ * 품목에 새로 넣은 값은 지금 센 것이라 base도 지금이다.
+ */
+export function withDraft(
+  drafts: Drafts,
+  count: StockCount,
+  line: StockCountLine,
+  value: string,
+  saving: boolean,
+): Drafts {
+  const id = line.id!;
+  const started = saving
+    ? Object.keys(drafts.lines).length > 0
+    : changedDrafts(count.lines ?? [], drafts).length > 0;
+  const { version, lines }: Drafts = started ? drafts : { version: count.version, lines: {} };
+  if (!saving && value === quantityText(line.countedQuantity)) {
+    return { version, lines: Object.fromEntries(Object.entries(lines).filter(([k]) => k !== id)) };
+  }
+  const base = line.countedQuantity == null ? line : (lines[id]?.base ?? line);
+  return { version, lines: { ...lines, [id]: { value, base } } };
 }
 
 /** 저장할 입력. 수량만 바꾸고 다시 셈·메모는 그대로 보낸다. 숫자가 아닌 값이 있으면 null. */
@@ -112,43 +193,138 @@ export function invalidDraftNames(lines: StockCountLine[], drafts: Drafts): stri
 }
 
 /**
- * 실사 수량 입력(PATCH). 보낸 품목만 바뀐다. 받은 실사로 상세를 바로 바꾼다. onSaved는 저장한 품목 id로
- * 부른다. 대화상자가 응답 전에 없어져도 불린다.
+ * 끝난 내 저장. version을 from에서 to로 올렸다. 그 사이 다른 사람의 저장은 없으므로 from에서 넣기 시작한 값은
+ * to로 이어 간다. 저장한 품목(handled의 품목)의 저장된 값은 lines에서 읽는다.
  */
-export function useEnterLines(
-  count: StockCount,
-  { onSaved }: { onSaved?: (lineIds: string[]) => void } = {},
-) {
-  const queryClient = useQueryClient();
-  const id = count.id!;
-  return useMutation({
-    mutationFn: async (lines: LineInput[]) =>
-      unwrap(
-        await api.PATCH("/api/v1/inventory/stock-count/{id}/line", {
-          params: { path: { id } },
-          body: { version: count.version!, lines },
+export interface OwnSave {
+  from: number;
+  to: number;
+  lines: StockCountLine[];
+  /** 저장한 품목 id → 이 저장으로 끝난 표의 초안. 그 값 그대로인 초안만 버린다. */
+  handled: Map<string, string | undefined>;
+}
+
+/** 내 저장을 다른 사람의 저장으로 잘못 알지 않게 version을 이어 간다. */
+export const versionAfterSave = <T extends number | undefined>(version: T, save: OwnSave) =>
+  version === save.from ? save.to : version;
+
+/** 내가 저장한 품목이면 저장된 내용. */
+export const lineAfterSave = (id: string | undefined, save: OwnSave) =>
+  save.handled.has(id ?? "") ? save.lines.find((l) => l.id === id) : undefined;
+
+/** 내 저장이 끝난 뒤의 초안. 저장하는 동안 더 넣거나 다시 고친 값은 남긴다. */
+export function draftsAfterSave(drafts: Drafts, save: OwnSave): Drafts {
+  return {
+    version: versionAfterSave(drafts.version, save),
+    lines: Object.fromEntries(
+      Object.entries(drafts.lines)
+        .filter(([id, draft]) => save.handled.get(id) !== draft.value)
+        .map(([id, draft]) => {
+          const saved = lineAfterSave(id, save);
+          return [id, saved ? { ...draft, base: saved } : draft];
         }),
-      ),
-    onSuccess: async (_data, lines) => {
-      await afterStockCountChange(queryClient, id);
-      onSaved?.(lines.flatMap((l) => (l.lineId ? [l.lineId] : [])));
-    },
-  });
+    ),
+  };
 }
 
 /**
- * 다른 사람이 먼저 고쳐(VERSION_CONFLICT) 수량 저장이 막혔으면 저장 대신 "최신 내용 다시 보기"를 둔다. 상세만
- * 다시 받고 오류를 지운다. 표의 초안은 그대로 두어 새 내용과 다시 비교하고 새 version으로 보낸다.
+ * 실사 수량 입력(PATCH). 보낸 품목만 바뀐다. 받은 실사로 상세를 바로 바꾼다. version은 넣은 값의 기준이 된
+ * version이다(없으면 지금 실사). saving은 이 실사의 저장이 하나라도 가는 중인지다. 그동안은 version이 곧 올라 새로
+ * 보낸 저장이 충돌하므로 저장 버튼을 모두 막는다.
  */
-export function useConflictReload(count: StockCount, enter: { error: unknown; reset: () => void }) {
+export function useEnterLines(
+  count: StockCount,
+  { version = count.version!, onSaved }: { version?: number; onSaved: (save: OwnSave) => void },
+) {
   const queryClient = useQueryClient();
+  const id = count.id!;
+  const mutationKey = ["stock-count-line", id];
+  const saving = useIsMutating({ mutationKey }) > 0;
+  const enter = useMutation({
+    mutationKey,
+    mutationFn: async ({ lines }: { lines: LineInput[]; handled: OwnSave["handled"] }) => ({
+      from: version,
+      saved: unwrap(
+        await api.PATCH("/api/v1/inventory/stock-count/{id}/line", {
+          params: { path: { id } },
+          body: { version, lines },
+        }),
+      ),
+    }),
+    onSuccess: async ({ from, saved }, { handled }) => {
+      queryClient.setQueryData(stockCountKeys.detail(id), saved);
+      // 한 번 저장하면 version이 1 오른다. 더 올랐으면 응답에 다른 사람의 저장도 들었으니 이어 가지 않는다.
+      const alone = saved.version! <= from + 1;
+      onSaved({
+        from,
+        to: alone ? saved.version! : from,
+        lines: alone ? (saved.lines ?? []) : [],
+        handled,
+      });
+      await afterStockCountChange(queryClient, id);
+    },
+  });
+  return { ...enter, saving };
+}
+
+/**
+ * 다른 사람이 먼저 고쳐(VERSION_CONFLICT) 막혔으면 보내기 버튼 대신 "최신 내용 다시 보기"를 둔다. 상세만 다시 받고
+ * 오류를 지운다. 넣은 값은 그대로 둔다. onReloaded로 받은 실사를 넘겨 새 version으로 보내게 한다. 못 받았으면(unread)
+ * 오류도 그대로 두어 다시 누르게 한다.
+ */
+export function useConflictReload(
+  count: StockCount,
+  sent: { error: unknown; reset: () => void },
+  onReloaded?: (count: StockCount) => void,
+) {
+  const queryClient = useQueryClient();
+  const [unread, setUnread] = useState(false);
   return {
-    conflict: enter.error instanceof ApiError && enter.error.code === "VERSION_CONFLICT",
+    conflict: sent.error instanceof ApiError && sent.error.code === "VERSION_CONFLICT",
+    unread,
     reload: async () => {
-      await queryClient.invalidateQueries({ queryKey: stockCountKeys.detail(count.id!) });
-      enter.reset();
+      const fresh = await readLatest<StockCount>(queryClient, stockCountKeys.detail(count.id!));
+      setUnread(!fresh);
+      if (!fresh) return;
+      onReloaded?.(fresh);
+      sent.reset();
     },
   };
+}
+
+/**
+ * 대화상자에서 보낸 요청의 오류. 최신 내용을 다시 받지 못했으면(unread) 그것도 알린다. 화면의 같은 알림은 대화상자에
+ * 가린다.
+ */
+function SendError({
+  sent,
+  unread,
+  fieldLabel,
+}: {
+  sent: { isError: boolean; error: unknown };
+  unread: boolean;
+  fieldLabel?: (field: string) => string;
+}) {
+  if (!sent.isError) return null;
+  return (
+    <>
+      <WorkError error={sent.error} fieldLabel={fieldLabel} />
+      {unread && (
+        <Typography variant="body2" color="text.secondary" role="status">
+          최신 내용을 불러오지 못했습니다. 보이는 내용이 지금과 다를 수 있습니다.
+        </Typography>
+      )}
+    </>
+  );
+}
+
+/** 충돌이 났을 때 보내기 버튼 자리에 두는 버튼. */
+function ReloadButton({ reload }: { reload: () => Promise<void> }) {
+  return (
+    <Button variant="contained" onClick={() => void reload()}>
+      최신 내용 다시 보기
+    </Button>
+  );
 }
 
 /** S-81 실사 시작: 범위를 잠그고(INV-48) 지금 장부 수량·장비를 적는다. 기준일 당일에만. */
@@ -178,17 +354,24 @@ export function StartDialog({
     },
     onError: idempotency.afterError,
   });
+  // 준비된 실사는 시작과 취소로만 바뀐다. 충돌했으면 다른 사람이 이미 한 것이라 새로 받고 닫는다.
+  const { conflict, unread, reload } = useConflictReload(count, start, onClose);
+
+  function close() {
+    onClose();
+    if (start.isError) void afterStockCountChange(queryClient, count.id!);
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { pending: start.isPending })}
+      onClose={dialogClose(close, { pending: start.isPending })}
       aria-labelledby="start-title"
     >
       <DialogTitle id="start-title">실사 시작</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          {start.isError && <WorkError error={start.error} />}
+          <SendError sent={start} unread={unread} />
           <DialogContentText>
             시작하면 범위 안 재고의 다른 처리(입고·출고·옮기기 등)가 끝날 때까지 막히고, 지금 장부
             수량과 장비를 적습니다.
@@ -196,10 +379,16 @@ export function StartDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button variant="contained" disabled={start.isPending} onClick={() => start.mutate()}>
-          시작
+        <Button onClick={close} disabled={start.isPending}>
+          닫기
         </Button>
+        {conflict ? (
+          <ReloadButton reload={reload} />
+        ) : (
+          <Button variant="contained" disabled={start.isPending} onClick={() => start.mutate()}>
+            시작
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -214,22 +403,24 @@ export function SubmitDialog({
   count,
   open,
   drafts,
-  onDraftsSaved,
+  onSaved,
+  onReloaded,
   onClose,
   onDone,
 }: {
   count: StockCount;
   open: boolean;
   drafts: Drafts;
-  /** 저장한 초안(품목 id → 보낸 값). 그 값 그대로인 초안만 버린다. */
-  onDraftsSaved: (sent: Map<string, string>) => void;
+  onSaved: (save: OwnSave) => void;
+  /** 표의 초안을 저장하다 충돌해 최신 내용을 다시 받았다. */
+  onReloaded: (count: StockCount) => void;
   onClose: () => void;
   onDone: (reviewRequestId: string | undefined) => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
-  const enter = useEnterLines(count);
-  const { conflict, reload } = useConflictReload(count, enter);
+  const enter = useEnterLines(count, { version: drafts.version, onSaved });
+  const { conflict, unread, reload } = useConflictReload(count, enter, onReloaded);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [missing, setMissing] = useState(false);
   const lines = count.lines ?? [];
@@ -254,26 +445,40 @@ export function SubmitDialog({
     },
     onError: idempotency.afterError,
   });
+  // 다른 사람이 이미 냈거나 취소했으면 낼 수 없어 닫는다.
+  const submitConflict = useConflictReload(
+    count,
+    submit,
+    (fresh) => fresh.status !== "IN_PROGRESS" && onClose(),
+  );
+
+  const pending = submit.isPending || enter.isPending;
+
+  function close() {
+    onClose();
+    if (submit.isError) void afterStockCountSubmit(queryClient, count.id!);
+    else if (enter.isError) void afterStockCountChange(queryClient, count.id!);
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { pending: submit.isPending || enter.isPending })}
+      onClose={dialogClose(close, { dirty: reviewer !== null, pending })}
       aria-labelledby="submit-title"
       fullWidth
     >
       <DialogTitle id="submit-title">실사 제출</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {submit.isError && <WorkError error={submit.error} />}
-          {enter.isError && (
-            <WorkError
-              error={enter.error}
-              fieldLabel={sentLineLabel(
-                (toSave ?? []).map((i) => lines.find((l) => l.id === i.lineId)),
-              )}
-            />
-          )}
+          <SendError sent={submit} unread={submitConflict.unread} />
+          <SendError
+            sent={enter}
+            unread={unread}
+            fieldLabel={sentLineLabel(
+              (toSave ?? []).map((i) => lines.find((l) => l.id === i.lineId)),
+            )}
+          />
+          <ChangedByOthersAlert lines={changedByOthers(lines, drafts)} drafts={drafts} />
           {unsaved > 0 ? (
             <Alert
               severity="warning"
@@ -287,12 +492,13 @@ export function SubmitDialog({
                     <Button
                       color="inherit"
                       size="small"
-                      disabled={enter.isPending}
-                      onClick={() => {
-                        // 누른 때 보낸 값. 닫고 표에 더 넣은 값은 저장이 끝나도 남긴다.
-                        const sent = new Map(changedDrafts(lines, drafts));
-                        enter.mutate(toSave, { onSuccess: () => onDraftsSaved(sent) });
-                      }}
+                      disabled={enter.saving}
+                      onClick={() =>
+                        enter.mutate({
+                          lines: toSave,
+                          handled: new Map(changedDrafts(lines, drafts)),
+                        })
+                      }
                     >
                       저장하고 계속
                     </Button>
@@ -333,20 +539,26 @@ export function SubmitDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button
-          variant="contained"
-          disabled={submit.isPending || uncounted > 0 || unsaved > 0}
-          onClick={() => {
-            if (different && !reviewer) {
-              setMissing(true);
-              return;
-            }
-            submit.mutate();
-          }}
-        >
-          제출
+        <Button onClick={close} disabled={pending}>
+          닫기
         </Button>
+        {submitConflict.conflict ? (
+          <ReloadButton reload={submitConflict.reload} />
+        ) : (
+          <Button
+            variant="contained"
+            disabled={submit.isPending || uncounted > 0 || unsaved > 0}
+            onClick={() => {
+              if (different && !reviewer) {
+                setMissing(true);
+                return;
+              }
+              submit.mutate();
+            }}
+          >
+            제출
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -378,18 +590,29 @@ export function CancelDialog({
       onClose();
     },
   });
+  // 다른 사람이 이미 끝냈거나 취소했으면 취소할 수 없어 닫는다.
+  const { conflict, unread, reload } = useConflictReload(
+    count,
+    cancel,
+    (fresh) => (fresh.status === "APPROVED" || fresh.status === "CANCELLED") && onClose(),
+  );
+
+  function close() {
+    onClose();
+    if (cancel.isError) void afterStockCountSubmit(queryClient, count.id!);
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty: reason.trim() !== "", pending: cancel.isPending })}
+      onClose={dialogClose(close, { dirty: reason.trim() !== "", pending: cancel.isPending })}
       aria-labelledby="cancel-title"
       fullWidth
     >
       <DialogTitle id="cancel-title">실사 취소</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {cancel.isError && <WorkError error={cancel.error} />}
+          <SendError sent={cancel} unread={unread} />
           {count.status === "REVIEW" && (
             <Alert severity="info">승인 대기 중인 요청도 닫힙니다.</Alert>
           )}
@@ -409,21 +632,27 @@ export function CancelDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button
-          variant="contained"
-          color="error"
-          disabled={cancel.isPending}
-          onClick={() => {
-            if (!reason.trim()) {
-              setMissing(true);
-              return;
-            }
-            cancel.mutate();
-          }}
-        >
-          실사 취소
+        <Button onClick={close} disabled={cancel.isPending}>
+          닫기
         </Button>
+        {conflict ? (
+          <ReloadButton reload={reload} />
+        ) : (
+          <Button
+            variant="contained"
+            color="error"
+            disabled={cancel.isPending}
+            onClick={() => {
+              if (!reason.trim()) {
+                setMissing(true);
+                return;
+              }
+              cancel.mutate();
+            }}
+          >
+            실사 취소
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -436,69 +665,112 @@ function enteredSerials(line: StockCountLine): string[] {
     .map((s) => s.serialNo!);
 }
 
-/** S-81 품목 하나 입력: 실물 수량, 시리얼(시리얼 제품), 다시 셈, 메모. */
+/** 품목 내용 한 줄. 연 때·저장된 것·지금 넣은 것을 견주고, 저장된 것을 보여 줄 때 쓴다. */
+function contentText(
+  quantity: string,
+  serials: string[],
+  recounted: boolean | undefined,
+  note: string | undefined,
+): string {
+  return [
+    `저장된 값 ${quantity}`,
+    serials.length > 0 && `시리얼 ${[...serials].sort().join(", ")}`,
+    recounted && "다시 셈",
+    note && `메모 ${note}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const savedContent = (l: StockCountLine) =>
+  contentText(quantityText(l.countedQuantity), enteredSerials(l), l.recounted, l.note);
+
+/**
+ * S-81 품목 하나 입력: 실물 수량, 시리얼(시리얼 제품), 다시 셈, 메모. 연 때의 version으로 저장해 그 뒤 다른 사람이
+ * 저장했으면 충돌로 알게 하고, 이 품목이 바뀌었으면 저장된 내용을 함께 보인다. 저장된 것이 지금 넣은 것과 같으면(내
+ * 저장의 응답을 못 받은 것일 수 있다) 덮을 것이 없어 알리지 않는다.
+ */
 export function LineDialog({
   count,
   line,
+  version,
   draft,
   open,
   onSaved,
+  onReloaded,
   onClose,
 }: {
   count: StockCount;
+  /** 넣은 값의 기준: 연 때(표의 초안으로 열었으면 그 초안을 넣기 시작한 때) 저장돼 있던 내용과 그 version. */
   line: StockCountLine;
+  version: number;
   /** 표에 넣고 저장하지 않은 수량. 있으면 그것으로 연다. */
   draft?: string;
   open: boolean;
-  /**
-   * 저장하면 표의 그 품목 초안을 버린다(저장한 값이 초안에 덮이지 않게). 응답 전에 닫혀도 불린다. 연 때의 초안을
-   * 함께 넘겨, 닫고 표에서 다시 고친 값은 남긴다.
-   */
-  onSaved?: (lineIds: string[], openedDraft?: string) => void;
+  onSaved: (save: OwnSave) => void;
+  /** 충돌해 최신 내용을 다시 받았다. */
+  onReloaded: (count: StockCount) => void;
   onClose: () => void;
 }) {
-  // 연 때의 표 초안. 닫힌 뒤에도 draft는 표를 따라 바뀌므로 따로 잡아 둔다.
-  const [openedDraft] = useState(draft);
-  const enter = useEnterLines(count, { onSaved: (ids) => onSaved?.(ids, openedDraft) });
-  // 연 때의 수량. 표의 초안으로 열었으면 그것과 비교해야 고친 것이 있는지 안다.
-  const [initialQuantity] = useState(
-    draft ?? (line.countedQuantity == null ? "" : String(line.countedQuantity)),
-  );
-  const [quantity, setQuantity] = useState(initialQuantity);
-  const [serialText, setSerialText] = useState(enteredSerials(line).join("\n"));
-  const [recounted, setRecounted] = useState(line.recounted ?? false);
-  const [note, setNote] = useState(line.note ?? "");
+  const queryClient = useQueryClient();
+  const enter = useEnterLines(count, { version, onSaved });
+  const { conflict, unread, reload } = useConflictReload(count, enter, onReloaded);
+  // 연 때의 값. 이것과 다르면 넣은 것이 있다고 보고 Esc로 닫지 않는다.
+  const [initial] = useState(() => ({
+    quantity: draft ?? quantityText(line.countedQuantity),
+    serialText: enteredSerials(line).join("\n"),
+    recounted: line.recounted ?? false,
+    note: line.note ?? "",
+  }));
+  const [quantity, setQuantity] = useState(initial.quantity);
+  const [serialText, setSerialText] = useState(initial.serialText);
+  const [recounted, setRecounted] = useState(initial.recounted);
+  const [note, setNote] = useState(initial.note);
   const [invalid, setInvalid] = useState<string>();
   const serials = line.serialManaged ? serialsOf(serialText) : null;
   const unknown = serials && /^\d+$/.test(quantity) ? Number(quantity) - serials.length : 0;
+  const now = count.lines?.find((l) => l.id === line.id) ?? line;
+  const recount = now.countedQuantity == null && countChanged(line, now);
+  const stored = savedContent(now);
+  const savedByOther =
+    now.countedQuantity != null &&
+    stored !== savedContent(line) &&
+    stored !== contentText(quantity, serials ?? [], recounted, note.trim());
 
   function save() {
     const problem = checkCount(quantity, serials);
     setInvalid(problem);
     if (problem) return;
     enter.mutate(
-      [
-        {
-          lineId: line.id,
-          countedQuantity: Number(quantity),
-          recounted,
-          note: note.trim() || undefined,
-          serials: serialsToSend(Number(quantity), serials),
-        },
-      ],
+      {
+        lines: [
+          {
+            lineId: line.id,
+            countedQuantity: Number(quantity),
+            recounted,
+            note: note.trim() || undefined,
+            serials: serialsToSend(Number(quantity), serials),
+          },
+        ],
+        handled: new Map([[line.id!, draft]]),
+      },
       { onSuccess: onClose },
     );
+  }
+
+  function close() {
+    onClose();
+    if (enter.isError) void afterStockCountChange(queryClient, count.id!);
   }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         dirty:
-          quantity !== initialQuantity ||
-          serialText !== enteredSerials(line).join("\n") ||
-          recounted !== (line.recounted ?? false) ||
-          note !== (line.note ?? ""),
+          quantity !== initial.quantity ||
+          serialText !== initial.serialText ||
+          recounted !== initial.recounted ||
+          note !== initial.note,
         pending: enter.isPending,
       })}
       aria-labelledby="line-title"
@@ -509,14 +781,20 @@ export function LineDialog({
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {enter.isError && <WorkError error={enter.error} fieldLabel={singleLine} />}
+          <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
+          {recount && <Alert severity="warning">{RECOUNT}</Alert>}
+          {savedByOther && (
+            <Alert severity="warning">
+              다른 사람이 이 품목을 저장했습니다({stored}). 저장하면 지금 넣은 내용으로 바뀝니다.
+            </Alert>
+          )}
           <TextField
             label="실물 수량"
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             error={!!invalid}
-            helperText={invalid ?? `장부 ${line.bookQuantity ?? 0}`}
+            helperText={invalid ?? `장부 ${now.bookQuantity ?? 0}`}
             slotProps={{ htmlInput: { inputMode: "numeric" } }}
             sx={{ width: 200 }}
           />
@@ -544,10 +822,16 @@ export function LineDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button variant="contained" disabled={enter.isPending} onClick={save}>
-          저장
+        <Button onClick={close} disabled={enter.isPending}>
+          닫기
         </Button>
+        {conflict ? (
+          <ReloadButton reload={reload} />
+        ) : (
+          <Button variant="contained" disabled={enter.saving} onClick={save}>
+            저장
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
@@ -562,13 +846,17 @@ type OwnerType = NonNullable<LineInput["ownerType"]>;
 export function AddLineDialog({
   count,
   open,
+  onSaved,
   onClose,
 }: {
   count: StockCount;
   open: boolean;
+  onSaved: (save: OwnSave) => void;
   onClose: () => void;
 }) {
-  const enter = useEnterLines(count);
+  const queryClient = useQueryClient();
+  const enter = useEnterLines(count, { onSaved });
+  const { conflict, unread, reload } = useConflictReload(count, enter);
   const [product, setProduct] = useState<ProductChoice | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
   const [condition, setCondition] = useState<StockCondition>("AVAILABLE");
@@ -590,26 +878,34 @@ export function AddLineDialog({
     setInvalid(problems);
     if (Object.keys(problems).length) return;
     enter.mutate(
-      [
-        {
-          productId: product!.id,
-          locationId: location!.id,
-          stockCondition: condition,
-          ownerType,
-          ownerPartnerId: ownerType === "THIRD_PARTY" ? owner!.id : undefined,
-          countedQuantity: Number(quantity),
-          note: note.trim() || undefined,
-          serials: serialsToSend(Number(quantity), serials),
-        },
-      ],
+      {
+        lines: [
+          {
+            productId: product!.id,
+            locationId: location!.id,
+            stockCondition: condition,
+            ownerType,
+            ownerPartnerId: ownerType === "THIRD_PARTY" ? owner!.id : undefined,
+            countedQuantity: Number(quantity),
+            note: note.trim() || undefined,
+            serials: serialsToSend(Number(quantity), serials),
+          },
+        ],
+        handled: new Map(),
+      },
       { onSuccess: onClose },
     );
+  }
+
+  function close() {
+    onClose();
+    if (enter.isError) void afterStockCountChange(queryClient, count.id!);
   }
 
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, {
+      onClose={dialogClose(close, {
         dirty:
           product !== null ||
           location !== null ||
@@ -627,7 +923,7 @@ export function AddLineDialog({
       <DialogTitle id="add-line-title">장부에 없던 품목 추가</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {enter.isError && <WorkError error={enter.error} fieldLabel={singleLine} />}
+          <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
           <ProductPicker
             value={product}
             onChange={setProduct}
@@ -704,10 +1000,16 @@ export function AddLineDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
-        <Button variant="contained" disabled={enter.isPending} onClick={save}>
-          추가
+        <Button onClick={close} disabled={enter.isPending}>
+          닫기
         </Button>
+        {conflict ? (
+          <ReloadButton reload={reload} />
+        ) : (
+          <Button variant="contained" disabled={enter.saving} onClick={save}>
+            추가
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

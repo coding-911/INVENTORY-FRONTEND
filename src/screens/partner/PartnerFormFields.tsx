@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { z } from "zod";
 import { ApiError, errorMessage } from "../../api/errors";
 import { emailSchema } from "../common/forms";
+import { WorkError } from "../common/work";
 import {
   formatBizNo,
   PARTNERS_PATH,
@@ -106,12 +107,16 @@ export function toContactForm(contact: Contact): ContactForm {
   };
 }
 
-/** 등록·수정 오류. 사업자등록번호가 겹치면 기존 거래처로 가는 링크를 붙인다(삭제된 곳이면 없다). */
+/**
+ * 등록·수정 오류. 처리됐는지 알 수 없으면 그렇게 알린다(WorkError). 칸별 오류는 칸 옆에 보인다. 사업자등록번호가
+ * 겹치면 기존 거래처로 가는 링크를 붙인다(삭제된 곳이면 없다).
+ */
 export function PartnerErrorAlert({ error, action }: { error: unknown; action?: ReactNode }) {
   const existing =
     error instanceof ApiError && error.code === "PARTNER_BIZ_NO_DUPLICATE"
       ? (error.details as { id?: string; partnerName?: string } | undefined)
       : undefined;
+  if (!existing?.id && !action) return <WorkError error={error} listFields={false} />;
   return (
     <Alert severity="error" action={action}>
       {errorMessage(error)}

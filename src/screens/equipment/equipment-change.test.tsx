@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -135,6 +135,7 @@ function capture(method: "post" | "patch", path: string, respond: () => Response
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ME;
   equipment = EQUIPMENT;
@@ -226,6 +227,99 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]!.body).toEqual({ serialNo: "SN-NEW", note: "", version: 3 });
+  });
+
+  it("취소하고 다시 열면 저장된 값으로 열리고, 고치지 않았으면 Esc로 닫힌다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    const openDialog = async () => {
+      await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+      return screen.findByRole("dialog");
+    };
+    let dialog = await openDialog();
+    await ui.type(within(dialog).getByLabelText("시리얼"), "-X");
+    await ui.type(within(dialog).getByLabelText("메모"), " 취소할 메모");
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openDialog();
+    expect(within(dialog).getByLabelText("시리얼")).toHaveValue("SN-001");
+    expect(within(dialog).getByLabelText("메모")).toHaveValue("외관 긁힘");
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
+    await ui.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("연 채 다시 읽어 와도 넣던 값과 연 때의 version으로 보내고, 충돌하면 최신 내용 다시 보기로 새 내용에서 다시 연다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("patch", "*/api/v1/equipment/:id", () => fail(409, "VERSION_CONFLICT"));
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    let dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("메모"), " 추가");
+
+    // 다른 사람이 시리얼을 고쳤고, 화면에 돌아와 다시 받아 온다.
+    equipment = { ...EQUIPMENT, serialNo: "SN-777", version: 4 };
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await screen.findByRole("heading", { name: "SN-777", hidden: true });
+    expect(within(dialog).getByLabelText("메모")).toHaveValue("외관 긁힘 추가");
+
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    const reload = await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(requests[0]!.body).toEqual({ note: "외관 긁힘 추가", version: 3 });
+    expect(within(dialog).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(reload);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: "시리얼·메모 수정" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("시리얼")).toHaveValue("SN-777");
+    await ui.type(within(dialog).getByLabelText("메모"), " 다시");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]!.body).toEqual({ note: "외관 긁힘 다시", version: 4 });
+  });
+
+  it("저장의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 장비를 다시 읽는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("patch", "*/api/v1/equipment/:id", () => {
+      equipment = { ...EQUIPMENT, note: "외관 긁힘 추가", version: 4 };
+      return HttpResponse.error();
+    });
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("메모"), " 추가");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
+    ).toBeInTheDocument();
+    const info = screen.getByLabelText("장비 정보");
+    expect(within(info).getByText("외관 긁힘")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(await within(info).findByText("외관 긁힘 추가")).toBeInTheDocument();
+  });
+
+  it("서버가 준 칸별 오류를 칸 이름과 함께 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("patch", "*/api/v1/equipment/:id", () =>
+      fail(400, "VALIDATION_FAILED", "", {
+        errors: [{ field: "serialNo", code: "SIZE", message: "100자까지 넣을 수 있습니다" }],
+      }),
+    );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("메모"), " 추가");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText("시리얼: 100자까지 넣을 수 있습니다"),
+    ).toBeInTheDocument();
   });
 
   it("납품한 장비라 막히면 서버 문구를 보여 준다", async () => {

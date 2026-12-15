@@ -67,12 +67,14 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   const fee = useLoanFee(loan.id!);
   const canEdit = useCan(["STOCK_OPERATE", "COST_EDIT"]) && loan.status !== "CANCELLED";
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
   const current = fee.data?.amount ? fee.data : undefined;
-  const initial = useMemo(() => initialOf(current), [current]);
+  // 대화상자는 연 때의 대여료로 채우고 그 version을 보낸다. 열려 있는 동안 다시 읽어 와도 넣던 값이 바뀌지 않는다.
+  const [target, setTarget] = useState<LoanFee>();
+  const [open, setOpen] = useState(false);
+  const initial = useMemo(() => initialOf(target), [target]);
   // 기한이 없는 대차는 기한 기준을 고를 수 없다(이미 기한 기준이면 남긴다).
   const bases = LOAN_FEE_BASES.filter(
-    (b) => b.value !== "DUE_DATE" || loan.dueDate || current?.attributionBasis === "DUE_DATE",
+    (b) => b.value !== "DUE_DATE" || loan.dueDate || target?.attributionBasis === "DUE_DATE",
   );
 
   async function save(values: PriceValues, clear: boolean) {
@@ -80,12 +82,12 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
       await api.PATCH("/api/v1/cost/loan-fee/{loanDocumentId}", {
         params: { path: { loanDocumentId: loan.id! } },
         body: clear
-          ? { version: current?.version, reason: values.reason.trim() || undefined }
+          ? { version: target?.version, reason: values.reason.trim() || undefined }
           : {
               amount: values.amount.trim(),
               ...termsOf(values),
               attributionBasis: values.attributionBasis as LoanFeeBasis,
-              version: current?.version,
+              version: target?.version,
               reason: values.reason.trim() || undefined,
             },
       }),
@@ -106,7 +108,10 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
           <Button
             size="small"
             variant="outlined"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              setTarget(current);
+              setOpen(true);
+            }}
             aria-label={`${title} 대여료 ${current ? "고치기" : "넣기"}`}
           >
             {current ? "고치기" : "넣기"}
@@ -134,14 +139,15 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         ))}
       <PriceDialog
         open={open}
-        title={`대여료 ${current ? "고치기" : "넣기"}`}
+        title={`대여료 ${target ? "고치기" : "넣기"}`}
         summary={`${title} · 기한 ${loan.dueDate ?? "없음"}`}
         amountLabel="대여료"
         initial={initial}
-        hasPrice={!!current}
-        reasonRequired={!!current}
+        hasPrice={!!target}
+        reasonRequired={!!target}
         bases={bases}
         onSave={save}
+        onReload={() => afterLoanFeeChange(queryClient, loan.id!)}
         onClose={() => setOpen(false)}
       />
     </Box>

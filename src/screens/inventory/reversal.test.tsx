@@ -63,7 +63,7 @@ const fail = (status: number, code: string, data: unknown = null) =>
 let me: Record<string, unknown> = ME;
 let detail: Record<string, unknown> = TRANSFER;
 let posts: { body: unknown; key: string | null }[] = [];
-let respond: () => Response = () => ok({ ...TRANSFER, id: NEW_TX }, 201);
+let respond: () => Response | Promise<Response> = () => ok({ ...TRANSFER, id: NEW_TX }, 201);
 
 const server = setupServer(
   ...layoutHandlers,
@@ -310,6 +310,76 @@ describe("S-49 처리 취소", () => {
     expect(
       await within(dialog).findByText(/대차 품목을 이미 정산해 취소할 수 없습니다/),
     ).toBeInTheDocument();
+  });
+
+  /** 서버는 모두 취소했지만 응답을 잃는다. */
+  function loseReply() {
+    respond = () => {
+      detail = {
+        ...TRANSFER,
+        reversedBy: [1, 2, 3, 4].map((lineNo) => ({ transactionId: NEW_TX, lineNo })),
+      };
+      return HttpResponse.error();
+    };
+  }
+
+  it("응답을 못 받고 대화상자를 닫으면 처리를 다시 읽어 취소된 것이 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    loseReply();
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(4);
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("보내는 중에는 닫을 수 없고, 서버가 막으면 연 동안이 아니라 닫을 때 처리를 다시 읽는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    let reply = () => {};
+    const held = new Promise<void>((resolve) => (reply = resolve));
+    respond = async () => {
+      await held;
+      detail = { ...TRANSFER, reversedBy: [{ transactionId: NEW_TX, lineNo: 3 }] };
+      return fail(400, "REVERSAL_NOT_ALLOWED", { details: { reason: "ALREADY_REVERSED" } });
+    };
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    const close = within(dialog).getByRole("button", { name: "닫기" });
+    expect(close).toBeDisabled();
+    reply();
+    expect(await within(dialog).findByText(/다시 열어 확인해 주세요/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(4);
+    await ui.click(close);
+    expect(await screen.findByRole("link", { name: "3번 줄을 취소한 처리" })).toBeInTheDocument();
+  });
+
+  it("연 채 다시 읽어 와 남은 줄이 없으면 고르라고 하지 않고 이미 취소됐다고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    loseReply();
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await within(dialog).findByText("이미 모두 취소된 처리입니다")).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+    expect(within(dialog).queryByText(/처리됐는지 알 수 없습니다/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("취소할 줄을 골라 주세요")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "처리 취소" })).toBeDisabled();
   });
 
   it("재고 부족은 공통 문구로 알리고, 다시 보낼 때는 새 키를 쓴다", async () => {

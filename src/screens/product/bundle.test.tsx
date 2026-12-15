@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -95,6 +95,7 @@ function capture(method: "post" | "patch" | "delete", respond: () => Response) {
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  focusManager.setFocused(undefined);
   server.resetHandlers();
   me = ME;
   bundles = [bundle(B1, "GXE3"), bundle(B2, "GXT5", { hasHistory: true })];
@@ -223,6 +224,39 @@ describe("S-24 구성 묶음 만들기", () => {
   });
 });
 
+describe("S-24 구성 묶음의 구성품 오류", () => {
+  it.each([
+    { name: "만들기", path: "/bundles/new", method: "post" as const, button: "만들기" },
+    { name: "수정", path: `/bundles/${B1}`, method: "patch" as const, button: "저장" },
+  ])("$name: 서버가 준 구성품 오류를 그 줄의 칸 옆에 보인다", async (c) => {
+    me = withPermissions("MASTER_MANAGE");
+    capture(c.method, () =>
+      fail(400, "VALIDATION_FAILED", "입력 오류", {
+        errors: [
+          { field: "components[1].productId", code: "INACTIVE", message: "사용 중지된 제품입니다" },
+          { field: "components[0].quantityPerSet", code: "INVALID", message: "너무 큽니다" },
+        ],
+      }),
+    );
+    open(c.path);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText(/묶음 코드/), "2");
+    if (c.method === "post") {
+      await ui.type(screen.getByLabelText(/묶음명/), "세트");
+      for (const [i, product] of [/UPS/, /배터리/].entries()) {
+        await ui.click(screen.getByRole("button", { name: "구성품 더하기" }));
+        await pickProduct(ui, screen.getByRole("group", { name: `구성품 ${i + 1}` }), product);
+      }
+    }
+    await ui.click(screen.getByRole("button", { name: c.button }));
+    const first = screen.getByRole("group", { name: "구성품 1" });
+    const second = screen.getByRole("group", { name: "구성품 2" });
+    expect(await within(second).findByText("사용 중지된 제품입니다")).toBeInTheDocument();
+    expect(within(second).getByRole("combobox", { name: "제품" })).toBeInvalid();
+    expect(within(first).getByText("너무 큽니다")).toBeInTheDocument();
+  });
+});
+
 describe("S-24 구성 묶음 상세", () => {
   it("권한이 없으면 보기만 한다", async () => {
     open(`/bundles/${B1}`);
@@ -253,6 +287,42 @@ describe("S-24 구성 묶음 상세", () => {
         { productId: BATTERY.id, quantityPerSet: 8 },
       ],
     });
+  });
+
+  it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    capture("patch", () => fail(409, "VERSION_CONFLICT"));
+    open(`/bundles/${B1}`);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText("비고"), "2026 구성");
+
+    bundles = [bundle(B1, "GXE3-2", { version: 4 }), bundles[1]!];
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await screen.findByRole("heading", { name: "GXE3-2" })).toBeInTheDocument();
+    expect(screen.getByLabelText("비고")).toHaveValue("2026 구성");
+
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(sent[0]!.body).toEqual({ version: 3, note: "2026 구성" });
+    await waitFor(() => expect(screen.getByLabelText(/묶음 코드/)).toHaveValue("GXE3-2"));
+    expect(screen.getByLabelText("비고")).toHaveValue("");
+  });
+
+  it("삭제의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 다시 읽는다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    capture("delete", () => {
+      bundles = [bundles[1]!];
+      return HttpResponse.error();
+    });
+    open(`/bundles/${B1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "GXE3 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "GXE3 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    expect(await screen.findByText("없거나 삭제된 구성 묶음입니다.")).toBeInTheDocument();
   });
 
   it("사용 중지는 isActive만 보낸다", async () => {

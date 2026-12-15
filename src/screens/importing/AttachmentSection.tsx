@@ -27,6 +27,7 @@ import {
   attachmentContentPath,
   checkAttachment,
   type AttachmentTargetType,
+  type DuplicateAttachment,
   duplicatesOf,
   fileProblem,
   formatBytes,
@@ -266,6 +267,8 @@ function DetachDialog({
       error={detach.error}
       onConfirm={() => attachment && detach.mutate(attachment.id!)}
       onClose={() => {
+        // 오류로 끝났어도 반영됐을 수 있어 목록을 다시 읽는다.
+        if (detach.isError) void afterAttachmentChange(queryClient, targetId);
         detach.reset();
         onClose();
       }}
@@ -296,6 +299,11 @@ function UploadDialog({
   const [file, setFile] = useState<File>();
   const [problem, setProblem] = useState<string>();
   const [noteProblem, setNoteProblem] = useState<string>();
+  // 이 파일과 내용이 같은 첨부. 파일을 바꿀 때만 지운다. 확인하고 보낸 응답을 잃어도 같은 버튼이 같은 확인을 붙여
+  // 보내야 같은 요청이다.
+  const [duplicates, setDuplicates] = useState<DuplicateAttachment[]>();
+  // 오류로 끝난 요청이 있다. 파일을 다시 골라 오류를 지워도 닫을 때 목록을 다시 읽게 따로 둔다.
+  const [failed, setFailed] = useState(false);
   const upload = useMutation({
     mutationFn: async ({ note, confirmDuplicate }: { note: string; confirmDuplicate: boolean }) => {
       // 대상·메모도 본문 칸으로 보낸다(주소에 넣으면 긴 메모가 주소 길이 한도에 걸린다).
@@ -319,14 +327,19 @@ function UploadDialog({
       onUploaded();
       onClose();
     },
-    onError: idempotency.afterError,
+    onError: (error) => {
+      idempotency.afterError(error);
+      setFailed(true);
+      const found = duplicatesOf(error);
+      if (found) setDuplicates(found);
+    },
   });
-  const duplicates = duplicatesOf(upload.error);
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0];
     setFile(chosen);
     setProblem(chosen ? fileProblem(chosen) : undefined);
+    setDuplicates(undefined);
     upload.reset();
   }
 
@@ -337,21 +350,26 @@ function UploadDialog({
       confirmLabel={duplicates ? "그래도 올리기" : "올리기"}
       reason={{ label: "메모" }}
       pending={upload.isPending}
-      error={duplicates ? undefined : upload.error}
+      error={duplicatesOf(upload.error) ? undefined : upload.error}
+      dirty={!!file}
       confirmDisabled={!file || !!problem}
       onConfirm={(note) => {
         const tooLong = note.length > MAX_ATTACHMENT_NOTE;
         setNoteProblem(tooLong ? `메모는 ${MAX_ATTACHMENT_NOTE}자까지 쓸 수 있습니다` : undefined);
         if (!tooLong) upload.mutate({ note, confirmDuplicate: !!duplicates });
       }}
-      onClose={onClose}
+      onClose={() => {
+        if (failed) void afterAttachmentChange(queryClient, targetId);
+        onClose();
+      }}
     >
       <Box>
-        <Button variant="outlined" component="label">
+        <Button variant="outlined" component="label" disabled={upload.isPending}>
           파일 고르기
           <input
             hidden
             type="file"
+            disabled={upload.isPending}
             accept={ATTACHMENT_ACCEPT}
             aria-label="올릴 파일"
             onChange={choose}
@@ -370,7 +388,14 @@ function UploadDialog({
             {duplicates.map((d) => (
               <li key={d.id}>
                 {d.originalName} ·{" "}
-                <Link to={`${TRADE_DOCUMENTS_PATH}/${d.target.id}`}>{d.target.label}</Link>
+                {/* 새 탭에서 연다. 여기서 옮겨 가면 이 대화상자와 늦게 온 응답을 놓친다. */}
+                <Link
+                  to={`${TRADE_DOCUMENTS_PATH}/${d.target.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {d.target.label}
+                </Link>
               </li>
             ))}
           </ul>

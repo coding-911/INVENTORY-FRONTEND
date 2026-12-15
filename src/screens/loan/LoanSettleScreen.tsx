@@ -146,15 +146,8 @@ const converting = (kind: SettlementKind) => kind === "CONVERT_BORROWED" || kind
  */
 export function LoanSettleScreen() {
   return (
-    <LoanMoveFrame title="정산">
-      {(loan, serialManaged) => {
-        const reason = blocked(loan);
-        return reason ? (
-          <Alert severity="info">{reason}</Alert>
-        ) : (
-          <SettleForm loan={loan} serialManaged={serialManaged} />
-        );
-      }}
+    <LoanMoveFrame title="정산" blocked={blocked}>
+      {(loan, serialManaged) => <SettleForm loan={loan} serialManaged={serialManaged} />}
     </LoanMoveFrame>
   );
 }
@@ -206,7 +199,6 @@ function SettleForm({
   const kind = settlementKind(loan);
   const config = KINDS[kind];
   const convert = converting(kind);
-  const lines = (loan.lines ?? []).filter((l) => settlableQuantity(loan, l) > 0);
   const settlable = (line: LoanLine) => settlableQuantity(loan, line);
   /** 대기 중인 동급 모델 정산이 있으면 그것이 끝날 때까지 같은 모델만(서버 LOAN_STATE_INVALID). */
   const canEquivalent = !!config.equivalent && !hasPendingSettlement(loan);
@@ -219,14 +211,16 @@ function SettleForm({
   const document = useTradeDocument(documentId, convert && !!documentId);
   const [note, setNote] = useState("");
   const [values, setValues] = useState<Record<string, SettleValue>>({});
+  // 값을 넣던 품목은 그 사이 다 정산했어도 남긴다.
+  const lines = (loan.lines ?? []).filter((l) => settlable(l) > 0 || values[l.id!]);
   const [checked, setChecked] = useState(false);
 
   const valueOf = (line: LoanLine) => values[line.id!] ?? EMPTY;
   const update = (line: LoanLine, change: Partial<SettleValue>) =>
     setValues((prev) => ({ ...prev, [line.id!]: { ...(prev[line.id!] ?? EMPTY), ...change } }));
-  /** 동급 모델로 고른 제품. 같은 제품을 고르면 같은 모델. */
+  /** 동급 모델로 고른 제품. 같은 제품을 고르면 같은 모델이고, 정산 방식이 현물이 아니게 바뀌었으면 쓰지 않는다. */
   const equivalentOf = (line: LoanLine): ProductChoice | undefined => {
-    const p = valueOf(line).product;
+    const p = config.equivalent ? valueOf(line).product : null;
     return p && p.id !== line.product?.id ? p : undefined;
   };
   /** 나가는 것이 시리얼 제품인지. 상환은 보내는 제품(동급이면 그 제품) 기준이다. */
@@ -338,7 +332,8 @@ function SettleForm({
       aria-label="대차 정산"
       onSubmit={(e) => {
         e.preventDefault();
-        setChecked(true);
+        // 보낸 뒤에는 그것이 빠진 남은 수량으로 검사한 결과를 보이지 않는다.
+        setChecked(!!invalid);
         if (!invalid) settle.mutate(sent);
       }}
     >
@@ -399,7 +394,8 @@ function SettleForm({
           line={line}
           settlable={settlable(line)}
           pending={pendingQuantity(loan, line)}
-          canEquivalent={canEquivalent}
+          // 고른 뒤에 다른 정산이 승인 대기가 됐으면 비울 수 있게 칸을 남긴다.
+          canEquivalent={canEquivalent || !!valueOf(line).product}
           equivalentProduct={equivalentOf(line)}
           value={valueOf(line)}
           receivedSerial={receivedSerial(line)}
@@ -502,7 +498,10 @@ function LineFields({
           <ProductPicker
             label={`동급 모델 (${config.equivalent})`}
             value={value.product}
-            onChange={(next) => onChange({ product: next, equipment: [], serials: "" })}
+            onChange={(next) => {
+              if (next?.id === value.product?.id) return;
+              onChange({ product: next, equipment: [], serials: "" });
+            }}
             helperText={
               equivalentProduct ? "승인 뒤 반영됩니다" : "다른 제품으로 정산할 때만 고릅니다"
             }
@@ -513,13 +512,14 @@ function LineFields({
           types={config.fromTypes}
           partnerId={lent(kind) ? loan.partner?.id : undefined}
           value={value.from}
-          onChange={(next) =>
+          onChange={(next) => {
+            if (next?.id === value.from?.id) return;
             onChange({
               from: next,
               equipment: [],
               condition: next?.locationType === "REPAIR" ? "IN_REPAIR" : "AVAILABLE",
-            })
-          }
+            });
+          }}
           error={!!error && !config.fromOptional && !value.from}
           helperText={config.fromOptional ? "이미 납품해 재고에 없으면 비웁니다" : undefined}
         />
@@ -609,7 +609,8 @@ function LineFields({
   );
 }
 
-const documentLabel = (d: DocumentChoice) => `${d.documentNo ?? ""} · ${d.documentDate ?? ""}`;
+const documentLabel = (d: DocumentChoice) =>
+  `${d.documentNo ?? "(번호 없음)"} · ${d.documentDate ?? ""}`;
 
 /** 그 업체의 확정 매입(차입)·매출(대여) 문서를 문서번호로 찾는다(최근 20개). */
 function TradeDocumentPicker({
@@ -636,7 +637,7 @@ function TradeDocumentPicker({
     tradeType: [purchase ? "PURCHASE" : "SALES"],
     partnerId: loan.partner?.id,
     status: ["CONFIRMED"],
-    documentNo: keyword && keyword !== value?.documentNo ? keyword : undefined,
+    documentNo: keyword && keyword !== (value ? documentLabel(value) : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,desc"],
   });

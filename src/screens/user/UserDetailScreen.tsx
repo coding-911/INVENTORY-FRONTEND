@@ -26,6 +26,8 @@ import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { useEditForm, useKeepFocus } from "../common/useEditForm";
+import { WorkError } from "../common/work";
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
 /**
@@ -50,7 +52,7 @@ export function UserDetailScreen() {
 function UserDetail({ user }: { user: User }) {
   const me = useMe();
   const isMe = me.data?.id === user.id;
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState({ open: false, key: 0 });
   return (
     <Box>
       <PageHeader
@@ -68,18 +70,29 @@ function UserDetail({ user }: { user: User }) {
         meta={`마지막 로그인 ${formatDateTime(user.lastLoginAt)} · 만든 때 ${formatDateTime(user.createdAt)}`}
         actions={
           !isMe && (
-            <Button color="error" variant="outlined" onClick={() => setDeleting(true)}>
+            <Button
+              color="error"
+              variant="outlined"
+              onClick={() => setDeleting((d) => ({ open: true, key: d.key + 1 }))}
+            >
               계정 삭제
             </Button>
           )
         }
       />
       <Box sx={{ maxWidth: 480 }}>
-        <EditForm user={user} isMe={isMe} />
+        <EditForm key={user.id} user={user} isMe={isMe} />
         <Divider sx={{ my: 4 }} />
         <ResetPasswordForm user={user} />
       </Box>
-      {!isMe && <DeleteDialog user={user} open={deleting} onClose={() => setDeleting(false)} />}
+      {!isMe && (
+        <DeleteDialog
+          key={deleting.key}
+          user={user}
+          open={deleting.open}
+          onClose={() => setDeleting((d) => ({ ...d, open: false }))}
+        />
+      )}
     </Box>
   );
 }
@@ -106,27 +119,34 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const roles = useRoles();
-  const form = useForm<EditForm>({ resolver: zodResolver(editSchema), values: toForm(user) });
+  const edit = useEditForm({
+    latest: user,
+    toForm,
+    resolver: () => zodResolver(editSchema),
+    queryKey: userKeys.detail(user.id!),
+  });
+  const { form } = edit;
+  const { errors, isDirty } = form.formState;
   const update = useMutation({
     // email은 빈 문자열이면 서버가 비운다.
     mutationFn: async (values: EditForm) =>
       unwrap(
         await api.PATCH("/api/v1/user/{id}", {
           params: { path: { id: user.id! } },
-          body: { ...values, version: user.version! },
+          body: { ...values, version: edit.version },
         }),
       ),
-    onSuccess: async () => {
-      await afterUserChange(queryClient, user.id!, me.data?.id);
+    onSuccess: (saved) => {
+      edit.refill(saved);
+      void afterUserChange(queryClient, user.id!, me.data?.id);
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  useKeepFocus(update.isPending);
   const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
-  const { errors, isDirty } = form.formState;
 
   async function reload() {
-    update.reset();
-    await queryClient.invalidateQueries({ queryKey: userKeys.detail(user.id!) });
+    if (await edit.reload()) update.reset();
   }
 
   return (
@@ -135,22 +155,23 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
       noValidate
       spacing={2}
       aria-label="계정 수정"
+      inert={update.isPending}
       onSubmit={form.handleSubmit((values) => update.mutate(values))}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && (
+      {conflict ? (
         <Alert
           severity="error"
           action={
-            conflict && (
-              <Button color="inherit" size="small" onClick={() => void reload()}>
-                최신 내용 다시 보기
-              </Button>
-            )
+            <Button color="inherit" size="small" onClick={() => void reload()}>
+              최신 내용 다시 보기
+            </Button>
           }
         >
           {errorMessage(update.error)}
         </Alert>
+      ) : (
+        update.isError && <WorkError error={update.error} listFields={false} />
       )}
       <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
       <TextField
@@ -264,7 +285,7 @@ function ResetPasswordForm({ user }: { user: User }) {
           합니다.
         </Alert>
       )}
-      {reset.isError && <Alert severity="error">{errorMessage(reset.error)}</Alert>}
+      {reset.isError && <WorkError error={reset.error} listFields={false} />}
       <TextField
         label="새 비밀번호"
         type="password"
@@ -288,10 +309,19 @@ function ResetPasswordForm({ user }: { user: User }) {
   );
 }
 
-/** 계정 삭제. 되돌릴 수 없고 같은 로그인 ID는 다시 쓸 수 없다(가이드 O2). */
-function DeleteDialog({ user, open, onClose }: { user: User; open: boolean; onClose: () => void }) {
+/** 계정 삭제. 되돌릴 수 없고 같은 로그인 ID는 다시 쓸 수 없다(가이드 O2). 연 때의 version을 보낸다(key로 새로 만든다). */
+function DeleteDialog({
+  user: latest,
+  open,
+  onClose,
+}: {
+  user: User;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [user] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -315,7 +345,11 @@ function DeleteDialog({ user, open, onClose }: { user: User; open: boolean; onCl
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 지워졌으면 다시 읽은 상세가 없는 계정으로 보인다.
+        if (remove.isError) void afterUserChange(queryClient, user.id!, undefined);
+      }}
     >
       <Typography>
         {user.loginId} 계정을 지웁니다. 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다. 처리한

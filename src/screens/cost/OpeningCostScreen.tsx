@@ -226,6 +226,7 @@ export function OpeningCostScreen() {
         attributionDates={{ CUTOVER_DATE: target?.businessDate }}
         extra="note"
         onSave={save}
+        onReload={() => afterOpeningCostChange(queryClient)}
         onClose={() => setOpen(false)}
       />
     </Box>

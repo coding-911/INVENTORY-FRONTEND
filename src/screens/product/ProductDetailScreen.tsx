@@ -1,8 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useState } from "react";
+import { useWatch } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
@@ -15,6 +15,8 @@ import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { useEditForm, useKeepFocus } from "../common/useEditForm";
+import { WorkError } from "../common/work";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
@@ -47,8 +49,14 @@ export function ProductDetailScreen() {
 function ProductDetail({ product }: { product: Product }) {
   const canManage = useCan("PRODUCT_MANAGE");
   const [dialog, setDialog] = useState<"activation" | "delete">();
-  const [activationKey, setActivationKey] = useState(0);
+  const [dialogKey, setDialogKey] = useState(0);
   const verb = product.isActive ? "사용 중지" : "다시 사용";
+
+  function start(next: "activation" | "delete") {
+    setDialogKey((k) => k + 1);
+    setDialog(next);
+  }
+
   return (
     <Box>
       <PageHeader
@@ -81,10 +89,7 @@ function ProductDetail({ product }: { product: Product }) {
               <Button
                 variant="outlined"
                 aria-label={`${product.itemCode} ${verb}`}
-                onClick={() => {
-                  setActivationKey((k) => k + 1);
-                  setDialog("activation");
-                }}
+                onClick={() => start("activation")}
               >
                 {verb}
               </Button>
@@ -94,7 +99,7 @@ function ProductDetail({ product }: { product: Product }) {
                 color="error"
                 variant="outlined"
                 aria-label={`${product.itemCode} 삭제`}
-                onClick={() => setDialog("delete")}
+                onClick={() => start("delete")}
               >
                 삭제
               </Button>
@@ -103,19 +108,20 @@ function ProductDetail({ product }: { product: Product }) {
         }
       />
       <Box sx={{ maxWidth: 560 }}>
-        <EditForm product={product} />
+        <EditForm key={product.id} product={product} />
         <Can need="AUDIT_VIEW">
           <Divider sx={{ my: 4 }} />
           <ProductChanges productId={product.id!} />
         </Can>
       </Box>
       <ActivationDialog
-        key={activationKey}
+        key={`activation-${dialogKey}`}
         product={product}
         open={dialog === "activation"}
         onClose={() => setDialog(undefined)}
       />
       <DeleteDialog
+        key={`delete-${dialogKey}`}
         product={product}
         open={dialog === "delete"}
         onClose={() => setDialog(undefined)}
@@ -123,6 +129,17 @@ function ProductDetail({ product }: { product: Product }) {
     </Box>
   );
 }
+
+/** 수정 검사. 단위는 비울 수 없고, 이력 있는 제품의 Item Code를 바꾸면 사유가 필요하다(INV-72). */
+const editSchema = (hasHistory: boolean, originalItemCode: string) =>
+  productSchema.superRefine((v, ctx) => {
+    if (!v.unit) {
+      ctx.addIssue({ code: "custom", path: ["unit"], message: "단위를 넣어 주세요" });
+    }
+    if (hasHistory && v.itemCode !== originalItemCode && !v.reason) {
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "사유를 넣어 주세요" });
+    }
+  });
 
 /**
  * 제품 수정 (API "제품 수정"). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
@@ -133,42 +150,36 @@ function EditForm({ product }: { product: Product }) {
   const queryClient = useQueryClient();
   const canManage = useCan("PRODUCT_MANAGE");
   const canCorrect = useCan("RECORD_CORRECT");
-  const original = useMemo(() => toProductForm(product), [product]);
   const hasHistory = !!product.hasHistory;
-  const schema = useMemo(
-    () =>
-      productSchema.superRefine((v, ctx) => {
-        if (!v.unit) {
-          ctx.addIssue({ code: "custom", path: ["unit"], message: "단위를 넣어 주세요" });
-        }
-        if (hasHistory && v.itemCode !== original.itemCode && !v.reason) {
-          ctx.addIssue({ code: "custom", path: ["reason"], message: "사유를 넣어 주세요" });
-        }
-      }),
-    [hasHistory, original.itemCode],
-  );
-  const form = useForm<ProductForm>({ resolver: zodResolver(schema), values: original });
+  const edit = useEditForm({
+    latest: product,
+    toForm: toProductForm,
+    resolver: (original) => zodResolver(editSchema(hasHistory, original.itemCode)),
+    queryKey: productKeys.detail(product.id!),
+  });
+  const { form, original } = edit;
+  const { errors, isDirty } = form.formState;
   const update = useMutation({
     mutationFn: async (values: ProductForm) =>
       unwrap(
         await api.PATCH("/api/v1/product/{id}", {
           params: { path: { id: product.id! } },
-          body: changedFields(original, values, hasHistory, product.version!),
+          body: changedFields(original, values, hasHistory, edit.version),
         }),
       ),
-    onSuccess: async () => {
-      await afterProductChange(queryClient, product.id!);
+    onSuccess: (saved) => {
+      edit.refill(saved);
+      void afterProductChange(queryClient, product.id!);
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  useKeepFocus(update.isPending);
   const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
-  const { errors, isDirty } = form.formState;
   const itemCode = useWatch({ control: form.control, name: "itemCode" });
   const itemCodeChanged = itemCode.trim() !== original.itemCode;
 
   async function reload() {
-    update.reset();
-    await queryClient.invalidateQueries({ queryKey: productKeys.detail(product.id!) });
+    if (await edit.reload()) update.reset();
   }
 
   return (
@@ -177,22 +188,23 @@ function EditForm({ product }: { product: Product }) {
       noValidate
       spacing={2}
       aria-label="제품 정보"
+      inert={update.isPending}
       onSubmit={form.handleSubmit((values) => update.mutate(values))}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && (
+      {conflict ? (
         <Alert
           severity="error"
           action={
-            conflict && (
-              <Button color="inherit" size="small" onClick={() => void reload()}>
-                최신 내용 다시 보기
-              </Button>
-            )
+            <Button color="inherit" size="small" onClick={() => void reload()}>
+              최신 내용 다시 보기
+            </Button>
           }
         >
           {errorMessage(update.error)}
         </Alert>
+      ) : (
+        update.isError && <WorkError error={update.error} listFields={false} />
       )}
       <ProductFormFields
         form={form}
@@ -276,15 +288,12 @@ const OPEN_USAGE_LABELS: [keyof OpenUsage, string][] = [
 ];
 
 /**
- * 사용 중지·다시 사용 (MASTER_MANAGE). 남은 재고·문서·배정·대차가 있으면 사용 중지할 수 없고
- * 남은 양을 보여 준다(INV-71). 사용 중지한 제품은 새 거래·입고에서 고를 수 없다(INV-70).
- */
-/**
- * 사용 중지·다시 사용 (MASTER_MANAGE). 동작은 열 때 정한다(key로 새로 만든다). 성공해 상태가 바뀌어도 닫히는
- * 동안 문구가 바뀌지 않게. 남은 재고·문서·배정·대차가 있으면 서버가 막고 그 양을 알려 준다.
+ * 사용 중지·다시 사용 (MASTER_MANAGE). 동작과 보낼 version은 열 때 정한다(key로 새로 만든다). 성공해 상태가
+ * 바뀌어도 닫히는 동안 문구가 바뀌지 않게. 남은 재고·문서·배정·대차가 있으면 서버가 막고 그 양을 알려
+ * 준다(INV-71). 사용 중지한 제품은 새 거래·입고에서 고를 수 없다(INV-70).
  */
 function ActivationDialog({
-  product,
+  product: latest,
   open,
   onClose,
 }: {
@@ -293,10 +302,9 @@ function ActivationDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [product] = useState(latest);
   const id = product.id!;
-  const [action] = useState<"deactivate" | "activate">(
-    product.isActive ? "deactivate" : "activate",
-  );
+  const action = product.isActive ? "deactivate" : "activate";
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -329,7 +337,11 @@ function ActivationDialog({
       pending={run.isPending}
       error={usage ? undefined : run.error}
       onConfirm={() => run.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있어 이 화면을 다시 읽는다.
+        if (run.isError) void afterProductChange(queryClient, id);
+      }}
     >
       {usage && (
         <Alert severity="error">
@@ -350,9 +362,9 @@ function ActivationDialog({
   );
 }
 
-/** 제품 삭제 (PRODUCT_MANAGE). 이력 있는 제품은 지울 수 없어 버튼이 없다. */
+/** 제품 삭제 (PRODUCT_MANAGE). 이력 있는 제품은 지울 수 없어 버튼이 없다. 연 때의 version을 보낸다(key로 새로 만든다). */
 function DeleteDialog({
-  product,
+  product: latest,
   open,
   onClose,
 }: {
@@ -362,6 +374,7 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [product] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -385,7 +398,11 @@ function DeleteDialog({
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 지워졌으면 다시 읽은 상세가 없는 제품으로 보인다.
+        if (remove.isError) void afterProductChange(queryClient, product.id!);
+      }}
     >
       <Typography>
         {product.productName} 제품을 지웁니다. 되돌릴 수 없고, 같은 Item Code는 다시 쓸 수 없습니다.

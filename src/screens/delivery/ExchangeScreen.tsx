@@ -24,11 +24,13 @@ import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   BusinessDateField,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
 import type { Equipment } from "../equipment/equipment";
+import { useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import { equipmentSummary, EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { WithPrefillEquipment } from "../inventory/RepairScreens";
@@ -116,6 +118,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
     },
   });
   const items = useFieldArray({ control: form.control, name: "items" });
+  const lookingUp = useSerialLookupBusy();
 
   const exchange = useMutation({
     mutationFn: async (values: Form) =>
@@ -209,9 +212,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
         </Typography>
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={exchange.isPending}>
-            교체하기
-          </Button>
+          <SubmitButton busy={exchange.isPending || lookingUp}>교체하기</SubmitButton>
           <Button component={Link} to={STOCK_PATH}>
             취소
           </Button>
@@ -261,6 +262,7 @@ function ExchangeItemFields({
                   query={{ status: ["DELIVERED"], projectId }}
                   value={field.value}
                   onChange={(next) => {
+                    if (next?.id === field.value?.id) return;
                     field.onChange(next);
                     // 대체 장비는 회수 장비와 같은 제품이어야 하니 비운다.
                     form.setValue(`items.${index}.replacement`, null);

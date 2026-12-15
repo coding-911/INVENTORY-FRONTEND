@@ -2,7 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   FormControl,
   FormHelperText,
   InputLabel,
@@ -17,18 +16,23 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLoanMove, productKeys } from "../../api/invalidation";
 import { PageHeader } from "../common/PageHeader";
-import { QueryState } from "../common/QueryState";
+import { QueryState, useOpened } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
-import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
+import {
+  EquipmentPicker,
+  useSerialLookupBusy,
+  type EquipmentOwner,
+} from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
 import { productLabel } from "../product/ProductPicker";
@@ -47,12 +51,19 @@ export function serialsOf(text: string): string[] {
     .filter(Boolean);
 }
 
-/** 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. */
+/**
+ * 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. 이 화면에서 처리할 수 없는 문서면 blocked가 준
+ * 까닭을 보인다. 연 뒤에 처리할 수 없게 됐으면 까닭을 폼 위에 보이기만 한다. children은 언제나 새로 읽은 문서를 받는다.
+ * 요청에는 대차 품목 id만 있어, 바뀐 남은 수량·정산 방식·제품이 보여야 화면과 다른 것을 처리하지 않는다. 연 뒤에 문서에서 빠진
+ * 품목은 수량 0으로 준다. 넣던 값이 말없이 사라진 채 나머지만 나가지 않게 하기 위해서다.
+ */
 export function LoanMoveFrame({
   title,
+  blocked,
   children,
 }: {
   title: string;
+  blocked?: (loan: Loan) => string | undefined;
   children: (loan: Loan, serialManaged: (productId?: string) => boolean) => ReactNode;
 }) {
   const { id = "" } = useParams();
@@ -66,25 +77,48 @@ export function LoanMoveFrame({
     })),
   });
   const back = { to: `${LOANS_PATH}/${id}`, label: "대차 문서" };
+  const reason = loan.data && blocked?.(loan.data);
+  const serial = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  const opened = useOpened(
+    id,
+    loan.data && !reason && products.every((p) => p.data !== undefined)
+      ? { lines: loan.data.lines ?? [], serial }
+      : undefined,
+    !loan.isFetching,
+  );
+  const removed = (opened?.lines ?? [])
+    .filter((line) => !loan.data?.lines?.some((l) => l.id === line.id))
+    .map((line) => ({ ...line, quantity: 0 }));
   return (
-    <QueryState query={loan} notFound="없는 대차 문서입니다." back={back}>
-      {(data) => {
-        if (products.some((p) => p.isPending)) return <CircularProgress />;
-        const failed = products.find((p) => p.isError);
-        if (failed) return <Alert severity="error">{errorMessage(failed.error)}</Alert>;
-        const serial = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
-        return (
-          <Box sx={{ maxWidth: 1200 }}>
-            <PageHeader back={back} title={`${loanTitle(data)} ${title}`} />
-            <Typography sx={{ mb: 2 }}>
-              상대 업체 {data.partner?.partnerName}
-              {data.project &&
-                ` · 프로젝트 ${data.project.projectCode} ${data.project.projectName}`}
-            </Typography>
-            {children(data, (pid) => serial.get(pid) ?? false)}
-          </Box>
-        );
-      }}
+    <QueryState
+      query={loan}
+      others={products}
+      opened={!!opened}
+      notFound="없는 대차 문서입니다."
+      back={back}
+    >
+      {(data) => (
+        <Box key={id} sx={{ maxWidth: 1200 }}>
+          <PageHeader back={back} title={`${loanTitle(data)} ${title}`} />
+          <Typography sx={{ mb: 2 }}>
+            상대 업체 {data.partner?.partnerName}
+            {data.project && ` · 프로젝트 ${data.project.projectCode} ${data.project.projectName}`}
+          </Typography>
+          {reason && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {reason}
+            </Alert>
+          )}
+          {opened &&
+            children(
+              {
+                ...data,
+                lines: [...(data.lines ?? []), ...removed].sort((a, b) => a.lineNo! - b.lineNo!),
+              },
+              (pid) => serial.get(pid) ?? opened.serial.get(pid) ?? false,
+            )}
+        </Box>
+      )}
     </QueryState>
   );
 }
@@ -146,6 +180,7 @@ function useLoanMove(loan: Loan, post: (key: string) => Promise<{ id?: string } 
   });
 }
 
+/** 보내기·취소 버튼. 장비 시리얼을 찾는 중에는 보내지 않는다. */
 export function Actions({
   pending,
   label,
@@ -155,11 +190,10 @@ export function Actions({
   label: string;
   loanId: string;
 }) {
+  const lookingUp = useSerialLookupBusy();
   return (
     <Stack direction="row" spacing={1}>
-      <Button type="submit" variant="contained" disabled={pending}>
-        {label}
-      </Button>
+      <SubmitButton busy={pending || lookingUp}>{label}</SubmitButton>
       <Button component={Link} to={`${LOANS_PATH}/${loanId}`}>
         취소
       </Button>
@@ -184,15 +218,8 @@ const EMPTY_RECEIVE: ReceiveLine = { quantity: "", condition: "AVAILABLE", seria
  */
 export function LoanReceiveScreen() {
   return (
-    <LoanMoveFrame title="받기">
-      {(loan, serialManaged) => {
-        const reason = blocked(loan, "receive");
-        return reason ? (
-          <Alert severity="info">{reason}</Alert>
-        ) : (
-          <ReceiveForm loan={loan} serialManaged={serialManaged} />
-        );
-      }}
+    <LoanMoveFrame title="받기" blocked={(loan) => blocked(loan, "receive")}>
+      {(loan, serialManaged) => <ReceiveForm loan={loan} serialManaged={serialManaged} />}
     </LoanMoveFrame>
   );
 }
@@ -205,12 +232,13 @@ function ReceiveForm({
   serialManaged: (productId?: string) => boolean;
 }) {
   const site = loan.settlementMethod === "RETURN_ORIGINAL";
-  const lines = (loan.lines ?? []).filter((l) => movableQuantity(l) > 0);
   const [businessDate, setBusinessDate] = useState(today());
   const [location, setLocation] = useState<Location | null>(null);
   const [project, setProject] = useState<ProjectChoice | null>(loan.project ?? null);
   const [note, setNote] = useState("");
   const [values, setValues] = useState<Record<string, ReceiveLine>>({});
+  // 값을 넣던 품목은 그 사이 다 받았거나 문서에서 빠졌어도 남긴다.
+  const lines = (loan.lines ?? []).filter((l) => movableQuantity(l) > 0 || values[l.id!]);
   const [checked, setChecked] = useState(false);
   const toSite = location?.locationType === "CUSTOMER_SITE";
   const valueOf = (line: LoanLine): ReceiveLine => values[line.id!] ?? EMPTY_RECEIVE;
@@ -277,7 +305,8 @@ function ReceiveForm({
       aria-label="차입 받기"
       onSubmit={(e) => {
         e.preventDefault();
-        setChecked(true);
+        // 보낸 뒤에는 그것이 빠진 남은 수량으로 검사한 결과를 보이지 않는다.
+        setChecked(!!invalid);
         if (!invalid) receive.mutate(sent);
       }}
     >
@@ -409,8 +438,10 @@ interface OutValue {
 
 const EMPTY_OUT: OutValue = { from: null, quantity: "", equipment: [] };
 
-function useOutLines(lines: OutLine[]) {
+function useOutLines(all: OutLine[]) {
   const [values, setValues] = useState<Record<string, OutValue>>({});
+  // 값을 넣던 품목은 그 사이 다 내보냈거나 문서에서 빠졌어도 남긴다.
+  const lines = all.filter((l) => l.max !== 0 || values[l.key]);
   const valueOf = (line: OutLine) => values[line.key] ?? EMPTY_OUT;
   const update = (line: OutLine, change: Partial<OutValue>) =>
     setValues((prev) => ({ ...prev, [line.key]: { ...(prev[line.key] ?? EMPTY_OUT), ...change } }));
@@ -440,7 +471,7 @@ function useOutLines(lines: OutLine[]) {
         equipmentIds: line.serial ? v.equipment.map((e) => e.id!) : undefined,
       };
     });
-  return { valueOf, update, chosen, errorOf, body };
+  return { lines, valueOf, update, chosen, errorOf, body };
 }
 
 function OutLineFields({
@@ -472,7 +503,9 @@ function OutLineFields({
           label="출발 위치"
           types={["INTERNAL"]}
           value={value.from}
-          onChange={(next) => onChange({ from: next, equipment: [] })}
+          onChange={(next) => {
+            if (next?.id !== value.from?.id) onChange({ from: next, equipment: [] });
+          }}
           error={!!error && !value.from}
         />
         {line.serial ? (
@@ -515,15 +548,8 @@ function OutLineFields({
  */
 export function LoanIssueScreen() {
   return (
-    <LoanMoveFrame title="내보내기">
-      {(loan, serialManaged) => {
-        const reason = blocked(loan, "issue");
-        return reason ? (
-          <Alert severity="info">{reason}</Alert>
-        ) : (
-          <IssueForm loan={loan} serialManaged={serialManaged} />
-        );
-      }}
+    <LoanMoveFrame title="내보내기" blocked={(loan) => blocked(loan, "issue")}>
+      {(loan, serialManaged) => <IssueForm loan={loan} serialManaged={serialManaged} />}
     </LoanMoveFrame>
   );
 }
@@ -535,24 +561,23 @@ function IssueForm({
   loan: Loan;
   serialManaged: (productId?: string) => boolean;
 }) {
-  const lines: OutLine[] = (loan.lines ?? [])
-    .filter((l) => movableQuantity(l) > 0)
-    .map((l) => ({
+  const out = useOutLines(
+    (loan.lines ?? []).map((l) => ({
       key: l.id!,
       label: `${l.lineNo}. ${productLabel(l.product)} · 수량 ${l.quantity} · 남은 ${movableQuantity(l)}`,
       productId: l.product?.id ?? "",
       serial: serialManaged(l.product?.id),
       max: movableQuantity(l),
       loanLineId: l.id,
-    }));
-  const out = useOutLines(lines);
+    })),
+  );
   const [businessDate, setBusinessDate] = useState(today());
   const [to, setTo] = useState<Location | null>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
   const toError = to ? undefined : "대여처 위치를 골라 주세요";
   const linesError = out.chosen.length ? undefined : "내보낼 품목을 하나 이상 넣어 주세요";
-  const invalid = toError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
+  const invalid = toError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
   const sent = out.chosen.map((l) => l.label.split(" · ")[0] ?? l.label);
 
   const issue = useLoanMove(loan, async (key) =>
@@ -578,7 +603,7 @@ function IssueForm({
       aria-label="대여 출고"
       onSubmit={(e) => {
         e.preventDefault();
-        setChecked(true);
+        setChecked(!!invalid);
         if (!invalid) issue.mutate(sent);
       }}
     >
@@ -606,7 +631,7 @@ function IssueForm({
         자사 창고의 정상 재고에서 내보냅니다. 자사 소유는 그대로이고 대차 품목의 내보낸 수량이
         오릅니다.
       </Typography>
-      {lines.map((line) => (
+      {out.lines.map((line) => (
         <OutLineFields
           key={line.key}
           line={line}
@@ -636,15 +661,8 @@ function IssueForm({
  */
 export function TempInstallScreen() {
   return (
-    <LoanMoveFrame title="임시 설치">
-      {(loan, serialManaged) => {
-        const reason = blocked(loan, "tempInstall");
-        return reason ? (
-          <Alert severity="info">{reason}</Alert>
-        ) : (
-          <TempInstallForm loan={loan} serialManaged={serialManaged} />
-        );
-      }}
+    <LoanMoveFrame title="임시 설치" blocked={(loan) => blocked(loan, "tempInstall")}>
+      {(loan, serialManaged) => <TempInstallForm loan={loan} serialManaged={serialManaged} />}
     </LoanMoveFrame>
   );
 }
@@ -656,14 +674,19 @@ function TempInstallForm({
   loan: Loan;
   serialManaged: (productId?: string) => boolean;
 }) {
-  const products = new Map((loan.lines ?? []).map((l) => [l.product?.id ?? "", l.product]));
-  const lines: OutLine[] = [...products].map(([productId, product]) => ({
-    key: productId,
-    label: productLabel(product),
-    productId,
-    serial: serialManaged(productId),
-  }));
-  const out = useOutLines(lines);
+  // 연 뒤 품목에서 빠진 제품도 줄을 남긴다. 그 제품을 보내면 서버가 이 대차에 없는 제품이라고 알린다.
+  const [openedLines] = useState(loan.lines ?? []);
+  const products = new Map(
+    [...openedLines, ...(loan.lines ?? [])].map((l) => [l.product?.id ?? "", l.product]),
+  );
+  const out = useOutLines(
+    [...products].map(([productId, product]) => ({
+      key: productId,
+      label: productLabel(product),
+      productId,
+      serial: serialManaged(productId),
+    })),
+  );
   const [businessDate, setBusinessDate] = useState(today());
   const [project, setProject] = useState<ProjectChoice | null>(loan.project ?? null);
   const [site, setSite] = useState<Location | null>(null);
@@ -672,7 +695,8 @@ function TempInstallForm({
   const projectError = project ? undefined : "프로젝트를 골라 주세요";
   const siteError = site ? undefined : "고객사 현장을 골라 주세요";
   const linesError = out.chosen.length ? undefined : "옮길 장비·수량을 하나 이상 넣어 주세요";
-  const invalid = projectError ?? siteError ?? linesError ?? lines.map(out.errorOf).find(Boolean);
+  const invalid =
+    projectError ?? siteError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
   const sent = out.chosen.map((l) => l.label);
 
   const install = useLoanMove(loan, async (key) =>
@@ -699,7 +723,7 @@ function TempInstallForm({
       aria-label="임시 설치"
       onSubmit={(e) => {
         e.preventDefault();
-        setChecked(true);
+        setChecked(!!invalid);
         if (!invalid) install.mutate(sent);
       }}
     >
@@ -728,7 +752,7 @@ function TempInstallForm({
         이 대차로 받아 창고에 있는 것만 옮깁니다. 돌려줘야 하는 물건이라 납품이 아니라 임시 설치로
         남고, 받은 수량은 그대로입니다.
       </Typography>
-      {lines.map((line) => (
+      {out.lines.map((line) => (
         <OutLineFields
           key={line.key}
           line={line}

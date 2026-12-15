@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -270,6 +270,28 @@ describe("S-72 대차 문서 상세의 정산", () => {
     expect(sent[0]?.key).toBeTruthy();
   });
 
+  it("정산 취소의 응답을 못 받으면 대화상자를 닫을 때 정산 기록을 다시 읽는다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "CONVERT", settlements: SETTLEMENTS });
+    server.use(
+      http.post("*/api/v1/loan/:id/settlements/:settlementId/cancel", () => {
+        current = { ...current, settlements: SETTLEMENTS.filter((s) => s.id !== S1) };
+        return HttpResponse.error();
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    const button = { name: "1번 품목 2026-12-10 정산 취소" };
+    await ui.click(await screen.findByRole("button", button));
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText(/사유/), "잘못 전환");
+    await ui.click(within(dialog).getByRole("button", { name: "정산 취소" }));
+    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", button)).not.toBeInTheDocument());
+  });
+
   it("동급 모델 정산은 승인 대기·반려로 보이고 승인하면 처리된다고 알린다", async () => {
     current = loan({
       settlementMethod: "IN_KIND",
@@ -368,6 +390,9 @@ describe("S-72-settle 대차 정산", () => {
     expect(await within(form).findByText("매입 문서를 골라 주세요")).toBeVisible();
 
     await pick(ui, form, "매입 문서", /PO-0001/);
+    // 고른 문서의 이름으로 다시 검색하지 않는다(다시 열면 다른 문서도 보인다). 검색은 입력이 0.3초 멈춘 뒤에 나간다.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(urls.filter((u) => u.searchParams.has("documentNo"))).toHaveLength(0);
     const query = urls.find((u) => u.pathname.endsWith("/project/trade-document"));
     expect(query?.searchParams.getAll("tradeType")).toEqual(["PURCHASE"]);
     expect(query?.searchParams.get("partnerId")).toBe(PARTNER.id);
@@ -468,6 +493,35 @@ describe("S-72-settle 대차 정산", () => {
     expect(within(ups).getByText(/승인 대기 1/)).toBeVisible();
     expect(within(form).getByText(/승인 대기 중인 동급 모델 정산이 있어/)).toBeVisible();
     expect(within(ups).queryByRole("combobox", { name: /동급 모델/ })).not.toBeInTheDocument();
+  });
+
+  it("동급 모델을 고른 뒤 다른 정산이 승인 대기가 되면 비울 수 있고, 현물이 아니게 바뀌면 동급 모델로 보내지 않는다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "동급 모델 (보내는 제품)", /0789/);
+    const reread = (extra: Record<string, unknown>) => {
+      current = loan(extra);
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    };
+
+    reread({
+      settlementMethod: "IN_KIND",
+      settlements: [{ id: S1, lineNo: 1, quantity: 1, status: "PENDING_APPROVAL" }],
+    });
+    expect(await within(form).findByText(/승인 대기 중인 동급 모델 정산이 있어/)).toBeVisible();
+    const box = within(ups).getByRole("combobox", { name: "동급 모델 (보내는 제품)" });
+    expect(box).toHaveValue("0789 UPS 신형");
+
+    reread({ settlementMethod: "RETURN_ORIGINAL" });
+    expect(await within(form).findByText(/그 업체에 돌려줍니다/)).toBeVisible();
+    await ui.type(within(ups).getByLabelText("정산 수량"), "1");
+    expect(within(form).getByRole("button", { name: "정산" })).toBeVisible();
+    focusManager.setFocused(undefined);
   });
 
   it("대여 현물 회수는 대여 중인 장비를 고르고 받은 시리얼을 받을 위치로 넣는다", async () => {

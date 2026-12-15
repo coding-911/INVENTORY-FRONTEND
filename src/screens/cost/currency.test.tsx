@@ -143,6 +143,46 @@ describe("S-93 통화 관리", () => {
     expect(await within(form).findByText("이미 있는 통화입니다")).toBeInTheDocument();
   });
 
+  it("추가·이름 바꾸기·켜기의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+    server.use(
+      http.post("*/api/v1/cost/currency", () => HttpResponse.error()),
+      http.patch("*/api/v1/cost/currency/:code", () => HttpResponse.error()),
+    );
+    open();
+    const ui = userEvent.setup();
+    await screen.findByText("미국 달러");
+
+    /** 보낸 뒤 안내를 보고 닫으면 그때 목록을 한 번 더 읽는다. */
+    async function loseAndClose(send: string, close: string) {
+      const before = listCalls;
+      const dialog = screen.getByRole("dialog");
+      await ui.click(within(dialog).getByRole("button", { name: send }));
+      expect(
+        await within(dialog).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
+      ).toBeInTheDocument();
+      expect(listCalls).toBe(before);
+      await ui.click(within(dialog).getByRole("button", { name: close }));
+      await waitFor(() => expect(listCalls).toBe(before + 1));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+
+    await ui.click(screen.getByRole("button", { name: "통화 추가" }));
+    const add = screen.getByRole("form", { name: "통화 추가" });
+    await ui.type(within(add).getByLabelText("통화 코드"), "EUR");
+    await ui.type(within(add).getByLabelText("이름"), "유로");
+    await loseAndClose("추가", "취소");
+
+    await ui.click(screen.getByRole("button", { name: "USD 이름 바꾸기" }));
+    await ui.type(
+      within(screen.getByRole("form", { name: "통화 이름 바꾸기" })).getByLabelText("이름"),
+      " 2",
+    );
+    await loseAndClose("저장", "취소");
+
+    await ui.click(screen.getByRole("button", { name: "USD 켜기" }));
+    await loseAndClose("켜기", "닫기");
+  });
+
   it("외화를 켤 때 한 번 더 묻고, 켜기만 보낸다", async () => {
     capturePatch();
     open();

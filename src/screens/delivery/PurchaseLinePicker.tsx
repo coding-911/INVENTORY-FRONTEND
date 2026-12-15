@@ -66,7 +66,9 @@ export function PurchaseLinePicker({
     productId,
     route: "DIRECT",
     hasRemaining: true,
-    documentNo: keyword && keyword !== document?.documentNo ? keyword : undefined,
+    // 고른 문서의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 문서도 보인다.
+    documentNo:
+      keyword && keyword !== (document ? documentLabel(document) : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,asc"],
   });
@@ -95,6 +97,8 @@ export function PurchaseLinePicker({
         <Autocomplete<DocumentChoice>
           value={document}
           onChange={(_, next) => {
+            // 같은 문서를 다시 고른 것이면 고른 품목을 그대로 둔다.
+            if (next?.id === document?.id) return;
             setDocument(next);
             onChange(null);
           }}

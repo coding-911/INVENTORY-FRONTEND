@@ -28,8 +28,14 @@ import { errorMessage, unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { DEFAULT_PAGE_SIZE, nextSearch, pageOf } from "../common/lists";
-import { BusinessDateField, today, useIdempotencyKey, WorkError } from "../common/work";
-import { EquipmentPicker } from "../equipment/EquipmentPicker";
+import {
+  BusinessDateField,
+  today,
+  SubmitButton,
+  useIdempotencyKey,
+  WorkError,
+} from "../common/work";
+import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
@@ -55,6 +61,10 @@ const TARGETS: Record<"INSPECTION" | "AVAILABLE", StockCondition[]> = {
 };
 type From = keyof typeof TARGETS;
 
+/** 오류로 끝난 마지막 판정의 때. 화면을 나갔다 와도 그 뒤에 읽은 재고가 올 때까지 막게 화면 밖에 둔다. */
+let lastUnsureAt = 0;
+const markUnsure = () => (lastUnsureAt = Date.now());
+
 /**
  * S-44 검수 판정. 검수 대기 재고를 정상·불량으로 판정한다. 보관 중 고장 난 정상 재고는 사유와 함께
  * 불량으로 바꾼다. 같은 위치에서 상태만 바뀐다. 시리얼 제품은 판정할 장비를 고른다. Item Code·제품명과
@@ -74,9 +84,16 @@ export function InspectionScreen() {
     size,
   });
   const [keyword, setKeyword] = useState(keywordParam);
-  const [target, setTarget] = useState<StockBalance | null>(null);
-  const [open, setOpen] = useState(false);
+  // 대상과 열림을 따로 두어 닫히는 동안 내용이 비지 않게 한다. key를 바꿔 열 때마다 빈 폼으로 새로 만든다.
+  const [dialog, setDialog] = useState<{ target: StockBalance | null; open: boolean; key: number }>(
+    { target: null, open: false, key: 0 },
+  );
+  const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
   const [doneId, setDoneId] = useState<string | null>(null);
+  // 오류로 끝난 판정을 닫은 때. 그 판정이 반영됐을 수 있어 그 뒤에 읽은 재고가 올 때까지 판정 버튼을 막는다. 옛 수량을
+  // 보고 같은 줄을 다시 판정하면 새 중복 요청 키라 두 번 처리된다.
+  const [unsureAt, setUnsureAt] = useState(lastUnsureAt);
+  const stale = list.dataUpdatedAt < unsureAt;
 
   const update = (changes: Record<string, string | undefined>, keepPage = false) =>
     setSearch(nextSearch(search, changes, keepPage), { replace: true });
@@ -122,6 +139,19 @@ export function InspectionScreen() {
           판정했습니다. <Link to={`${TRANSACTIONS_PATH}/${doneId}`}>처리 보기</Link>
         </Alert>
       )}
+      {stale && (list.isError || list.isPaused) && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => void list.refetch()}>
+              다시 시도
+            </Button>
+          }
+        >
+          앞서 보낸 판정이 반영됐을 수 있습니다. 재고를 다시 읽어야 판정할 수 있습니다.
+        </Alert>
+      )}
       <ListTable
         label="판정할 재고"
         columns={[
@@ -164,10 +194,8 @@ export function InspectionScreen() {
                   <Button
                     size="small"
                     aria-label={`${name} 판정`}
-                    onClick={() => {
-                      setTarget(row);
-                      setOpen(true);
-                    }}
+                    disabled={stale}
+                    onClick={() => setDialog((d) => ({ target: row, open: true, key: d.key + 1 }))}
                   >
                     판정
                   </Button>
@@ -177,15 +205,18 @@ export function InspectionScreen() {
           );
         })}
       </ListTable>
-      {target && (
+      {dialog.target && (
         <InspectionDialog
-          key={`${target.product?.id}-${target.location?.id}-${target.ownerType}`}
-          open={open}
+          key={dialog.key}
+          open={dialog.open}
           from={from}
-          stock={target}
-          onClose={() => setOpen(false)}
+          stock={dialog.target}
+          onClose={(unsure) => {
+            closeDialog();
+            if (unsure) setUnsureAt(markUnsure());
+          }}
           onDone={(id) => {
-            setOpen(false);
+            closeDialog();
             setDoneId(id);
           }}
         />
@@ -206,7 +237,8 @@ export function InspectionDialog({
   ...target
 }: {
   open: boolean;
-  onClose: () => void;
+  /** unsure: 오류로 끝난 채 닫아 판정이 반영됐는지 모른다. */
+  onClose: (unsure: boolean) => void;
   onDone: (transactionId: string) => void;
 } & (
   { from: From; stock: StockBalance; correcting?: undefined } | { correcting: StockTransaction }
@@ -220,6 +252,7 @@ export function InspectionDialog({
   // 시리얼 관리 여부는 재고 줄에 없어 제품 상세에서 읽는다.
   const product = useProduct(stock.product?.id ?? "");
   const serial = product.data?.serialManaged === true;
+  const lookingUp = useSerialLookupBusy();
   // 연 때의 값. 이것과 다르면 넣은 것이 있다고 보고 Esc로 닫지 않는다.
   const [initial] = useState(() => ({
     businessDate: correcting?.businessDate ?? today(),
@@ -290,11 +323,25 @@ export function InspectionDialog({
     },
     onSuccess: async (transaction) => {
       idempotency.renew();
-      await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient));
+      await reread();
       onDone(transaction?.id ?? "");
     },
-    onError: idempotency.afterError,
+    onError: (error) => {
+      // 대화상자를 닫지 않고 화면을 나갈 수도 있다.
+      markUnsure();
+      idempotency.afterError(error);
+    },
   });
+
+  function reread() {
+    return correcting ? afterReversal(queryClient) : afterStockMove(queryClient);
+  }
+
+  function close() {
+    onClose(judge.isError);
+    // 오류로 끝났어도 반영됐을 수 있다.
+    if (judge.isError) void reread();
+  }
 
   function submit() {
     setChecked(true);
@@ -305,7 +352,7 @@ export function InspectionDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty, pending: judge.isPending })}
+      onClose={dialogClose(close, { dirty, pending: judge.isPending })}
       aria-labelledby="inspection-title"
       maxWidth="sm"
       fullWidth
@@ -383,10 +430,17 @@ export function InspectionDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>취소</Button>
-        <Button variant="contained" disabled={!product.data || judge.isPending} onClick={submit}>
-          {correcting ? "정정" : "판정"}
+        <Button onClick={close} disabled={judge.isPending}>
+          취소
         </Button>
+        <SubmitButton
+          type="button"
+          busy={judge.isPending || lookingUp}
+          disabled={!product.data}
+          onClick={submit}
+        >
+          {correcting ? "정정" : "판정"}
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );

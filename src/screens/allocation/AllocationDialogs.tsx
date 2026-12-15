@@ -17,14 +17,16 @@ import { useState, type ReactNode } from "react";
 import { dialogClose } from "../common/dialog";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
+import { afterAllocationChange } from "../../api/invalidation";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { usedWord, type Allocation } from "./allocations";
 
 // S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트·차입 상환으로 옮기기, 해제. 활성 배정만 된다.
-// 모두 중복 요청 키와 받은 version을 보낸다. 사유는 이력에 남는다(비워도 된다).
+// 사유는 이력에 남는다(비워도 된다). 화면이 열 때마다 새로 그리고, 모두 중복 요청 키와 연 때의 version을 보낸다.
+// 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보내고, 다시 열면 새 키와 지금 version으로 시작한다.
+// 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다.
 
 export type AllocationAction = "change" | "move" | "release";
 
@@ -38,11 +40,10 @@ const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
 
 const POSITIVE = /^[1-9]\d*$/;
 
-/** 대화상자 틀. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기를 보여 준다. */
+/** 대화상자 틀. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기(닫기와 같다)를 보여 준다. */
 function ActionDialog({
   open,
   title,
-  allocationId,
   action,
   danger = false,
   pending,
@@ -51,12 +52,10 @@ function ActionDialog({
   error,
   onClose,
   onSubmit,
-  onExited,
   children,
 }: {
   open: boolean;
   title: string;
-  allocationId: string;
   action: string;
   danger?: boolean;
   /** 보내기 버튼을 막는다(보내는 중이거나 보낼 것이 없음). */
@@ -68,18 +67,22 @@ function ActionDialog({
   error: unknown;
   onClose: () => void;
   onSubmit: () => void;
-  onExited: () => void;
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const conflict = error instanceof ApiError && error.code === "VERSION_CONFLICT";
+
+  function close() {
+    onClose();
+    if (error) void afterAllocationChange(queryClient);
+  }
+
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(onClose, { dirty, pending: busy })}
+      onClose={dialogClose(close, { dirty, pending: busy })}
       fullWidth
       maxWidth="sm"
-      slotProps={{ transition: { onExited } }}
     >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
@@ -93,16 +96,11 @@ function ActionDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={close} disabled={busy}>
+          닫기
+        </Button>
         {conflict ? (
-          <Button
-            onClick={() => {
-              onClose();
-              void queryClient.invalidateQueries({ queryKey: allocationKeys.detail(allocationId) });
-            }}
-          >
-            최신 내용 다시 보기
-          </Button>
+          <Button onClick={close}>최신 내용 다시 보기</Button>
         ) : (
           <Button
             variant="contained"
@@ -147,7 +145,6 @@ export function ChangeDialog({
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   // 연 때의 값. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 되돌리지 않게).
-  // 화면이 열 때마다 새로 그리므로 마운트 때가 연 때다.
   const [base] = useState(() => ({
     quantity: String(allocation.quantity ?? ""),
     note: allocation.note ?? "",
@@ -194,7 +191,6 @@ export function ChangeDialog({
     <ActionDialog
       open={open}
       title="배정 수량·비고 바꾸기"
-      allocationId={allocation.id!}
       action="저장"
       pending={change.isPending || (!quantityChanged && !noteChanged)}
       busy={change.isPending}
@@ -204,13 +200,6 @@ export function ChangeDialog({
       onSubmit={() => {
         setChecked(true);
         if (!(quantityChanged && quantityError)) change.mutate();
-      }}
-      onExited={() => {
-        setQuantity(base.quantity);
-        setNote(base.note);
-        setReason("");
-        setChecked(false);
-        change.reset();
       }}
     >
       <TextField
@@ -247,7 +236,7 @@ export function ChangeDialog({
  */
 export function MoveDialog({
   open,
-  allocation,
+  allocation: current,
   onClose,
   onMoved,
 }: {
@@ -258,6 +247,8 @@ export function MoveDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  // 연 때의 배정.
+  const [allocation] = useState(current);
   const [project, setProject] = useState<ProjectChoice | null>(null);
   const [repay, setRepay] = useState(false);
   const [loan, setLoan] = useState<LoanChoice | null>(null);
@@ -313,7 +304,6 @@ export function MoveDialog({
     <ActionDialog
       open={open}
       title="다른 대상으로 옮기기"
-      allocationId={allocation.id!}
       action="옮기기"
       pending={move.isPending}
       busy={move.isPending}
@@ -323,15 +313,6 @@ export function MoveDialog({
       onSubmit={() => {
         setChecked(true);
         if (!projectError && !quantityError) move.mutate();
-      }}
-      onExited={() => {
-        setProject(null);
-        setRepay(false);
-        setLoan(null);
-        setQuantity("");
-        setReason("");
-        setChecked(false);
-        move.reset();
       }}
     >
       <RadioGroup
@@ -388,7 +369,7 @@ export function MoveDialog({
 /** 해제. 남은 수량을 풀고, 소진된 수량은 그대로 남는다. 되돌릴 수 없다(다시 배정한다). */
 export function ReleaseDialog({
   open,
-  allocation,
+  allocation: current,
   onClose,
 }: {
   open: boolean;
@@ -397,6 +378,8 @@ export function ReleaseDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  // 연 때의 배정.
+  const [allocation] = useState(current);
   const [reason, setReason] = useState("");
   const release = useMutation({
     mutationFn: async () =>
@@ -418,7 +401,6 @@ export function ReleaseDialog({
     <ActionDialog
       open={open}
       title="배정 해제"
-      allocationId={allocation.id!}
       action="해제"
       danger
       pending={release.isPending}
@@ -427,10 +409,6 @@ export function ReleaseDialog({
       error={release.error}
       onClose={onClose}
       onSubmit={() => release.mutate()}
-      onExited={() => {
-        setReason("");
-        release.reset();
-      }}
     >
       <DialogContentText>
         남은 {allocation.remainingQuantity}개를 풀어 배정 가능 수량으로 돌립니다.{" "}

@@ -1,18 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Divider, Stack, TextField, Typography } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -21,6 +8,7 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { useMe } from "../../auth/me";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { passwordSchema, setFieldErrors } from "./forms";
 import type { LoginNotice } from "./paths";
 
@@ -171,25 +159,20 @@ function WithdrawForm() {
       <Button type="submit" color="error" variant="outlined" disabled={withdraw.isPending}>
         탈퇴하기
       </Button>
-      <Dialog open={confirming} onClose={() => setConfirming(false)}>
-        <DialogTitle>회원 탈퇴</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            탈퇴하면 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다. 처리한 기록은 이름과 함께
-            그대로 남습니다.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirming(false)}>취소</Button>
-          <Button
-            color="error"
-            disabled={withdraw.isPending}
-            onClick={() => withdraw.mutate(form.getValues())}
-          >
-            탈퇴
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={confirming}
+        title="회원 탈퇴"
+        confirmLabel="탈퇴"
+        destructive
+        pending={withdraw.isPending}
+        onConfirm={() => withdraw.mutate(form.getValues())}
+        onClose={() => setConfirming(false)}
+      >
+        <Typography>
+          탈퇴하면 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다. 처리한 기록은 이름과 함께
+          그대로 남습니다.
+        </Typography>
+      </ConfirmDialog>
     </Stack>
   );
 }

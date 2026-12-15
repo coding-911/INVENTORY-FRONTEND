@@ -1,8 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
@@ -11,12 +10,14 @@ import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
-import { setFieldErrors } from "../common/forms";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { useEditForm, useKeepFocus } from "../common/useEditForm";
+import { WorkError } from "../common/work";
 import {
   BundleFormFields,
   bundleSchema,
+  setBundleErrors,
   toBundleForm,
   toComponentsBody,
   type BundleForm,
@@ -46,8 +47,14 @@ export function BundleDetailScreen() {
 function BundleDetail({ bundle }: { bundle: Bundle }) {
   const canManage = useCan("MASTER_MANAGE");
   const [dialog, setDialog] = useState<"activation" | "delete">();
-  const [activationKey, setActivationKey] = useState(0);
+  const [dialogKey, setDialogKey] = useState(0);
   const verb = bundle.isActive ? "사용 중지" : "다시 사용";
+
+  function start(next: "activation" | "delete") {
+    setDialogKey((k) => k + 1);
+    setDialog(next);
+  }
+
   return (
     <Box>
       <PageHeader
@@ -72,10 +79,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
             <Button
               variant="outlined"
               aria-label={`${bundle.bundleCode} ${verb}`}
-              onClick={() => {
-                setActivationKey((k) => k + 1);
-                setDialog("activation");
-              }}
+              onClick={() => start("activation")}
             >
               {verb}
             </Button>
@@ -84,7 +88,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
                 color="error"
                 variant="outlined"
                 aria-label={`${bundle.bundleCode} 삭제`}
-                onClick={() => setDialog("delete")}
+                onClick={() => start("delete")}
               >
                 삭제
               </Button>
@@ -93,15 +97,16 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
         }
       />
       <Box sx={{ maxWidth: 720 }}>
-        <EditForm bundle={bundle} />
+        <EditForm key={bundle.id} bundle={bundle} />
       </Box>
       <ActivationDialog
-        key={activationKey}
+        key={`activation-${dialogKey}`}
         bundle={bundle}
         open={dialog === "activation"}
         onClose={() => setDialog(undefined)}
       />
       <DeleteDialog
+        key={`delete-${dialogKey}`}
         bundle={bundle}
         open={dialog === "delete"}
         onClose={() => setDialog(undefined)}
@@ -114,11 +119,17 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
 function EditForm({ bundle }: { bundle: Bundle }) {
   const queryClient = useQueryClient();
   const canManage = useCan("MASTER_MANAGE");
-  const original = useMemo(() => toBundleForm(bundle), [bundle]);
-  const form = useForm<BundleForm>({ resolver: zodResolver(bundleSchema), values: original });
+  const edit = useEditForm({
+    latest: bundle,
+    toForm: toBundleForm,
+    resolver: () => zodResolver(bundleSchema),
+    queryKey: bundleKeys.detail(bundle.id!),
+  });
+  const { form, original } = edit;
+  const { isDirty } = form.formState;
   const update = useMutation({
     mutationFn: async (values: BundleForm) => {
-      const body: UpdateBody = { version: bundle.version! };
+      const body: UpdateBody = { version: edit.version };
       if (values.bundleCode.trim() !== original.bundleCode)
         body.bundleCode = values.bundleCode.trim();
       if (values.bundleName.trim() !== original.bundleName)
@@ -134,17 +145,17 @@ function EditForm({ bundle }: { bundle: Bundle }) {
         }),
       );
     },
-    onSuccess: async () => {
-      await afterBundleChange(queryClient, bundle.id!);
+    onSuccess: (saved) => {
+      edit.refill(saved);
+      void afterBundleChange(queryClient, bundle.id!);
     },
-    onError: (error) => setFieldErrors(form, error),
+    onError: (error) => setBundleErrors(form, error),
   });
+  useKeepFocus(update.isPending);
   const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
-  const { isDirty } = form.formState;
 
   async function reload() {
-    update.reset();
-    await queryClient.invalidateQueries({ queryKey: bundleKeys.detail(bundle.id!) });
+    if (await edit.reload()) update.reset();
   }
 
   return (
@@ -153,22 +164,23 @@ function EditForm({ bundle }: { bundle: Bundle }) {
       noValidate
       spacing={2}
       aria-label="구성 묶음 정보"
+      inert={update.isPending}
       onSubmit={form.handleSubmit((values) => update.mutate(values))}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && (
+      {conflict ? (
         <Alert
           severity="error"
           action={
-            conflict && (
-              <Button color="inherit" size="small" onClick={() => void reload()}>
-                최신 내용 다시 보기
-              </Button>
-            )
+            <Button color="inherit" size="small" onClick={() => void reload()}>
+              최신 내용 다시 보기
+            </Button>
           }
         >
           {errorMessage(update.error)}
         </Alert>
+      ) : (
+        update.isError && <WorkError error={update.error} listFields={false} />
       )}
       <BundleFormFields form={form} readOnly={!canManage} />
       {canManage && (
@@ -182,9 +194,12 @@ function EditForm({ bundle }: { bundle: Bundle }) {
   );
 }
 
-/** 사용 중지·다시 사용. 동작은 열 때 정한다(key로 새로 만든다). 사용 중지한 묶음은 세트 출고에서 고를 수 없다. */
+/**
+ * 사용 중지·다시 사용. 동작과 보낼 version은 열 때 정한다(key로 새로 만든다). 사용 중지한 묶음은 세트 출고에서 고를
+ * 수 없다.
+ */
 function ActivationDialog({
-  bundle,
+  bundle: latest,
   open,
   onClose,
 }: {
@@ -193,7 +208,8 @@ function ActivationDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [active] = useState(!bundle.isActive);
+  const [bundle] = useState(latest);
+  const active = !bundle.isActive;
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -216,7 +232,11 @@ function ActivationDialog({
       pending={run.isPending}
       error={run.error}
       onConfirm={() => run.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있어 이 화면을 다시 읽는다.
+        if (run.isError) void afterBundleChange(queryClient, bundle.id!);
+      }}
     >
       <Typography>
         {active
@@ -227,9 +247,12 @@ function ActivationDialog({
   );
 }
 
-/** 구성 묶음 삭제. 납품에 쓴 묶음은 버튼이 없다(서버도 BUNDLE_HAS_HISTORY로 막는다). */
+/**
+ * 구성 묶음 삭제. 납품에 쓴 묶음은 버튼이 없다(서버도 BUNDLE_HAS_HISTORY로 막는다). 연 때의 version을 보낸다(key로
+ * 새로 만든다).
+ */
 function DeleteDialog({
-  bundle,
+  bundle: latest,
   open,
   onClose,
 }: {
@@ -239,6 +262,7 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [bundle] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -261,7 +285,11 @@ function DeleteDialog({
       pending={remove.isPending}
       error={remove.error}
       onConfirm={() => remove.mutate()}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        // 지워졌으면 다시 읽은 상세가 없는 묶음으로 보인다.
+        if (remove.isError) void afterBundleChange(queryClient, bundle.id!);
+      }}
     >
       <Typography>
         {bundle.bundleName} 묶음을 지웁니다. 되돌릴 수 없고, 같은 묶음 코드는 다시 쓸 수 없습니다.

@@ -19,7 +19,7 @@ import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-ho
 import { Link } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterPreCutoverDelivery } from "../../api/invalidation";
 import { useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
 import { OPENING_PATH, useCutover } from "../inventory/inventory";
@@ -29,6 +29,7 @@ import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useTradeDocumentList } from "../project/projects";
 import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
 import { HubTabs, PageHeader } from "../common/PageHeader";
+import { QueryNotice } from "../common/QueryState";
 import { ADMIN_HUB } from "../common/menu";
 
 function itemSchema(cutover: string) {
@@ -111,13 +112,14 @@ export function PreCutoverScreen() {
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="기준일 전 납품 장비" />
       <HubTabs hub={ADMIN_HUB} />
-      {cutover.isError && <Alert severity="error">{errorMessage(cutover.error)}</Alert>}
+      <QueryNotice query={cutover} />
       {cutover.data && !date && (
         <Alert severity="info">
           기준일을 먼저 정해 주세요. <Link to={OPENING_PATH}>초기 재고 넣기</Link>에서 정합니다.
         </Alert>
       )}
-      {date && <PreCutoverEntry key={date} cutover={date} />}
+      {/* 입력하는 사이 기준일이 바뀌어도 넣던 줄은 남기고, 보낼 때 새 기준일로 검사한다. */}
+      {date && <PreCutoverEntry cutover={date} />}
     </Box>
   );
 }
@@ -265,6 +267,7 @@ function ItemFields({
               anyStatus
               value={field.value}
               onChange={(next) => {
+                if (next?.id === field.value?.id) return;
                 field.onChange(next);
                 form.setValue(`items.${index}.salesDocumentId`, "");
               }}

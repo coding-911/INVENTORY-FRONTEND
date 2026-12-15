@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -14,9 +13,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterUserCreate } from "../../api/invalidation";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
+import { WorkError } from "../common/work";
 import { useRoles } from "./users";
 import { dialogClose } from "../common/dialog";
 
@@ -81,6 +81,8 @@ export function UserCreateDialog({
   const { errors } = form.formState;
 
   function close() {
+    // 오류로 끝났어도 만들어졌을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
+    if (create.isError) void afterUserCreate(queryClient);
     form.reset(EMPTY);
     create.reset();
     onClose();
@@ -104,7 +106,7 @@ export function UserCreateDialog({
           aria-label="계정 만들기"
           onSubmit={form.handleSubmit((values) => create.mutate(values))}
         >
-          {create.isError && <Alert severity="error">{errorMessage(create.error)}</Alert>}
+          {create.isError && <WorkError error={create.error} listFields={false} />}
           <TextField
             label="로그인 ID"
             autoComplete="off"
@@ -163,7 +165,9 @@ export function UserCreateDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>취소</Button>
+        <Button onClick={close} disabled={create.isPending}>
+          취소
+        </Button>
         <Button type="submit" form="user-create" variant="contained" disabled={create.isPending}>
           만들기
         </Button>

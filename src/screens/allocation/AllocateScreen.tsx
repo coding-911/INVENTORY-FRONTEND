@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
@@ -21,7 +20,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
 import { useIdempotencyKey, WorkError } from "../common/work";
 import { ownerLabel } from "../inventory/inventory";
@@ -42,6 +41,7 @@ import {
   type PlannedCandidate,
 } from "./allocations";
 import { PageHeader } from "../common/PageHeader";
+import { QueryNotice } from "../common/QueryState";
 import { AvailableEquipmentPicker } from "./AvailableEquipmentPicker";
 
 const FIELD_LABELS: Record<string, string> = {
@@ -57,6 +57,8 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const POSITIVE = /^[1-9]\d*$/;
+
+const CHECK_ALLOCATIONS = "배정 현황에서 이미 배정됐는지 확인해 주세요";
 
 /**
  * S-51 배정하기 (STOCK_OPERATE). 제품을 고르면 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정)과 배정할 수
@@ -117,8 +119,21 @@ export function AllocateScreen() {
       : "프로젝트를 골라 주세요";
   const target = repay ? { loanDocumentId: loan?.id } : { projectId: project?.id };
   const productError = product ? undefined : "제품을 골라 주세요";
-  const ownerError = planned || equipmentMode || chosenOwner ? undefined : "소유를 골라 주세요";
-  const candidateError = !planned || chosenCandidate ? undefined : "발주 품목을 골라 주세요";
+  // 고를 수 있는 것이 없으면 고르라고 하지 않는다. 응답을 못 받은 배정이 이미 반영됐을 수도 있다.
+  const ownerError =
+    planned || equipmentMode
+      ? undefined
+      : open.length === 0
+        ? `배정 가능 수량이 없습니다. ${CHECK_ALLOCATIONS}`
+        : chosenOwner
+          ? undefined
+          : "소유를 골라 주세요";
+  const candidateError =
+    !planned || chosenCandidate
+      ? undefined
+      : openCandidates.length === 0
+        ? `예정 배정 가능 수량이 없습니다. ${CHECK_ALLOCATIONS}`
+        : "발주 품목을 골라 주세요";
   const equipmentError = !equipmentMode || equipment ? undefined : "장비를 골라 주세요";
   const quantityError = equipmentMode
     ? undefined
@@ -179,6 +194,7 @@ export function AllocateScreen() {
   });
 
   function changeProduct(next: ProductChoice | null) {
+    if (next?.id === product?.id) return;
     setProductChoice(next);
     setOwner("");
     setEquipment(null);
@@ -242,7 +258,7 @@ export function AllocateScreen() {
           </Stack>
 
           {available.isFetching && <CircularProgress size={24} />}
-          {available.isError && <Alert severity="error">{errorMessage(available.error)}</Alert>}
+          <QueryNotice query={available} />
           {available.data && (
             <>
               <RadioGroup
