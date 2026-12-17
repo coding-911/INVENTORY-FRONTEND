@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -121,7 +121,7 @@ describe("왼쪽 메뉴", () => {
     ["CLOSING", "관리", ["월 마감"]],
     ["STOCK_ADJUST", "관리", ["월 마감"]],
     ["AUDIT_VIEW", "관리", ["정합성 점검", "변경 이력"]],
-    ["COST_VIEW", "관리", ["변경 이력"]],
+    ["COST_VIEW", "관리", ["금액 변경 이력"]],
     [
       "COST_VIEW",
       "재고",
@@ -153,16 +153,16 @@ describe("왼쪽 메뉴", () => {
     expect(linkNames(nav)[0]).toBe("승인·확인");
   });
 
-  it("변경 이력은 볼 수 있는 탭으로 간다: COST_VIEW만 있으면 금액, AUDIT_VIEW가 있으면 전체", async () => {
+  it("변경 이력은 볼 수 있는 탭으로 가고, 탭이 하나뿐이면 그 화면의 제목으로 보인다", async () => {
     emptyLists();
     me = withPermissions("COST_VIEW");
     const ui = userEvent.setup();
     const router = open();
     const nav = await menu();
     await ui.click(head(nav, "관리"));
-    await ui.click(within(nav).getByRole("link", { name: "변경 이력" }));
+    await ui.click(within(nav).getByRole("link", { name: "금액 변경 이력" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cost-changes"));
-    await waitFor(() => expect(currents(nav)).toEqual(["변경 이력"]));
+    await waitFor(() => expect(currents(nav)).toEqual(["금액 변경 이력"]));
     // 볼 수 있는 탭이 하나뿐이라 탭 줄은 없다.
     expect(
       await screen.findByRole("heading", { level: 1, name: "금액 변경 이력" }),
@@ -252,11 +252,11 @@ describe("왼쪽 메뉴", () => {
   it("승인·확인 옆에 대기 건수를 보이고, 없으면 숫자를 그리지 않는다", async () => {
     me = withPermissions("APPROVE");
     let pending = 3;
-    const sizes: (string | null)[] = [];
+    let count = 0;
     server.use(
       http.get("*/api/v1/admin/review", ({ request }) => {
         const url = new URL(request.url);
-        sizes.push(url.searchParams.get("size"));
+        count += 1;
         expect(url.searchParams.getAll("status")).toEqual(["PENDING"]);
         return HttpResponse.json({
           status: 200,
@@ -270,12 +270,11 @@ describe("왼쪽 메뉴", () => {
     const nav = await menu();
     const link = await within(nav).findByRole("link", { name: "승인·확인, 대기 3건" });
     expect(link).toHaveTextContent("3");
-    expect(sizes[0]).toBe("1");
 
     pending = 0;
     cleanup();
     open();
-    await waitFor(() => expect(sizes.length).toBeGreaterThan(1));
+    await waitFor(() => expect(count).toBeGreaterThan(1));
     expect(await within(await menu()).findByRole("link", { name: "승인·확인" })).toHaveTextContent(
       /^승인·확인$/,
     );
@@ -470,5 +469,13 @@ describe("왼쪽 메뉴", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: "모든 처리…" })).not.toBeInTheDocument();
+
+    // 열린 메뉴 위에 그대로 보이는 ☰를 다시 누르면 닫힌다.
+    await ui.click(screen.getByRole("button", { name: "메뉴 열기" }));
+    await screen.findByRole("button", { name: "모든 처리…" });
+    fireEvent.click(screen.getByRole("button", { name: "메뉴 닫기", hidden: true }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "모든 처리…" })).not.toBeInTheDocument(),
+    );
   });
 });

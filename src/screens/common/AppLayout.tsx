@@ -126,9 +126,9 @@ function Frame() {
             <IconButton
               color="inherit"
               edge="start"
-              aria-label="메뉴 열기"
+              aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
               aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(true)}
+              onClick={() => setMenuOpen(!menuOpen)}
             >
               <MenuIcon />
             </IconButton>

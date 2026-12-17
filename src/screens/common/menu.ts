@@ -49,6 +49,8 @@ import { WAREHOUSES_PATH } from "../warehouse/warehouses";
  */
 export interface PageTab extends VisibleRule {
   label: string;
+  /** 화면 제목. 탭 이름(label)이 짧아 제목과 다를 때만 둔다. */
+  title?: string;
   to: string;
   /** 이 탭(과 메뉴)을 강조할 다른 주소. 흐름 안에서만 여는 화면. */
   paths?: string[];
@@ -67,8 +69,8 @@ export interface MenuGroup {
 
 /** "변경 이력"의 탭: 전체 S-94 | 금액 S-87. */
 export const CHANGE_TABS: PageTab[] = [
-  { label: "전체", to: CHANGES_PATH, need: "AUDIT_VIEW" },
-  { label: "금액", to: COST_CHANGES_PATH, need: "COST_VIEW" },
+  { label: "전체", title: "변경 이력", to: CHANGES_PATH, need: "AUDIT_VIEW" },
+  { label: "금액", title: "금액 변경 이력", to: COST_CHANGES_PATH, need: "COST_VIEW" },
 ];
 
 /** "처음 시작"의 탭: 운영을 시작할 때 한 번 넣는 것. S-84 | S-84-cost | S-85. */
@@ -266,19 +268,35 @@ export interface VisibleEntry {
   paths: string[];
 }
 
-/** 그룹에서 볼 수 있는 메뉴 줄. 탭 묶음은 보이는 첫 탭으로 가고, 보이는 탭이 없으면 빠진다. */
+const titleOf = (tab: PageTab) => tab.title ?? tab.label;
+
+/**
+ * 그룹에서 볼 수 있는 메뉴 줄. 탭 묶음은 보이는 첫 탭으로 가고, 보이는 탭이 없으면 빠진다. 보이는 탭이 하나뿐이면 탭 줄이 없어
+ * 묶음 이름을 볼 곳이 없으므로 그 화면의 제목을 쓴다.
+ */
 export function visibleEntries(permissions: string[], group: MenuGroup): VisibleEntry[] {
   return group.entries.flatMap((entry) => {
     const tabs = visibleTabs(permissions, "tabs" in entry ? entry.tabs : [entry]);
     if (!tabs[0]) return [];
     return [
       {
-        label: entry.label,
+        label: "tabs" in entry && tabs.length === 1 ? titleOf(tabs[0]) : entry.label,
         to: tabs[0].to,
         paths: tabs.flatMap((t) => [t.to, ...(t.paths ?? [])]),
       },
     ];
   });
+}
+
+/** 목록 화면(메뉴의 줄과 그 탭)이면 그 화면의 제목. 처리·상세 화면과 홈은 undefined. */
+export function listTitle(pathname: string): string | undefined {
+  if (pathname === REVIEWS.to) return REVIEWS.label;
+  if (DELETED_TABS.some((t) => t.to === pathname)) return "삭제된 문서";
+  for (const entry of MENU_GROUPS.flatMap((g) => g.entries)) {
+    const tab = ("tabs" in entry ? entry.tabs : [entry]).find((t) => t.to === pathname);
+    if (tab) return titleOf(tab);
+  }
+  return undefined;
 }
 
 /** 저장한 바로가기가 없을 때의 기본값: 권한으로 정한다. */

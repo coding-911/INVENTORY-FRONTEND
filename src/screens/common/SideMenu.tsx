@@ -19,10 +19,10 @@ import {
   SvgIcon,
   Typography,
 } from "@mui/material";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { permits } from "../../auth/can";
-import { usePendingReviewCount } from "../admin/reviews";
+import { usePendingReviews } from "../admin/reviews";
 import { dialogClose } from "./dialog";
 import {
   bestMatch,
@@ -34,6 +34,7 @@ import {
   visibleEntries,
   type Shortcut,
 } from "./menu";
+import { FRESH_START } from "./trail";
 
 const shortcutsKey = (userId: string) => `menu.shortcuts.${userId}`;
 
@@ -89,6 +90,17 @@ function initialOpen(userId: string, pathname: string, current: string | undefin
   );
 }
 
+/** 메뉴 상자 안에서 el이 다 보일 만큼만 스크롤한다. 이미 보이면 움직이지 않고, 상자보다 길면 윗줄부터 보인다. */
+function reveal(box: HTMLElement | null, el: HTMLElement | null) {
+  if (!box || !el) return;
+  const outer = box.getBoundingClientRect();
+  const inner = el.getBoundingClientRect();
+  const above = inner.top - outer.top;
+  const below = inner.bottom - outer.bottom;
+  if (above < 0) box.scrollTop += above;
+  else if (below > 0) box.scrollTop += Math.min(below, above);
+}
+
 /**
  * 왼쪽 메뉴: 승인·확인(모두, 늘 맨 위) + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함)와 "모든
  * 처리" + 홈 + 접고 펴는 목록 화면 그룹(docs/screens/screen-list.md 3절). 보이는 줄이 없는 그룹은 숨긴다.
@@ -107,7 +119,7 @@ export function SideMenu({
   const [saved, setSaved] = useState(() => readShortcuts(userId));
   const [editing, setEditing] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const pending = usePendingReviewCount().data ?? 0;
+  const pending = usePendingReviews().data?.totalCount ?? 0;
   const canApprove = permissions.includes("APPROVE");
   const choices = SHORTCUTS.filter((s) => permits(permissions, s));
   const keys = saved ?? defaultShortcutKeys(permissions);
@@ -134,6 +146,11 @@ export function SideMenu({
     setSeenPath(pathname);
     if (current && !openGroups[current]) setOpenGroups({ ...openGroups, [current]: true });
   }
+
+  // 지금 화면의 줄이 메뉴 아래로 밀려 있으면 보이는 데까지 내린다(좁은 화면에서 메뉴를 열 때도). 펼치는 중인 그룹은 다 펼친 뒤에.
+  const box = useRef<HTMLDivElement>(null);
+  const currentItem = useRef<HTMLLIElement>(null);
+  useEffect(() => reveal(box.current, currentItem.current), [active]);
 
   function toggle(key: string) {
     const open = !openGroups[key];
@@ -165,10 +182,11 @@ export function SideMenu({
     to: string,
     { badge, name, indent }: { badge?: ReactNode; name?: string; indent?: boolean } = {},
   ) => (
-    <ListItem key={id} disablePadding>
+    <ListItem key={id} ref={active === id ? currentItem : undefined} disablePadding>
       <ListItemButton
         component={Link}
         to={to}
+        state={FRESH_START}
         aria-label={name}
         selected={active === id}
         aria-current={active === id ? "page" : undefined}
@@ -182,7 +200,7 @@ export function SideMenu({
   );
 
   return (
-    <Box sx={{ overflowY: "auto" }}>
+    <Box ref={box} sx={{ overflowY: "auto" }}>
       <List dense>
         {item("review", REVIEWS.label, REVIEWS.to, {
           name: pending > 0 ? `${REVIEWS.label}, 대기 ${pending}건` : undefined,
@@ -265,7 +283,14 @@ export function SideMenu({
                 <ExpandIcon open={open} />
               </ListItemButton>
               {/* 접은 줄은 화면에서 빼서 Tab으로도 가지 않게 한다. */}
-              <Collapse in={open} unmountOnExit>
+              <Collapse
+                in={open}
+                unmountOnExit
+                onEntered={(list) => {
+                  reveal(box.current, list);
+                  if (group.key === current) reveal(box.current, currentItem.current);
+                }}
+              >
                 <List dense disablePadding id={`${headId}-list`} aria-labelledby={headId}>
                   {group.entries.map((e) => item(e.id, e.label, e.to, { indent: true }))}
                 </List>
@@ -343,7 +368,7 @@ function AllActionsDialog({
               .filter((s) => s.group === name)
               .map((s) => (
                 <ListItem key={s.key} disablePadding>
-                  <ListItemButton component={Link} to={s.to} onClick={onChoose}>
+                  <ListItemButton component={Link} to={s.to} state={FRESH_START} onClick={onChoose}>
                     <ListItemText primary={s.label} />
                   </ListItemButton>
                 </ListItem>

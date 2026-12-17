@@ -25,6 +25,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
@@ -178,7 +179,7 @@ function CustomerReturnForm({
     },
   });
   const lookingUp = useSerialLookupBusy();
-  const back = delivery ? deliveryPath(delivery.id!) : STOCK_PATH;
+  const cancelTo = useCancelTo(delivery ? deliveryPath(delivery.id!) : STOCK_PATH);
   const release = useLeaveGuard(form.formState.isDirty);
 
   const linesOf = (values: Form): SentLine[] =>
@@ -346,7 +347,7 @@ function CustomerReturnForm({
           >
             반품 받기
           </SubmitButton>
-          <Button component={Link} to={back}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

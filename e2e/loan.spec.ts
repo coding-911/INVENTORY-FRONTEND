@@ -79,7 +79,9 @@ test("S-70~S-72 대여 만들기·기한·반려·수정, S-96 되살리기", as
   // 삭제 → S-96 되살리기 → 닫힌 승인을 다시 요청한다.
   await page.getByRole("button", { name: `${title} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
-  await expect(page).toHaveURL(/\/stock\/loans$/);
+  // 승인 요청에서 연 문서라 지우면 그 요청으로 돌아간다.
+  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}$/);
+  await page.goto("/stock/loans");
   await page.getByRole("link", { name: "삭제된 문서" }).click();
   await expect(page.getByRole("tab", { name: "대차 문서", selected: true })).toBeVisible();
   const loanNo = title.replace("대여 ", "");
@@ -100,5 +102,5 @@ test("S-70~S-72 대여 만들기·기한·반려·수정, S-96 되살리기", as
 
   await page.getByRole("button", { name: `${title} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
-  await expect(page).toHaveURL(/\/stock\/loans$/);
+  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}$/);
 });

@@ -22,6 +22,7 @@ import {
   useListSort,
   useSearchText,
 } from "../common/lists";
+import { DateFilter } from "../common/DateFilter";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
@@ -68,6 +69,7 @@ export function StockCountListScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...countNo.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
   return (
@@ -121,19 +123,15 @@ export function StockCountListScreen() {
           value={assignee}
           onChange={(next) => update({ assigneeId: next?.id })}
         />
-        <TextField
-          type="date"
+        <DateFilter
           label="기준일부터"
-          value={query.baseDateFrom ?? ""}
-          onChange={(e) => update({ baseDateFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.baseDateFrom}
+          onChange={(date) => update({ baseDateFrom: date || undefined })}
         />
-        <TextField
-          type="date"
+        <DateFilter
           label="기준일까지"
-          value={query.baseDateTo ?? ""}
-          onChange={(e) => update({ baseDateTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.baseDateTo}
+          onChange={(date) => update({ baseDateTo: date || undefined })}
         />
         <WarehousePicker
           value={query.warehouseId}

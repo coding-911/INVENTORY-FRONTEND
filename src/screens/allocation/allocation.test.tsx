@@ -731,17 +731,28 @@ describe("S-51 배정하기", () => {
     expect(screen.getByText("01230850 5개를 배정했습니다")).toBeInTheDocument();
   });
 
+  it("프로젝트로 찾은 배정 현황에서 열었으면 보던 현황으로 돌아간다", async () => {
+    loginWith("STOCK_OPERATE");
+    open(`/allocations?projectId=${P1.id}`);
+    await userEvent.setup().click(await screen.findByRole("link", { name: "배정하기" }));
+    expect(await screen.findByRole("link", { name: "← 배정 현황" })).toHaveAttribute(
+      "href",
+      `/allocations?projectId=${P1.id}`,
+    );
+  });
+
   it("주소로 미리 채운 값만 있으면 그냥 떠나고, 넣던 값이 있으면 먼저 묻는다", async () => {
     loginWith("STOCK_OPERATE");
     const router = open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
     const ui = userEvent.setup();
     await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
-    await ui.click(screen.getByRole("link", { name: "← 배정 현황" }));
-    expect(router.state.location.pathname).toBe("/allocations");
+    // 프로젝트에서 시작했으니 그 프로젝트로 돌아간다.
+    await ui.click(screen.getByRole("link", { name: "← 프로젝트 상세" }));
+    expect(router.state.location.pathname).toBe(`/projects/${P1.id}`);
 
     await act(() => router.navigate(-1));
     await ui.type(await screen.findByRole("textbox", { name: "수량" }), "2");
-    await ui.click(screen.getByRole("link", { name: "← 배정 현황" }));
+    await ui.click(screen.getByRole("link", { name: "← 프로젝트 상세" }));
     expect(
       await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" }),
     ).toBeInTheDocument();

@@ -63,8 +63,8 @@ const server = setupServer(
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/admin/review", ({ request }) => {
     const url = new URL(request.url);
-    // 메뉴의 대기 건수(size=1)는 빼고 대기함 목록 요청만 모은다.
-    if (url.searchParams.get("size") !== "1") urls.push(url);
+    // 메뉴의 대기 건수(size=5)는 빼고 대기함 목록 요청만 모은다.
+    if (url.searchParams.get("size") !== "5") urls.push(url);
     return page(Object.values(requests));
   }),
   http.get("*/api/v1/admin/review/:id", ({ params }) => {

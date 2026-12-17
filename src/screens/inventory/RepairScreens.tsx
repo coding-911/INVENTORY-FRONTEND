@@ -23,6 +23,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterStockMove } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
@@ -180,6 +181,7 @@ export function RepairOutScreen() {
 }
 
 function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
+  const cancelTo = useCancelTo(STOCK_PATH);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const notify = useNotice();
@@ -293,7 +295,7 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={send.isPending || lookingUp}>수리 보내기</SubmitButton>
-          <Button component={Link} to={STOCK_PATH}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>
@@ -678,6 +680,9 @@ function RepairInForm({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const cancelTo = useCancelTo(
+    source ? `${TRANSACTIONS_PATH}/${source.transaction.id}` : STOCK_PATH,
+  );
   const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const form = useForm<InForm>({
@@ -820,10 +825,7 @@ function RepairInForm({
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={receive.isPending || lookingUp}>수리 받기</SubmitButton>
-          <Button
-            component={Link}
-            to={source ? `${TRANSACTIONS_PATH}/${source.transaction.id}` : STOCK_PATH}
-          >
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

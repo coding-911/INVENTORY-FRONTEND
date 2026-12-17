@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { CHANGE_TABS } from "../common/menu";
+import { DateFilter } from "../common/DateFilter";
 import {
   DEFAULT_PAGE_SIZE,
   clearedSearch,
@@ -69,6 +70,7 @@ export function ChangeHistoryScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
 
@@ -110,19 +112,15 @@ export function ChangeHistoryScreen() {
           onChange={(e) => keyword.setText(e.target.value)}
           sx={{ minWidth: 260 }}
         />
-        <TextField
+        <DateFilter
           label="바꾼 날부터"
-          type="date"
-          value={query.changedFrom ?? ""}
-          onChange={(e) => update({ changedFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.changedFrom}
+          onChange={(date) => update({ changedFrom: date || undefined })}
         />
-        <TextField
+        <DateFilter
           label="바꾼 날까지"
-          type="date"
-          value={query.changedTo ?? ""}
-          onChange={(e) => update({ changedTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.changedTo}
+          onChange={(date) => update({ changedTo: date || undefined })}
         />
       </FilterBar>
 

@@ -20,6 +20,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { pickerList } from "../common/picker";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -192,6 +193,7 @@ export function SupplierReturnScreen() {
 function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const cancelTo = useCancelTo(STOCK_PATH);
   const idempotency = useIdempotencyKey();
   const notify = useNotice();
   const form = useForm<Form>({
@@ -416,7 +418,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
         />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={send.isPending || lookingUp}>공급사에 반품</SubmitButton>
-          <Button component={Link} to={STOCK_PATH}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

@@ -21,6 +21,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { useNotice } from "../common/notice";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -111,6 +112,7 @@ export function ExchangeScreen() {
 function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const cancelTo = useCancelTo(STOCK_PATH);
   const idempotency = useIdempotencyKey();
   const notify = useNotice();
   const form = useForm<Form>({
@@ -232,7 +234,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
         />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={exchange.isPending || lookingUp}>교체하기</SubmitButton>
-          <Button component={Link} to={STOCK_PATH}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

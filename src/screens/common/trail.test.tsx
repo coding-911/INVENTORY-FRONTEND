@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import {
   createMemoryRouter,
+  Link,
   Outlet,
   RouterProvider,
   useParams,
@@ -13,7 +14,14 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/errors";
 import { PageHeader } from "./PageHeader";
 import { QueryState } from "./QueryState";
-import { readRecent, TrailProvider } from "./trail";
+import {
+  FRESH_START,
+  GOING_BACK,
+  readRecent,
+  TrailProvider,
+  useCancelTo,
+  useLeaveDeleted,
+} from "./trail";
 
 // 화면 머리의 "← " 링크가 갈 곳과 최근 본 것.
 
@@ -56,6 +64,21 @@ function ReadDetail() {
   );
 }
 
+/** 장비에서 여는 처리 화면. 머리에 "← " 링크가 없고 취소만 있다. */
+function Repair() {
+  const to = useCancelTo("/stock");
+  return (
+    <Link to={to} state={GOING_BACK}>
+      취소
+    </Link>
+  );
+}
+
+function Removable() {
+  const leave = useLeaveDeleted("/stock/loans");
+  return <button onClick={leave}>삭제</button>;
+}
+
 function Inner({ of, label }: { of: string; label: string }) {
   const { id: at = "" } = useParams();
   return <PageHeader title="수정" back={{ to: `${of}/${at}`, label }} />;
@@ -63,6 +86,7 @@ function Inner({ of, label }: { of: string; label: string }) {
 
 const PROJECTS = { to: "/projects", label: "프로젝트 목록" };
 const DOCUMENTS = { to: "/trade-documents", label: "거래 문서 목록" };
+const HISTORY = { to: "/stock/transactions", label: "처리 이력" };
 const screens: RouteObject[] = [
   { path: "/", element: <PageHeader title="홈" /> },
   { path: "/projects", element: <PageHeader title="프로젝트" /> },
@@ -91,9 +115,14 @@ const screens: RouteObject[] = [
     path: "/admin/review/:id",
     element: <Detail back={{ to: "/admin/review", label: "승인·확인 대기함" }} />,
   },
+  { path: "/stock/repair-out", element: <Repair /> },
+  { path: "/stock/transactions/:id", element: <Detail back={HISTORY} /> },
+  { path: "/stock/loans/:id", element: <Removable /> },
   { path: "/partners/:id", element: <ReadDetail /> },
   // 상세 자리에 뜬 오류 화면. 돌아갈 곳이 없다.
   { path: "/products/:id", element: <PageHeader title="화면을 보여 주지 못했습니다" /> },
+  // 나머지 목록 화면.
+  { path: "*", element: <PageHeader title="목록" /> },
 ];
 
 function open(path: string, userId = "kim") {
@@ -117,7 +146,7 @@ function open(path: string, userId = "kim") {
   );
   return {
     router,
-    go: (to: string | number, options?: { replace?: boolean }) =>
+    go: (to: string | number, options?: { replace?: boolean; state?: unknown }) =>
       act(async () => {
         await (typeof to === "number" ? router.navigate(to) : router.navigate(to, options));
       }),
@@ -174,6 +203,15 @@ describe("돌아갈 목록", () => {
     await go("/trade-documents/new");
     await go(PROJECT);
     expectBack("프로젝트 목록", "/projects?status=ACTIVE");
+  });
+
+  it("재고·보증처럼 다른 목록에서 연 상세도 보던 그 목록으로 돌아간다", async () => {
+    const { go } = open("/stock?keyword=UPS&page=2");
+    await go(EQUIPMENT);
+    expectBack("재고", "/stock?keyword=UPS&page=2");
+    await go("/admin/cost-changes?targetType=TRADE_DOCUMENT");
+    await go(DOCUMENT);
+    expectBack("금액 변경 이력", "/admin/cost-changes?targetType=TRADE_DOCUMENT");
   });
 
   it("브라우저 뒤로 가서 다시 본 조건도 기억한다", async () => {
@@ -256,6 +294,76 @@ describe("온 상세로 돌아가기", () => {
     await go("/trade-documents/new");
     await userEvent.setup().click(screen.getByRole("link", { name: "← 프로젝트 상세" }));
     expectBack("장비 SN-1", EQUIPMENT);
+  });
+
+  it("상세에서 시작한 만들기·처리를 끝내면 그 상세로 돌아간다", async () => {
+    const { go } = open("/projects?status=ACTIVE");
+    await go(PROJECT);
+    await go("/trade-documents/new");
+    await go(DOCUMENT);
+    expectBack("프로젝트 서울 데이터센터", PROJECT);
+    await go(PROJECT);
+    expectBack("프로젝트 목록", "/projects?status=ACTIVE");
+
+    await go(EQUIPMENT);
+    await go("/stock/repair-out");
+    await go(`/stock/transactions/${id(7)}`, { replace: true });
+    expectBack("장비 SN-1", EQUIPMENT);
+  });
+
+  it("검색·알림·메뉴로 새로 연 것은 보던 상세로 돌아가지 않는다", async () => {
+    const { go } = open(EQUIPMENT);
+    await go(PROJECT, { state: FRESH_START });
+    expectBack("프로젝트 목록", "/projects");
+    // 바로가기로 연 처리 화면에서 만든 것도 그렇다.
+    await go("/trade-documents/new", { state: FRESH_START });
+    await go(DOCUMENT);
+    expectBack("거래 문서 목록", "/trade-documents");
+    // 보고 있는 것을 다시 찾으면 온 곳을 잊지 않는다.
+    await go(EQUIPMENT);
+    await go(EQUIPMENT, { state: FRESH_START });
+    expectBack("발주서 PO-1", DOCUMENT);
+  });
+
+  it("처리 화면의 취소는 연 상세나 목록으로, 바로가기로 열었으면 정해진 목록으로 간다", async () => {
+    const cancel = () => screen.getByRole("link", { name: "취소" });
+    const { go } = open(PROJECT);
+    await go(EQUIPMENT);
+    await go("/stock/repair-out");
+    await userEvent.setup().click(cancel());
+    // 다녀와도 그 상세가 온 곳을 잊지 않는다.
+    expectBack("프로젝트 서울 데이터센터", PROJECT);
+    await go("/stock?keyword=UPS");
+    await go("/stock/repair-out");
+    expect(cancel()).toHaveAttribute("href", "/stock?keyword=UPS");
+    await go("/stock/repair-out", { state: FRESH_START });
+    expect(cancel()).toHaveAttribute("href", "/stock");
+  });
+
+  it("브라우저 뒤로 앞서 연 처리 화면에 가도 그 대상으로 돌아간다", async () => {
+    const other = `/equipment/${id(9)}`;
+    const { go } = open(EQUIPMENT);
+    await go(`/stock/repair-out?equipment=${id(3)}`);
+    await go(other);
+    await go(`/stock/repair-out?equipment=${id(9)}`);
+    expect(screen.getByRole("link", { name: "취소" })).toHaveAttribute("href", other);
+    await go(-2);
+    expect(screen.getByRole("link", { name: "취소" })).toHaveAttribute("href", EQUIPMENT);
+
+    // 다른 것을 새로 골랐다가 뒤로 와도 온 곳을 잊지 않는다.
+    await go("/stock/repair-out", { state: FRESH_START });
+    expect(screen.getByRole("link", { name: "취소" })).toHaveAttribute("href", "/stock");
+    await go(-1);
+    expect(screen.getByRole("link", { name: "취소" })).toHaveAttribute("href", EQUIPMENT);
+  });
+
+  it("지운 뒤에는 온 목록의 조건 그대로 돌아간다", async () => {
+    const { go, router } = open("/stock/loans?status=DRAFT");
+    await go(`/stock/loans/${id(8)}`);
+    await userEvent.setup().click(screen.getByRole("button", { name: "삭제" }));
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      "/stock/loans?status=DRAFT",
+    );
   });
 
   it("링크로 A → B → A를 오가도 서로를 가리키지 않는다", async () => {

@@ -35,7 +35,7 @@ import {
   preventEnterSubmit,
 } from "../common/work";
 import { quantityMissing, serialProblem, SerialListField, serialsOf } from "../common/serials";
-import { PendingDocumentList } from "../inventory/PendingDocumentList";
+import { OtherDocumentButton, PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
   projectLabel,
@@ -45,7 +45,7 @@ import {
   type TradeDocument,
   type TradeLine,
 } from "../project/projects";
-import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
+import { deliveryPath, ISSUE_TABS, type Delivery } from "./deliveries";
 import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
 import { LoanLinePicker, type LoanLineChoice } from "../loan/LoanPicker";
 
@@ -146,9 +146,7 @@ export function DirectDeliveryScreen() {
         <DirectDone delivery={result} onNext={() => setResult(null)} />
       ) : documentId ? (
         <>
-          <Button component={Link} to={DIRECT_DELIVERY_PATH} sx={{ mb: 2 }}>
-            다른 문서 고르기
-          </Button>
+          <OtherDocumentButton />
           <DirectForDocument key={documentId} documentId={documentId} onDone={setResult} />
         </>
       ) : (

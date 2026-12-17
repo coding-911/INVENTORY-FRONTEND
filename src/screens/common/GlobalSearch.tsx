@@ -31,11 +31,14 @@ import {
   type SearchRow,
 } from "./searchKinds";
 import { CloseIcon, SearchIcon } from "./icons";
+import { FRESH_START } from "./trail";
 import { MIN_SERIAL_SEARCH } from "../equipment/equipment";
 
 const NAME = "어디서든 검색";
 const PLACEHOLDER = "번호·시리얼·제품·프로젝트·거래처 검색";
 const SEARCH_DELAY_MS = 250;
+/** 스캐너는 글자를 이보다 촘촘히 보내고, 사람은 이렇게 계속 치지 못한다. */
+const SCAN_GAP_MS = 80;
 
 /**
  * 위 막대의 어디서든 검색. 번호·시리얼·이름을 치면 목록마다 조금씩 찾아 보이고, 고르면 그 상세로 간다. 좁으면 아이콘이 되고,
@@ -156,6 +159,8 @@ function SearchField({
   const [open, setOpen] = useState(false);
   // 기다리는 Enter의 번호. 글자를 고치거나 닫거나 떠나면 바꿔, 늦게 온 앞 글자의 결과가 열리지 않게 한다.
   const waiting = useRef(0);
+  // 마지막으로 고친 때와, 칸의 글자가 모두 스캐너처럼 들어왔는지.
+  const typed = useRef({ at: 0, scanned: false });
   const text = input.trim();
 
   useEffect(() => {
@@ -195,7 +200,7 @@ function SearchField({
     setOpen(false);
     onOpened?.();
     // 넣던 값이 있으면 떠날지 먼저 묻는다(LeaveGuardProvider). 남겠다고 하면 그 화면 그대로다.
-    void navigate(row.to);
+    void navigate(row.to, { state: FRESH_START });
   }
 
   /** 결과가 오기 전에 Enter를 눌렀다(스캐너는 글자 바로 뒤에 보낸다). 이 글자의 결과가 다 오면 하나로 정해질 때만 연다. */
@@ -213,7 +218,6 @@ function SearchField({
         text,
         found.map((f) => (f.status === "fulfilled" ? f.value : undefined)),
       ),
-      found.every((f) => f.status === "fulfilled"),
     );
     if (row) go(row);
   }
@@ -228,8 +232,16 @@ function SearchField({
         value={null}
         onChange={(_, row) => row && go(row)}
         inputValue={input}
-        onInputChange={(_, next, reason) => {
-          if (reason === "input" || reason === "clear") change(next);
+        onInputChange={(event, next, reason) => {
+          if (reason !== "input" && reason !== "clear") return;
+          const { at, scanned } = typed.current;
+          const now = event?.timeStamp ?? 0;
+          const quick = now - at < SCAN_GAP_MS;
+          typed.current = {
+            at: now,
+            scanned: next.length <= 1 || (scanned && quick),
+          };
+          change(next);
         }}
         open={open && text.length >= MIN_SEARCH}
         onOpen={() => setOpen(true)}
@@ -241,13 +253,17 @@ function SearchField({
           if (event.key !== "Enter") return;
           const composing = event.nativeEvent.isComposing;
           const nothingRead = settled && options.length === 0 && failed.length > 0;
-          if (!composing && open && settled && !nothingRead) return;
+          // 열리지 않아도 다음 스캔이 앞 글자 뒤에 붙지 않고 대신하게 한다. 사람은 이어서 쳐 좁힐 수 있게 둔다.
+          if (!composing && typed.current.scanned) (event.target as HTMLInputElement).select();
+          // 같은 것을 다시 스캔하면 결과가 이미 있다. 보고 누른 Enter가 아니라서 맨 앞 것을 열지 않는다.
+          const seen = event.timeStamp - typed.current.at >= SEARCH_DELAY_MS;
+          if (!composing && open && settled && seen && !nothingRead) return;
           // 열 결과가 아직 없다. MUI가 처리하지 않게 하고, 한글을 조합하는 Enter는 글자를 끝내는 것일 뿐이다.
           event.defaultMuiPrevented = true;
           if (composing || text.length < MIN_SEARCH) return;
           event.preventDefault();
           setOpen(true);
-          if (!settled || nothingRead) void openWhenSettled();
+          if (!settled || !seen || nothingRead) void openWhenSettled();
         }}
         options={options}
         // 찾기는 서버가 한다.

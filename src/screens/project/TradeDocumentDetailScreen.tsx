@@ -12,7 +12,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -51,7 +51,7 @@ import {
   RestoreButton,
 } from "./TradeDocumentActions";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
-import { useForgetRecent } from "../common/trail";
+import { useLeaveDeleted } from "../common/trail";
 import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
 import { LinePriceSection } from "../cost/LinePriceSection";
 import { AttachmentSection } from "../importing/AttachmentSection";
@@ -388,10 +388,9 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
 /** 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 지운 문서는 S-96에서 되살린다. */
 function DeleteButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const notify = useNotice();
-  // 넣던 단가는 문서와 함께 지운다. 묻지 않고 목록으로 간다.
-  const forget = useForgetRecent();
+  // 넣던 단가는 문서와 함께 지운다. 묻지 않고 온 곳으로 간다.
+  const leave = useLeaveDeleted(TRADE_DOCUMENTS_PATH);
   const release = useLeaveGuard(false);
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(document.version!);
@@ -407,9 +406,8 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
       notify({ message: `${title} 문서를 삭제했습니다` });
-      forget(`${TRADE_DOCUMENTS_PATH}/${document.id}`);
       release();
-      void navigate(TRADE_DOCUMENTS_PATH, { replace: true });
+      leave();
     },
   });
 

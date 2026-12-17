@@ -286,11 +286,11 @@ describe("S-41 발주 입고", () => {
     expect(router.state.location.search).toBe("?documentNo=PO-0");
 
     await ui.click(within(pending).getByRole("link", { name: "PO-001" }));
-    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
+    expect(router.state.location.search).toBe(`?documentNo=PO-0&documentId=${DOC_ID}`);
     await screen.findByRole("group", { name: "1번 품목" });
     await ui.click(screen.getByRole("link", { name: "다른 문서 고르기" }));
     expect(await screen.findByRole("table", { name: "입고할 문서" })).toBeInTheDocument();
-    expect(router.state.location.search).toBe("");
+    expect(router.state.location.search).toBe("?documentNo=PO-0");
   });
 
   it("시리얼 제품은 수량만큼 보내고 모르는 시리얼은 비운다. 다 받은 품목이 빠져도 처리 상세로 간다", async () => {

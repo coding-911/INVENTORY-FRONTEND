@@ -14,13 +14,14 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
 import { onInvalid } from "../common/focus";
+import { useLeaveDeleted } from "../common/trail";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
 import { useNotice } from "../common/notice";
@@ -323,8 +324,8 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [user] = useState(latest);
+  const leave = useLeaveDeleted(USERS_PATH);
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -339,7 +340,7 @@ function DeleteDialog({
       await afterUserDelete(queryClient, user.id!);
       notify({ message: `${user.loginId} 계정을 삭제했습니다` });
       release();
-      void navigate(USERS_PATH, { replace: true });
+      leave();
     },
   });
 

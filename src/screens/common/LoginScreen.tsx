@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { Navigate, useLocation } from "react-router";
 import { z } from "zod";
-import { api } from "../../api/client";
+import { api, hasCsrfToken } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { ME_KEY, signedOut, useMe } from "../../auth/me";
 import { PASSWORD_PATH, type LoginNotice } from "./paths";
@@ -26,7 +26,11 @@ export function LoginScreen() {
     defaultValues: { loginId: "", password: "" },
   });
   const login = useMutation({
-    mutationFn: async (body: LoginForm) => unwrap(await api.POST("/api/v1/user/login", { body })),
+    mutationFn: async (body: LoginForm) => {
+      // 로그아웃하면 서버가 XSRF-TOKEN 쿠키도 지운다. 없이 보내면 403이라 먼저 새로 받는다(로그인 전이라 401이 정상).
+      if (!hasCsrfToken()) await api.GET("/api/v1/user/me");
+      return unwrap(await api.POST("/api/v1/user/login", { body }));
+    },
     // 로그인 응답이 내 정보다. 넣으면 아래에서 첫 화면이나 S-02로 넘어간다.
     onSuccess: (data) => queryClient.setQueryData(ME_KEY, data),
   });

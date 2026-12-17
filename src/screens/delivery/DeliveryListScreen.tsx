@@ -15,12 +15,12 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  TextField,
   Typography,
   Stack,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
+import { DateFilter } from "../common/DateFilter";
 import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
@@ -80,7 +80,7 @@ export function DeliveryListScreen() {
   const sort = useListSort(COLUMNS, "deliveryDate,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(nextSearch(search, changes, keepPage), { flushSync: true });
   }
 
   return (
@@ -131,19 +131,15 @@ export function DeliveryListScreen() {
             ))}
           </Select>
         </FormControl>
-        <TextField
+        <DateFilter
           label="납품일부터"
-          type="date"
-          value={query.deliveryDateFrom ?? ""}
-          onChange={(e) => update({ deliveryDateFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.deliveryDateFrom}
+          onChange={(date) => update({ deliveryDateFrom: date || undefined })}
         />
-        <TextField
+        <DateFilter
           label="납품일까지"
-          type="date"
-          value={query.deliveryDateTo ?? ""}
-          onChange={(e) => update({ deliveryDateTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.deliveryDateTo}
+          onChange={(date) => update({ deliveryDateTo: date || undefined })}
         />
       </FilterBar>
 

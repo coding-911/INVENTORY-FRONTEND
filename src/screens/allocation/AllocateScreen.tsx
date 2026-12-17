@@ -28,6 +28,7 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
+import { useCancelTo } from "../common/trail";
 import {
   preventEnterSubmit,
   sentLineLabel,
@@ -40,9 +41,9 @@ import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
-import { useProject } from "../project/projects";
+import { PROJECTS_PATH, useProject } from "../project/projects";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
-import { useLoan } from "../loan/loans";
+import { LOANS_PATH, useLoan } from "../loan/loans";
 import {
   ALLOCATIONS_PATH,
   allocationPath,
@@ -216,6 +217,18 @@ export function AllocateScreen() {
     },
   });
 
+  const fromProject = search.get("projectId");
+  const fromLoan = search.get("loanDocumentId");
+  // 배정 현황은 걸어 둔 프로젝트·대차를 채워 연다. 그때는 보던 현황으로 돌아간다.
+  const fromList = useCancelTo("").split("?")[0] === ALLOCATIONS_PATH;
+  const back = fromList
+    ? { to: ALLOCATIONS_PATH, label: "배정 현황" }
+    : fromProject
+      ? { to: `${PROJECTS_PATH}/${fromProject}`, label: "프로젝트 상세" }
+      : fromLoan
+        ? { to: `${LOANS_PATH}/${fromLoan}`, label: "대차 상세" }
+        : { to: ALLOCATIONS_PATH, label: "배정 현황" };
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setChecked(true);
@@ -234,7 +247,7 @@ export function AllocateScreen() {
 
   return (
     <Box component="form" noValidate onSubmit={submit} onKeyDown={preventEnterSubmit}>
-      <PageHeader back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }} title="배정하기" />
+      <PageHeader back={back} title="배정하기" />
       {!!allocate.error && (
         <Box sx={{ mb: 2 }}>
           <WorkError error={allocate.error} fieldLabel={fieldLabel} />

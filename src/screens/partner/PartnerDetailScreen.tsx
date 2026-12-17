@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterPartnerChange, afterPartnerDelete, partnerKeys } from "../../api/invalidation";
@@ -19,7 +19,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SaveButton } from "../common/work";
-import { useForgetRecent } from "../common/trail";
+import { useLeaveDeleted } from "../common/trail";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import { PartnerLinks } from "../project/PartnerLinks";
 import {
@@ -416,9 +416,8 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [partner] = useState(latest);
-  const forget = useForgetRecent();
+  const leave = useLeaveDeleted(PARTNERS_PATH);
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -431,10 +430,9 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterPartnerDelete(queryClient, partner.id!);
-      forget(`${PARTNERS_PATH}/${partner.id}`);
       notify({ message: `${partner.partnerName} 거래처를 삭제했습니다` });
       release();
-      void navigate(PARTNERS_PATH, { replace: true });
+      leave();
     },
   });
 

@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
+import { DateFilter } from "../common/DateFilter";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
@@ -93,6 +94,7 @@ export function TransactionListScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...transactionNo.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
 
@@ -151,19 +153,15 @@ export function TransactionListScreen() {
             ))}
           </Select>
         </FormControl>
-        <TextField
-          type="date"
+        <DateFilter
           label="처리 날짜부터"
-          value={query.businessDateFrom ?? ""}
-          onChange={(e) => update({ businessDateFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.businessDateFrom}
+          onChange={(date) => update({ businessDateFrom: date || undefined })}
         />
-        <TextField
-          type="date"
+        <DateFilter
           label="처리 날짜까지"
-          value={query.businessDateTo ?? ""}
-          onChange={(e) => update({ businessDateTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.businessDateTo}
+          onChange={(date) => update({ businessDateTo: date || undefined })}
         />
         {ID_FILTERS.filter((f) => search.get(f.key)).map((f) => (
           <Chip

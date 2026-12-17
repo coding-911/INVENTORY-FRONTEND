@@ -21,6 +21,7 @@ import {
   useListSort,
   useSearchText,
 } from "../common/lists";
+import { DateFilter } from "../common/DateFilter";
 import {
   DELETED_DOCUMENTS_PATH,
   DOCUMENT_STATUSES,
@@ -67,6 +68,7 @@ export function TradeDocumentListScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...documentNo.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
 
@@ -173,19 +175,15 @@ export function TradeDocumentListScreen() {
             <MenuItem value="false">잔량 없음</MenuItem>
           </Select>
         </FormControl>
-        <TextField
-          type="date"
+        <DateFilter
           label="문서일 부터"
-          value={query.documentDateFrom ?? ""}
-          onChange={(e) => update({ documentDateFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.documentDateFrom}
+          onChange={(date) => update({ documentDateFrom: date || undefined })}
         />
-        <TextField
-          type="date"
+        <DateFilter
           label="문서일 까지"
-          value={query.documentDateTo ?? ""}
-          onChange={(e) => update({ documentDateTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.documentDateTo}
+          onChange={(date) => update({ documentDateTo: date || undefined })}
         />
       </FilterBar>
 
