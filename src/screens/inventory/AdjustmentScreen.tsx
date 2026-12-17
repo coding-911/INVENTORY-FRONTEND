@@ -136,7 +136,10 @@ function rowErrors(row: Row): RowErrors {
   const delta = deltaOf(row);
   if (!changed(row)) errors.delta = "늘리거나 줄일 수량을 넣어 주세요";
   else if (Number.isNaN(delta)) errors.delta = "+2, -1처럼 정수로 넣어 주세요";
-  else errors.delta = quantityProblem(String(Math.abs(delta)));
+  else
+    errors.delta = quantityProblem(String(Math.abs(delta)), {
+      serial: row.product?.serialManaged,
+    });
   if (!row.product) errors.product = "제품을 골라 주세요";
   if (!row.location) errors.location = "위치를 골라 주세요";
   if (row.product?.serialManaged && delta < 0 && row.equipment.length !== -delta)

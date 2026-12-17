@@ -415,6 +415,15 @@ describe("S-83 재고 조정", () => {
     await ui.type(screen.getByRole("textbox", { name: "2번 줄 늘리기·줄이기 수량" }), "+2");
     await ui.type(screen.getByRole("textbox", { name: "새 시리얼 (한 줄에 하나)" }), "B-9");
     await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "입고 수량 착오");
+    const serialDelta = screen.getByRole("textbox", { name: "2번 줄 늘리기·줄이기 수량" });
+    await ui.type(serialDelta, "0000");
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+    expect(serialDelta).toHaveAccessibleDescription(
+      "시리얼 제품은 한 번에 10,000대까지 넣을 수 있습니다",
+    );
+    expect(posts).toHaveLength(0);
+    await ui.clear(serialDelta);
+    await ui.type(serialDelta, "+2");
     await ui.click(screen.getByRole("button", { name: "조정하기" }));
 
     await waitFor(() =>

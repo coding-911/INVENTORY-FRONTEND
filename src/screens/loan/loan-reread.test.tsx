@@ -250,7 +250,15 @@ it("S-72 차입 받기: 넣던 품목이 문서에서 빠지면 넣던 값을 �
   expect(first.getByText("남은 수량(0)보다 많습니다")).toBeInTheDocument();
   expect(sent).toHaveLength(0);
 
+  // 수량만 비우고 시리얼이 남아도 그 품목을 말없이 빼지 않는다.
   await ui.clear(first.getByLabelText("받은 수량"));
+  await ui.click(screen.getByRole("button", { name: "받기" }));
+  expect(first.getByLabelText("받은 수량")).toHaveAccessibleDescription(
+    "시리얼만 넣었습니다. 수량을 넣거나 시리얼을 지워 주세요",
+  );
+  expect(sent).toHaveLength(0);
+
+  await ui.clear(serials);
   await ui.click(screen.getByRole("button", { name: "받기" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toMatchObject({ lines: [{ loanLineId: "loan-line-2", quantity: 4 }] });

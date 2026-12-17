@@ -34,7 +34,7 @@ import {
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
-import { serialProblem, SerialListField, serialsOf } from "../common/serials";
+import { quantityMissing, serialProblem, SerialListField, serialsOf } from "../common/serials";
 import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -66,8 +66,13 @@ const lineSchema = z
     serials: z.string(),
   })
   .superRefine((line, ctx) => {
-    if (line.quantity.trim() === "") return; // 이번에 기록하지 않는 품목
-    const problem = quantityProblem(line.quantity);
+    if (line.quantity.trim() === "") {
+      // 이번에 기록하지 않는 품목
+      const missing = line.serialManaged ? quantityMissing(line.serials) : undefined;
+      if (missing) ctx.addIssue({ code: "custom", path: ["quantity"], message: missing });
+      return;
+    }
+    const problem = quantityProblem(line.quantity, { serial: line.serialManaged });
     if (problem) {
       ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
@@ -485,6 +490,11 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
                 {...field}
                 inputRef={ref}
                 quantity={quantity}
+                onChange={(text) => {
+                  field.onChange(text);
+                  // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
+                  if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
+                }}
                 error={fieldState.error?.message}
               />
             )}

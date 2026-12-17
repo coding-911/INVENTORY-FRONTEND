@@ -25,7 +25,7 @@ import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
-import { SerialListField, serialProblem, serialsOf } from "../common/serials";
+import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
   preventEnterSubmit,
@@ -275,8 +275,9 @@ function ReceiveForm({
 
   const lineError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
-    if (v.quantity.trim() === "") return undefined;
-    const problem = quantityProblem(v.quantity);
+    const serial = serialManaged(line.product?.id);
+    if (v.quantity.trim() === "") return serial ? quantityMissing(v.serials) : undefined;
+    const problem = quantityProblem(v.quantity, { serial });
     if (problem) return problem;
     return Number(v.quantity) > movableQuantity(line)
       ? `남은 수량(${formatQuantity(movableQuantity(line))})보다 많습니다`

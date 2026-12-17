@@ -66,7 +66,7 @@ const lineSchema = z
       ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
     if (!line.location)
       ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
-    const problem = quantityProblem(line.quantity);
+    const problem = quantityProblem(line.quantity, { serial: line.product?.serialManaged });
     if (problem) {
       ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;

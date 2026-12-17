@@ -439,6 +439,33 @@ describe("S-61 현장 직납", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("시리얼만 넣고 수량을 비운 품목이 있으면, 말없이 빼지 않고 막는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("direct", () => ok(DIRECT, 201));
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    await pick(ui, cable, "발주 문서", /PO-001/);
+    await ui.type(within(cable).getByLabelText("받은 수량"), "1");
+    const ups = screen.getByRole("group", { name: "2번 품목" });
+    const serials = within(ups).getByRole("textbox", { name: /시리얼/ });
+    await ui.type(serials, "SN-9");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    const quantity = within(ups).getByLabelText("받은 수량");
+    await waitFor(() => expect(quantity).toHaveFocus());
+    expect(quantity).toHaveAccessibleDescription(
+      "시리얼만 넣었습니다. 수량을 넣거나 시리얼을 지워 주세요",
+    );
+    expect(posts).toHaveLength(0);
+
+    // 안내대로 시리얼을 지우면 수량 칸의 오류도 바로 없어진다.
+    await ui.clear(serials);
+    await waitFor(() => expect(quantity).toBeValid());
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect((posts[0]!.body as { lines: object[] }).lines).toHaveLength(1);
+  });
+
   it("일부 품목만 보낸 뒤 서버가 짚은 줄을 화면의 품목 번호로 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("direct", () =>

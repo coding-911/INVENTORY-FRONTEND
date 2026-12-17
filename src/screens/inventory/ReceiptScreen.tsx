@@ -28,7 +28,7 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
-import { SerialListField, serialProblem, serialsOf } from "../common/serials";
+import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
   sentLineLabel,
@@ -87,8 +87,13 @@ const lineSchema = z
     closeReason: z.string(),
   })
   .superRefine((line, ctx) => {
-    if (line.quantity.trim() === "") return; // 이번에 받지 않는 품목
-    const problem = quantityProblem(line.quantity);
+    if (line.quantity.trim() === "") {
+      // 이번에 받지 않는 품목
+      const missing = line.serialManaged ? quantityMissing(line.serials) : undefined;
+      if (missing) ctx.addIssue({ code: "custom", path: ["quantity"], message: missing });
+      return;
+    }
+    const problem = quantityProblem(line.quantity, { serial: line.serialManaged });
     if (problem) {
       ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
@@ -513,7 +518,16 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
             control={form.control}
             name={`lines.${index}.serials`}
             render={({ field: { ref, ...field } }) => (
-              <SerialListField {...field} inputRef={ref} quantity={quantity || undefined} />
+              <SerialListField
+                {...field}
+                inputRef={ref}
+                quantity={quantity || undefined}
+                onChange={(text) => {
+                  field.onChange(text);
+                  // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
+                  if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
+                }}
+              />
             )}
           />
         )}

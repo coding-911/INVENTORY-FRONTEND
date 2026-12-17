@@ -255,6 +255,15 @@ describe("S-84 초기 재고 정정", () => {
     expect(within(form).getByRole("textbox", { name: "수량" })).toHaveValue("2");
     expect(within(form).getByRole("textbox", { name: /시리얼/ })).toHaveValue("SN-001");
     await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "위치 잘못 넣음");
+    const quantity = within(form).getByRole("textbox", { name: "수량" });
+    await ui.type(quantity, "0000");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+    expect(
+      await within(form).findByText("시리얼 제품은 한 번에 10,000대까지 넣을 수 있습니다"),
+    ).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
     await ui.click(within(form).getByRole("button", { name: "정정" }));
 
     await waitFor(() =>

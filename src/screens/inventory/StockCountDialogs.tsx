@@ -755,7 +755,7 @@ export function LineDialog({
     stored !== contentText(quantity, serials ?? [], recounted, note.trim());
 
   function save() {
-    const problem = quantityProblem(quantity, { zero: true });
+    const problem = quantityProblem(quantity, { zero: true, serial: !!serials });
     setInvalid(problem);
     // 시리얼 칸의 잘못은 넣는 동안 그 칸에 이미 보인다.
     if (problem || (serials && serialProblem(serials, Number(quantity)))) {
@@ -890,7 +890,7 @@ export function AddLineDialog({
     if (!product) problems.product = "제품을 골라 주세요";
     if (!location) problems.location = "위치를 골라 주세요";
     if (ownerType === "THIRD_PARTY" && !owner) problems.owner = "소유 업체를 골라 주세요";
-    const countProblem = quantityProblem(quantity, { zero: true });
+    const countProblem = quantityProblem(quantity, { zero: true, serial: !!serials });
     if (countProblem) problems.quantity = countProblem;
     setInvalid(problems);
     if (Object.keys(problems).length || (serials && serialProblem(serials, Number(quantity)))) {
