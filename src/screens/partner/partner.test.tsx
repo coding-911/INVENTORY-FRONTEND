@@ -703,7 +703,7 @@ describe("S-27 넣던 값을 두고 떠나기", () => {
     await ui.click(within(await leaveDialog()).getByRole("button", { name: "계속 입력" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await ui.click(screen.getByRole("button", { name: "저장" }));
-    await screen.findByText("저장했습니다.");
+    await screen.findByText("한빛전자 거래처를 저장했습니다");
     await ui.click(screen.getByRole("link", { name: "← 거래처 목록" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/partners"));
 

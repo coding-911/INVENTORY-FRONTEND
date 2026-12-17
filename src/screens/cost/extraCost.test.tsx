@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -232,6 +232,29 @@ function open(path: string, ...permissions: string[]) {
     </QueryClientProvider>,
   );
   return router;
+}
+
+/** 조회를 한 번만 해 보고, 그 조회가 500이다가 다시 시도하면 읽히는지 본다. */
+async function retries(api: string, path: string, region: string, ...permissions: string[]) {
+  server.use(
+    http.get(api, () =>
+      HttpResponse.json({ status: 500, code: "INTERNAL_ERROR" }, { status: 500 }),
+    ),
+  );
+  me = { ...ME, permissions };
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </QueryClientProvider>,
+  );
+  const section = await screen.findByRole("region", { name: region });
+  const alert = await within(section).findByRole("alert");
+  server.resetHandlers();
+  await userEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+  await waitFor(() => expect(within(section).queryByRole("alert")).not.toBeInTheDocument());
+  return section;
 }
 
 const called = (path: string) => urls.filter((u) => u.pathname.includes(path));
@@ -595,6 +618,32 @@ describe("S-72 대여료", () => {
     );
     expect(called("extra-cost")[0]!.searchParams.get("loanDocumentId")).toBe(LOAN);
     expect(called("loan-fee")).toHaveLength(0);
+  });
+});
+
+describe("금액 칸을 못 읽으면", () => {
+  it("프로젝트의 부대비용·마진은 그 칸에서 다시 시도한다", async () => {
+    const path = `/projects/${PJ}`;
+    const costs = await retries("*/api/v1/cost/extra-cost", path, "부대비용", "COST_VIEW");
+    expect(await within(costs).findByRole("table", { name: "부대비용" })).toBeInTheDocument();
+    cleanup();
+    const margin = await retries(
+      "*/api/v1/cost/project/:id/margin",
+      path,
+      "금액·마진",
+      "COST_VIEW",
+    );
+    expect(await within(margin).findByRole("table", { name: "마진 합계" })).toBeInTheDocument();
+  });
+
+  it("대차의 대여료·대여료 비용은 그 칸에서 다시 시도한다", async () => {
+    const path = `/stock/loans/${LOAN}`;
+    const section = await retries("*/api/v1/cost/loan-fee/:id", path, "대여료", "COST_VIEW");
+    expect(await within(section).findByText("500,000 KRW")).toBeInTheDocument();
+    cleanup();
+    currentLoan = loan({ direction: "IN" });
+    const rental = await retries("*/api/v1/cost/extra-cost", path, "대여료 비용", "COST_VIEW");
+    expect(await within(rental).findByRole("table", { name: "대여료 비용" })).toBeInTheDocument();
   });
 });
 

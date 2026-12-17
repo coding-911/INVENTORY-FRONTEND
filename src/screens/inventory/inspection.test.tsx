@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 
 // S-44 검수 판정 대화상자. 판정 자체는 receipt.test.tsx에서 본다.
 
@@ -64,6 +64,17 @@ const server = setupServer(
     const condition = new URL(request.url).searchParams.get("stockCondition")!;
     return page([stock(CABLE, condition, 5), stock(UPS, condition, 1)]);
   }),
+  http.get("*/api/v1/inventory/stock-transaction/:id", ({ params }) =>
+    ok({
+      id: params.id,
+      transactionNo: "ST-9",
+      transactionType: "INSPECTION_RESULT",
+      businessDate: "2026-12-01",
+      status: "POSTED",
+      lines: [],
+    }),
+  ),
+  periodClosingHandler,
   http.post("*/api/v1/inventory/inspection-result", () =>
     ok({ id: "0195f0b2-0000-7000-8000-0000000000aa" }, 201),
   ),
@@ -121,7 +132,7 @@ describe("S-44 검수 판정 대화상자", () => {
     await expectEmpty(dialog);
     await fill(dialog);
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));
-    expect(await screen.findByRole("link", { name: "처리 보기" })).toBeInTheDocument();
+    expect(await screen.findByText("09990001 2개를 불량으로 판정했습니다")).toBeInTheDocument();
     await closed();
 
     dialog = await judge(ui, "09990001 A-01");
@@ -135,6 +146,28 @@ describe("S-44 검수 판정 대화상자", () => {
     dialog = await judge(ui, "09990001 A-01");
     await within(dialog).findByRole("textbox", { name: "수량" });
     expect(within(dialog).getByRole("combobox", { name: "판정" })).toHaveTextContent("불량");
+  });
+
+  it("판정하면 아래쪽 알림의 버튼으로 그 처리를 연다", async () => {
+    const ui = open();
+    const dialog = await judge(ui, "09990001 A-01");
+    await within(dialog).findByRole("textbox", { name: "수량" });
+    await ui.click(within(dialog).getByRole("button", { name: "판정" }));
+    const notice = (
+      await screen.findByText("09990001 1개를 정상으로 판정했습니다")
+    ).closest<HTMLElement>('[role="status"]')!;
+    await closed();
+    await ui.click(within(notice).getByRole("button", { name: "처리 보기" }));
+    expect(await screen.findByRole("heading", { name: "ST-9" })).toBeInTheDocument();
+  });
+
+  it("긴 제품·창고·위치 이름은 줄이고 전체를 마우스로 보인다", async () => {
+    open();
+    const table = await screen.findByRole("table", { name: "판정할 재고" });
+    for (const name of ["09990001 전원 케이블", "본사 창고", "A-01 1층 선반", "자사"]) {
+      const [cell] = await within(table).findAllByRole("cell", { name });
+      expect(cell).toHaveAttribute("title", name);
+    }
   });
 
   it("시리얼을 서버에서 찾는 동안은 판정할 수 없다", async () => {

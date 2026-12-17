@@ -1,5 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { ROLES, usePartnerList, type PartnerRole } from "./partners";
 
 export interface PartnerChoice {
@@ -71,10 +72,17 @@ export function PartnerPicker({
       filterOptions={(options) => options}
       getOptionLabel={(option) => option.partnerName ?? ""}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching || preferred.isFetching}
+      {...pickerList(
+        {
+          isError: list.isError || preferred.isError,
+          isFetching: list.isFetching || preferred.isFetching,
+          refetch: () =>
+            [list, preferred].filter((q) => q.isError).forEach((q) => void q.refetch()),
+        },
+        "맞는 거래처가 없습니다",
+      )}
       disabled={disabled}
-      noOptionsText="맞는 거래처가 없습니다"
-      loadingText="찾는 중…"
+      sx={{ minWidth: 260 }}
       renderInput={(params) => (
         <TextField
           {...params}

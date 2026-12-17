@@ -17,7 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
@@ -28,7 +28,7 @@ import {
 } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { REVIEWS_PATH } from "../admin/reviews";
-import { focusInvalid } from "../common/focus";
+import { focusInvalidSoon } from "../common/focus";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -69,11 +69,6 @@ export const sentLineName = (
       return line && lineName(line);
     }),
   );
-
-/** 검사에 걸린 칸을 그린 뒤 첫 칸으로 간다. */
-export function focusInvalidSoon(box: RefObject<HTMLElement | null>) {
-  setTimeout(() => box.current && focusInvalid(box.current));
-}
 
 /** 시리얼 칸에 견줄 수량. 아직 제대로 넣지 않았으면 없다. */
 const countOf = (quantity: string) =>
@@ -179,11 +174,21 @@ export function withDraft(
   return { version, lines: { ...lines, [id]: { value, base } } };
 }
 
-/** 저장할 입력. 수량만 바꾸고 다시 셈·메모는 그대로 보낸다. 숫자가 아닌 값이 있으면 null. */
+/** 저장할 수 없는 초안: 품목 id → 까닭. */
+export function draftProblems(lines: StockCountLine[], drafts: Drafts): Map<string, string> {
+  return new Map(
+    changedDrafts(lines, drafts).flatMap(([id, value]): [string, string][] => {
+      const serial = lines.find((l) => l.id === id)?.serialManaged;
+      const problem = quantityProblem(value, { zero: true, serial });
+      return problem ? [[id, problem]] : [];
+    }),
+  );
+}
+
+/** 저장할 입력. 수량만 바꾸고 다시 셈·메모는 그대로 보낸다. 잘못 넣은 수량이 있으면 null. */
 export function draftInputs(lines: StockCountLine[], drafts: Drafts): LineInput[] | null {
-  const changed = changedDrafts(lines, drafts);
-  if (changed.some(([, v]) => !/^\d+$/.test(v))) return null;
-  return changed.map(([id, value]) => {
+  if (draftProblems(lines, drafts).size > 0) return null;
+  return changedDrafts(lines, drafts).map(([id, value]) => {
     const original = lines.find((l) => l.id === id)!;
     return {
       lineId: id,
@@ -195,14 +200,10 @@ export function draftInputs(lines: StockCountLine[], drafts: Drafts): LineInput[
   });
 }
 
-/** 숫자가 아닌 초안이 있는 품목 이름. 이것이 있으면 저장할 수 없다. */
+/** 수량을 잘못 넣은 품목 이름. 이것이 있으면 저장할 수 없다. */
 export function invalidDraftNames(lines: StockCountLine[], drafts: Drafts): string[] {
-  const ids = new Set(
-    changedDrafts(lines, drafts)
-      .filter(([, v]) => !/^\d+$/.test(v))
-      .map(([id]) => id),
-  );
-  return lines.filter((l) => ids.has(l.id!)).map(lineName);
+  const problems = draftProblems(lines, drafts);
+  return lines.filter((l) => problems.has(l.id!)).map(lineName);
 }
 
 /**
@@ -441,6 +442,7 @@ export function SubmitDialog({
   const { conflict, unread, reload } = useConflictReload(count, enter, onReloaded);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [missing, setMissing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const lines = count.lines ?? [];
   const unsaved = changedDrafts(lines, drafts).length;
   const toSave = draftInputs(lines, drafts);
@@ -486,7 +488,7 @@ export function SubmitDialog({
       fullWidth
     >
       <DialogTitle id="submit-title">실사 제출</DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <SendError sent={submit} unread={submitConflict.unread} />
           <SendError sent={enter} unread={unread} fieldLabel={sentLineName(lines, enter)} />
@@ -521,7 +523,7 @@ export function SubmitDialog({
               표에 저장하지 않은 수량이 {formatQuantity(unsaved)}개 있습니다. 저장한 수량으로만
               판단하므로 먼저 저장해야 낼 수 있습니다.
               {!toSave &&
-                ` 숫자가 아닌 칸이 있어 표에서 고쳐야 합니다: ${invalidDraftNames(lines, drafts).join(", ")}`}
+                ` 수량을 잘못 넣은 칸이 있어 표에서 고쳐야 합니다: ${invalidDraftNames(lines, drafts).join(", ")}`}
             </Alert>
           ) : uncounted > 0 ? (
             <Alert severity="warning">
@@ -564,6 +566,7 @@ export function SubmitDialog({
             onClick={() => {
               if (different && !reviewer) {
                 setMissing(true);
+                focusInvalidSoon(box);
                 return;
               }
               submit.mutate();
@@ -591,6 +594,7 @@ export function CancelDialog({
   const notify = useNotice();
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const cancel = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -625,7 +629,7 @@ export function CancelDialog({
       fullWidth
     >
       <DialogTitle id="cancel-title">실사 취소</DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <SendError sent={cancel} unread={unread} />
           {count.status === "REVIEW" && (
@@ -660,6 +664,7 @@ export function CancelDialog({
             onClick={() => {
               if (!reason.trim()) {
                 setMissing(true);
+                focusInvalidSoon(box);
                 return;
               }
               cancel.mutate();

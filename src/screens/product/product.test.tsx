@@ -392,7 +392,7 @@ describe("S-22 제품 상세", () => {
     expect(screen.getByRole("button", { name: "01230850 다시 사용" })).toBeInTheDocument();
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
-    expect(await within(form).findByText("저장했습니다.")).toBeInTheDocument();
+    expect(await screen.findByText("01230850 제품을 저장했습니다")).toBeInTheDocument();
     expect(lastBody).toEqual({ manufacturer: "Vertiv Korea", version: 3 });
     await ui.type(within(form).getByLabelText("모델명"), "-B");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
@@ -542,7 +542,7 @@ describe("S-22 제품 상세", () => {
       http.post("*/api/v1/product/:id/deactivate", () =>
         fail(400, "PRODUCT_IN_USE", {
           details: {
-            stockQuantity: 2,
+            stockQuantity: 1502,
             openDocumentLines: 1,
             activeAllocations: 0,
             openLoanQuantity: 0,
@@ -558,7 +558,7 @@ describe("S-22 제품 상세", () => {
     expect(
       await within(dialog).findByText("남은 재고·문서·배정·대차가 있어 사용 중지할 수 없습니다"),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("남은 재고 2")).toBeInTheDocument();
+    expect(within(dialog).getByText("남은 재고 1,502")).toBeInTheDocument();
     expect(within(dialog).getByText("진행 중인 거래 문서 품목 1")).toBeInTheDocument();
     expect(within(dialog).queryByText(/배정 0/)).not.toBeInTheDocument();
   });
@@ -656,7 +656,7 @@ describe("S-21·S-22 넣던 값을 두고 떠나기", () => {
     const ui = userEvent.setup();
     await ui.type(await screen.findByLabelText("제조사"), " Korea");
     await ui.click(screen.getByRole("button", { name: "저장" }));
-    await screen.findByText("저장했습니다.");
+    await screen.findByText("01230850 제품을 저장했습니다");
     await ui.click(screen.getByRole("link", { name: "← 제품 목록" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/products"));
 

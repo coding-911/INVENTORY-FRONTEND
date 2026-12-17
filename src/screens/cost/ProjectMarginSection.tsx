@@ -15,9 +15,9 @@ import {
 } from "@mui/material";
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
+import { QueryNotice } from "../common/QueryState";
 import {
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
@@ -48,7 +48,7 @@ export function ProjectMarginSection({ project }: { project: Project }) {
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
         금액·마진
       </Typography>
-      {margin.isError && <Alert severity="error">{errorMessage(margin.error)}</Alert>}
+      <QueryNotice query={margin} />
       {margin.data && <MarginBody margin={margin.data} />}
     </section>
   );

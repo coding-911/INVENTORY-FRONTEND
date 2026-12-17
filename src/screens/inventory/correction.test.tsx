@@ -282,6 +282,7 @@ describe("S-84 초기 재고 정정", () => {
     detail = tx("OPENING", [line(CABLE, A01, 2)]);
     open(`/stock/transactions/${TX}/correction`);
     expect(await screen.findByText("이 처리를 정정할 권한이 없습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("처리 정정");
   });
 });
 

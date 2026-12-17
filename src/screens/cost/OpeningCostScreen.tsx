@@ -32,7 +32,6 @@ import {
 } from "./prices";
 
 const COLUMNS: ListColumn[] = [
-  { label: "기준일" },
   { label: "처리 번호" },
   { label: "제품" },
   { label: "위치" },
@@ -45,6 +44,7 @@ const COLUMNS: ListColumn[] = [
   { label: "금액 (원)", numeric: true },
   { label: "평가 근거" },
   { label: "귀속월" },
+  { label: "기준일" },
 ];
 
 function initialOf(cost: OpeningCost | undefined): PriceValues {
@@ -166,7 +166,6 @@ export function OpeningCostScreen() {
           const label = `${cost.product?.itemCode ?? ""}${serial ? ` ${serial}` : ""}`;
           return (
             <TableRow key={cost.ledgerEntryId}>
-              <TableCell>{cost.businessDate}</TableCell>
               <TableCell>
                 <Link to={`${TRANSACTIONS_PATH}/${cost.transactionId}`}>{cost.transactionNo}</Link>
               </TableCell>
@@ -193,8 +192,10 @@ export function OpeningCostScreen() {
                   단가 없음
                 </TableCell>
               )}
+              <TableCell>{cost.businessDate}</TableCell>
               {canEdit && (
-                <TableCell>
+                // 단가가 없는 줄은 칸이 합쳐져 이 칸이 숫자 열 자리에 온다. colSpan이 있는 칸은 오른쪽으로 맞추지 않는다.
+                <TableCell colSpan={1}>
                   {!(priced && cost.locked) && (
                     <Button
                       size="small"

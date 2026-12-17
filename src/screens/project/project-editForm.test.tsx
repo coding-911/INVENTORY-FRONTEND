@@ -17,7 +17,7 @@ editFormScreens([
     key: "note",
     other: { projectName: "다른 사람" },
     save: "저장",
-    saved: "저장했습니다.",
+    saved: "서울 프로젝트를 저장했습니다",
     remove: /삭제$/,
     confirmRemove: "삭제",
   },

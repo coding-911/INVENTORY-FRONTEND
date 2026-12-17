@@ -68,11 +68,11 @@ export function PendingDocumentList({
       <ListTable
         label={label}
         columns={[
-          { label: "문서일" },
-          { label: "구분" },
           { label: "문서번호" },
+          { label: "구분" },
           { label: "거래처" },
           { label: "프로젝트" },
+          { label: "문서일" },
         ]}
         query={list}
         rowCount={rows.length}
@@ -86,13 +86,13 @@ export function PendingDocumentList({
       >
         {rows.map((doc) => (
           <ListRow key={doc.id} to={pathOf(doc.id)}>
-            <TableCell>{doc.documentDate}</TableCell>
-            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
             <TableCell>
               <Link to={pathOf(doc.id)}>{doc.documentNo || "(번호 없음)"}</Link>
             </TableCell>
+            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
             <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
             <TableCell>{projectLabel(doc.project)}</TableCell>
+            <TableCell>{doc.documentDate}</TableCell>
           </ListRow>
         ))}
       </ListTable>

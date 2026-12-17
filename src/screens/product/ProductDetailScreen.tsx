@@ -15,7 +15,7 @@ import { useLeaveGuard } from "../common/leave";
 import { useNotice } from "../common/notice";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
-import { formatDateTime } from "../common/lists";
+import { formatDateTime, formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
@@ -153,6 +153,7 @@ function EditForm({ product }: { product: Product }) {
   const queryClient = useQueryClient();
   const canManage = useCan("PRODUCT_MANAGE");
   const canCorrect = useCan("RECORD_CORRECT");
+  const notify = useNotice();
   const hasHistory = !!product.hasHistory;
   const edit = useEditForm({
     latest: product,
@@ -173,6 +174,7 @@ function EditForm({ product }: { product: Product }) {
       ),
     onSuccess: (saved) => {
       edit.refill(saved);
+      notify({ message: `${saved.itemCode} 제품을 저장했습니다` });
       void afterProductChange(queryClient, product.id!);
     },
     onError: (error) => {
@@ -201,7 +203,6 @@ function EditForm({ product }: { product: Product }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
-      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
       {update.isError && <WorkError error={update.error} />}
       <ProductFormFields
         form={form}
@@ -359,7 +360,7 @@ function ActivationDialog({
           {errorMessage(run.error)}
           <Box component="ul" sx={{ m: 0, pl: 2 }}>
             {OPEN_USAGE_LABELS.filter(([key]) => (usage[key] ?? 0) > 0).map(([key, label]) => (
-              <li key={key}>{`${label} ${usage[key]}`}</li>
+              <li key={key}>{`${label} ${formatQuantity(usage[key])}`}</li>
             ))}
           </Box>
         </Alert>

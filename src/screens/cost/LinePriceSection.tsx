@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Stack,
   Table,
@@ -14,11 +13,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
+import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
 import type { TradeDocument } from "../project/projects";
 import { costChangesOf } from "./costChanges";
@@ -109,7 +109,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
         )}
         <Link to={costChangesOf("tradeDocumentId", document.id!)}>금액 변경 이력</Link>
       </Stack>
-      {prices.isError && <Alert severity="error">{errorMessage(prices.error)}</Alert>}
+      <QueryNotice query={prices} />
       {prices.data && (
         <TableContainer>
           <Table size="small" aria-label="품목 단가" sx={{ whiteSpace: "nowrap" }}>

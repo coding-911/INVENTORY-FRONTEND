@@ -1,4 +1,4 @@
-import type { BaseSyntheticEvent } from "react";
+import type { BaseSyntheticEvent, RefObject } from "react";
 
 /** 위 막대(48px)에 가리지 않게 보이는 자리로 옮긴다. jsdom에는 없는 함수다. */
 function reveal(element: Element) {
@@ -18,6 +18,11 @@ export function focusInvalid(root: Element): boolean {
   field.focus({ preventScroll: true });
   reveal(field);
   return true;
+}
+
+/** 검사에 걸린 칸을 그린 뒤 첫 칸으로 간다. react-hook-form을 쓰지 않는 대화상자·표가 쓴다. */
+export function focusInvalidSoon(box: RefObject<HTMLElement | null>) {
+  setTimeout(() => box.current && focusInvalid(box.current));
 }
 
 /**

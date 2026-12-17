@@ -13,12 +13,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterWarehouseChange } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useNotice } from "../common/notice";
-import { preventEnterSubmit, WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Warehouse } from "./warehouses";
 import { dialogClose } from "../common/dialog";
@@ -91,7 +91,6 @@ export function WarehouseFormDialog({
     },
     onError: (error) => setFieldErrors(form, error),
   });
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const title = warehouse ? `${warehouse.warehouseCode} 고치기` : "창고 등록";
 
@@ -158,15 +157,9 @@ export function WarehouseFormDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button type="submit" form="warehouse-form" variant="contained" disabled={save.isPending}>
-            {warehouse ? "저장" : "등록"}
-          </Button>
-        )}
+        <SaveButton form="warehouse-form" error={save.error} onReload={close} busy={save.isPending}>
+          {warehouse ? "저장" : "등록"}
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );

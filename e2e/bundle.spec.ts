@@ -31,7 +31,7 @@ test("S-23·S-24 구성 묶음 등록·수정·삭제", async ({ page }) => {
   const edit = page.getByRole("form", { name: "구성 묶음 정보" });
   await edit.getByRole("group", { name: "구성품 1" }).getByLabel("세트당 수량").fill("3");
   await edit.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByText("저장했습니다.")).toBeVisible();
+  await expect(page.getByText(`E2E-B${tag} 구성 묶음을 저장했습니다`)).toBeVisible();
 
   await page.goto(`/bundles?productId=${cable.id}`);
   await expect(page.getByRole("table", { name: "구성 묶음 목록" })).toContainText(

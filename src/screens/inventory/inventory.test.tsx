@@ -235,7 +235,8 @@ describe("S-40 재고 목록", () => {
   it("권한이 없어도 재고를 보지만 위치 옮기기 버튼은 없다", async () => {
     open("/stock");
     const table = await screen.findByRole("table", { name: "재고 목록" });
-    expect(await within(table).findByText("본사 창고")).toBeInTheDocument();
+    // 길어질 수 있는 이름은 줄이고 전체를 title로 보인다.
+    expect(await within(table).findByText("본사 창고")).toHaveAttribute("title", "본사 창고");
     expect(within(table).getByText("정상")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "위치 옮기기" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "초기 재고" })).not.toBeInTheDocument();
@@ -915,6 +916,7 @@ describe("S-48 처리 이력", () => {
     const lines = await screen.findByRole("table", { name: "처리 줄 목록" });
     expect(await within(lines).findByText("−1")).toBeInTheDocument();
     expect(within(lines).getByText("SN-001")).toBeInTheDocument();
+    expect(within(lines).getAllByText("UPS 3kVA")[0]).toHaveAttribute("title", "UPS 3kVA");
     expect(new URLSearchParams(router.state.location.search).get("view")).toBe("line");
 
     await ui.click(within(lines).getByRole("link", { name: "ST-20261201-000001" }));

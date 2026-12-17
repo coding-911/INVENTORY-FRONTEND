@@ -1,5 +1,6 @@
 import { TextField, type SxProps, type Theme } from "@mui/material";
 import type { ComponentProps } from "react";
+import { formatQuantity } from "./lists";
 
 /** 시리얼 칸의 글자 → 시리얼들. 줄바꿈·쉼표·탭으로 나누고 빈 것은 뺀다(엑셀에서 붙여 넣어도 된다). */
 export function serialsOf(text: string): string[] {
@@ -14,7 +15,7 @@ export function duplicateSerials(serials: string[]): string | undefined {
   const twice = [...new Set(serials.filter((s, i) => serials.indexOf(s) !== i))];
   if (!twice.length) return undefined;
   const more = twice.length - SHOWN;
-  return `두 번 넣은 시리얼이 있습니다: ${twice.slice(0, SHOWN).join(", ")}${more > 0 ? ` 외 ${more}개` : ""}`;
+  return `두 번 넣은 시리얼이 있습니다: ${twice.slice(0, SHOWN).join(", ")}${more > 0 ? ` 외 ${formatQuantity(more)}개` : ""}`;
 }
 
 const SHOWN = 5;
@@ -22,7 +23,7 @@ const SHOWN = 5;
 /** 시리얼 칸에서 보내기 전에 막을 것: 수량보다 많거나 같은 시리얼이 두 번. 폼의 검사(zod)와 칸의 안내가 함께 쓴다. */
 export function serialProblem(serials: string[], quantity: number | undefined): string | undefined {
   if (quantity !== undefined && serials.length > quantity) {
-    return `시리얼이 수량보다 많습니다 (시리얼 ${serials.length} / 수량 ${quantity})`;
+    return `시리얼이 수량보다 많습니다 (시리얼 ${formatQuantity(serials.length)} / 수량 ${formatQuantity(quantity)})`;
   }
   return duplicateSerials(serials);
 }
@@ -68,8 +69,8 @@ export function SerialListField({
   const unknown = quantity === undefined ? 0 : quantity - serials.length;
   const counted =
     quantity === undefined
-      ? `시리얼 ${serials.length}`
-      : `시리얼 ${serials.length} / 수량 ${quantity}${unknown > 0 ? ` · ${unknown}대는 미확인` : ""}`;
+      ? `시리얼 ${formatQuantity(serials.length)}`
+      : `시리얼 ${formatQuantity(serials.length)} / 수량 ${formatQuantity(quantity)}${unknown > 0 ? ` · ${formatQuantity(unknown)}대는 미확인` : ""}`;
   return (
     <TextField
       {...input}

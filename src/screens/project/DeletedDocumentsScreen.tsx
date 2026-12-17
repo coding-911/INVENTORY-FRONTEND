@@ -23,13 +23,13 @@ import { DELETED_TABS } from "../common/menu";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 
 const COLUMNS = [
-  { label: "삭제한 때" },
-  { label: "삭제한 사람" },
-  { label: "구분" },
   { label: "문서번호" },
+  { label: "구분" },
   { label: "거래처" },
   { label: "프로젝트" },
   { label: "문서일" },
+  { label: "삭제한 사람" },
+  { label: "삭제한 때" },
 ];
 
 /**
@@ -86,19 +86,19 @@ export function DeletedDocumentsScreen() {
       >
         {list.data?.items?.map((doc) => (
           <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-            <TableCell>{formatDateTime(doc.deletedAt)}</TableCell>
-            <TableCell>{doc.deletedBy?.name ?? ""}</TableCell>
-            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
             <TableCell>
               <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
                 {doc.documentNo || "(번호 없음)"}
               </Link>
             </TableCell>
+            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
             <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
             <LongCell text={projectLabel(doc.project)}>
               <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>{projectLabel(doc.project)}</Link>
             </LongCell>
             <TableCell>{doc.documentDate}</TableCell>
+            <TableCell>{doc.deletedBy?.name ?? ""}</TableCell>
+            <TableCell>{formatDateTime(doc.deletedAt)}</TableCell>
             {canRestore && (
               <TableCell>
                 <RestoreButton

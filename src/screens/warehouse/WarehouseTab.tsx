@@ -125,7 +125,7 @@ export function WarehouseTab() {
         {list.data?.items?.map((warehouse) => (
           <TableRow key={warehouse.id}>
             <TableCell>{warehouse.warehouseCode}</TableCell>
-            <TableCell>{warehouse.warehouseName}</TableCell>
+            <LongCell text={warehouse.warehouseName} maxWidth={240} />
             <TableCell>
               <StatusChip
                 label={warehouse.isActive ? "사용" : "사용 중지"}

@@ -1,5 +1,6 @@
 import { Autocomplete, TextField, type SxProps, type Theme } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { useWarehouse, useWarehouseOptions, warehouseLabel, type Warehouse } from "./warehouses";
 
 const SEARCH_DELAY_MS = 300;
@@ -53,10 +54,8 @@ export function WarehousePicker({
       getOptionLabel={warehouseLabel}
       getOptionKey={(o) => o.id ?? ""}
       isOptionEqualToValue={(o, v) => o.id === v.id}
-      loading={list.isFetching}
+      {...pickerList(list, "맞는 창고가 없습니다")}
       disabled={disabled}
-      noOptionsText="맞는 창고가 없습니다"
-      loadingText="찾는 중…"
       sx={sx ?? { minWidth: 260 }}
       renderInput={(params) => (
         <TextField

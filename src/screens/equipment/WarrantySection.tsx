@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Stack,
@@ -14,9 +13,9 @@ import {
 import { useState } from "react";
 import { Link } from "react-router";
 import { Can } from "../../auth/can";
-import { errorMessage } from "../../api/errors";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { QueryNotice } from "../common/QueryState";
 import { today } from "../common/work";
 import { EQUIPMENT_PATH, serialLabel } from "./equipment";
 import { WarrantyDialog } from "./WarrantyDialog";
@@ -51,7 +50,7 @@ export function WarrantySection({ equipmentId }: { equipmentId: string }) {
           </Can>
         )}
       </Stack>
-      {warranty.isError && <Alert severity="error">{errorMessage(warranty.error)}</Alert>}
+      <QueryNotice query={warranty} />
       {w && (
         <>
           <DetailList label="보증 정보">

@@ -96,6 +96,36 @@ function Harness() {
   );
 }
 
+describe("목록을 읽지 못한 칸", () => {
+  it("맞는 것이 없다고 하지 않고 못 불러왔다고 알리며, 다시 열면 다시 읽는다", async () => {
+    let failing = true;
+    server.use(
+      http.get("*/api/v1/product", () =>
+        failing
+          ? HttpResponse.json({ status: 500, code: "INTERNAL_ERROR" }, { status: 500 })
+          : page(PRODUCTS),
+      ),
+    );
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { retry: false } });
+    render(
+      <QueryClientProvider client={client}>
+        <ProductPicker value={null} onChange={() => undefined} />
+      </QueryClientProvider>,
+    );
+    const ui = userEvent.setup();
+    const box = screen.getByRole("combobox", { name: "제품" });
+    await ui.click(box);
+    expect(await screen.findByText(/목록을 불러오지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByText("맞는 제품이 없습니다")).not.toBeInTheDocument();
+
+    failing = false;
+    await ui.keyboard("{Escape}");
+    await ui.click(box);
+    expect(await screen.findByRole("option", { name: "P-1 UPS" })).toBeInTheDocument();
+  });
+});
+
 describe("고른 칸 다시 열기", () => {
   it.each([
     ["위치", "LB", "LB 선반 (본사 창고)", "LA 선반 (본사 창고)"],

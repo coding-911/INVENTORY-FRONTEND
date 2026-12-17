@@ -1,3 +1,4 @@
+import { pickerList } from "../common/picker";
 import { Autocomplete, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -45,9 +46,7 @@ export function StockOperatorPicker({
       options={operators.data ?? []}
       getOptionLabel={name}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={operators.isFetching}
-      noOptionsText="재고 처리 권한이 있는 계정이 없습니다"
-      loadingText="불러오는 중…"
+      {...pickerList(operators, "재고 처리 권한이 있는 계정이 없습니다")}
       size={size}
       sx={{ minWidth: 200 }}
       renderInput={(params) => (

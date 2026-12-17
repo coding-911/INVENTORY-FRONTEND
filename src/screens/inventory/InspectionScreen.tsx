@@ -22,7 +22,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
@@ -60,7 +60,7 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListTable, LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { dialogClose } from "../common/dialog";
@@ -100,7 +100,6 @@ export function InspectionScreen() {
     { target: null, open: false, key: 0 },
   );
   const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
-  const [doneId, setDoneId] = useState<string | null>(null);
   // 오류로 끝난 판정을 닫은 때. 그 판정이 반영됐을 수 있어 그 뒤에 읽은 재고가 올 때까지 판정 버튼을 막는다. 옛 수량을
   // 보고 같은 줄을 다시 판정하면 새 중복 요청 키라 두 번 처리된다.
   const [unsureAt, setUnsureAt] = useState(lastUnsureAt);
@@ -145,11 +144,6 @@ export function InspectionScreen() {
         />
         <WarehousePicker value={warehouseId} onChange={(warehouseId) => update({ warehouseId })} />
       </FilterBar>
-      {doneId && (
-        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setDoneId(null)}>
-          판정했습니다. <Link to={`${TRANSACTIONS_PATH}/${doneId}`}>처리 보기</Link>
-        </Alert>
-      )}
       {stale && (list.isError || list.isPaused) && (
         <Alert
           severity="warning"
@@ -193,12 +187,17 @@ export function InspectionScreen() {
             <TableRow
               key={`${row.product?.id}-${row.location?.id}-${row.ownerType}-${row.ownerPartner?.id}`}
             >
-              <TableCell>{productLabel(row.product)}</TableCell>
-              <TableCell>{row.warehouse?.warehouseName}</TableCell>
-              <TableCell>
-                {row.location?.locationCode} {row.location?.locationName}
-              </TableCell>
-              <TableCell>{ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}</TableCell>
+              {/* 노트북 폭에서도 판정 버튼이 보이게 네 칸을 좁게 둔다. */}
+              <LongCell text={productLabel(row.product)} />
+              <LongCell text={row.warehouse?.warehouseName} maxWidth={160} />
+              <LongCell
+                text={`${row.location?.locationCode} ${row.location?.locationName}`}
+                maxWidth={200}
+              />
+              <LongCell
+                text={ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}
+                maxWidth={160}
+              />
               <TableCell align="right">{formatQuantity(row.quantity)}</TableCell>
               <TableCell>
                 <Can need="STOCK_OPERATE">
@@ -226,10 +225,7 @@ export function InspectionScreen() {
             closeDialog();
             if (unsure) setUnsureAt(markUnsure());
           }}
-          onDone={(id) => {
-            closeDialog();
-            setDoneId(id);
-          }}
+          onDone={closeDialog}
         />
       )}
     </Box>
@@ -256,6 +252,7 @@ export function InspectionDialog({
 )) {
   const queryClient = useQueryClient();
   const notify = useNotice();
+  const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
   const prefill = correcting ? inspectionPrefill(correcting) : null;
   const from = (prefill?.from ?? ("from" in target ? target.from : "INSPECTION")) as From;
@@ -305,7 +302,8 @@ export function InspectionDialog({
     from === "AVAILABLE" && !reason.trim() && "불량으로 바꾸는 사유를 넣어 주세요";
 
   const judge = useMutation({
-    mutationFn: async () => {
+    /** 보낸 수량과 판정. 기다리는 동안 폼을 고쳐도 알림이 보낸 것을 말한다. */
+    mutationFn: async (sent: { count: number; to: StockCondition }) => {
       const params = { header: { "Idempotency-Key": idempotency.key } };
       const body = {
         businessDate,
@@ -316,8 +314,8 @@ export function InspectionDialog({
             ownerType: stock.ownerType,
             ownerPartnerId: stock.ownerPartner?.id,
             fromCondition: from,
-            toCondition: to,
-            quantity: count,
+            toCondition: sent.to,
+            quantity: sent.count,
             equipmentIds: serial ? equipment.map((e) => e.id!) : undefined,
             reason: reason.trim() || undefined,
           },
@@ -334,12 +332,22 @@ export function InspectionDialog({
       }
       return unwrap(await api.POST("/api/v1/inventory/inspection-result", { params, body }));
     },
-    onSuccess: async (transaction) => {
+    onSuccess: async (transaction, sent) => {
       idempotency.renew();
       await reread();
-      // 판정은 목록 위에 처리 링크와 함께 알린다.
-      if (correcting) notify({ message: "검수 판정을 정정했습니다" });
-      onDone(transaction?.id ?? "");
+      const id = transaction?.id ?? "";
+      notify(
+        correcting
+          ? { message: "검수 판정을 정정했습니다" }
+          : {
+              message: `${stock.product?.itemCode} ${formatQuantity(sent.count)}개를 ${conditionLabel(sent.to)}으로 판정했습니다`,
+              action: {
+                label: "처리 보기",
+                onClick: () => void navigate(`${TRANSACTIONS_PATH}/${id}`),
+              },
+            },
+      );
+      onDone(id);
     },
     onError: (error) => {
       // 대화상자를 닫지 않고 화면을 나갈 수도 있다.
@@ -361,7 +369,7 @@ export function InspectionDialog({
   function submit() {
     setChecked(true);
     const ok = correction.check();
-    if (ok && !dateError && !quantityError && !reasonError) judge.mutate();
+    if (ok && !dateError && !quantityError && !reasonError) judge.mutate({ count, to });
     // 오류가 칸에 그려진 다음에 찾는다.
     else setTimeout(() => content.current && focusInvalid(content.current));
   }

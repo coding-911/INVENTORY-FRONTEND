@@ -332,4 +332,27 @@ describe("S-46 장비 상세의 보증", () => {
     expect(screen.getByRole("dialog", { name: "보증 고치기" })).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "시작 기준" })).toHaveTextContent("구매일");
   });
+
+  it("보증을 못 읽으면 그 칸에서 다시 시도한다", async () => {
+    server.use(
+      http.get("*/api/v1/equipment/:id/warranty", () =>
+        HttpResponse.json({ status: 500, code: "INTERNAL_ERROR" }, { status: 500 }),
+      ),
+    );
+    const queryClient = createQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: [`/equipment/${EQUIPMENT.id}`] })}
+        />
+      </QueryClientProvider>,
+    );
+    const section = await screen.findByRole("region", { name: "보증" });
+    const alert = await within(section).findByRole("alert");
+    server.resetHandlers();
+    await userEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+    expect(await within(section).findByText("2025-12-01")).toBeInTheDocument();
+    expect(within(section).queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

@@ -80,8 +80,7 @@ function Harness({
   );
 }
 
-function renderPicker(props: Parameters<typeof Harness>[0] = {}) {
-  const client = createQueryClient();
+function renderPicker(props: Parameters<typeof Harness>[0] = {}, client = createQueryClient()) {
   const ui = (next: typeof props) => (
     <QueryClientProvider client={client}>
       <Harness {...next} />
@@ -234,6 +233,35 @@ describe("EquipmentSearchPicker 시리얼 Enter", () => {
     expect(lookups).toHaveLength(0);
     expect(picked()).toHaveTextContent("e1-p1");
     expect(box()).toHaveAttribute("aria-invalid", "false");
+  });
+});
+
+describe("EquipmentSearchPicker 목록을 불러오지 못하면", () => {
+  it("맞는 장비가 없다고 하지 않고, 칸을 다시 열면 다시 읽는다", async () => {
+    stock = [equipment(1)];
+    let broken = true;
+    server.use(
+      http.get("*/api/v1/equipment", () => {
+        if (!broken) return undefined;
+        return HttpResponse.json(
+          { status: 400, code: "VALIDATION_FAILED", message: "잘못된 요청입니다", data: null },
+          { status: 400 },
+        );
+      }),
+    );
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { retry: false } });
+    renderPicker({}, client);
+    const ui = userEvent.setup();
+    await ui.click(box());
+    expect(
+      await screen.findByText("목록을 불러오지 못했습니다. 칸을 닫았다 다시 열어 주세요"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("맞는 장비가 없습니다")).not.toBeInTheDocument();
+    broken = false;
+    await ui.keyboard("{Escape}");
+    await ui.click(box());
+    expect(await screen.findByRole("option", { name: /SN-001/ })).toBeInTheDocument();
   });
 });
 

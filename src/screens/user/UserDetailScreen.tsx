@@ -122,6 +122,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const roles = useRoles();
+  const notify = useNotice();
   const edit = useEditForm({
     latest: user,
     toForm,
@@ -142,6 +143,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
       ),
     onSuccess: (saved) => {
       edit.refill(saved);
+      notify({ message: `${saved.loginId} 계정을 저장했습니다` });
       void afterUserChange(queryClient, user.id!, me.data?.id);
     },
     onError: (error) => setFieldErrors(form, error),
@@ -162,7 +164,6 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
-      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
       {update.isError && <WorkError error={update.error} />}
       <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
       <TextField

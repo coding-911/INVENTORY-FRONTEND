@@ -229,7 +229,7 @@ export function TransactionListScreen() {
               <TableCell>{transactionTypeLabel(transaction?.transactionType)}</TableCell>
               <TableCell>{transaction?.businessDate}</TableCell>
               <TableCell>{line?.itemCodeSnapshot}</TableCell>
-              <TableCell>{line?.productNameSnapshot}</TableCell>
+              <LongCell text={line?.productNameSnapshot} maxWidth={200} />
               <TableCell>{line?.location?.locationCode}</TableCell>
               <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
               <TableCell>{signed(line?.quantityDelta)}</TableCell>

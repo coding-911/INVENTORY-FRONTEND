@@ -171,6 +171,16 @@ describe("왼쪽 메뉴", () => {
     );
   });
 
+  it("본문으로 건너뛰기는 초점만 본문으로 옮기고 주소는 그대로 둔다", async () => {
+    const ui = userEvent.setup();
+    const router = open();
+    await menu();
+    await ui.click(screen.getByRole("link", { name: "본문으로 건너뛰기" }));
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(window.location.hash).toBe("");
+    expect(router.state.location.hash).toBe("");
+  });
+
   it("지금 화면의 바로가기나 큰 메뉴를 강조한다", async () => {
     me = withPermissions("STOCK_OPERATE");
     server.use(

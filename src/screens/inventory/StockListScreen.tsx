@@ -57,8 +57,8 @@ type Column = {
   numeric?: boolean;
 } & (
   | { long?: undefined; cell: (row: StockBalance) => React.ReactNode }
-  /** 길어질 수 있는 이름. 줄여 보인다. */
-  | { long: true; cell: (row: StockBalance) => string | undefined }
+  /** 길어질 수 있는 이름. 이 폭(px)까지 보이고 줄인다. 노트북 폭에서도 수량이 보이게 정한다. */
+  | { long: number; cell: (row: StockBalance) => string | undefined }
 );
 
 /** 뜻이 있는 열 머리. 열 이름은 그대로 두고(aria-describedby) 점선 밑줄로 뜻이 있음을 보인다. */
@@ -89,17 +89,17 @@ const conditionCells: Column[] = STOCK_CONDITIONS.map((c) => ({
 const COLUMNS: Record<StockGrouping, Column[]> = {
   NONE: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", long: true, cell: (r) => r.product?.productName },
+    { label: "제품명", sort: "productName", long: 220, cell: (r) => r.product?.productName },
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
-    { label: "위치 이름", long: true, cell: (r) => r.location?.locationName },
-    { label: "창고", cell: (r) => r.warehouse?.warehouseName ?? "" },
+    { label: "위치 이름", long: 180, cell: (r) => r.location?.locationName },
+    { label: "창고", long: 160, cell: (r) => r.warehouse?.warehouseName },
     { label: "상태", sort: "stockCondition", cell: (r) => conditionLabel(r.stockCondition) },
     { label: "소유", cell: (r) => ownerLabel(r.ownerType, r.ownerPartner?.partnerName) },
     { label: "수량", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
   ],
   PRODUCT: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", long: true, cell: (r) => r.product?.productName },
+    { label: "제품명", sort: "productName", long: 320, cell: (r) => r.product?.productName },
     ...conditionCells,
     { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
     {
@@ -127,10 +127,10 @@ const COLUMNS: Record<StockGrouping, Column[]> = {
     {
       label: "위치 이름",
       sort: "locationName",
-      long: true,
+      long: 240,
       cell: (r) => r.location?.locationName,
     },
-    { label: "창고", cell: (r) => r.warehouse?.warehouseName ?? "" },
+    { label: "창고", long: 160, cell: (r) => r.warehouse?.warehouseName },
     ...conditionCells,
     { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
   ],
@@ -289,7 +289,7 @@ export function StockListScreen() {
           >
             {columns.map((col) =>
               col.long ? (
-                <LongCell key={col.label} text={col.cell(row)} />
+                <LongCell key={col.label} text={col.cell(row)} maxWidth={col.long} />
               ) : (
                 <TableCell key={col.label}>{col.cell(row)}</TableCell>
               ),

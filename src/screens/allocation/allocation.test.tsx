@@ -879,6 +879,60 @@ describe("S-51 배정하기", () => {
       equipmentId: "0195f0b2-0000-7000-8000-00000000e001",
     });
   });
+
+  it("장비 칸은 스캔한 시리얼을 서버에 물어 고르고, 안 들어간 시리얼은 까닭을 남기며 그 누름으로 보내지 않는다", async () => {
+    loginWith("STOCK_OPERATE");
+    server.use(http.get("*/api/v1/product/:id", () => ok(RACK)));
+    capture("post", "*/api/v1/allocation", () => ok({ ...A1_DETAIL, id: A2_ID }, 201));
+    open(`/allocations/new?projectId=${P1.id}&productId=${RACK.id}`);
+    const ui = userEvent.setup({ delay: null });
+    await ui.click(await screen.findByRole("radio", { name: "장비로" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    const box = screen.getByRole("combobox", { name: "장비" });
+    const submit = screen.getByRole("button", { name: "배정" });
+    await ui.type(box, "sn-001{Enter}");
+    await waitFor(() => expect(box).toHaveValue("SN-001 (A-01 · 자사)"));
+    const lookup = equipmentUrls.find((u) => u.searchParams.get("size") === "200");
+    expect(lookup?.searchParams.get("serialNo")).toBe("sn-001");
+    expect(lookup?.searchParams.get("productId")).toBe(RACK.id);
+
+    // 이어서 다른 시리얼을 치고 바로 보내기를 누르면 앞 장비로 나가지 않는다.
+    await ui.keyboard("SN-999");
+    await ui.click(submit);
+    expect(submit).toHaveAttribute("aria-disabled", "true");
+    expect(
+      await screen.findByText("SN-999은(는) 배정할 수 있는 장비 중에 없습니다"),
+    ).toBeInTheDocument();
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(sent).toHaveLength(0);
+    await waitFor(() => expect(submit).not.toHaveAttribute("aria-disabled"), { timeout: 3000 });
+    await ui.click(submit);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ equipmentId: "0195f0b2-0000-7000-8000-00000000e001" });
+  });
+
+  it("배정할 재고도 발주 품목도 없는 제품에서 배정을 누르면 까닭을 알림으로 보인다", async () => {
+    loginWith("STOCK_OPERATE");
+    server.use(
+      http.get("*/api/v1/allocation/available", () =>
+        ok({ productId: UPS.id, availableQuantity: 0, owners: [], plannedCandidates: [] }),
+      ),
+    );
+    open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
+    const ui = userEvent.setup();
+    await screen.findByText("자사 창고 정상 재고가 없습니다.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/^배정 가능 수량이 없습니다/);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "수량" })).toHaveFocus());
+
+    await ui.click(screen.getByRole("radio", { name: "발주 예정으로" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/^예정 배정 가능 수량이 없습니다/);
+  });
 });
 
 describe("S-51 차입 상환 배정 (원장 규칙 13.5)", () => {
@@ -977,6 +1031,10 @@ describe("S-51 차입 상환 배정 (원장 규칙 13.5)", () => {
     await ui.click(await screen.findByRole("button", { name: /배정 옮기기/ }));
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("radio", { name: "차입 상환" }));
+    // 대상만 바꿔 골라도 넣은 내용이라 Esc로 닫히지 않는다.
+    await ui.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(dialog).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("combobox", { name: "옮길 차입 문서" }));
     await ui.click(await screen.findByRole("option", { name: /LN-20261210-000001/ }));
     await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));

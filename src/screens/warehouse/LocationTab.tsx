@@ -36,7 +36,7 @@ import {
   type LocationSortField,
   type LocationType,
 } from "./warehouses";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: LocationSortField }[] = [
@@ -156,7 +156,7 @@ export function LocationTab() {
         {list.data?.items?.map((location) => (
           <TableRow key={location.id}>
             <TableCell>{location.locationCode}</TableCell>
-            <TableCell>{location.locationName}</TableCell>
+            <LongCell text={location.locationName} maxWidth={240} />
             <TableCell>
               <StatusChip
                 label={location.isActive ? "사용" : "사용 중지"}
@@ -164,7 +164,7 @@ export function LocationTab() {
               />
             </TableCell>
             <TableCell>{locationTypeLabel(location.locationType)}</TableCell>
-            <TableCell>{placeOf(location)}</TableCell>
+            <LongCell text={placeOf(location)} maxWidth={240} />
             <TableCell>{slotOf(location)}</TableCell>
             <TableCell align="right">
               {canManage && (

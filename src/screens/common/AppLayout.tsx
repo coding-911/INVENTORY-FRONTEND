@@ -14,7 +14,7 @@ import {
   useTheme,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigationType } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -104,6 +104,11 @@ function Frame() {
       <Box
         component="a"
         href="#main"
+        onClick={(event: MouseEvent) => {
+          // 주소에 #main을 붙이면 라우터 밖에서 기록이 쌓여, 뒤로 갈 때 넣던 값이 있는지 묻지 못한다.
+          event.preventDefault();
+          main.current?.focus();
+        }}
         sx={{
           position: "absolute",
           left: -9999,

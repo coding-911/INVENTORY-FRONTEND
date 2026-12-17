@@ -203,8 +203,16 @@ export function AdjustmentScreen() {
       notFound="없는 처리입니다."
       back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
     >
-      {() => (
+      {(now) => (
         <>
+          <PageHeader
+            back={{ to: `${TRANSACTIONS_PATH}/${id}`, label: "처리 상세" }}
+            title={`재고 조정 · ${now.transactionNo}`}
+            meta={
+              source &&
+              `${transactionTypeLabel(now.transactionType)} (${now.businessDate})의 잘못된 것을 이번 달 조정으로 바로잡습니다. 고칠 줄에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).`
+            }
+          />
           {!adjustable && (
             <Box sx={{ mb: 2 }}>
               <Alert severity="info" sx={{ mb: 1 }}>
@@ -316,77 +324,68 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
   }
 
   return (
-    <Box>
-      <PageHeader
-        back={{ to: `${TRANSACTIONS_PATH}/${source.id}`, label: "처리 상세" }}
-        title={`재고 조정 · ${source.transactionNo}`}
-        meta={`${transactionTypeLabel(source.transactionType)} (${source.businessDate})의 잘못된 것을 이번 달 조정으로 바로잡습니다. 고칠 줄에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).`}
+    <Stack
+      component="form"
+      onKeyDown={preventEnterSubmit}
+      noValidate
+      spacing={2}
+      aria-label="재고 조정"
+      onSubmit={submit}
+    >
+      {adjust.isError && (
+        <WorkError
+          error={adjust.error}
+          fieldLabel={sentLineLabel(adjust.variables.names, {
+            businessDate: "조정 날짜",
+            reason: "조정 사유",
+          })}
+        />
+      )}
+      {rows.map((row, index) => (
+        <AdjustmentRow
+          key={row.key}
+          index={index}
+          row={row}
+          errors={checked ? errors[index]! : {}}
+          thirdParties={thirdParties}
+          onChange={(change) => update(row.key, change)}
+          onRemove={
+            row.fromSource ? undefined : () => setRows((rs) => rs.filter((r) => r.key !== row.key))
+          }
+        />
+      ))}
+      <Box>
+        <Button onClick={addRow}>줄 추가</Button>
+      </Box>
+      {checked && nothing && <Alert severity="error">고칠 줄에 수량을 넣어 주세요</Alert>}
+      <BusinessDateField
+        label="조정 날짜"
+        required
+        value={businessDate}
+        onChange={setBusinessDate}
+        noDayLimit
+        error={checked && dateError}
+        helperText={checked && dateError ? "조정 날짜를 넣어 주세요" : "열린 달의 날짜"}
       />
-      <Stack
-        component="form"
-        onKeyDown={preventEnterSubmit}
-        noValidate
-        spacing={2}
-        aria-label="재고 조정"
-        onSubmit={submit}
-      >
-        {adjust.isError && (
-          <WorkError
-            error={adjust.error}
-            fieldLabel={sentLineLabel(adjust.variables.names, {
-              businessDate: "조정 날짜",
-              reason: "조정 사유",
-            })}
-          />
-        )}
-        {rows.map((row, index) => (
-          <AdjustmentRow
-            key={row.key}
-            index={index}
-            row={row}
-            errors={checked ? errors[index]! : {}}
-            thirdParties={thirdParties}
-            onChange={(change) => update(row.key, change)}
-            onRemove={
-              row.fromSource
-                ? undefined
-                : () => setRows((rs) => rs.filter((r) => r.key !== row.key))
-            }
-          />
-        ))}
-        <Box>
-          <Button onClick={addRow}>줄 추가</Button>
-        </Box>
-        {checked && nothing && <Alert severity="error">고칠 줄에 수량을 넣어 주세요</Alert>}
-        <BusinessDateField
-          label="조정 날짜"
-          required
-          value={businessDate}
-          onChange={setBusinessDate}
-          noDayLimit
-          error={checked && dateError}
-          helperText={checked && dateError ? "조정 날짜를 넣어 주세요" : "열린 달의 날짜"}
-        />
-        <TextField
-          label="조정 사유"
-          required
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          error={checked && reasonError}
-          helperText={checked && reasonError ? "조정 사유를 넣어 주세요" : undefined}
-          sx={{ maxWidth: 640 }}
-        />
-        <TextField
-          label="메모"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          sx={{ maxWidth: 640 }}
-        />
-        <Box>
-          <SubmitButton busy={adjust.isPending || lookingUp}>조정하기</SubmitButton>
-        </Box>
-      </Stack>
-    </Box>
+      <TextField
+        label="조정 사유"
+        required
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        error={checked && reasonError}
+        helperText={checked && reasonError ? "조정 사유를 넣어 주세요" : undefined}
+        sx={{ maxWidth: 640 }}
+      />
+      <TextField
+        label="메모"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        sx={{ maxWidth: 640 }}
+      />
+      <Box>
+        <SubmitButton busy={adjust.isPending || lookingUp}>조정하기</SubmitButton>
+      </Box>
+    </Stack>
   );
 }
 

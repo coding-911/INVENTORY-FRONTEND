@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Stack,
@@ -15,10 +14,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLoanFeeChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { DetailItem, DetailList } from "../common/DetailList";
+import { QueryNotice } from "../common/QueryState";
 import type { Loan } from "../loan/loans";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
 import { costChangesOf } from "./costChanges";
@@ -112,7 +112,7 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
           </Button>
         )}
       </Stack>
-      {fee.isError && <Alert severity="error">{errorMessage(fee.error)}</Alert>}
+      <QueryNotice query={fee} />
       {fee.data &&
         (current ? (
           <DetailList label="대여료">
@@ -169,7 +169,7 @@ export function LoanRentalCostSection({ loan }: { loan: Loan }) {
           <Typography color="text.secondary">합계 {formatAmount(costs.data.totalKrw)}원</Typography>
         )}
       </Stack>
-      {costs.isError && <Alert severity="error">{errorMessage(costs.error)}</Alert>}
+      <QueryNotice query={costs} />
       {costs.data &&
         (items.length === 0 ? (
           <Typography color="text.secondary">

@@ -315,7 +315,7 @@ export function MoveDialog({
       action="옮기기"
       closeLabel="취소"
       busy={move.isPending}
-      dirty={project !== null || loan !== null || quantity !== "" || reason.trim() !== ""}
+      dirty={repay || project !== null || loan !== null || quantity !== "" || reason.trim() !== ""}
       error={move.error}
       onClose={onClose}
       onSubmit={(e) => {

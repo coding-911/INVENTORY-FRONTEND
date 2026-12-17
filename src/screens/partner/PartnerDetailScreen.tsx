@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Divider, Stack, Typography } from "@mui/material";
+import { Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -124,6 +124,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
 function EditForm({ partner }: { partner: Partner }) {
   const queryClient = useQueryClient();
   const canManage = useCan("PARTNER_MANAGE");
+  const notify = useNotice();
   const edit = useEditForm({
     latest: partner,
     toForm: toPartnerForm,
@@ -141,6 +142,7 @@ function EditForm({ partner }: { partner: Partner }) {
       ),
     onSuccess: (saved) => {
       edit.refill(saved);
+      notify({ message: `${saved.partnerName} 거래처를 저장했습니다` });
       void afterPartnerChange(queryClient, partner.id!);
     },
     onError: (error) => setFieldErrors(form, error),
@@ -163,7 +165,6 @@ function EditForm({ partner }: { partner: Partner }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
-      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
       {update.isError && <PartnerErrorAlert error={update.error} />}
       <PartnerFormFields form={form} readOnly={!canManage} />
       {canManage && (

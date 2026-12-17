@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Stack,
   Table,
@@ -11,10 +10,10 @@ import {
   Typography,
 } from "@mui/material";
 import { Link } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { formatQuantity } from "../common/lists";
 import { ListRow } from "../common/ListTable";
+import { QueryNotice } from "../common/QueryState";
 import { serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { AllocationSourceText } from "./AllocationParts";
@@ -70,7 +69,7 @@ export function ProjectAllocations({
           )}
         </Can>
       </Stack>
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
+      <QueryNotice query={list} />
       <TableContainer>
         <Table size="small" aria-label="활성 배정" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>

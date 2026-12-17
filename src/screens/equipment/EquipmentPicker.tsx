@@ -12,6 +12,7 @@ import {
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { targetLabel, useAllocationList, type Allocation } from "../allocation/allocations";
+import { pickerList } from "../common/picker";
 import {
   MIN_SERIAL_SEARCH,
   STATUS_OF_CONDITION,
@@ -68,23 +69,27 @@ export function useSerialLookup(context: string) {
   );
   useEffect(() => cancel, [cancel, context]);
   const busy = useIsFetching({ queryKey: [...SERIAL_LOOKUP_KEY, id, "find"] }) > 0;
-  /** 서버의 시리얼 검색은 부분 일치라 넉넉히 받는다. 똑같은 것은 부르는 쪽이 고른다. */
-  const find = (query: EquipmentQuery & { serialNo: string }) =>
+  /** 시리얼로 서버에 묻는다. 묻는 동안 보내기 버튼이 막힌다. key는 묻는 조건이다. */
+  const ask = <T,>(key: object, request: (signal: AbortSignal) => Promise<T>) =>
     queryClient.fetchQuery({
-      queryKey: [...SERIAL_LOOKUP_KEY, id, "find", query],
-      queryFn: async () =>
-        unwrap(
-          await api.GET("/api/v1/equipment", {
-            params: { query: { ...query, page: 1, size: MAX_OPTIONS } },
-            signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-          }),
-        ),
+      queryKey: [...SERIAL_LOOKUP_KEY, id, "find", key],
+      queryFn: () => request(AbortSignal.timeout(LOOKUP_TIMEOUT_MS)),
       // 같은 시리얼을 다시 찍어도 앞 답을 쓰지 않고 새로 묻는다.
       staleTime: 0,
       gcTime: 0,
       // 연결이 끊겨 있으면 이어질 때까지 기다리지 않고 바로 실패로 알린다.
       networkMode: "always",
     });
+  /** 서버의 시리얼 검색은 부분 일치라 넉넉히 받는다. 똑같은 것은 부르는 쪽이 고른다. */
+  const find = (query: EquipmentQuery & { serialNo: string }) =>
+    ask(query, async (signal) =>
+      unwrap(
+        await api.GET("/api/v1/equipment", {
+          params: { query: { ...query, page: 1, size: MAX_OPTIONS } },
+          signal,
+        }),
+      ),
+    );
   /**
    * 친 시리얼이 안 들어간 채 칸을 떠났다. 떠나게 한 누름이 보내기일 수 있으므로 그 누름이 끝날 때까지 보내기를 막는다.
    * 사람이 칸 아래 까닭을 본 뒤에 다시 눌러야 나간다.
@@ -96,7 +101,7 @@ export function useSerialLookup(context: string) {
       gcTime: 0,
       networkMode: "always",
     });
-  return { find, cancel, busy, hold };
+  return { ask, find, cancel, busy, hold };
 }
 
 /** 칸 아래 문구 여러 개를 한 줄씩 보인다. 보일 것이 없으면 undefined. */
@@ -313,6 +318,7 @@ export function EquipmentPicker({
   }
 
   const taken = value.filter(allocatedElsewhere);
+  const shown = pickerList(list, "이 위치·상태에 장비가 없습니다");
 
   return (
     <>
@@ -343,7 +349,11 @@ export function EquipmentPicker({
           }
         }}
         open={open}
-        onOpen={() => setOpen(true)}
+        {...shown}
+        onOpen={() => {
+          setOpen(true);
+          shown.onOpen();
+        }}
         onClose={() => {
           setOpen(false);
           keyboardHighlight.current = false;
@@ -384,10 +394,7 @@ export function EquipmentPicker({
         }}
         getOptionKey={(option) => option.id ?? ""}
         isOptionEqualToValue={(option, selected) => option.id === selected.id}
-        loading={list.isFetching}
         disabled={!ready}
-        noOptionsText="이 위치·상태에 장비가 없습니다"
-        loadingText="찾는 중…"
         sx={{ minWidth: 280 }}
         renderInput={(params) => (
           <TextField

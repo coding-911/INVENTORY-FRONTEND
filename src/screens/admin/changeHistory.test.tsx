@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
+import { describeChange, type ChangeHistory } from "./changes";
 
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d2";
@@ -160,6 +161,29 @@ describe("S-94 변경 이력", () => {
     expect(within(rows[4]!).queryByRole("link")).not.toBeInTheDocument();
     expect(cells(4).slice(1, 5)).toEqual(["배정 · 0123 UPS → P-1 데이터센터", "배정", "—", "3"]);
     expect(cells(5).slice(1, 3)).toEqual(["마감 · 2026-11", "마감 해제"]);
+  });
+
+  it("수량 항목만 천 단위 쉼표를 넣고, 메모와 문서 번호의 숫자는 그대로 둔다", () => {
+    const shown = (field: string) => {
+      const { before, after } = describeChange({ field, newValue: "1200" } as ChangeHistory);
+      expect(before).toBe("—");
+      return after;
+    };
+    for (const field of [
+      "quantity",
+      "closedQuantity",
+      "openingFulfilledQuantity",
+      "ALLOCATE",
+      "CHANGE",
+      "RELEASE",
+      "MOVE_OUT",
+      "MOVE_IN",
+    ]) {
+      expect(shown(field), field).toBe("1,200");
+    }
+    for (const field of ["note", "lineNote", "documentNo", "itemCode", "SERIAL_CORRECTED"]) {
+      expect(shown(field), field).toBe("1200");
+    }
   });
 
   it("대상 종류·검색어·바꾼 날을 주소와 조회 조건으로 넘긴다", async () => {

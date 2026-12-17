@@ -183,12 +183,22 @@ export function RoleFormDialog({
                                 : field.value.filter((c) => c !== p.code),
                             )
                           }
+                          slotProps={{
+                            // 빠진 칸을 잘못된 칸으로 표시해, 보내면 초점이 그리로 간다.
+                            input:
+                              errors.permissions && p.code === "COST_VIEW"
+                                ? {
+                                    "aria-invalid": true,
+                                    "aria-describedby": "role-permissions-help",
+                                  }
+                                : undefined,
+                          }}
                         />
                       }
                     />
                   ))}
                 </FormGroup>
-                <FormHelperText>
+                <FormHelperText id="role-permissions-help">
                   {errors.permissions?.message ?? "아무것도 고르지 않으면 보기만 하는 역할입니다"}
                 </FormHelperText>
               </FormControl>

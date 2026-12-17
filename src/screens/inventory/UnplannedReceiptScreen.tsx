@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
@@ -351,9 +352,7 @@ function PurchasePicker({
         `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"} · ${d.partner?.partnerName ?? ""} · ${projectLabel(d.project)}`
       }
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={documents.isFetching}
-      noOptionsText="발주서·선발주가 없습니다"
-      loadingText="찾는 중…"
+      {...pickerList(documents, "발주서·선발주가 없습니다")}
       sx={{ maxWidth: 640 }}
       renderInput={(params) => (
         <TextField

@@ -109,7 +109,7 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   const dialog = page.getByRole("dialog");
   await pick(page, dialog, "판정할 장비", serial);
   await dialog.getByRole("button", { name: "판정" }).click();
-  await expect(page.getByRole("link", { name: "처리 보기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "처리 보기" })).toBeVisible();
 
   // S-46: 메모를 넣는다.
   await page.goto(`/equipment?serialNo=${serial}`);

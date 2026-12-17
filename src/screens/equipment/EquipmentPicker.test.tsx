@@ -637,12 +637,18 @@ describe("EquipmentPicker 시리얼 Enter", () => {
           .some((q) => q.state.status === "error"),
       ).toBe(true),
     );
-    await ui.type(box, "A1{Enter}");
+    // 칸을 열면 다시 읽고, 또 실패하면 맞는 것이 없다고 하지 않는다.
+    await ui.click(box);
+    await waitFor(() => expect(listRequests).toBe(2));
+    expect(
+      await screen.findByText("목록을 불러오지 못했습니다. 칸을 닫았다 다시 열어 주세요"),
+    ).toBeInTheDocument();
+    await ui.keyboard("A1{Enter}");
     expect(
       await screen.findByText("A1: 목록을 불러오지 못해 다시 불러옵니다. 잠시 뒤 다시 해 주세요"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/목록을 불러오는 중입니다/)).not.toBeInTheDocument();
-    await waitFor(() => expect(listRequests).toBe(2));
+    await waitFor(() => expect(listRequests).toBe(3));
     expect(lookups).toHaveLength(0);
   });
 });
