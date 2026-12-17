@@ -10339,7 +10339,9 @@
           },
           "sortOrder" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 0
           }
         },
         "required" : [ "code", "name" ]
@@ -10417,7 +10419,9 @@
           },
           "sortOrder" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 0
           }
         }
       },

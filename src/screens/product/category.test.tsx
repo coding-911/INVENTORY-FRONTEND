@@ -200,16 +200,16 @@ describe("S-92 품목군 관리", () => {
     await ui.click(await screen.findByRole("button", { name: "UPS 고치기" }));
     const order = screen.getByLabelText("표시 순서");
     await ui.clear(order);
-    await ui.type(order, "2147483648");
+    await ui.type(order, "10000");
     await ui.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(order).toHaveFocus());
-    expect(order).toHaveAccessibleDescription("순서가 너무 큽니다. 다시 확인해 주세요");
+    expect(order).toHaveAccessibleDescription("9999까지 넣을 수 있습니다");
     expect(lastBody).toBeUndefined();
 
     await ui.clear(order);
-    await ui.type(order, "2147483647");
+    await ui.type(order, "9999");
     await ui.click(screen.getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(lastBody).toMatchObject({ sortOrder: 2147483647 }));
+    await waitFor(() => expect(lastBody).toMatchObject({ sortOrder: 9999 }));
   });
 
   it("사용 중지는 한 번 더 묻고 사용 여부만 보낸다", async () => {
