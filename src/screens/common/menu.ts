@@ -6,6 +6,7 @@ import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { COST_CHANGES_PATH } from "../cost/costChanges";
 import { CURRENCIES_PATH } from "../cost/currencies";
+import { OPENING_COSTS_PATH } from "../cost/prices";
 import { VALUATION_PATH } from "../cost/valuation";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
@@ -70,9 +71,10 @@ export const CHANGE_TABS: PageTab[] = [
   { label: "금액", to: COST_CHANGES_PATH, need: "COST_VIEW" },
 ];
 
-/** "처음 시작"의 탭: 운영을 시작할 때 한 번 넣는 것. S-84 | S-85. */
+/** "처음 시작"의 탭: 운영을 시작할 때 한 번 넣는 것. S-84 | S-84-cost | S-85. */
 export const START_TABS: PageTab[] = [
   { label: "초기 재고", to: OPENING_PATH, need: "STOCK_ADJUST" },
+  { label: "초기 단가", to: OPENING_COSTS_PATH, need: "COST_VIEW" },
   { label: "기준일 전 납품 장비", to: PRE_CUTOVER_PATH, need: "STOCK_ADJUST" },
 ];
 

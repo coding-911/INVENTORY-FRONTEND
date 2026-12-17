@@ -65,6 +65,7 @@ export function EquipmentDetailScreen() {
           <PageHeader
             back={{ to: EQUIPMENT_PATH, label: "장비 목록" }}
             title={serialLabel(e.serialNo)}
+            name={e.serialNo ?? `${e.product?.itemCode ?? ""} (시리얼 미확인)`.trim()}
             status={
               <StatusChip
                 label={equipmentStatusLabel(e.status)}

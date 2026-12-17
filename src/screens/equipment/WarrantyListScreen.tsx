@@ -10,7 +10,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
 import {
@@ -32,6 +31,7 @@ import {
   equipmentStatusTone,
   MIN_SERIAL_SEARCH,
   serialLabel,
+  useSerialSearch,
 } from "./equipment";
 import {
   basisLabel,
@@ -68,43 +68,31 @@ export function WarrantyListScreen() {
   const query = toWarrantyQuery(search);
   const list = useWarrantyList(query);
   const project = useProject(query.projectId ?? "");
-  const [serialNo, setSerialNo] = useState(search.get("serialNo") ?? "");
-  const [tooShort, setTooShort] = useState(false);
+  const serialNo = useSerialSearch();
   const statuses = query.equipmentStatus ?? [];
-  const sort = useListSort(COLUMNS, "endDate,asc");
+  const sort = useListSort(COLUMNS, "endDate,asc", serialNo.changes);
   const now = today();
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submit() {
-    const value = serialNo.trim();
-    if (value && value.length < MIN_SERIAL_SEARCH) {
-      setTooShort(true);
-      return;
-    }
-    setTooShort(false);
-    update({ serialNo: value || undefined });
-  }
-
-  function clear() {
-    setSerialNo("");
-    setTooShort(false);
-    setSearch(clearedSearch(search));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...serialNo.changes, ...changes }, keepPage),
+    );
   }
 
   return (
     <Box>
       <PageHeader title="보증" />
 
-      <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
+      <FilterBar
+        onSubmit={() => serialNo.check() && update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+      >
         <TextField
           label="시리얼"
-          value={serialNo}
-          onChange={(e) => setSerialNo(e.target.value)}
-          error={tooShort}
-          helperText={tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
+          value={serialNo.text}
+          onChange={(e) => serialNo.setText(e.target.value)}
+          error={serialNo.tooShort}
+          helperText={serialNo.tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
         />
         <FormControl sx={{ minWidth: 130 }}>
           <InputLabel id="warranty-status-filter">보증</InputLabel>

@@ -1,7 +1,6 @@
 import { TableCell, TextField } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { DEFAULT_PAGE_SIZE, nextSearch, pageOf } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, nextSearch, pageOf, useSearchText } from "../common/lists";
 import { FilterBar, ListRow, ListTable } from "../common/ListTable";
 import {
   projectLabel,
@@ -30,7 +29,7 @@ export function PendingDocumentList({
   const [search, setSearch] = useSearchParams();
   const { page, size } = pageOf(search);
   const documentNoParam = search.get("documentNo") ?? "";
-  const [documentNo, setDocumentNo] = useState(documentNoParam);
+  const documentNo = useSearchText("documentNo");
   const list = useTradeDocumentList({
     tradeType,
     status: ["CONFIRMED"],
@@ -42,27 +41,23 @@ export function PendingDocumentList({
     sort: ["documentDate,asc"],
   });
   const update = (changes: Record<string, string | undefined>, keepPage = false) =>
-    setSearch(nextSearch(search, changes, keepPage), { replace: true });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...documentNo.changes, ...changes }, keepPage),
+      { replace: true },
+    );
   const rows = list.data?.items ?? [];
   const pathOf = (id: string | undefined) => `?documentId=${id}`;
 
   return (
     <>
       <FilterBar
-        onSubmit={() => update({ documentNo: documentNo.trim() || undefined })}
-        onClear={
-          documentNoParam
-            ? () => {
-                setDocumentNo("");
-                update({ documentNo: undefined });
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={documentNoParam ? () => update({ documentNo: undefined }) : undefined}
       >
         <TextField
           label="문서번호"
-          value={documentNo}
-          onChange={(e) => setDocumentNo(e.target.value)}
+          value={documentNo.text}
+          onChange={(e) => documentNo.setText(e.target.value)}
         />
       </FilterBar>
       <ListTable

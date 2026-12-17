@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -140,7 +140,7 @@ describe("S-26 거래처 목록", () => {
     expect(within(row).getByText("123-45-67890")).toBeInTheDocument();
     expect(within(row).getByText("고객사")).toBeInTheDocument();
     expect(within(row).getByText("김담당 · 010-1111-2222")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "거래처" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "거래처" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "거래처 등록" })).not.toBeInTheDocument();
   });
 
@@ -181,6 +181,24 @@ describe("S-26 거래처 목록", () => {
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("keyword")).toBe("123-45");
     expect(params.getAll("role")).toEqual(["CUSTOMER", "SUPPLIER"]);
+  });
+
+  it("검색을 누르지 않고 구분을 골라도 친 검색어를 함께 걸고, 조건 없이 다시 열면 칸이 빈다", async () => {
+    const router = open("/partners");
+    await screen.findByRole("table", { name: "거래처 목록" });
+    const ui = userEvent.setup();
+    const keyword = screen.getByLabelText("거래처명·사업자등록번호");
+
+    await ui.type(keyword, "한빛");
+    await ui.click(screen.getByRole("combobox", { name: "구분" }));
+    await ui.click(await screen.findByRole("option", { name: "고객사" }));
+    await waitFor(() => expect(lastListUrl().searchParams.getAll("role")).toEqual(["CUSTOMER"]));
+    expect(lastListUrl().searchParams.get("keyword")).toBe("한빛");
+    await ui.keyboard("{Escape}");
+
+    await act(() => router.navigate("/partners"));
+    expect(keyword).toHaveValue("");
+    expect(router.state.location.search).toBe("");
   });
 
   it("주소의 조건으로 목록을 연다 (새로고침·링크)", async () => {

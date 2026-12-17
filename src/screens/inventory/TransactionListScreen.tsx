@@ -13,7 +13,6 @@ import {
   ToggleButtonGroup,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
 import {
@@ -24,6 +23,7 @@ import {
   clearedSearch,
   useListSort,
   type ListColumn,
+  useSearchText,
 } from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import {
@@ -86,16 +86,14 @@ export function TransactionListScreen() {
   const lines = useTransactionLines(query, view === "line");
   const list = view === "line" ? lines : transactions;
   const columns = view === "line" ? LINE_COLUMNS : TRANSACTION_COLUMNS;
-  const [transactionNo, setTransactionNo] = useState(query.transactionNo ?? "");
+  const transactionNo = useSearchText("transactionNo");
   const types = query.transactionType ?? [];
-  const sort = useListSort(columns, "businessDate,desc");
+  const sort = useListSort(columns, "businessDate,desc", transactionNo.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submit() {
-    update({ transactionNo: transactionNo.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...transactionNo.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -124,20 +122,13 @@ export function TransactionListScreen() {
       </ToggleButtonGroup>
 
       <FilterBar
-        onSubmit={submit}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setTransactionNo("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="처리 번호"
-          value={transactionNo}
-          onChange={(e) => setTransactionNo(e.target.value)}
+          value={transactionNo.text}
+          onChange={(e) => transactionNo.setText(e.target.value)}
         />
         <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
           <InputLabel id="type-filter">유형</InputLabel>

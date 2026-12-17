@@ -232,20 +232,23 @@ async function pick(
 }
 
 describe("S-40 재고 목록", () => {
-  it("권한이 없어도 재고를 보지만 위치 옮기기 버튼은 없다", async () => {
+  it("권한이 없어도 재고를 보지만 메뉴에 처리 화면은 없다", async () => {
     open("/stock");
     const table = await screen.findByRole("table", { name: "재고 목록" });
     // 길어질 수 있는 이름은 줄이고 전체를 title로 보인다.
     expect(await within(table).findByText("본사 창고")).toHaveAttribute("title", "본사 창고");
     expect(within(table).getByText("정상")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "위치 옮기기" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "초기 재고" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "모든 처리…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "설정" })).not.toBeInTheDocument();
   });
 
-  it("STOCK_OPERATE가 있으면 위치 옮기기로 간다", async () => {
+  it("STOCK_OPERATE가 있으면 모든 처리에서 위치 옮기기로 간다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const router = open("/stock");
-    await userEvent.setup().click(await screen.findByRole("link", { name: "위치 옮기기" }));
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "모든 처리…" }));
+    const dialog = await screen.findByRole("dialog", { name: "모든 처리" });
+    await ui.click(within(dialog).getByRole("link", { name: "위치 옮기기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/transfer"));
   });
 

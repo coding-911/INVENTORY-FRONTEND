@@ -20,6 +20,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
@@ -58,19 +59,17 @@ export function StockCountListScreen() {
   const query = toStockCountQuery(search);
   const list = useStockCountList(query);
   const operators = useStockOperators();
-  const [countNo, setCountNo] = useState(query.countNo ?? "");
+  const countNo = useSearchText("countNo");
   const [prepare, setPrepare] = useState({ open: false, key: 0 });
   const statuses = query.status ?? [];
-  const sort = useListSort(COLUMNS, "baseDate,desc");
+  const sort = useListSort(COLUMNS, "baseDate,desc", countNo.changes);
   const assignee = (operators.data ?? []).find((o) => o.id === query.assigneeId) ?? null;
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...countNo.changes, ...changes }, keepPage),
+    );
   }
-  function submit() {
-    update({ countNo: countNo.trim() || undefined });
-  }
-
   return (
     <Box>
       <PageHeader
@@ -88,17 +87,14 @@ export function StockCountListScreen() {
       />
 
       <FilterBar
-        onSubmit={submit}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setCountNo("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField label="실사 번호" value={countNo} onChange={(e) => setCountNo(e.target.value)} />
+        <TextField
+          label="실사 번호"
+          value={countNo.text}
+          onChange={(e) => countNo.setText(e.target.value)}
+        />
         <FormControl sx={{ minWidth: 150, maxWidth: 320 }}>
           <InputLabel id="count-status-filter">상태</InputLabel>
           <Select<string[]>

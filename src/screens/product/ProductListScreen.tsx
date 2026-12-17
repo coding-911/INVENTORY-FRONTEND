@@ -8,7 +8,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import {
@@ -18,6 +17,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { CategoryMultiPicker } from "./CategoryPicker";
 import {
@@ -49,16 +49,14 @@ export function ProductListScreen() {
   const query = toListQuery(search);
   const list = useProductList(query);
   // 필터에는 사용 중지된 품목군도 둔다. 그 품목군의 제품도 찾을 수 있어야 한다.
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const selectedCategories = query.categoryId ?? [];
-  const sort = useListSort(COLUMNS, "itemCode,asc");
+  const sort = useListSort(COLUMNS, "itemCode,asc", keyword.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -75,20 +73,13 @@ export function ProductListScreen() {
       />
 
       <FilterBar
-        onSubmit={submitKeyword}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="Item Code·제품명·모델명"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <CategoryMultiPicker
           value={selectedCategories}

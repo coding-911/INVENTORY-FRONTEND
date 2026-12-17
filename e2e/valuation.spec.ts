@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { call } from "./helpers";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 type Line = { id: string };
 
 // ㉒ 스모크: 단가를 넣은 발주 품목을 입고하면 창고 재고 평가액(S-86)에 그 단가로 잡히고, 입고를 취소하면 빠진다.
-// 재고 허브의 "금액" 탭으로 연다. 코드·이름은 매번 새로 만든다.
+// 메뉴의 "재고 평가액"으로 연다. 코드·이름은 매번 새로 만든다.
 test("S-86 창고 재고 평가액", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -67,9 +67,9 @@ test("S-86 창고 재고 평가액", async ({ page }) => {
     ],
   });
 
-  // 재고 허브 "금액" 탭 → 검색어로 이 제품만.
+  // 메뉴의 재고 평가액 → 검색어로 이 제품만.
   await page.goto("/stock");
-  await page.getByRole("tab", { name: "금액" }).click();
+  await openMenu(page, "재고", "재고 평가액");
   await expect(page.getByRole("heading", { name: "재고 평가액" })).toBeVisible();
   await page.getByLabel("Item Code·제품명").fill(code);
   await page.getByRole("button", { name: "검색" }).click();

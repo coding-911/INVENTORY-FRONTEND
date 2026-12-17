@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { call, pick } from "./helpers";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 // S-30 → S-31 → S-33 → S-34 → S-32 스모크: 프로젝트 만들기 → 발주서 만들기(품목 함께) → 확정 →
 // 확정 문서 수량 늘리기 → 문서 삭제 → 프로젝트 취소. 지운 문서가 남아 프로젝트는 지울 수 없어 취소하고,
@@ -24,10 +24,7 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   });
   await call(page, "POST", "/api/v1/partner", { partnerName: supplierName, roles: ["SUPPLIER"] });
 
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "프로젝트", exact: true })
-    .click();
+  await openMenu(page, "프로젝트", "프로젝트");
   await page.getByRole("button", { name: "프로젝트 만들기" }).click();
   const create = page.getByRole("form", { name: "프로젝트 만들기" });
   await create.getByLabel("프로젝트명").fill(projectName);

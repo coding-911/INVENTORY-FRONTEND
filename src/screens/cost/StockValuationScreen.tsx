@@ -1,5 +1,4 @@
 import { Alert, Box, Button, TableCell, TextField, Typography } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   DEFAULT_PAGE_SIZE,
@@ -7,6 +6,7 @@ import {
   formatQuantity,
   hasFilters,
   nextSearch,
+  useSearchText,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
@@ -38,10 +38,12 @@ export function StockValuationScreen() {
   // 날짜 칸에 직접 치면 max를 넘을 수 있다. 미래 기준일은 부르지 않고 칸에 알린다.
   const future = !!query.asOfDate && query.asOfDate > today();
   const valuation = useStockValuation(query, !future);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   const data = future ? undefined : valuation.data;
@@ -51,15 +53,8 @@ export function StockValuationScreen() {
     <Box>
       <PageHeader title="재고 평가액" />
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="기준일"
@@ -76,8 +71,8 @@ export function StockValuationScreen() {
         />
         <TextField
           label="Item Code·제품명"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <CategoryPicker
           value={query.categoryId}

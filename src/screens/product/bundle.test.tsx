@@ -120,7 +120,7 @@ async function pickProduct(ui: ReturnType<typeof userEvent.setup>, box: HTMLElem
 }
 
 describe("S-23 구성 묶음 목록", () => {
-  it("권한이 없어도 기준 정보 탭에서 보고 구성품을 펼쳐 보지만 등록 버튼은 없다", async () => {
+  it("권한이 없어도 메뉴와 목록을 보고 구성품을 펼쳐 보지만 등록 버튼은 없다", async () => {
     open("/bundles");
     const table = await screen.findByRole("table", { name: "구성 묶음 목록" });
     expect(await within(table).findByRole("link", { name: "GXE3" })).toHaveAttribute(
@@ -128,7 +128,7 @@ describe("S-23 구성 묶음 목록", () => {
       `/bundles/${B1}`,
     );
     expect(within(table).getAllByText("UPS 10kVA ×1 · 배터리 ×4")).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: "구성 묶음" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "구성 묶음" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "구성 묶음 등록" })).not.toBeInTheDocument();
   });
 
@@ -144,7 +144,7 @@ describe("S-23 구성 묶음 목록", () => {
     await ui.click(await screen.findByRole("option", { name: /배터리/ }));
     await waitFor(() =>
       expect(router.state.location.search).toBe(
-        `?keyword=GX&isActive=false&productId=${BATTERY.id}`,
+        `?isActive=false&keyword=GX&productId=${BATTERY.id}`,
       ),
     );
     const last = urls.filter((u) => u.pathname.endsWith("/bundle")).at(-1)!.searchParams;

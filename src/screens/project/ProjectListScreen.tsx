@@ -24,6 +24,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import {
@@ -55,17 +56,15 @@ export function ProjectListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toProjectQuery(search);
   const list = useProjectList(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const [createOpen, setCreateOpen] = useState(false);
   const selectedStatuses = query.status ?? [];
-  const sort = useListSort(COLUMNS, "createdAt,desc");
+  const sort = useListSort(COLUMNS, "createdAt,desc", keyword.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -109,20 +108,13 @@ export function ProjectListScreen() {
       )}
 
       <FilterBar
-        onSubmit={submitKeyword}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="프로젝트명·코드"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <FormControl sx={{ minWidth: 160 }}>
           <InputLabel id="status-filter">상태</InputLabel>

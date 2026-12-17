@@ -212,7 +212,7 @@ describe("S-82 월 마감", () => {
     expect(screen.queryByRole("button", { name: "정합성 점검 지금 실행" })).not.toBeInTheDocument();
     // 화면은 모두 열지만 메뉴에는 마감하거나 조정할 사람에게만 보인다.
     const nav = screen.getByRole("navigation", { name: "주 메뉴" });
-    expect(within(nav).queryByRole("link", { name: "관리" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "월 마감" })).not.toBeInTheDocument();
   });
 
   it("달을 고르면 그 달의 실사·이력을 본다. CLOSING이 없으면 마감·해제가 없다", async () => {
@@ -236,18 +236,15 @@ describe("S-82 월 마감", () => {
     expect(await screen.findByText("마감할 수 있는 달이 아닙니다.")).toBeInTheDocument();
   });
 
-  it.each(["CLOSING", "STOCK_ADJUST"])(
-    "%s가 있으면 관리 메뉴가 월 마감으로 간다",
-    async (permission) => {
-      me = withPermissions(permission);
-      open("/admin/closing");
-      const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
-      expect(within(nav).getByRole("link", { name: "관리" })).toHaveAttribute(
-        "href",
-        "/admin/closing",
-      );
-    },
-  );
+  it.each(["CLOSING", "STOCK_ADJUST"])("%s가 있으면 메뉴에 월 마감이 있다", async (permission) => {
+    me = withPermissions(permission);
+    open("/admin/closing");
+    const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
+    expect(within(nav).getByRole("link", { name: "월 마감" })).toHaveAttribute(
+      "href",
+      "/admin/closing",
+    );
+  });
 
   it("CLOSING: 마감할 차례인 달만 마감한다", async () => {
     me = withPermissions("CLOSING");

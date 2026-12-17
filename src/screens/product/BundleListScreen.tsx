@@ -8,7 +8,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
@@ -19,6 +18,7 @@ import {
   hasFilters,
   nextSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import {
@@ -47,13 +47,15 @@ export function BundleListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toBundleQuery(search);
   const list = useBundleList(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   // 주소의 들어간 제품 조건은 제품 상세로 이름을 붙인다(새로고침·뒤로 가기에도 칸에 보이게).
   const product = useProduct(query.productId ?? "", !!query.productId);
-  const sort = useListSort(COLUMNS, "bundleCode,asc");
+  const sort = useListSort(COLUMNS, "bundleCode,asc", keyword.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -70,20 +72,13 @@ export function BundleListScreen() {
       />
 
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="묶음 코드·묶음명"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <ProductPicker
           label="들어간 제품"

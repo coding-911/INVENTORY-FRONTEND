@@ -13,7 +13,6 @@ import {
   ToggleButtonGroup,
   Tooltip,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import {
@@ -23,6 +22,7 @@ import {
   clearedSearch,
   formatQuantity,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
@@ -147,16 +147,18 @@ export function StockListScreen() {
   const grouping: StockGrouping = query.groupBy ?? "NONE";
   const columns = COLUMNS[grouping];
   const list = useStockList(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const conditions = query.stockCondition ?? [];
-  const sort = useListSort(columns, grouping === "LOCATION" ? "locationCode,asc" : "itemCode,asc");
+  const sort = useListSort(
+    columns,
+    grouping === "LOCATION" ? "locationCode,asc" : "itemCode,asc",
+    keyword.changes,
+  );
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -179,20 +181,13 @@ export function StockListScreen() {
       </ToggleButtonGroup>
 
       <FilterBar
-        onSubmit={submitKeyword}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="Item Code·제품명"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <CategoryPicker
           value={query.categoryId}

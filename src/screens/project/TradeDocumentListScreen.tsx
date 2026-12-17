@@ -11,7 +11,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import {
@@ -20,6 +19,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import {
   DELETED_DOCUMENTS_PATH,
@@ -59,17 +59,15 @@ export function TradeDocumentListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toDocumentQuery(search);
   const list = useTradeDocumentList(query);
-  const [documentNo, setDocumentNo] = useState(query.documentNo ?? "");
+  const documentNo = useSearchText("documentNo");
   const selectedStatuses = query.status ?? [];
   const selectedTypes = query.tradeType ?? [];
-  const sort = useListSort(COLUMNS, "documentDate,desc");
+  const sort = useListSort(COLUMNS, "documentDate,desc", documentNo.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ documentNo: documentNo.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...documentNo.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -108,20 +106,13 @@ export function TradeDocumentListScreen() {
       )}
 
       <FilterBar
-        onSubmit={submitKeyword}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setDocumentNo("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="문서번호"
-          value={documentNo}
-          onChange={(e) => setDocumentNo(e.target.value)}
+          value={documentNo.text}
+          onChange={(e) => documentNo.setText(e.target.value)}
         />
         <FormControl sx={{ minWidth: 130 }}>
           <InputLabel id="type-filter">구분</InputLabel>

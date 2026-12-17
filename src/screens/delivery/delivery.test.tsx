@@ -280,7 +280,8 @@ describe("S-61 현장 직납", () => {
   it("매출서 상세의 현장 직납 버튼으로 그 문서를 열고, 납품 현황으로 갈 수 있다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const router = open(`/trade-documents/${SO_ID}`);
-    expect(await screen.findByRole("link", { name: "납품 현황" })).toHaveAttribute(
+    const main = await screen.findByRole("main");
+    expect(await within(main).findByRole("link", { name: "납품 현황" })).toHaveAttribute(
       "href",
       `/deliveries?salesDocumentId=${SO_ID}`,
     );

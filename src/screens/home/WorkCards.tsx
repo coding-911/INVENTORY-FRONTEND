@@ -1,0 +1,318 @@
+import {
+  Box,
+  Button,
+  LinearProgress,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
+  Paper,
+  Typography,
+} from "@mui/material";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { Link } from "react-router";
+import { Can, useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
+import { REVIEWS_PATH, requestTypeLabel, useReviewList } from "../admin/reviews";
+import { formatDateTime, formatQuantity } from "../common/lists";
+import { QueryNotice } from "../common/QueryState";
+import { INSPECTION_PATH, ISSUE_PATH, RECEIPT_PATH, useStockList } from "../inventory/inventory";
+import {
+  STOCK_COUNTS_PATH,
+  stockCountStatusLabel,
+  useStockCountList,
+} from "../inventory/stockCounts";
+import {
+  projectLabel,
+  tradeTypeLabel,
+  PURCHASE_SIDE,
+  TRADE_DOCUMENTS_PATH,
+  useTradeDocumentList,
+  type TradeDocument,
+} from "../project/projects";
+import { lateDays } from "./home";
+
+/** 칸마다 보여 주는 줄 수. 더 있으면 "모두 보기"로 간다. */
+const ROWS = 5;
+
+interface Row {
+  key: string;
+  primary: string;
+  secondary?: string;
+  to: string;
+  /** 나를 기다린 날수(7일을 넘을 때만). */
+  late?: number;
+}
+
+/**
+ * 내 할 일: 내 권한으로 할 수 있는 일 중 기다리는 것을 칸마다 수와 앞쪽 몇 건으로 보여 주고, 줄을 누르면 그 건이 골라진 처리
+ * 화면으로 간다. 각 목록 API의 전체 수(totalCount)를 쓰므로 처리하면 목록 캐시와 함께 다시 센다. 오래된 것부터 보인다.
+ * 남의 일을 막고 있는 승인을 맨 앞에 두고, 승인을 받는 쪽이면 내가 할 일이 아니라 맨 뒤에 둔다.
+ */
+export function WorkCards() {
+  const canApprove = useCan("APPROVE");
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gap: 2,
+        gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 360px), 1fr))",
+        alignItems: "start",
+      }}
+    >
+      {canApprove && <ReviewTask />}
+      <Can need="STOCK_OPERATE">
+        <ReceiptTask />
+        <IssueTask />
+        <InspectionTask />
+        <MyStockCountTask />
+      </Can>
+      <Can need="DOCUMENT_MANAGE">
+        <DraftTask />
+      </Can>
+      {!canApprove && <ReviewTask />}
+    </Box>
+  );
+}
+
+const documentLine = (d: TradeDocument) =>
+  [d.partner?.partnerName, projectLabel(d.project)].filter(Boolean).join(" · ");
+
+const documentName = (d: TradeDocument) =>
+  `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"}`;
+
+const documentRow = (d: TradeDocument, path: string): Row => ({
+  key: d.id ?? "",
+  primary: documentName(d),
+  secondary: `${d.documentDate ?? ""} · ${documentLine(d)}`,
+  to: `${path}?documentId=${d.id}`,
+});
+
+/** 창고 경유 품목에 잔량이 남은 확정 문서(직납 품목만 남은 문서는 입고·출고할 것이 없다). */
+const openDocuments = {
+  status: ["CONFIRMED" as const],
+  route: "WAREHOUSE" as const,
+  hasRemaining: true,
+  page: 1,
+  size: ROWS,
+  sort: ["documentDate,asc"],
+};
+
+/**
+ * 입고 대기: 잔량이 남은 확정 발주서·선발주(S-41 입고 대기 목록과 같다). 문서 날짜는 기한이 아니라 며칠 지났는지
+ * 재촉하지 않는다. 출고 대기도 같다.
+ */
+function ReceiptTask() {
+  const documents = useTradeDocumentList({ ...openDocuments, tradeType: PURCHASE_SIDE });
+  return (
+    <TaskCard
+      title="입고 대기"
+      count={documents.data?.totalCount}
+      query={documents}
+      rows={(documents.data?.items ?? []).map((d) => documentRow(d, RECEIPT_PATH))}
+      empty="잔량이 남은 확정 발주서·선발주가 없습니다"
+      allTo={RECEIPT_PATH}
+    />
+  );
+}
+
+/** 출고 대기: 잔량이 남은 확정 매출서(S-60 출고 대기 목록과 같다). */
+function IssueTask() {
+  const sales = useTradeDocumentList({ ...openDocuments, tradeType: ["SALES"] });
+  return (
+    <TaskCard
+      title="출고 대기"
+      count={sales.data?.totalCount}
+      query={sales}
+      rows={(sales.data?.items ?? []).map((d) => documentRow(d, ISSUE_PATH))}
+      empty="잔량이 남은 확정 매출서가 없습니다"
+      allTo={ISSUE_PATH}
+    />
+  );
+}
+
+/** 검수 대기: 상태가 검수 대기인 재고 줄(S-44 첫 탭과 같다). */
+function InspectionTask() {
+  const stock = useStockList({ stockCondition: ["INSPECTION"], page: 1, size: ROWS });
+  return (
+    <TaskCard
+      title="검수 대기"
+      count={stock.data?.totalCount}
+      query={stock}
+      rows={(stock.data?.items ?? []).map((s) => ({
+        key: `${s.product?.id}-${s.location?.id}-${s.ownerType}-${s.ownerPartner?.id ?? ""}`,
+        primary: `${s.product?.itemCode ?? ""} ${s.product?.productName ?? ""}`.trim(),
+        secondary: `${s.warehouse?.warehouseName ?? ""} ${s.location?.locationCode ?? ""} · ${formatQuantity(s.quantity ?? 0)}개`,
+        to: INSPECTION_PATH,
+      }))}
+      empty="검수를 기다리는 재고가 없습니다"
+      allTo={INSPECTION_PATH}
+    />
+  );
+}
+
+/** 확정할 문서: 작성 중인 거래 문서. 만든 지 오래된 것부터. */
+function DraftTask() {
+  const drafts = useTradeDocumentList({
+    status: ["DRAFT"],
+    page: 1,
+    size: ROWS,
+    sort: ["createdAt,asc"],
+  });
+  return (
+    <TaskCard
+      title="확정할 문서"
+      count={drafts.data?.totalCount}
+      query={drafts}
+      rows={(drafts.data?.items ?? []).map((d) => ({
+        key: d.id ?? "",
+        primary: documentName(d),
+        secondary: [`만든 때 ${formatDateTime(d.createdAt)}`, documentLine(d)]
+          .filter(Boolean)
+          .join(" · "),
+        to: `${TRADE_DOCUMENTS_PATH}/${d.id}`,
+        late: lateDays(d.createdAt),
+      }))}
+      empty="작성 중인 문서가 없습니다"
+      allTo={`${TRADE_DOCUMENTS_PATH}?status=DRAFT`}
+    />
+  );
+}
+
+/** 내 실사: 내가 담당인 준비·진행 중 실사. */
+function MyStockCountTask() {
+  const meId = useMe().data?.id ?? "";
+  const statuses = ["PREPARED" as const, "IN_PROGRESS" as const];
+  const counts = useStockCountList({
+    assigneeId: meId,
+    status: statuses,
+    page: 1,
+    size: ROWS,
+    sort: ["baseDate,asc"],
+  });
+  return (
+    <TaskCard
+      title="내 실사"
+      count={counts.data?.totalCount}
+      query={counts}
+      rows={(counts.data?.items ?? []).map((c) => ({
+        key: c.id ?? "",
+        primary: c.countNo ?? "",
+        secondary: `${stockCountStatusLabel(c.status)} · 기준일 ${c.baseDate ?? ""}`,
+        to: `${STOCK_COUNTS_PATH}/${c.id}`,
+        late: lateDays(c.baseDate),
+      }))}
+      empty="맡은 실사가 없습니다"
+      allTo={`${STOCK_COUNTS_PATH}?assigneeId=${meId}&${statuses.map((s) => `status=${s}`).join("&")}`}
+    />
+  );
+}
+
+/**
+ * 승인·확인 대기. APPROVE가 있으면 처리할 요청 전부, 없으면 서버가 내가 낸 요청만 준다(S-90과 같다). 메뉴
+ * 배지와 같은 수다.
+ */
+function ReviewTask() {
+  const canApprove = useCan("APPROVE");
+  const reviews = useReviewList({
+    status: ["PENDING"],
+    page: 1,
+    size: ROWS,
+    sort: ["requestedAt,asc"],
+  });
+  return (
+    <TaskCard
+      title={canApprove ? "승인·확인 대기" : "승인 기다리는 내 요청"}
+      count={reviews.data?.totalCount}
+      query={reviews}
+      rows={(reviews.data?.items ?? []).map((r) => ({
+        key: r.id ?? "",
+        primary: `${requestTypeLabel(r.requestType)} · ${r.summary || "요청"}`,
+        secondary: `${r.requestedBy?.name ?? ""} · ${formatDateTime(r.requestedAt)}`,
+        to: `${REVIEWS_PATH}/${r.id}`,
+        late: lateDays(r.requestedAt),
+      }))}
+      empty={canApprove ? "기다리는 요청이 없습니다" : "승인을 기다리는 내 요청이 없습니다"}
+      allTo={REVIEWS_PATH}
+    />
+  );
+}
+
+function TaskCard({
+  title,
+  count,
+  query,
+  rows,
+  empty,
+  allTo,
+}: {
+  title: string;
+  count: number | undefined;
+  query: ComponentProps<typeof QueryNotice>["query"];
+  rows: Row[];
+  empty: ReactNode;
+  allTo: string;
+}) {
+  const headingId = useId();
+  return (
+    <Paper
+      component="section"
+      variant="outlined"
+      aria-labelledby={headingId}
+      sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
+    >
+      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, px: 2, pt: 1.5, pb: 1 }}>
+        <Typography id={headingId} component="h3" variant="subtitle1" sx={{ fontWeight: 600 }}>
+          {title}
+        </Typography>
+        <Typography
+          component="span"
+          variant="h6"
+          aria-label={count === undefined ? undefined : `${formatQuantity(count)}건`}
+          sx={{ ml: "auto", fontVariantNumeric: "tabular-nums" }}
+        >
+          {formatQuantity(count)}
+        </Typography>
+      </Box>
+      <Box sx={{ height: 4 }}>
+        {query.isFetching && <LinearProgress aria-label={`${title} 불러오는 중`} />}
+      </Box>
+      {query.isError && (
+        <Box sx={{ m: 2 }}>
+          <QueryNotice query={query} />
+        </Box>
+      )}
+      {rows.length === 0 ? (
+        count !== undefined && (
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+            {empty}
+          </Typography>
+        )
+      ) : (
+        <List dense disablePadding>
+          {rows.map((row) => (
+            <ListItem key={row.key} disablePadding>
+              <ListItemButton component={Link} to={row.to}>
+                <ListItemText
+                  primary={row.primary}
+                  secondary={row.secondary}
+                  slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
+                />
+                {row.late !== undefined && (
+                  <Typography variant="body2" sx={{ color: "error.main", ml: 1, flexShrink: 0 }}>
+                    {formatQuantity(row.late)}일 지남
+                  </Typography>
+                )}
+              </ListItemButton>
+            </ListItem>
+          ))}
+        </List>
+      )}
+      <Box sx={{ px: 1, pb: 1, mt: "auto" }}>
+        <Button size="small" component={Link} to={allTo} aria-label={`${title} 모두 보기`}>
+          모두 보기
+        </Button>
+      </Box>
+    </Paper>
+  );
+}

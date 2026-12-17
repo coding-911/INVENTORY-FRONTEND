@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { call, detail, pick } from "./helpers";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 // S-84 → S-43 → S-48·S-49 → S-45·S-46 → S-40 스모크. 기준일이 없으면 정하고, 시리얼 제품 2대를
 // 초기 재고로 넣은 뒤 1대를 다른 위치로 옮긴다. 재고 원장은 지울 수 없어 만든 데이터가 남는다
@@ -34,10 +34,7 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
     });
   }
 
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "관리", exact: true })
-    .click();
+  await openMenu(page, "설정", "처음 시작");
   await page.getByRole("tab", { name: "초기 재고" }).click();
   const cutover = page.getByRole("region", { name: "기준일" });
   await expect(cutover).toContainText("기준일:");
@@ -70,11 +67,11 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await expect(lines).toContainText(serial);
   await expect(lines).toContainText("미확인");
 
+  await page.getByRole("button", { name: "모든 처리…" }).click();
   await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "재고", exact: true })
+    .getByRole("dialog", { name: "모든 처리" })
+    .getByRole("link", { name: "위치 옮기기" })
     .click();
-  await page.getByRole("link", { name: "위치 옮기기" }).click();
   const transfer = page.getByRole("group", { name: "1번 줄" });
   await pick(page, transfer, "제품", itemCode);
   await pick(page, transfer, "출발 위치", `E2E-A${tag}`);
@@ -95,11 +92,7 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await expect(page.getByRole("table", { name: "처리 줄 목록" }).getByRole("row")).toHaveCount(4);
 
   // S-45: 시리얼 일부로 찾는다.
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "재고", exact: true })
-    .click();
-  await page.getByRole("tab", { name: "장비" }).click();
+  await openMenu(page, "재고", "장비");
   await page.getByRole("textbox", { name: "시리얼" }).fill(tag);
   await page.getByRole("button", { name: "검색" }).click();
   await expect(page.getByRole("table", { name: "장비 목록" })).toContainText(serial);

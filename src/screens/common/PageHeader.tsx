@@ -13,19 +13,22 @@ import { GOING_BACK, useBack, useRecentVisit, type Back } from "./trail";
  */
 export function PageHeader({
   title,
+  name,
   back: home,
   status,
   meta,
   actions,
 }: {
   title: ReactNode;
+  /** 최근 본 것과 다른 상세의 "← " 링크에 쓸 이름. 제목만으로 어느 것인지 모를 때만 넘긴다. */
+  name?: string;
   back?: Back;
   status?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
 }) {
   const back = useBack(home);
-  useRecentVisit(title);
+  useRecentVisit(name ?? title, home);
   useEffect(() => {
     if (typeof title !== "string") return;
     document.title = `${title} - 재고관리`;

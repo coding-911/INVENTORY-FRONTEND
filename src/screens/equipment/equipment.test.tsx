@@ -158,6 +158,21 @@ describe("S-45 장비 목록", () => {
     expect(serial).toHaveValue("");
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("serialNo")).toBeNull());
   });
+
+  it("2자를 친 채 다른 칸을 바꾸면 그 조건만 걸고, 시리얼 칸에는 글자를 두고 알린다", async () => {
+    open("/equipment");
+    await screen.findByRole("table", { name: "장비 목록" });
+    const ui = userEvent.setup();
+    const serial = screen.getByLabelText("시리얼");
+    await ui.type(serial, "SN");
+    expect(screen.queryByText("3자 이상 넣어 주세요")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "시리얼 확인" }));
+    await ui.click(await screen.findByRole("option", { name: "확인됨" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("serialStatus")).toBe("CONFIRMED"));
+    expect(urls.at(-1)!.searchParams.get("serialNo")).toBeNull();
+    expect(serial).toHaveValue("SN");
+    expect(screen.getByText("3자 이상 넣어 주세요")).toBeInTheDocument();
+  });
 });
 
 describe("S-46 장비 상세", () => {

@@ -74,9 +74,14 @@ export interface ListSort {
 
 /**
  * 주소의 sort("항목,방향")로 목록을 정렬한다. ListTable의 sort에 그대로 넘긴다. 지금 열을 누르면 방향을 뒤집고, 다른 열은
- * 그 열의 firstDir로 시작한다. defaultSort는 주소에 없을 때 서버가 쓰는 정렬이다.
+ * 그 열의 firstDir로 시작한다. defaultSort는 주소에 없을 때 서버가 쓰는 정렬이다. 글자 검색 칸이 있는 목록은 그 changes를 넘겨,
+ * 치고 아직 "검색"을 누르지 않은 글자도 정렬과 함께 건다.
  */
-export function useListSort(columns: readonly ListColumn[], defaultSort: string): ListSort {
+export function useListSort(
+  columns: readonly ListColumn[],
+  defaultSort: string,
+  changes?: SearchText["changes"],
+): ListSort {
   const [search, setSearch] = useSearchParams();
   const [field, direction] = (search.get("sort") ?? defaultSort).split(",");
   const dir = direction?.toLowerCase() === "desc" ? "desc" : "asc";
@@ -88,7 +93,7 @@ export function useListSort(columns: readonly ListColumn[], defaultSort: string)
       const first =
         column?.firstDir ?? (column?.numeric || /(At|Date)$/.test(next) ? "desc" : "asc");
       const to = next !== field ? first : dir === "asc" ? "desc" : "asc";
-      setSearch(nextSearch(search, { sort: `${next},${to}` }));
+      setSearch(nextSearch(search, { ...changes, sort: `${next},${to}` }));
     },
   };
 }
@@ -112,6 +117,8 @@ export function useSearchText(key: string): SearchText {
   const applied = search.get(key) ?? "";
   const [typed, setTyped] = useState({ visit, text: applied });
   const text = typed.visit === visit ? typed.text : applied;
+  // 옮긴 곳마다 새로 시작한다. 두면 뒤로 갔다가 앞으로 올 때 걸지 않은 글자가 되살아난다.
+  if (typed.visit !== visit) setTyped({ visit, text: applied });
   return {
     text,
     setText: (next) => setTyped({ visit, text: next }),

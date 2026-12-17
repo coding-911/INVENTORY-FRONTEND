@@ -74,9 +74,9 @@ test("S-34 품목 단가 넣기·고치기·비우기, S-84-cost 초기 단가",
   await expect(dialog).toBeHidden();
   await expect(prices).toContainText("단가 없음");
 
-  // 초기 단가 화면은 S-84에서 연다.
+  // 초기 단가는 S-84 옆의 탭이다.
   await page.goto("/admin/opening");
-  await page.getByRole("link", { name: "초기 단가" }).click();
+  await page.getByRole("tab", { name: "초기 단가" }).click();
   await expect(page.getByRole("heading", { name: "초기 단가" })).toBeVisible();
   await expect(page.getByRole("table", { name: "초기 단가" })).toBeVisible();
 

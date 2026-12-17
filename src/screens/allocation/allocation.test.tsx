@@ -736,12 +736,12 @@ describe("S-51 배정하기", () => {
     const router = open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
     const ui = userEvent.setup();
     await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
-    await ui.click(screen.getByRole("link", { name: /배정 현황$/ }));
+    await ui.click(screen.getByRole("link", { name: "← 배정 현황" }));
     expect(router.state.location.pathname).toBe("/allocations");
 
     await act(() => router.navigate(-1));
     await ui.type(await screen.findByRole("textbox", { name: "수량" }), "2");
-    await ui.click(screen.getByRole("link", { name: /배정 현황$/ }));
+    await ui.click(screen.getByRole("link", { name: "← 배정 현황" }));
     expect(
       await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" }),
     ).toBeInTheDocument();

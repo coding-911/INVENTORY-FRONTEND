@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { notificationKeys, reviewKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import { allocationPath } from "../allocation/allocations";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import { EXPIRING_PATH } from "../equipment/warranties";
@@ -88,6 +89,7 @@ export function targetPath(target: TargetRef | undefined): string | undefined {
   if (target.type === "PRODUCT") return `${PRODUCTS_PATH}/${target.id}`;
   if (target.type === "TRADE_DOCUMENT") return `${TRADE_DOCUMENTS_PATH}/${target.id}`;
   if (target.type === "LOAN_DOCUMENT") return `${LOANS_PATH}/${target.id}`;
+  if (target.type === "ALLOCATION") return allocationPath(target.id);
   return undefined;
 }
 

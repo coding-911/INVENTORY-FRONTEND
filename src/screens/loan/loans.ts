@@ -18,7 +18,7 @@ export type SettlementMethod = NonNullable<Loan["settlementMethod"]>;
 export type ApprovalStatus = NonNullable<NonNullable<Loan["approval"]>["status"]>;
 export type LoanListQuery = NonNullable<operations["loanList"]["parameters"]["query"]>;
 
-/** S-70 대차 목록 주소(재고 허브의 탭). 만들기는 LOAN_NEW_PATH, 상세(S-72)는 /{id}, 수정(S-71)은 /{id}/edit. */
+/** S-70 대차 목록 주소. 만들기는 LOAN_NEW_PATH, 상세(S-72)는 /{id}, 수정(S-71)은 /{id}/edit. */
 export const LOANS_PATH = "/stock/loans";
 export const LOAN_NEW_PATH = `${LOANS_PATH}/new`;
 /** S-96 삭제된 문서의 대차 탭. */

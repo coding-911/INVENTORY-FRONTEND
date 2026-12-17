@@ -61,7 +61,7 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
   await copy.getByRole("button", { name: "복사" }).click();
   const soTitle = `매출서 SO-${tag}`;
   await expect(page.getByRole("heading", { name: soTitle })).toBeVisible();
-  await expect(page.getByRole("link", { name: poTitle })).toBeVisible();
+  await expect(page.getByRole("link", { name: poTitle, exact: true })).toBeVisible();
   const soUrl = page.url();
 
   // 매입·매출 비교: 매입 8(5 + 3), 매출 5라 3개가 남는다. 복사한 발주서만 고르면 맞다.

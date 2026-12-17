@@ -29,8 +29,6 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Can } from "../../auth/can";
-import { OPENING_COSTS_PATH } from "../cost/prices";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
@@ -332,16 +330,7 @@ export function OpeningScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <PageHeader
-        title="초기 재고"
-        actions={
-          <Can need="COST_VIEW">
-            <Button variant="outlined" component={Link} to={OPENING_COSTS_PATH}>
-              초기 단가
-            </Button>
-          </Can>
-        }
-      />
+      <PageHeader title="초기 재고" />
       <PageTabs label="처음 시작" tabs={START_TABS} />
 
       {cutover.data && (

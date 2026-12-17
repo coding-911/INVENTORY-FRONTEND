@@ -28,6 +28,7 @@ import {
   hasFilters,
   nextSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { StatusChip } from "../common/DetailList";
 
@@ -46,11 +47,13 @@ export function CategoryScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toCategoryQuery(search);
   const list = useCategoryList(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const sort = useListSort(COLUMNS, "sortOrder,asc");
+  const keyword = useSearchText("keyword");
+  const sort = useListSort(COLUMNS, "sortOrder,asc", keyword.changes);
 
   function update(changes: Record<string, string | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   // 대상은 닫힌 뒤에도 남겨 둔다. 닫히는 동안 대화상자 내용이 비지 않게.
@@ -80,17 +83,14 @@ export function CategoryScreen() {
       </Typography>
 
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField label="코드·이름" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <TextField
+          label="코드·이름"
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
+        />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="category-active-filter">상태</InputLabel>
           <Select

@@ -51,6 +51,7 @@ import {
   RestoreButton,
 } from "./TradeDocumentActions";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { useForgetRecent } from "../common/trail";
 import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
 import { LinePriceSection } from "../cost/LinePriceSection";
 import { AttachmentSection } from "../importing/AttachmentSection";
@@ -390,6 +391,7 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
   const navigate = useNavigate();
   const notify = useNotice();
   // 넣던 단가는 문서와 함께 지운다. 묻지 않고 목록으로 간다.
+  const forget = useForgetRecent();
   const release = useLeaveGuard(false);
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(document.version!);
@@ -405,6 +407,7 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
       notify({ message: `${title} 문서를 삭제했습니다` });
+      forget(`${TRADE_DOCUMENTS_PATH}/${document.id}`);
       release();
       void navigate(TRADE_DOCUMENTS_PATH, { replace: true });
     },

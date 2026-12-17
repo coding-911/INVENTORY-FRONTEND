@@ -105,6 +105,31 @@ async function judge(ui: ReturnType<typeof userEvent.setup>, name: string) {
 }
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
+describe("S-44 검수 판정 목록", () => {
+  it("검색을 누르지 않고 보기를 바꿔도 친 검색어를 함께 걸고, 조건을 지우면 보기는 두고 칸을 비운다", async () => {
+    const urls: URL[] = [];
+    server.use(
+      http.get("*/api/v1/inventory/stock", ({ request }) => {
+        urls.push(new URL(request.url));
+        return page([]);
+      }),
+    );
+    const asked = (name: string) => urls.at(-1)?.searchParams.get(name);
+    const ui = open();
+    const keyword = await screen.findByLabelText("Item Code·제품명");
+    await ui.type(keyword, "UPS");
+    await ui.click(screen.getByRole("button", { name: "정상 → 불량" }));
+    await waitFor(() => expect(asked("stockCondition")).toBe("AVAILABLE"));
+    expect(asked("keyword")).toBe("UPS");
+    expect(keyword).toHaveValue("UPS");
+
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(keyword).toHaveValue("");
+    await waitFor(() => expect(asked("keyword")).toBeNull());
+    expect(asked("stockCondition")).toBe("AVAILABLE");
+  });
+});
+
 describe("S-44 검수 판정 대화상자", () => {
   it("취소하거나 판정한 뒤 같은 줄을 다시 열면 빈 폼이다", async () => {
     const ui = open();

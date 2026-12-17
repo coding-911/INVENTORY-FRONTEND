@@ -20,6 +20,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
+import { useForgetRecent } from "../common/trail";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
@@ -387,6 +388,7 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [product] = useState(latest);
+  const forget = useForgetRecent();
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -399,6 +401,7 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProductDelete(queryClient, product.id!);
+      forget(`${PRODUCTS_PATH}/${product.id}`);
       notify({ message: `${product.itemCode} 제품을 삭제했습니다` });
       release();
       void navigate(PRODUCTS_PATH, { replace: true });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { call, detail, headerStatus, pick } from "./helpers";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 // ⑱-1 대차 문서 스모크: S-71 대여 만들기(승인자 = 나) → S-72 기한 바꾸기 → S-90 반려 → 대상 보기로 S-72 →
 // S-71 수량 고치며 승인 다시 요청 → 삭제 → S-96 되살리기 → 승인 요청. 끝나면 문서를 지운다. 코드·이름은 매번 새로 만든다.
@@ -23,11 +23,7 @@ test("S-70~S-72 대여 만들기·기한·반려·수정, S-96 되살리기", as
   await call(page, "POST", "/api/v1/partner", { partnerName, roles: ["SUPPLIER"] });
 
   // S-70 → S-71: 대여는 승인자를 골라야 만든다.
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "재고", exact: true })
-    .click();
-  await page.getByRole("tab", { name: "대차" }).click();
+  await openMenu(page, "재고", "대차");
   await page.getByRole("link", { name: "대차 문서 만들기" }).click();
   let form = page.getByRole("form", { name: "대차 문서 만들기" });
   await form.getByRole("combobox", { name: "구분" }).click();

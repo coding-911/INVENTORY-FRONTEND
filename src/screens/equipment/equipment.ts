@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { equipmentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { pageOf } from "../common/lists";
+import { pageOf, useSearchText, type SearchText } from "../common/lists";
 import type { Tone } from "../common/DetailList";
 import { transactionTypeLabel } from "../inventory/inventory";
 
@@ -92,6 +94,26 @@ export const STATUS_OF_CONDITION: Record<string, EquipmentStatus> = {
 /** 미확인 시리얼 장비는 시리얼 대신 "미확인"으로 보인다. */
 export function serialLabel(serialNo: string | undefined | null): string {
   return serialNo ?? "미확인";
+}
+
+/**
+ * 목록의 시리얼 검색 칸(주소의 serialNo). 서버는 1~2자를 받지 않는다(시리얼 인덱스가 3글자 조각으로 찾는다). "검색"은 check가
+ * 막고, 다른 칸을 바꿔 짧은 글자가 주소에 들어가면 목록은 시리얼을 빼고 찾는다. 두 때 모두 칸에 알린다(tooShort).
+ */
+export function useSerialSearch(): SearchText & { tooShort: boolean; check: () => boolean } {
+  const [search] = useSearchParams();
+  const serialNo = useSearchText("serialNo");
+  const [refused, setRefused] = useState<string>();
+  const value = serialNo.text.trim();
+  const short = value !== "" && value.length < MIN_SERIAL_SEARCH;
+  return {
+    ...serialNo,
+    tooShort: short && (value === refused || value === search.get("serialNo")?.trim()),
+    check: () => {
+      setRefused(value);
+      return !short;
+    },
+  };
 }
 
 /** 주소의 검색 조건 → 장비 목록 쿼리. 시리얼 검색어가 3자보다 짧으면 넣지 않는다. */

@@ -1,5 +1,4 @@
 import { Box, TableCell, TextField } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCan } from "../../auth/can";
 import {
@@ -9,6 +8,7 @@ import {
   pageOf,
   hasFilters,
   clearedSearch,
+  useSearchText,
 } from "../common/lists";
 import {
   PROJECTS_PATH,
@@ -48,10 +48,12 @@ export function DeletedDocumentsScreen() {
     sort: ["deletedAt,desc"],
   });
   const canRestore = useCan("DOCUMENT_MANAGE");
-  const [keyword, setKeyword] = useState(documentNo ?? "");
+  const keyword = useSearchText("documentNo");
 
-  function submit() {
-    setSearch(nextSearch(search, { documentNo: keyword.trim() || undefined }));
+  function update(changes: Record<string, string | undefined>, keepPage = false) {
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -59,17 +61,14 @@ export function DeletedDocumentsScreen() {
       <PageHeader title="삭제된 문서" />
       <PageTabs label="삭제된 문서" tabs={DELETED_TABS} />
       <FilterBar
-        onSubmit={submit}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField label="문서번호" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <TextField
+          label="문서번호"
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
+        />
       </FilterBar>
       <ListTable
         label="삭제된 거래 문서"
@@ -81,7 +80,7 @@ export function DeletedDocumentsScreen() {
           count: list.data?.totalCount ?? 0,
           page,
           size: size ?? DEFAULT_PAGE_SIZE,
-          onChange: (changes) => setSearch(nextSearch(search, changes, !!changes.page)),
+          onChange: (changes) => update(changes, !!changes.page),
         }}
       >
         {list.data?.items?.map((doc) => (

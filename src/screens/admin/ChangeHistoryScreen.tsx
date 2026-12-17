@@ -12,7 +12,6 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CHANGE_TABS } from "../common/menu";
 import {
@@ -21,6 +20,7 @@ import {
   formatDateTime,
   hasFilters,
   nextSearch,
+  useSearchText,
 } from "../common/lists";
 import { FilterBar, ListTable } from "../common/ListTable";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -63,11 +63,13 @@ export function ChangeHistoryScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toChangeQuery(search);
   const list = useChangeHistory(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const types = query.targetType ?? [];
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   const items = list.data?.items ?? [];
@@ -76,15 +78,8 @@ export function ChangeHistoryScreen() {
       <PageHeader title="변경 이력" />
       <PageTabs label="변경 이력" tabs={CHANGE_TABS} />
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <FormControl sx={{ minWidth: 160, maxWidth: 360 }}>
           <InputLabel id="change-target-filter">대상</InputLabel>
@@ -111,8 +106,8 @@ export function ChangeHistoryScreen() {
         </FormControl>
         <TextField
           label="문서·대차 번호, 제품, 시리얼, 달"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
           sx={{ minWidth: 260 }}
         />
         <TextField
