@@ -100,7 +100,8 @@ export function DeletedDocumentsScreen() {
             </LongCell>
             <TableCell>{doc.documentDate}</TableCell>
             {canRestore && (
-              <TableCell>
+              // 되살리기 창의 누름도 이 칸을 거쳐 줄로 올라간다. 창을 눌러 상세로 넘어가지 않게 한다.
+              <TableCell onClick={(event) => event.stopPropagation()}>
                 <RestoreButton
                   id={doc.id!}
                   version={doc.version!}

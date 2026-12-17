@@ -344,12 +344,14 @@ function DocumentFormBody(props: {
             <Controller
               control={form.control}
               name="tradeType"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <TextField
                   select
                   label="구분"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value as TradeType)}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
                   sx={{ minWidth: 140 }}
                 >
                   {TRADE_TYPES.map((t) => (

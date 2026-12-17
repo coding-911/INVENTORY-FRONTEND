@@ -321,6 +321,33 @@ describe("S-71 대차 문서 만들기·수정", () => {
     expect(sent[0]!.body).not.toHaveProperty("reviewerId");
   });
 
+  it("보내는 동안 줄을 빼면 서버의 품목 칸 오류를 그 자리에 온 다른 품목에 붙이지 않는다", async () => {
+    me = OPERATOR;
+    let reply = () => {};
+    const waiting = new Promise<void>((resolve) => (reply = resolve));
+    server.use(
+      http.post("*/api/v1/loan", async () => {
+        await waiting;
+        return fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+          errors: [{ field: "lines[0].quantity", code: "MAX", message: "수량이 많습니다" }],
+        });
+      }),
+    );
+    const ui = userEvent.setup();
+    open("/stock/loans/new?direction=IN");
+    const form = await screen.findByRole("form", { name: "대차 문서 만들기" });
+    await pick(ui, form, "상대 업체", /버티브/);
+    const first = within(form).getByRole("group", { name: "새 품목" });
+    await pick(ui, first, "제품", /UPS/);
+    await ui.click(within(form).getByRole("button", { name: "품목 추가" }));
+    await pick(ui, within(form).getAllByRole("group", { name: "새 품목" })[1]!, "제품", /PDU/);
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    await ui.click(within(first).getByRole("button", { name: "새 품목 빼기" }));
+    reply();
+    expect(await within(form).findByText("새 품목: 수량이 많습니다")).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^수량/)).toBeValid();
+  });
+
   it("고치는 중에 문서를 다시 받아 와도 연 때의 version을 보내고, 충돌하면 최신 내용으로 되돌린다", async () => {
     me = OPERATOR;
     current = loan({ direction: "IN", approval: undefined });
@@ -636,8 +663,11 @@ describe("S-96 삭제된 대차 문서", () => {
     current = loan({ deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } });
     capture("post", "*/api/v1/loan/:id/restore");
     const ui = userEvent.setup();
-    open("/deleted-documents/loans");
+    const router = open("/deleted-documents/loans");
     await ui.click(await screen.findByRole("button", { name: "대여 LN-20261209-000001 되살리기" }));
+    // 창은 목록 줄 안에서 열리지만 창의 글을 눌러도 줄을 누른 것이 아니다.
+    await ui.click(screen.getByText(/지우기 전 상태 그대로/));
+    expect(router.state.location.pathname).toBe("/deleted-documents/loans");
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/loan/${LOAN}/restore`);

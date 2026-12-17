@@ -249,11 +249,18 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
       release();
       void navigate(`${LOANS_PATH}/${saved?.id}`, { replace: editing });
     },
-    onError: (error) =>
+    onError: (error, sent) =>
       setFieldErrors(form, error, (field) => {
         const match = /^lines\[(\d+)]\.(\w+)$/.exec(field);
         const lineField = match ? LINE_FIELDS[match[2]!] : undefined;
-        if (match && lineField) return `lines.${Number(match[1])}.${lineField}`;
+        if (match && lineField) {
+          // 보낸 뒤 줄을 빼 다른 품목이 온 자리면 안내에 나열한다.
+          const index = Number(match[1]);
+          const now = form.getValues("lines")[index];
+          const was = sent.lines[index];
+          const same = now?.id === was?.id && now?.product?.id === was?.product?.id;
+          return same ? `lines.${index}.${lineField}` : undefined;
+        }
         // 승인자 칸이 없을 때 온 오류는 안내에 나열한다.
         if (field === "reviewerId" && !approvalNeeded) return undefined;
         return SERVER_FIELDS[field];

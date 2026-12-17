@@ -1343,8 +1343,11 @@ describe("S-96 삭제된 문서", () => {
     currentDocument = deleted();
     capture("post", "*/api/v1/project/trade-document/:id/restore");
     const ui = userEvent.setup();
-    open("/deleted-documents");
+    const router = open("/deleted-documents");
     await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 되살리기" }));
+    // 창은 목록 줄 안에서 열리지만 창의 제목을 눌러도 줄을 누른 것이 아니다.
+    await ui.click(screen.getByRole("heading", { name: "발주서 PO-1 되살리기" }));
+    expect(router.state.location.pathname).toBe("/deleted-documents");
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/restore`);
