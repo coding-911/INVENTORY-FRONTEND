@@ -220,6 +220,13 @@ describe("S-30 프로젝트 목록", () => {
     expect(screen.queryByRole("button", { name: "프로젝트 만들기" })).not.toBeInTheDocument();
   });
 
+  it("줄을 누르면 상세로 간다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/projects");
+    await ui.click(await screen.findByText("P-2026-000001"));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${PJ}`));
+  });
+
   it("검색 조건을 주소에 담아 서버에 보낸다", async () => {
     const ui = userEvent.setup();
     open("/projects");
@@ -241,10 +248,11 @@ describe("S-30 프로젝트 목록", () => {
     const router = open("/projects");
     await ui.click(await screen.findByRole("button", { name: "프로젝트 만들기" }));
     const form = screen.getByRole("form", { name: "프로젝트 만들기" });
-    await ui.type(within(form).getByLabelText("프로젝트명"), "부산 센터");
+    await ui.type(within(form).getByLabelText(/^프로젝트명/), "부산 센터");
     await pick(ui, form, "고객사", /한빛전자/);
     await ui.click(screen.getByRole("button", { name: "만들기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${PJ}`));
+    expect(screen.getByText("서울 데이터센터 프로젝트를 만들었습니다")).toBeInTheDocument();
     expect(sent[0]!.body).toEqual({ projectName: "부산 센터", customerId: CUSTOMER.id });
   });
 
@@ -258,7 +266,7 @@ describe("S-30 프로젝트 목록", () => {
     open("/projects");
     await ui.click(await screen.findByRole("button", { name: "프로젝트 만들기" }));
     const form = screen.getByRole("form", { name: "프로젝트 만들기" });
-    await ui.type(within(form).getByLabelText("프로젝트명"), "부산 센터");
+    await ui.type(within(form).getByLabelText(/^프로젝트명/), "부산 센터");
     await ui.click(screen.getByRole("button", { name: "만들기" }));
     expect(
       await within(form).findByText(
@@ -270,21 +278,27 @@ describe("S-30 프로젝트 목록", () => {
     expect(await screen.findByRole("link", { name: "부산 센터" })).toBeInTheDocument();
   });
 
-  it("서버가 준 칸별 오류는 칸 옆에만 보인다", async () => {
+  it("서버가 준 칸별 오류는 칸 옆에만 보이고, 칸이 없는 오류는 안내에 나열한다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/project", () =>
       fail(400, "VALIDATION_FAILED", serverMessage("VALIDATION_FAILED"), {
-        errors: [{ field: "projectName", message: "쓸 수 없는 이름입니다" }],
+        errors: [
+          { field: "projectName", message: "쓸 수 없는 이름입니다" },
+          { field: "projectCode", message: "코드를 만들지 못했습니다" },
+        ],
       }),
     );
     const ui = userEvent.setup();
     open("/projects");
     await ui.click(await screen.findByRole("button", { name: "프로젝트 만들기" }));
     const form = screen.getByRole("form", { name: "프로젝트 만들기" });
-    await ui.type(within(form).getByLabelText("프로젝트명"), "부산 센터");
+    // 이름 칸의 Enter로는 보내지 않는다.
+    await ui.type(within(form).getByLabelText(/^프로젝트명/), "부산 센터{Enter}");
+    expect(sent).toHaveLength(0);
     await ui.click(screen.getByRole("button", { name: "만들기" }));
-    expect(await within(form).findByText("입력 내용을 확인해 주세요")).toBeInTheDocument();
+    expect(await within(form).findByText(/^입력 내용을 확인해 주세요/)).toBeInTheDocument();
     expect(within(form).getAllByText(/쓸 수 없는 이름입니다/)).toHaveLength(1);
+    expect(within(form).getByText("입력 칸: 코드를 만들지 못했습니다")).toBeInTheDocument();
   });
 });
 
@@ -334,13 +348,16 @@ describe("S-31 프로젝트 상세", () => {
     comeBack();
     expect(await screen.findByRole("heading", { name: "대전 데이터센터" })).toBeInTheDocument();
     expect(within(form).getByLabelText("메모")).toHaveValue("1차 공사");
-    expect(within(form).getByLabelText("프로젝트명")).toHaveValue("서울 데이터센터");
+    expect(within(form).getByLabelText(/^프로젝트명/)).toHaveValue("서울 데이터센터");
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
-    await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
+    const reload = await within(form).findByRole("button", { name: "최신 내용 다시 보기" });
+    // 다시 보내도 같은 충돌이라 저장 자리에 다시 보기만 둔다.
+    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(reload);
     expect(sent[0]!.body).toEqual({ version: 2, note: "1차 공사" });
     await waitFor(() =>
-      expect(within(form).getByLabelText("프로젝트명")).toHaveValue("대전 데이터센터"),
+      expect(within(form).getByLabelText(/^프로젝트명/)).toHaveValue("대전 데이터센터"),
     );
     expect(within(form).getByLabelText("메모")).toHaveValue("1차");
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
@@ -365,6 +382,28 @@ describe("S-31 프로젝트 상세", () => {
       expect(screen.getByRole("combobox", { name: "상태" })).toHaveTextContent("취소"),
     );
     expect(screen.getByRole("button", { name: "상태 바꾸기" })).toBeDisabled();
+  });
+
+  it("상태를 바꾼 뒤 다시 읽기 전에 이름을 저장해도 새 version을 보낸다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/:id", () =>
+      ok(project({ status: "COMPLETED", version: 3 + sent.length - 1 })),
+    );
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    const form = await screen.findByRole("form", { name: "프로젝트 정보" });
+    // 상태를 바꾼 뒤의 다시 읽기는 답이 오지 않는다.
+    server.use(http.get("*/api/v1/project/:id", () => new Promise<never>(() => undefined)));
+    await ui.click(screen.getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "완료" }));
+    await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    expect(
+      await screen.findByText("서울 데이터센터 프로젝트의 상태를 바꿨습니다"),
+    ).toBeInTheDocument();
+    await ui.type(within(form).getByLabelText(/^프로젝트명/), " 2차");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ version: 3, projectName: "서울 데이터센터 2차" });
   });
 
   it("상태를 바꾸지 못하면 서버가 준 이유를 보여 준다 (INV-66)", async () => {
@@ -509,6 +548,18 @@ describe("S-32 거래 문서 목록", () => {
     );
   });
 
+  it("조건을 지우면 문서번호 칸도 비우고, 줄을 누르면 상세로 간다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/trade-documents?documentNo=PO-1");
+    const keyword = await screen.findByRole("textbox", { name: "문서번호" });
+    expect(keyword).toHaveValue("PO-1");
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(keyword).toHaveValue("");
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("documentNo")).toBeNull());
+    await ui.click(await screen.findByText("2026-12-01"));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC}`));
+  });
+
   it("구분은 여러 개를 함께 고른다", async () => {
     const ui = userEvent.setup();
     const router = open("/trade-documents");
@@ -529,7 +580,7 @@ describe("S-33 거래 문서 만들기·수정", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("프로젝트를 미리 고르고, 발주서는 공급사를 먼저 보여 주고, 품목과 함께 등록한다", async () => {
+  it("프로젝트를 미리 고르고, 발주서는 공급사를 먼저 보여 주고, 품목과 함께 만든다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/project/trade-document", () =>
       ok(document({ status: "DRAFT" }), 201),
@@ -559,11 +610,12 @@ describe("S-33 거래 문서 만들기·수정", () => {
     await ui.type(within(form).getByLabelText("문서번호"), "PO-9");
     const newLine = within(form).getByRole("group", { name: "새 품목" });
     await pick(ui, newLine, "제품", /UPS/);
-    await ui.clear(within(newLine).getByLabelText("수량"));
-    await ui.type(within(newLine).getByLabelText("수량"), "3");
-    await ui.click(within(form).getByRole("button", { name: "등록" }));
+    await ui.clear(within(newLine).getByLabelText(/^수량/));
+    await ui.type(within(newLine).getByLabelText(/^수량/), "3");
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC}`));
+    expect(screen.getByText("발주서 PO-1 문서를 만들었습니다")).toBeInTheDocument();
     expect(sent[0]!.body).toMatchObject({
       tradeType: "PURCHASE",
       projectId: PJ,
@@ -583,6 +635,45 @@ describe("S-33 거래 문서 만들기·수정", () => {
     await waitFor(() =>
       expect(within(form).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
     );
+  });
+
+  it("빠진 칸을 한 번에 모두 알리고, 화면에서 가장 위의 칸으로 간다", async () => {
+    me = MANAGER;
+    const ui = userEvent.setup();
+    open("/trade-documents/new");
+    const form = await screen.findByRole("form", { name: "거래 문서 만들기" });
+    await ui.clear(within(form).getByLabelText(/^수량/));
+    await ui.type(within(form).getByLabelText(/^수량/), "0");
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    expect(await within(form).findByText("프로젝트를 골라 주세요")).toBeInTheDocument();
+    expect(within(form).getByText("거래처를 골라 주세요")).toBeInTheDocument();
+    expect(within(form).getByText("제품을 골라 주세요")).toBeInTheDocument();
+    expect(within(form).getByText("1 이상의 수량을 넣어 주세요")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(form).getByRole("combobox", { name: "프로젝트" })).toHaveFocus(),
+    );
+  });
+
+  it("서버가 짚은 품목 칸은 그 칸 옆에, 붙일 칸이 없는 오류는 품목 이름과 함께 안내에 보인다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/trade-document/:id", () =>
+      fail(400, "VALIDATION_FAILED", "입력 오류", {
+        errors: [
+          { field: "partnerId", message: "사용 중지된 거래처입니다" },
+          { field: "lines[1].quantity", message: "수량이 많습니다" },
+          { field: "lines[1].openingFulfilledQuantity", message: "마감된 달입니다" },
+        ],
+      }),
+    );
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}/edit`);
+    const form = await screen.findByRole("form", { name: "거래 문서 수정" });
+    const second = within(form).getByRole("group", { name: "2번 품목" });
+    await ui.type(within(second).getByLabelText(/^수량/), "0");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(second).findByText("수량이 많습니다")).toBeInTheDocument();
+    expect(within(form).getAllByText(/사용 중지된 거래처입니다/)).toHaveLength(1);
+    expect(within(form).getByText("2번 품목: 마감된 달입니다")).toBeInTheDocument();
   });
 
   it("프로젝트 없이 열면 뒤로 가기는 거래 문서 목록이다", async () => {
@@ -608,8 +699,8 @@ describe("S-33 거래 문서 만들기·수정", () => {
     expect(within(first).getByRole("combobox", { name: "제품" })).toBeDisabled();
     expect(within(first).getByRole("button", { name: "1번 품목 빼기" })).toBeDisabled();
 
-    await ui.clear(within(first).getByLabelText("수량"));
-    await ui.type(within(first).getByLabelText("수량"), "3");
+    await ui.clear(within(first).getByLabelText(/^수량/));
+    await ui.type(within(first).getByLabelText(/^수량/), "3");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     expect(
       await within(first).findByText("처리된 수량(4)보다 적을 수 없습니다"),
@@ -624,8 +715,8 @@ describe("S-33 거래 문서 만들기·수정", () => {
     open(`/trade-documents/${DOC}/edit`);
     const form = await screen.findByRole("form", { name: "거래 문서 수정" });
     const first = within(form).getByRole("group", { name: "1번 품목" });
-    await ui.clear(within(first).getByLabelText("수량"));
-    await ui.type(within(first).getByLabelText("수량"), "12");
+    await ui.clear(within(first).getByLabelText(/^수량/));
+    await ui.type(within(first).getByLabelText(/^수량/), "12");
     await ui.click(within(form).getByRole("button", { name: "2번 품목 빼기" }));
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -684,8 +775,8 @@ describe("S-33 거래 문서 만들기·수정", () => {
     open(`/trade-documents/${DOC}/edit`);
     const form = await screen.findByRole("form", { name: "거래 문서 수정" });
     const second = within(form).getByRole("group", { name: "2번 품목" });
-    await ui.clear(within(second).getByLabelText("수량"));
-    await ui.type(within(second).getByLabelText("수량"), "1");
+    await ui.clear(within(second).getByLabelText(/^수량/));
+    await ui.type(within(second).getByLabelText(/^수량/), "1");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     expect(
       await screen.findByText(
@@ -711,8 +802,8 @@ describe("S-33 거래 문서 만들기·수정", () => {
     open(`/trade-documents/${DOC}/edit`);
     const form = await screen.findByRole("form", { name: "거래 문서 수정" });
     const second = within(form).getByRole("group", { name: "2번 품목" });
-    await ui.clear(within(second).getByLabelText("수량"));
-    await ui.type(within(second).getByLabelText("수량"), "1");
+    await ui.clear(within(second).getByLabelText(/^수량/));
+    await ui.type(within(second).getByLabelText(/^수량/), "1");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     expect(
       await screen.findByText(
@@ -766,7 +857,9 @@ describe("S-33 거래 문서 만들기·수정", () => {
     focusManager.setFocused(undefined);
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
-    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    const reload = await screen.findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(reload);
     await waitFor(() => expect(within(form).getByLabelText("메모")).toHaveValue("다른 사람 메모"));
     await ui.type(within(form).getByLabelText("메모"), " 확인");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
@@ -807,6 +900,7 @@ describe("S-34 거래 문서 상세", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ version: 5 });
     expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText("발주서 PO-1 문서를 확정했습니다")).toBeInTheDocument();
   });
 
   it("처리가 있는 확정 문서는 삭제 버튼이 없다", async () => {
@@ -843,6 +937,7 @@ describe("S-34 거래 문서 상세", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ reason: "고객 취소", version: 5 });
     expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText("발주서 PO-1 문서를 취소했습니다")).toBeInTheDocument();
   });
 
   it("처리가 있으면 취소 버튼이 없고, 잔량 마감은 CLOSING만 한다", async () => {
@@ -920,7 +1015,7 @@ describe("S-34 거래 문서 상세", () => {
     );
     const ui = userEvent.setup();
     const router = open(`/trade-documents/${DOC}`);
-    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출로 복사" }));
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출서로 복사" }));
     const dialog = screen.getByRole("dialog");
     await waitFor(() =>
       expect(within(dialog).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
@@ -928,6 +1023,7 @@ describe("S-34 거래 문서 상세", () => {
     await ui.type(within(dialog).getByRole("textbox", { name: "문서번호" }), "SO-9");
     await ui.click(within(dialog).getByRole("button", { name: "복사" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC2}`));
+    expect(screen.getByText("발주서 PO-1 문서를 매출서로 복사했습니다")).toBeInTheDocument();
     expect(sent[0]!.body).toEqual({
       partnerId: CUSTOMER.id,
       documentNo: "SO-9",
@@ -946,7 +1042,7 @@ describe("S-34 거래 문서 상세", () => {
     { button: "확정", confirm: "확정", path: "/confirm", extra: { status: "DRAFT" } },
     { button: "취소", confirm: "문서 취소", path: "/cancel", reason: true },
     { button: "삭제", confirm: "삭제", path: "", method: "delete" },
-    { button: "매출로 복사", confirm: "복사", path: "/copy-to-sales" },
+    { button: "매출서로 복사", confirm: "복사", path: "/copy-to-sales" },
     {
       button: "되살리기",
       confirm: "되살리기",
@@ -961,8 +1057,8 @@ describe("S-34 거래 문서 상세", () => {
     },
   ];
 
-  // 매출로 복사는 version을 보내지 않는다.
-  it.each(ACTIONS.filter((a) => a.button !== "매출로 복사"))(
+  // 매출서로 복사는 version을 보내지 않는다.
+  it.each(ACTIONS.filter((a) => a.button !== "매출서로 복사"))(
     "$button: 연 동안 다른 사람이 고친 것을 다시 읽어 와도 연 때의 version을 보내 충돌로 알고, 다시 열면 새 version을 보낸다",
     async ({ button, confirm, path, method = "post", reason = false, extra = {} }) => {
       me = { ...ME, permissions: ["DOCUMENT_MANAGE", "CLOSING"] };
@@ -1017,7 +1113,9 @@ describe("S-34 거래 문서 상세", () => {
       }
       await ui.click(within(dialog).getByRole("button", { name: confirm }));
       await waitFor(() => expect(sent).toHaveLength(1));
-      const close = within(dialog).getByRole("button", { name: "닫기" });
+      const close = within(dialog).getByRole("button", {
+        name: confirm === "복사" ? "취소" : "닫기",
+      });
       expect(close).toBeDisabled();
       reply();
       expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
@@ -1028,11 +1126,11 @@ describe("S-34 거래 문서 상세", () => {
     },
   );
 
-  it("매출로 복사에서 문서일만 바꿔도 Esc로 닫지 않는다", async () => {
+  it("매출서로 복사에서 문서일만 바꿔도 Esc로 닫지 않는다", async () => {
     me = MANAGER;
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
-    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출로 복사" }));
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출서로 복사" }));
     const dialog = screen.getByRole("dialog");
     const date = within(dialog).getByLabelText("문서일");
     await ui.clear(date);
@@ -1043,7 +1141,7 @@ describe("S-34 거래 문서 상세", () => {
     expect(date).toHaveValue("2020-01-02");
   });
 
-  it("매출서에는 매출로 복사가 없고, 복사 원본을 보여 준다", async () => {
+  it("매출서에는 매출서로 복사가 없고, 복사 원본을 보여 준다", async () => {
     me = MANAGER;
     currentDocument = document({
       tradeType: "SALES",
@@ -1061,10 +1159,10 @@ describe("S-34 거래 문서 상세", () => {
       "href",
       `/trade-documents/${DOC2}`,
     );
-    expect(screen.queryByRole("button", { name: /매출로 복사$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /매출서로 복사$/ })).not.toBeInTheDocument();
   });
 
-  it("모든 품목을 마감해 복사할 수량이 없으면 매출로 복사가 없다", async () => {
+  it("모든 품목을 마감해 복사할 수량이 없으면 매출서로 복사가 없다", async () => {
     me = MANAGER;
     currentDocument = document({
       status: "COMPLETED",
@@ -1072,7 +1170,7 @@ describe("S-34 거래 문서 상세", () => {
     });
     open(`/trade-documents/${DOC}`);
     expect(await screen.findByRole("link", { name: "발주서 PO-1 수정" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /매출로 복사$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /매출서로 복사$/ })).not.toBeInTheDocument();
   });
 
   it("삭제된 문서를 되살린다", async () => {
@@ -1251,6 +1349,7 @@ describe("S-96 삭제된 문서", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/restore`);
     expect(sent[0]!.body).toEqual({ version: 5 });
+    expect(await screen.findByText("발주서 PO-1 문서를 되살렸습니다")).toBeInTheDocument();
   });
 });
 

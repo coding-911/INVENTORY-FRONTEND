@@ -165,7 +165,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     // 닫히는 대화상자도 사라지는 효과(195ms) 동안은 남아 있다.
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     dialog = await openCopy();
@@ -217,7 +217,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
       }),
     );
     const { ui, dialog } = await copy();
-    const close = within(dialog).getByRole("button", { name: "닫기" });
+    const close = within(dialog).getByRole("button", { name: "취소" });
     await waitFor(() => expect(close).toBeDisabled());
     expect(within(dialog).getByRole("combobox", { name: "복사할 문서" })).toHaveAttribute(
       "aria-disabled",
@@ -253,7 +253,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     );
     const { ui, dialog } = await copy("?diffOnly=true");
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     const button = await screen.findByRole("button", { name: "고른 품목 반대쪽으로 복사" });
     await waitFor(() => expect(button).toBeDisabled());
     expect(screen.queryByRole("checkbox", LINE)).not.toBeInTheDocument();
@@ -281,7 +281,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     const { ui, dialog } = await copy("", queryClient);
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     down = true;
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     expect(await screen.findByText(/비교를 다시 읽어야 복사할 수 있습니다/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // 옛 비교라 고른 품목이 그대로 보이지만 다른 문서로 복사할 수 없다.
@@ -312,7 +312,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
       await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
       down = true;
       if (how === "닫고") {
-        await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+        await ui.click(within(dialog).getByRole("button", { name: "취소" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       }
       cleanup();

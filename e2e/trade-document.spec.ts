@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 import { call } from "./helpers";
 import { login } from "./login";
 
-// ⑭ 거래 문서 보완 스모크: 발주서 → 매출로 복사(S-34) → 매입·매출 비교(S-35) → 매출 삭제·되살리기(S-96)
+// ⑭ 거래 문서 보완 스모크: 발주서 → 매출서로 복사(S-34) → 매입·매출 비교(S-35) → 매출 삭제·되살리기(S-96)
 // → 발주서 취소 → 다른 발주서 잔량 마감 → 거래처로 프로젝트 찾기(S-27). 끝나면 매출은 지우고 프로젝트는
 // 완료한다(취소된·마감으로 완료된 문서만 남는다). 코드·이름은 매번 새로 만든다.
-test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리기", async ({ page }) => {
+test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살리기", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   const supplierName = `E2E 공급사 ${tag}`;
   const customerName = `E2E 고객사 ${tag}`;
@@ -51,10 +51,10 @@ test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리�
   const po = await confirmedPurchase(`PO-${tag}`, 5);
   const po2 = await confirmedPurchase(`PO2-${tag}`, 3);
 
-  // 발주서 → 매출로 복사: 고객사가 먼저 들어가 있고, 새 매출서로 간다.
+  // 발주서 → 매출서로 복사: 고객사가 먼저 들어가 있고, 새 매출서로 간다.
   await page.goto(`/trade-documents/${po.id}`);
   const poTitle = `발주서 PO-${tag}`;
-  await page.getByRole("button", { name: `${poTitle} 매출로 복사` }).click();
+  await page.getByRole("button", { name: `${poTitle} 매출서로 복사` }).click();
   const copy = page.getByRole("dialog");
   await expect(copy.getByRole("combobox", { name: "거래처" })).toHaveValue(customerName);
   await copy.getByLabel("문서번호").fill(`SO-${tag}`);

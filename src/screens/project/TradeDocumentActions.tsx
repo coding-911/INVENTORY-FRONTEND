@@ -18,13 +18,15 @@ import { unwrap } from "../../api/errors";
 import { afterLineClose, afterTradeDocumentChange } from "../../api/invalidation";
 import type { ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import { useIdempotencyKey, WorkError, today } from "../common/work";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { sentLineLabel, useIdempotencyKey, WorkError, today } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { productLabel } from "../product/ProductPicker";
 import { TRADE_DOCUMENTS_PATH, useProject, type TradeDocument, type TradeLine } from "./projects";
 import { dialogClose } from "../common/dialog";
 
-// S-34 거래 문서 상세의 동작: 취소·잔량 마감(사유, 중복 요청 키), 매출로 복사, 되살리기(S-96과 같이 씀).
+// S-34 거래 문서 상세의 동작: 취소·잔량 마감(사유, 중복 요청 키), 매출서로 복사, 되살리기(S-96과 같이 씀).
 // 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. version은 대화상자를
 // 연 때의 것을 보낸다. 연 동안 화면을 다시 읽어 와도 바꾸지 않아, 다른 사람이 먼저 고쳤으면 충돌로 안다.
 
@@ -71,6 +73,7 @@ function ReasonDialog({
  */
 export function CancelButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(document.version!);
@@ -86,6 +89,7 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
       idempotency.renew();
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
+      notify({ message: `${title} 문서를 취소했습니다` });
     },
     onError: idempotency.afterError,
   });
@@ -138,6 +142,7 @@ export function CloseLineButton({
   onReleased: (lineLabel: string, released: ReleasedAllocation[]) => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(document.version!);
@@ -157,6 +162,7 @@ export function CloseLineButton({
       const released = closed?.releasedAllocations ?? [];
       await afterLineClose(queryClient, document.id!, released.length > 0);
       setOpen(false);
+      notify({ message: `${label}의 잔량을 마감했습니다` });
       if (released.length) onReleased(label, released);
     },
     onError: idempotency.afterError,
@@ -179,7 +185,7 @@ export function CloseLineButton({
       <ReasonDialog
         open={open}
         title={`${label} 잔량 마감`}
-        text={`${productLabel(line.product)}의 잔량 ${line.remainingQuantity}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
+        text={`${productLabel(line.product)}의 잔량 ${formatQuantity(line.remainingQuantity)}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
         action="마감"
         onClose={() => {
           setOpen(false);
@@ -201,6 +207,7 @@ export function CloseLineButton({
 export function CopyToSalesButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const [open, setOpen] = useState(false);
   const [partner, setPartner] = useState<PartnerChoice | null>(null);
   const [documentNo, setDocumentNo] = useState("");
@@ -228,6 +235,7 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
     onSuccess: async (created) => {
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
+      notify({ message: `${title} 문서를 매출서로 복사했습니다` });
       void navigate(`${TRADE_DOCUMENTS_PATH}/${created?.id}`);
     },
   });
@@ -250,8 +258,8 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
 
   return (
     <>
-      <Button variant="outlined" onClick={start} aria-label={`${title} 매출로 복사`}>
-        매출로 복사
+      <Button variant="outlined" onClick={start} aria-label={`${title} 매출서로 복사`}>
+        매출서로 복사
       </Button>
       <Dialog
         open={open}
@@ -262,11 +270,14 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle>{`${title} 매출로 복사`}</DialogTitle>
+        <DialogTitle>{`${title} 매출서로 복사`}</DialogTitle>
         <DialogContent>
           {copy.isError && (
             <Box sx={{ mb: 2 }}>
-              <WorkError error={copy.error} />
+              <WorkError
+                error={copy.error}
+                fieldLabel={sentLineLabel([], { documentDate: "문서일" })}
+              />
             </Box>
           )}
           <DialogContentText sx={{ mb: 2 }}>
@@ -276,6 +287,7 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
           <Stack spacing={2} sx={{ pt: 1 }}>
             <PartnerPicker
               label="거래처"
+              required
               preferRole="CUSTOMER"
               value={chosen}
               onChange={setPartner}
@@ -298,7 +310,7 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
         </DialogContent>
         <DialogActions>
           <Button onClick={close} disabled={copy.isPending}>
-            닫기
+            취소
           </Button>
           <Button
             variant="contained"
@@ -332,6 +344,7 @@ export function RestoreButton({
   onRestored?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(version);
   const restore = useMutation({
@@ -345,6 +358,7 @@ export function RestoreButton({
     onSuccess: async () => {
       await afterTradeDocumentChange(queryClient, id);
       setOpen(false);
+      notify({ message: `${title} 문서를 되살렸습니다` });
       onRestored?.();
     },
   });

@@ -20,7 +20,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
@@ -30,11 +30,15 @@ import { ProjectAllocations } from "../allocation/ProjectAllocations";
 import { ExtraCostSection } from "../cost/ExtraCostSection";
 import { ProjectMarginSection } from "../cost/ProjectMarginSection";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
 import { formatDateTime } from "../common/lists";
+import { ListRow } from "../common/ListTable";
+import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { readLatest, useEditForm, useKeepFocus } from "../common/useEditForm";
-import { WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import {
   ProjectFields,
   projectSchema,
@@ -44,6 +48,7 @@ import {
 import {
   comparisonPath,
   documentStatusLabel,
+  documentStatusTone,
   PROJECT_STATUSES,
   projectStatusLabel,
   PROJECTS_PATH,
@@ -93,7 +98,7 @@ function ProjectDetail({ project }: { project: Project }) {
             {project.isStock && <Chip label="스탁" />}
           </>
         }
-        meta={`${project.projectCode} · 만듦 ${formatDateTime(project.createdAt)} · 마지막 수정 ${formatDateTime(project.updatedAt)}`}
+        meta={`${project.projectCode} · 만든 때 ${formatDateTime(project.createdAt)} · 마지막 수정 ${formatDateTime(project.updatedAt)}`}
         actions={
           !project.isStock && (
             <Can need="DOCUMENT_MANAGE">
@@ -156,28 +161,6 @@ function toForm(project: Project): ProjectForm {
   };
 }
 
-/**
- * 수정·상태 바꾸기의 오류. 처리됐는지 알 수 없으면 그렇게 알린다(WorkError). 칸별 오류는 칸 옆에 보인다. 다른 사람이 먼저
- * 고쳤으면 최신 내용을 다시 받는 버튼을 둔다.
- */
-function SaveError({ error, onReload }: { error: unknown; onReload: () => void }) {
-  if (!(error instanceof ApiError && error.code === "VERSION_CONFLICT")) {
-    return <WorkError error={error} listFields={false} />;
-  }
-  return (
-    <Alert
-      severity="error"
-      action={
-        <Button color="inherit" size="small" onClick={onReload}>
-          최신 내용 다시 보기
-        </Button>
-      }
-    >
-      {errorMessage(error)}
-    </Alert>
-  );
-}
-
 /** 이름·고객사·메모 수정. 바꾼 칸만 보낸다. DOCUMENT_MANAGE가 없으면 보기만 한다. */
 function EditForm({ project }: { project: Project }) {
   const queryClient = useQueryClient();
@@ -205,6 +188,7 @@ function EditForm({ project }: { project: Project }) {
   });
   useKeepFocus(update.isPending);
   const { isDirty } = form.formState;
+  useLeaveGuard(isDirty);
 
   async function reload() {
     if (await edit.reload()) update.reset();
@@ -217,15 +201,21 @@ function EditForm({ project }: { project: Project }) {
       spacing={2}
       aria-label="프로젝트 정보"
       inert={update.isPending}
-      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && <SaveError error={update.error} onReload={() => void reload()} />}
+      {update.isError && <WorkError error={update.error} />}
       <ProjectFields form={form} readOnly={!canManage} />
       {canManage && (
-        <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+        <SaveButton
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
           저장
-        </Button>
+        </SaveButton>
       )}
     </Stack>
   );
@@ -245,7 +235,7 @@ function changedFields(original: ProjectForm, values: ProjectForm, version: numb
   return body;
 }
 
-/** 연결된 거래 문서(삭제된 문서 제외). 새 문서는 이 프로젝트를 고른 채 등록 화면으로 간다. */
+/** 연결된 거래 문서(삭제된 문서 제외). 새 문서는 이 프로젝트를 고른 채 만들기 화면으로 간다. */
 function DocumentsSection({ project }: { project: Project }) {
   const documents = project.documents ?? [];
   return (
@@ -295,24 +285,29 @@ function DocumentsSection({ project }: { project: Project }) {
             <TableRow>
               <TableCell>구분</TableCell>
               <TableCell>문서번호</TableCell>
+              <TableCell>상태</TableCell>
               <TableCell>거래처</TableCell>
               <TableCell>문서일</TableCell>
-              <TableCell>상태</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {documents.map((doc) => (
-              <TableRow key={doc.id} hover>
+              <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
                 <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
                 <TableCell>
                   <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
                     {doc.documentNo || "(번호 없음)"}
                   </Link>
                 </TableCell>
+                <TableCell>
+                  <StatusChip
+                    label={documentStatusLabel(doc.status)}
+                    tone={documentStatusTone(doc.status)}
+                  />
+                </TableCell>
                 <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
                 <TableCell>{doc.documentDate}</TableCell>
-                <TableCell>{documentStatusLabel(doc.status)}</TableCell>
-              </TableRow>
+              </ListRow>
             ))}
             {documents.length === 0 && (
               <TableRow>
@@ -338,6 +333,7 @@ const STATUS_HELP: Record<ProjectStatus, string> = {
  */
 function StatusSection({ project }: { project: Project }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   /** 고른 상태와 고를 때의 프로젝트. */
   const [choice, setChoice] = useState<{ status: ProjectStatus; from: Project }>();
   const next = choice?.status ?? project.status ?? "ACTIVE";
@@ -350,9 +346,12 @@ function StatusSection({ project }: { project: Project }) {
           body: { version: base.version!, status: next },
         }),
       ),
-    onSuccess: async () => {
-      await afterProjectChange(queryClient, project.id!);
+    onSuccess: async (saved) => {
+      // 다시 읽기를 기다리는 사이 이름을 저장해도 옛 version을 보내 충돌로 나오지 않게 한다.
+      if (saved) queryClient.setQueryData(projectKeys.detail(project.id!), saved);
       setChoice(undefined);
+      notify({ message: `${project.projectName} 프로젝트의 상태를 바꿨습니다` });
+      await afterProjectChange(queryClient, project.id!);
     },
   });
 
@@ -369,7 +368,7 @@ function StatusSection({ project }: { project: Project }) {
       <Typography variant="h6" component="h2">
         상태
       </Typography>
-      {run.isError && <SaveError error={run.error} onReload={() => void reload()} />}
+      {run.isError && <WorkError error={run.error} />}
       <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
         <TextField
           select
@@ -389,13 +388,17 @@ function StatusSection({ project }: { project: Project }) {
             </MenuItem>
           ))}
         </TextField>
-        <Button
+        <SaveButton
+          type="button"
           variant="outlined"
+          busy={run.isPending}
+          disabled={next === project.status}
+          error={run.error}
+          onReload={() => void reload()}
           onClick={() => run.mutate()}
-          disabled={run.isPending || next === project.status}
         >
           상태 바꾸기
-        </Button>
+        </SaveButton>
       </Stack>
       <Typography variant="body2" color="text.secondary">
         {STATUS_HELP[next]}
@@ -419,6 +422,9 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
+  // 고치던 이름·메모는 프로젝트와 함께 지운다. 묻지 않고 목록으로 간다.
+  const release = useLeaveGuard(false);
   const [project] = useState(latest);
   const remove = useMutation({
     mutationFn: async () =>
@@ -430,6 +436,8 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProjectDelete(queryClient, project.id!);
+      notify({ message: `${project.projectName} 프로젝트를 삭제했습니다` });
+      release();
       void navigate(PROJECTS_PATH, { replace: true });
     },
   });
