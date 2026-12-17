@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { priceKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 
@@ -94,20 +94,5 @@ export function useOpeningCosts(query: OpeningCostQuery) {
         }),
       ),
     placeholderData: keepPreviousData,
-  });
-}
-
-/**
- * 단가 쓰기 오류의 칸 이름(`lines[0].unitPrice`, `lines[0].exchangeRateDate`, `reason`)을 대화상자 칸 이름으로
- * 바꾼다. 한 줄씩 보내므로 줄 번호는 버린다.
- */
-export function priceFieldErrors(error: unknown): { field: string; message: string }[] {
-  if (!(error instanceof ApiError)) return [];
-  return error.fieldErrors.map((e) => {
-    const name = e.field.replace(/^lines\[\d+\]\./, "");
-    return {
-      field: name === "unitPrice" || name === "unitCost" ? "amount" : name,
-      message: e.message,
-    };
   });
 }

@@ -493,7 +493,15 @@ describe("S-81 실사 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "01230850 A-01 입력" }));
     const dialog = await screen.findByRole("dialog");
-    await ui.type(within(dialog).getByLabelText(/실물 수량/), "3");
+    const quantity = within(dialog).getByLabelText(/실물 수량/);
+    await ui.type(quantity, "880123456");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(quantity).toHaveAccessibleDescription(
+      "시리얼 제품은 한 번에 10,000대까지 넣을 수 있습니다",
+    );
+    expect(sent).toHaveLength(0);
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
     await ui.type(within(dialog).getByLabelText("시리얼 (한 줄에 하나)"), "SN-1\nSN-2");
     expect(within(dialog).getByText("시리얼 2 / 수량 3 · 1대는 미확인")).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));

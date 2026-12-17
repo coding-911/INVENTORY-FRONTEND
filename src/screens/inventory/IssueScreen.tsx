@@ -22,7 +22,7 @@ import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
-import { quantityProblem } from "../common/numbers";
+import { NumberField, quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
   sentLineLabel,
@@ -804,11 +804,9 @@ function IssueLineFields({
             )}
           />
         ) : (
-          <TextField
+          <NumberField
             label="내보낼 수량"
-            type="number"
             sx={{ width: 140 }}
-            slotProps={{ htmlInput: { min: 1, max: values.remaining } }}
             {...form.register(`lines.${index}.quantity`)}
             error={!!errors?.quantity}
             helperText={errors?.quantity?.message}

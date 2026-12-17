@@ -370,6 +370,14 @@ export function opensFresh(cases: Opening[]) {
   );
 }
 
+/** 넣던 값이 있는 화면에서 옮긴다. 떠날지 먼저 묻는다. */
+async function leaveTyped(router: ReturnType<typeof open>["router"], to: string | number) {
+  await act(() => (typeof to === "string" ? router.navigate(to) : router.navigate(to)));
+  await userEvent
+    .setup()
+    .click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
+}
+
 /** 두 문서 사이를 뒤로·앞으로 오간다. left는 잔량 앞에 붙는 말. */
 export function backAndForth(
   cases: {
@@ -381,18 +389,18 @@ export function backAndForth(
   }[],
 ) {
   it.each(cases)(
-    "$name: 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다",
+    "$name: 넣다가 떠나면 묻고, 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다",
     async ({ paths, of, field, left }) => {
       Object.assign(api.answers, of(1, 5), of(2, 4));
       const { router } = open(paths[0]);
       await sees(new RegExp(`${left} 5`));
       await userEvent.setup().type(screen.getByLabelText(field), "3");
-      await act(() => router.navigate(paths[1]));
+      await leaveTyped(router, paths[1]);
       await sees(new RegExp(`${left} 4`));
       Object.assign(api.answers, of(1, 2));
       await act(() => router.navigate(-1));
       await sees(new RegExp(`${left} 2`));
-      expect(screen.getByLabelText(field)).toHaveValue(null);
+      expect(screen.getByLabelText(field)).toHaveValue("");
       Object.assign(api.answers, of(2, 1));
       await act(() => router.navigate(1));
       await sees(new RegExp(`${left} 1`));
@@ -410,7 +418,7 @@ export function offlineBack(
   }[],
 ) {
   it.each(cases)(
-    "$name: 인터넷이 끊긴 채 다른 대상으로 돌아가면 앞 대상의 폼을 이어 쓰지 않는다",
+    "$name: 넣다가 떠나면 묻고, 인터넷이 끊긴 채 다른 대상으로 돌아가면 앞 대상의 폼을 이어 쓰지 않는다",
     async ({ path, of, field }) => {
       Object.assign(api.answers, of(1), of(2));
       const { router } = open(path);
@@ -420,8 +428,9 @@ export function offlineBack(
       const typed = await screen.findByLabelText(field);
       await userEvent.setup().type(typed, "첫 대상");
       onlineManager.setOnline(false);
-      await act(() => router.navigate(-1));
+      await leaveTyped(router, -1);
       await settle();
+      expect(router.createHref(router.state.location)).toBe(path);
       expect(typed).not.toBeInTheDocument();
       expect(screen.getByLabelText(field)).toHaveValue("");
     },
@@ -511,7 +520,7 @@ export function productSwapped(
 
       await ui.click(again);
       await sees(c.after);
-      expect(screen.getByLabelText(c.field)).toHaveValue(null);
+      expect(screen.getByLabelText(c.field)).toHaveValue("");
       expect(screen.getByRole("button", { name: c.submit })).toBeEnabled();
       expect(screen.queryByRole("button", { name: REOPEN })).not.toBeInTheDocument();
     },

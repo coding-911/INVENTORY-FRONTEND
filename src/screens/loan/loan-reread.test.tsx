@@ -1,5 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { expect, it } from "vitest";
@@ -17,9 +16,11 @@ import {
 } from "../../test-fixtures";
 import {
   api,
+  backAndForth,
   comeBack,
   conflictReloadFails,
   leftGrows,
+  offlineBack,
   open,
   opensFresh,
   projectReadLate,
@@ -29,8 +30,6 @@ import {
   RETRY,
   sendsPart,
   server,
-  settle,
-  shown,
   STALE,
   startServer,
   typeIn,
@@ -134,63 +133,35 @@ opensFresh([
   },
 ]);
 
-// test-reread.tsx의 backAndForth·offlineBack과 같은 시나리오다. 넣던 값이 있어 떠날지 묻는 것까지 지난다.
-const loanOf = (id: number, left: number) => ({
-  [`/loan/loan-${id}`]: {
-    ...LOAN_IN,
-    id: `loan-${id}`,
-    lines: [{ ...LOAN_IN.lines[0], movedQuantity: 5 - left }],
+backAndForth([
+  {
+    name: "S-72 차입 받기",
+    paths: [`${LOAN}/receive`, "/stock/loans/loan-2/receive"],
+    of: (id, left) => ({
+      [`/loan/loan-${id}`]: {
+        ...LOAN_IN,
+        id: `loan-${id}`,
+        lines: [{ ...LOAN_IN.lines[0], movedQuantity: 5 - left }],
+      },
+    }),
+    field: "받은 수량",
+    left: "남은",
   },
-});
-const leaveAnyway = async (ui: ReturnType<typeof userEvent.setup>) =>
-  ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
-const sees = (text: RegExp) => waitFor(() => expect(shown()).toMatch(text));
+]);
 
-it("S-72 차입 받기: 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다", async () => {
-  Object.assign(api.answers, loanOf(1, 5), loanOf(2, 4));
-  const { router } = open(`${LOAN}/receive`);
-  const ui = userEvent.setup();
-  await sees(/남은 5/);
-  await ui.type(screen.getByLabelText("받은 수량"), "3");
-  await act(() => router.navigate("/stock/loans/loan-2/receive"));
-  await leaveAnyway(ui);
-  await sees(/남은 4/);
-  Object.assign(api.answers, loanOf(1, 2));
-  await act(() => router.navigate(-1));
-  await sees(/남은 2/);
-  expect(screen.getByLabelText("받은 수량")).toHaveValue("");
-  Object.assign(api.answers, loanOf(2, 1));
-  await act(() => router.navigate(1));
-  await sees(/남은 1/);
-});
-
-it.each([
-  { name: "S-72 차입 받기", action: "receive", field: /^메모/ },
-  { name: "S-72 임시 설치", action: "temp-install", field: /^메모/ },
-  { name: "S-72 정산", action: "settle", field: /^메모/ },
-  { name: "S-72 정산 방식", action: "settlement-method", field: /^사유/ },
-  { name: "S-71 대차 수정", action: "edit", field: /^메모/ },
-])(
-  "$name: 인터넷이 끊긴 채 다른 대상으로 돌아가면 앞 대상의 폼을 이어 쓰지 않는다",
-  async ({ action, field }) => {
-    Object.assign(api.answers, {
-      "/loan/loan-1": LOAN_IN,
-      "/loan/loan-2": { ...LOAN_IN, id: "loan-2" },
-    });
-    const { router } = open(`/stock/loans/loan-2/${action}`);
-    const ui = userEvent.setup();
-    await screen.findByLabelText(field);
-    await act(() => router.navigate(`${LOAN}/${action}`));
-    await settle();
-    const typed = await screen.findByLabelText(field);
-    await ui.type(typed, "첫 대상");
-    onlineManager.setOnline(false);
-    await act(() => router.navigate(-1));
-    await leaveAnyway(ui);
-    await settle();
-    expect(typed).not.toBeInTheDocument();
-    expect(screen.getByLabelText(field)).toHaveValue("");
-  },
+offlineBack(
+  [
+    { name: "S-72 차입 받기", action: "receive", field: /^메모/ },
+    { name: "S-72 임시 설치", action: "temp-install", field: /^메모/ },
+    { name: "S-72 정산", action: "settle", field: /^메모/ },
+    { name: "S-72 정산 방식", action: "settlement-method", field: /^사유/ },
+    { name: "S-71 대차 수정", action: "edit", field: /^메모/ },
+  ].map(({ name, action, field }) => ({
+    name,
+    path: `/stock/loans/loan-2/${action}`,
+    of: (id: number) => ({ [`/loan/loan-${id}`]: { ...LOAN_IN, id: `loan-${id}` } }),
+    field,
+  })),
 );
 
 rereadShows([
@@ -279,7 +250,15 @@ it("S-72 차입 받기: 넣던 품목이 문서에서 빠지면 넣던 값을 �
   expect(first.getByText("남은 수량(0)보다 많습니다")).toBeInTheDocument();
   expect(sent).toHaveLength(0);
 
+  // 수량만 비우고 시리얼이 남아도 그 품목을 말없이 빼지 않는다.
   await ui.clear(first.getByLabelText("받은 수량"));
+  await ui.click(screen.getByRole("button", { name: "받기" }));
+  expect(first.getByLabelText("받은 수량")).toHaveAccessibleDescription(
+    "시리얼만 넣었습니다. 수량을 넣거나 시리얼을 지워 주세요",
+  );
+  expect(sent).toHaveLength(0);
+
+  await ui.clear(serials);
   await ui.click(screen.getByRole("button", { name: "받기" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toMatchObject({ lines: [{ loanLineId: "loan-line-2", quantity: 4 }] });

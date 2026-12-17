@@ -487,7 +487,15 @@ describe("S-72-settle 대차 정산", () => {
     await pick(ui, ups, "동급 모델 (받는 제품)", /0789/);
     expect(within(ups).getByLabelText(/받은 시리얼/)).toBeVisible();
     // 내보낸 것은 대차 품목의 제품(시리얼 아님)이라 수량으로 넣는다.
-    expect(within(ups).getByLabelText("정산 수량")).toBeVisible();
+    const quantity = within(ups).getByLabelText("정산 수량");
+    expect(quantity).toBeVisible();
+    // 시리얼만 넣은 품목을 말없이 빼지 않는다.
+    await ui.type(within(ups).getByLabelText(/받은 시리얼/), "NEW-1");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(quantity).toBeInvalid();
+    expect(quantity).toHaveAccessibleDescription(
+      "시리얼만 넣었습니다. 수량을 넣거나 시리얼을 지워 주세요",
+    );
   });
 
   it("승인 대기 중인 동급 모델 정산이 있으면 그 수량을 빼고 같은 모델만 정산한다", async () => {
@@ -554,7 +562,21 @@ describe("S-72-settle 대차 정산", () => {
     const form = await screen.findByRole("form", { name: "대차 정산" });
     await pick(ui, form, "받을 위치", /A-01/);
     const ups = within(form).getByRole("group", { name: "1번 품목" });
+    const serials = within(ups).getByLabelText(/받은 시리얼/);
+    await ui.type(serials, "NEW-1");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    // 위치를 골라야 장비 칸이 열리므로 위치 칸으로 간다.
+    expect(within(ups).getByText(/대여처 위치와 장비를 고르거나/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(ups).getByRole("combobox", { name: /대여처 위치/ })).toHaveFocus(),
+    );
     await pick(ui, ups, "대여처 위치", /R-01/);
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(
+      within(ups).getByText("시리얼만 넣었습니다. 장비를 고르거나 시리얼을 지워 주세요"),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await ui.clear(serials);
     expect(
       urls.some(
         (u) =>
@@ -566,7 +588,6 @@ describe("S-72-settle 대차 정산", () => {
     const equipment = urls.find((u) => u.pathname.endsWith("/equipment"));
     expect(equipment?.searchParams.getAll("status")).toEqual(["LOANED_OUT"]);
     expect(equipment?.searchParams.getAll("loanLineId")).toEqual([L1, L2]);
-    const serials = within(ups).getByLabelText(/받은 시리얼/);
     await ui.type(serials, "NEW-1{Enter}NEW-2");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     expect(within(ups).getByText(/시리얼이 수량보다 많습니다/)).toBeInTheDocument();

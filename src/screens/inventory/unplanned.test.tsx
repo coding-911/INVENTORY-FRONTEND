@@ -175,6 +175,18 @@ describe("S-42 발주 없이 입고", () => {
     await ui.type(quantity, "2");
     await ui.type(within(line).getByLabelText("시리얼 (한 줄에 하나)"), "SN-9");
     await pick(ui, form, "승인자", /박승인/);
+    // 바코드처럼 큰 수가 들어가면 수량만큼 시리얼 줄을 만들다 브라우저가 멈춘다.
+    await ui.clear(quantity);
+    await ui.type(quantity, "880123456");
+    await ui.click(screen.getByRole("button", { name: "입고" }));
+    await waitFor(() =>
+      expect(quantity).toHaveAccessibleDescription(
+        "시리얼 제품은 한 번에 10,000대까지 넣을 수 있습니다",
+      ),
+    );
+    expect(posts).toHaveLength(0);
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
     await ui.click(screen.getByRole("button", { name: "입고" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));

@@ -11,6 +11,7 @@ import {
   nextSearch,
   pageOf,
   useListSort,
+  type ListColumn,
 } from "./lists";
 
 const query = (text: string) => new URLSearchParams(text);
@@ -50,11 +51,12 @@ describe("목록 주소", () => {
 });
 
 describe("목록 정렬 (useListSort)", () => {
-  const COLUMNS = [
+  const COLUMNS: ListColumn[] = [
     { label: "이름", sort: "name" },
     { label: "수량", sort: "quantity", numeric: true },
     { label: "만든 때", sort: "createdAt" },
     { label: "업무 날짜", sort: "businessDate" },
+    { label: "만료일", sort: "endDate", firstDir: "asc" },
   ];
 
   function open(path: string) {
@@ -90,6 +92,8 @@ describe("목록 정렬 (useListSort)", () => {
     expect(press("quantity").get("sort")).toBe("quantity,desc");
     expect(press("businessDate").get("sort")).toBe("businessDate,desc");
     expect(press("createdAt").get("sort")).toBe("createdAt,desc");
+    // 처음 방향을 정한 열
+    expect(press("endDate").get("sort")).toBe("endDate,asc");
   });
 
   it("정렬을 바꾸면 첫 쪽으로 가고 조건은 남는다", () => {

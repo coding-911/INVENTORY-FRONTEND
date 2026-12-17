@@ -23,7 +23,7 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
-import { SerialListField, serialProblem, serialsOf } from "../common/serials";
+import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
   preventEnterSubmit,
@@ -272,10 +272,20 @@ function SettleForm({
   const equivalent = chosen.some((l) => !!equivalentOf(l));
 
   const lineError = (line: LoanLine): string | undefined => {
-    if (!chosen.includes(line)) return undefined;
     const v = valueOf(line);
+    const takesSerials = kind === "SETTLE_LENT" && receivedSerial(line);
+    if (!chosen.includes(line)) {
+      if (!takesSerials || !quantityMissing(v.serials)) return undefined;
+      if (!usesEquipment(line)) return quantityMissing(v.serials);
+      // 장비는 위치를 골라야 고를 수 있다.
+      return v.from
+        ? "시리얼만 넣었습니다. 장비를 고르거나 시리얼을 지워 주세요"
+        : `시리얼만 넣었습니다. ${config.fromLabel}와 장비를 고르거나 시리얼을 지워 주세요`;
+    }
     if (!config.fromOptional && !v.from) return `${config.fromLabel}를 골라 주세요`;
-    const problem = usesEquipment(line) ? undefined : quantityProblem(v.quantity);
+    const problem = usesEquipment(line)
+      ? undefined
+      : quantityProblem(v.quantity, { serial: takesSerials });
     if (problem) return problem;
     if (quantityOf(line) > settlable(line)) {
       return `정산할 수 있는 수량(${formatQuantity(settlable(line))})보다 많습니다`;
@@ -576,7 +586,7 @@ function LineFields({
               condition: next?.locationType === "REPAIR" ? "IN_REPAIR" : "AVAILABLE",
             });
           }}
-          error={!!error && !config.fromOptional && !value.from}
+          error={!!error && (chosen || usesEquipment) && !config.fromOptional && !value.from}
           helperText={config.fromOptional ? "이미 납품해 재고에 없으면 비웁니다" : undefined}
         />
         {config.condition && value.from && !site && (

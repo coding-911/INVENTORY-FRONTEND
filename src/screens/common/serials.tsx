@@ -27,6 +27,13 @@ export function serialProblem(serials: string[], quantity: number | undefined): 
   return duplicateSerials(serials);
 }
 
+/**
+ * 수량은 비우고 시리얼만 넣은 품목의 수량 칸 오류. 수량을 비운 품목은 보내지 않는 화면에서, 넣은 시리얼이 말없이 빠지지
+ * 않게 한다.
+ */
+export const quantityMissing = (serials: string): string | undefined =>
+  serialsOf(serials).length ? "시리얼만 넣었습니다. 수량을 넣거나 시리얼을 지워 주세요" : undefined;
+
 type InputProps = Pick<ComponentProps<typeof TextField>, "inputRef" | "onBlur" | "name">;
 
 /**

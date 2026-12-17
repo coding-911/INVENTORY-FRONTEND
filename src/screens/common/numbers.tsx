@@ -1,14 +1,30 @@
 import { TextField, type TextFieldProps } from "@mui/material";
+import { formatQuantity } from "./lists";
 
 /** 서버가 받는 가장 큰 수량(32비트 정수). 바코드가 수량 칸에 들어가면 이보다 커진다. */
 const MAX_QUANTITY = 2_147_483_647;
 
-/** 수량 칸에서 보내기 전에 막을 것. 없으면 undefined. zero면 0도 된다(실사처럼 세어 보니 없는 것). */
-export function quantityProblem(text: string, { zero = false } = {}): string | undefined {
+/**
+ * 시리얼을 넣는 품목 하나의 최대 수량. 한 대마다 한 줄을 보내므로, 바코드가 수량 칸에 들어가면 브라우저가 요청을 만들다
+ * 멈춘다. 서버는 이만큼을 20초 안에 처리한다.
+ */
+export const MAX_SERIAL_QUANTITY = 10_000;
+
+/**
+ * 수량 칸에서 보내기 전에 막을 것. 없으면 undefined. zero면 0도 된다(실사처럼 세어 보니 없는 것). serial은 수량만큼
+ * 시리얼 줄을 보내는 품목이다.
+ */
+export function quantityProblem(
+  text: string,
+  { zero = false, serial = false } = {},
+): string | undefined {
   if (!/^\d+$/.test(text.trim()) || (!zero && Number(text) === 0)) {
     return `${zero ? 0 : 1} 이상의 수량을 넣어 주세요`;
   }
-  return Number(text) > MAX_QUANTITY ? "수량이 너무 큽니다. 다시 확인해 주세요" : undefined;
+  if (Number(text) > MAX_QUANTITY) return "수량이 너무 큽니다. 다시 확인해 주세요";
+  return serial && Number(text) > MAX_SERIAL_QUANTITY
+    ? `시리얼 제품은 한 번에 ${formatQuantity(MAX_SERIAL_QUANTITY)}대까지 넣을 수 있습니다`
+    : undefined;
 }
 
 /**

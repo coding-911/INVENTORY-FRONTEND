@@ -76,15 +76,6 @@ export const lineName = (l: StockCountLine) =>
 export const quantityText = (quantity: number | null | undefined) =>
   quantity == null ? "" : String(quantity);
 
-/** 서버 칸 오류(lines[i])를 보낸 품목 이름으로. 보낸 품목은 화면 줄 순서와 다르다(고친 것만 보냄). */
-export function sentLineLabel(sent: (StockCountLine | undefined)[]) {
-  return (field: string) => {
-    const match = /^lines\[(\d+)]/.exec(field);
-    const line = match ? sent[Number(match[1])] : undefined;
-    return line ? lineName(line) : field;
-  };
-}
-
 /** 차이가 있는 품목: 수량이 다르거나 시리얼이 어긋남. 안 센 품목은 아니다. */
 export function hasDifference(line: StockCountLine): boolean {
   if (line.countedQuantity == null) return false;

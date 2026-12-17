@@ -17,7 +17,7 @@ export const userKeys = {
 };
 
 /**
- * 역할 만들기·수정·삭제: 역할 목록, 계정 목록(역할 이름이 보인다). 권한은 다음 요청부터 바뀌므로
+ * 역할 등록·수정·삭제: 역할 목록, 계정 목록(역할 이름이 보인다). 권한은 다음 요청부터 바뀌므로
  * 내 역할을 고쳤으면 내 정보(권한)도 (권한 매트릭스 1.6 R5).
  */
 export function afterRoleChange(queryClient: QueryClient, mine: boolean) {
@@ -30,7 +30,7 @@ export function afterRoleChange(queryClient: QueryClient, mine: boolean) {
   ]);
 }
 
-/** 계정 만들기: 사용자 목록, 승인자·재고 담당자 목록. */
+/** 계정 등록: 사용자 목록, 승인자·재고 담당자 목록. */
 export function afterUserCreate(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: userKeys.lists }),
@@ -65,7 +65,7 @@ export const currencyKeys = {
   list: (isActive?: boolean) => ["cost", "currency", { isActive }] as const,
 };
 
-/** 통화 추가·수정: 모든 통화 목록. 금액 입력 화면이 쓰는 켜진 통화 목록도 함께. */
+/** 통화 등록·수정: 모든 통화 목록. 금액 입력 화면이 쓰는 켜진 통화 목록도 함께. */
 export function afterCurrencyChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: currencyKeys.all });
 }
@@ -137,7 +137,7 @@ export const categoryKeys = {
   detail: (id: string) => ["product", "category", "detail", id] as const,
 };
 
-/** 품목군 추가·수정·삭제: 모든 품목군 목록. 제품 화면이 쓰는 사용 중 품목군 목록도 함께. */
+/** 품목군 등록·수정·삭제: 모든 품목군 목록. 제품 화면이 쓰는 사용 중 품목군 목록도 함께. */
 export function afterCategoryChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: categoryKeys.all });
 }
@@ -178,7 +178,7 @@ export const bundleKeys = {
   detail: (id: string) => ["bundle", "detail", id] as const,
 };
 
-/** 구성 묶음 만들기·수정: 묶음 목록과 그 묶음 상세. */
+/** 구성 묶음 등록·수정: 묶음 목록과 그 묶음 상세. */
 export function afterBundleChange(queryClient: QueryClient, id?: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: bundleKeys.lists }),
@@ -200,12 +200,12 @@ export const warehouseKeys = {
   locationList: (params: object) => ["warehouse", "location", params] as const,
 };
 
-/** 창고 추가·수정·삭제: 창고 목록·상세와 위치 목록(창고 이름이 보인다). 고르기용 창고 목록도 함께. */
+/** 창고 등록·수정·삭제: 창고 목록·상세와 위치 목록(창고 이름이 보인다). 고르기용 창고 목록도 함께. */
 export function afterWarehouseChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: warehouseKeys.all });
 }
 
-/** 위치 추가·수정·삭제: 위치 목록. */
+/** 위치 등록·수정·삭제: 위치 목록. */
 export function afterLocationChange(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: warehouseKeys.locations });
 }
@@ -517,7 +517,7 @@ export const comparisonKeys = {
 };
 
 /**
- * 거래 문서 만들기·수정·확정·삭제·취소·잔량 마감·매출로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
+ * 거래 문서 만들기·수정·확정·삭제·취소·잔량 마감·매출서로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
  * 목록(문서 구분·거래처 조건)과 상세(문서 목록), 매입·매출 비교. 프로젝트를 옮기면 두 프로젝트가
  * 바뀌므로 프로젝트 상세·비교는 모두.
  */

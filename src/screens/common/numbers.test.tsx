@@ -17,6 +17,14 @@ describe("수량 검사 (quantityProblem)", () => {
     expect(quantityProblem("8801234567890")).toBe("수량이 너무 큽니다. 다시 확인해 주세요");
     expect(quantityProblem("2147483648", { zero: true })).toMatch(/너무 큽니다/);
   });
+
+  it("수량만큼 시리얼 줄을 보내는 품목은 10,000대까지만 된다", () => {
+    expect(quantityProblem("10000", { serial: true })).toBeUndefined();
+    expect(quantityProblem("10001", { serial: true })).toBe(
+      "시리얼 제품은 한 번에 10,000대까지 넣을 수 있습니다",
+    );
+    expect(quantityProblem("10001")).toBeUndefined();
+  });
 });
 
 describe("숫자 칸 (NumberField)", () => {
