@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,12 +91,12 @@ function open(path = "/list") {
     ],
     { initialEntries: ["/", path] },
   );
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { queryClient, router, ui: userEvent.setup() };
+  return { queryClient, router, unmount, ui: userEvent.setup() };
 }
 
 describe("목록 표의 조회 상태", () => {
@@ -174,53 +174,80 @@ describe("목록 표의 쪽", () => {
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
   });
 
-  it("한 페이지 건수는 50·100·200이고, 고르면 그만큼 첫 쪽부터 읽는다", async () => {
+  it("한 페이지 건수는 20·50·100·200이고(기본 50), 고르면 그만큼 첫 쪽부터 읽는다", async () => {
     const { router, ui } = open("/list?page=2");
     await screen.findByText("품목 51");
     await ui.click(screen.getByRole("combobox", { name: "한 페이지" }));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["50건", "100건", "200건"]);
-    await ui.click(options[1]!);
+    expect(options.map((o) => o.textContent)).toEqual(["20건", "50건", "100건", "200건"]);
+    await ui.click(options[2]!);
     expect(await screen.findByText("품목 100")).toBeInTheDocument();
     expect(router.state.location.search).toBe("?size=100");
     expect(reads.at(-1)).toEqual({ page: 1, size: 100 });
   });
 });
 
-describe("목록 표 안의 스크롤", () => {
-  const box = () => screen.getByRole("table", { name: "품목 목록" }).parentElement!;
-  const scroll = (top: number) => {
-    box().scrollTop = top;
-    fireEvent.scroll(box());
-  };
-
-  it("상세를 보고 뒤로 오면 보던 자리에서, 메뉴로 다시 열면 처음부터 시작한다", async () => {
-    const { router, ui } = open();
-    await screen.findByText("품목 1");
-    scroll(700);
-    await ui.click(screen.getByText("품목 40"));
-    await screen.findByText("품목 상세");
-    await act(() => router.navigate(-1));
-    await screen.findByText("품목 40");
-    expect(box().scrollTop).toBe(700);
-    await act(() => router.navigate("/item"));
-    await act(() => router.navigate("/list"));
-    await screen.findByText("품목 1");
-    expect(box().scrollTop).toBe(0);
+describe("목록 표의 스크롤", () => {
+  /** 표의 위 끝이 화면 위에서 얼마나 내려와 있는지. 음수면 스크롤해 지나갔다. */
+  let top: number;
+  const toStart = vi.fn();
+  beforeEach(() => {
+    top = -700;
+    // jsdom에는 scrollIntoView가 없다.
+    Element.prototype.scrollIntoView = toStart;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top }) as DOMRect,
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    toStart.mockReset();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
 
-  it("쪽이나 조건을 바꾸면 처음 줄부터 보이고, 다시 읽기만 하면 자리를 둔다", async () => {
+  it("아래에서 쪽·정렬을 바꾸면 처음 줄부터 보이고, 다시 읽기만 하면 자리를 둔다", async () => {
     const { queryClient, router } = open();
     await screen.findByText("품목 1");
-    scroll(700);
     await act(() => queryClient.invalidateQueries());
-    expect(box().scrollTop).toBe(700);
-    await act(() => router.navigate("/list?keyword=UPS"));
-    expect(box().scrollTop).toBe(0);
-    scroll(700);
-    await act(() => router.navigate("/list?keyword=UPS&page=2"));
+    expect(toStart).not.toHaveBeenCalled();
+    await act(() => router.navigate("/list?page=2"));
     await screen.findByText("품목 51");
-    expect(box().scrollTop).toBe(0);
+    expect(toStart).toHaveBeenCalledTimes(1);
+    await act(() => router.navigate("/list?sort=name%2Cdesc"));
+    expect(toStart).toHaveBeenCalledTimes(2);
+  });
+
+  it("뒤로 가면 브라우저가 돌려놓은 자리를 옮기지 않는다", async () => {
+    const { router } = open();
+    await screen.findByText("품목 1");
+    await act(() => router.navigate("/list?page=2"));
+    await screen.findByText("품목 51");
+    toStart.mockClear();
+    await act(() => router.navigate(-1));
+    await screen.findByText("품목 1");
+    expect(toStart).not.toHaveBeenCalled();
+  });
+
+  it("표의 처음이 이미 보이면 화면을 움직이지 않는다", async () => {
+    top = 269;
+    const { router } = open();
+    await screen.findByText("품목 1");
+    await act(() => router.navigate("/list?keyword=UPS"));
+    expect(toStart).not.toHaveBeenCalled();
+  });
+
+  it("폭에 다 들어가면 표 안에서 스크롤하지 않고, 넘치면 가로로만 스크롤한다", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(0);
+    const first = open();
+    const box = () => screen.getByRole("table", { name: "품목 목록" }).parentElement!;
+    await screen.findByText("품목 1");
+    expect(box()).toHaveStyle({ overflowX: "visible" });
+    first.unmount();
+    width.mockReturnValue(1600);
+    open();
+    await screen.findByText("품목 1");
+    expect(box()).toHaveStyle({ overflowX: "auto" });
+    expect(box()).toHaveStyle({ maxHeight: "none" });
   });
 });
 

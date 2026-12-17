@@ -15,7 +15,7 @@ export interface ListColumn {
 }
 
 export const DEFAULT_PAGE_SIZE = 50;
-export const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 100, 200];
+export const PAGE_SIZES = [20, DEFAULT_PAGE_SIZE, 100, 200];
 
 /** 주소의 page·size → API 쿼리 값. 잘못된 값은 기본값. */
 export function pageOf(search: URLSearchParams): { page: number; size: number } {

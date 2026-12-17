@@ -22,11 +22,13 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type FormEvent,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
+import { useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { HiddenText } from "./HiddenText";
 import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort } from "./lists";
 import { QueryNotice } from "./QueryState";
@@ -76,11 +78,30 @@ export function FilterBar({
   );
 }
 
-/** 표가 차지하는 최대 높이. 위 막대(48px)와 표 아래 쪽 번호가 함께 보이게 남긴다. */
-const LIST_MAX_HEIGHT = "max(320px, calc(100dvh - 160px))";
+/** 화면 위에 고정된 막대(AppLayout의 dense Toolbar)의 높이. 표 머리는 그 바로 아래에 붙는다. */
+const APP_BAR_HEIGHT = 48;
 
-/** 방문 기록마다 표 안 스크롤 자리. 새로고침하면 비워진다. */
-const scrolledTo = new Map<string, number>();
+/**
+ * 표가 자리 폭에 다 들어가는지. 가로로 스크롤하는 상자 안에서는 머리를 화면에 붙일 수 없어, 다 들어갈 때만 상자를 풀고
+ * 머리를 고정한다.
+ */
+function useFits(box: RefObject<HTMLElement | null>) {
+  const [fits, setFits] = useState(false);
+  useLayoutEffect(() => {
+    const table = box.current?.querySelector("table");
+    if (!box.current || !table) return;
+    const outer = box.current;
+    const measure = () => setFits(table.offsetWidth <= outer.clientWidth);
+    measure();
+    // 화면 테스트(jsdom)에는 없다.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(outer);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [box]);
+  return fits;
+}
 
 /** 숫자 열의 본문 칸을 오른쪽으로 맞춘다. 펼친 안쪽 표와 여러 열에 걸친 칸은 빼 둔다. */
 function numericCells(columns: ListColumn[]) {
@@ -110,7 +131,7 @@ interface QueryLike {
 /**
  * 목록 표 (docs/screens/components.md). 정렬 머리, 불러오는 중 막대(이전 줄은 남김), 오류, 빈 목록 문구,
  * 서버 페이지 넘기기(API 명세서 1.7)를 맡는다. 줄은 children으로 받는다(ListRow). 좁은 화면에서는
- * 가로로 스크롤한다. 표가 화면보다 길면 표 안에서 스크롤하고 머리는 위에 남는다.
+ * 가로로 스크롤한다. 세로로는 표 안이 아니라 화면 전체가 스크롤되고, 표가 폭에 다 들어가면 머리가 위에 남는다.
  *
  * 읽지 못했으면 건수와 빈 목록 문구를 보이지 않는다(자료가 없는 것으로 읽히지 않게). 앞서 읽은 줄이 있으면 그대로 두고
  * 최신이 아니라고 알린다. 보던 쪽의 마지막 줄을 처리해 쪽이 없어졌으면 마지막 쪽으로 옮긴다.
@@ -157,24 +178,22 @@ export function ListTable({
     else pagination?.onChange({ page });
   }, [settled, pastEnd, lastPage, search, setSearch, pagination]);
 
-  // 상세를 보고 뒤로 오면 보던 줄에서 다시 시작한다. 브라우저는 표 안 스크롤은 되돌려 주지 않는다.
-  const place = `${useLocation().key}/${label}`;
+  const fits = useFits(box);
+
+  // 표 아래의 쪽 번호를 누르거나 고정된 머리로 정렬하면 처음 줄부터 보인다. 뒤로 가기는 브라우저가 보던 자리로 돌려놓는다.
   const back = useNavigationType() === "POP";
-  const opened = useRef(false);
   const view = `${search}/${pagination?.page}/${pagination?.size}`;
-  const shown = useRef(view);
-  useLayoutEffect(() => {
-    if (!box.current || rowCount === 0) return;
-    if (!opened.current) {
-      opened.current = true;
-      shown.current = view;
-      if (back) box.current.scrollTop = scrolledTo.get(place) ?? 0;
-    } else if (shown.current !== view) {
-      // 조건·쪽·정렬을 바꾸면 처음 줄부터 보인다.
-      shown.current = view;
-      box.current.scrollTop = 0;
-    }
-  }, [view, back, place, rowCount]);
+  const address = String(search);
+  const shown = useRef({ view, address });
+  useEffect(() => {
+    const last = shown.current;
+    if (last.view === view) return;
+    shown.current = { view, address };
+    // 쪽을 주소에 두지 않는 작은 목록은 주소가 그대로라 뒤로 가기일 수 없다.
+    const returned = back && last.address !== address;
+    const top = box.current?.getBoundingClientRect().top ?? 0;
+    if (!returned && top < APP_BAR_HEIGHT) box.current?.scrollIntoView?.({ block: "start" });
+  }, [view, address, back]);
 
   return (
     <Box>
@@ -192,16 +211,15 @@ export function ListTable({
       <Box sx={{ height: 4 }}>
         {query?.isFetching && <LinearProgress aria-label="목록 불러오는 중" />}
       </Box>
-      <TableContainer
-        ref={box}
-        onScroll={(event) => scrolledTo.set(place, event.currentTarget.scrollTop)}
-        // 키보드로 올라갈 때 초점 간 줄이 고정된 머리에 가리지 않게 한다.
-        sx={{ maxHeight: LIST_MAX_HEIGHT, scrollPaddingTop: 40 }}
-      >
+      <TableContainer ref={box} sx={{ overflowX: fits ? "visible" : "auto" }}>
         <Table
           stickyHeader
           aria-label={label}
-          sx={{ whiteSpace: "nowrap", ...numericCells(columns) }}
+          sx={{
+            whiteSpace: "nowrap",
+            "& > thead > tr > th": { top: fits ? APP_BAR_HEIGHT : 0 },
+            ...numericCells(columns),
+          }}
         >
           <TableHead>
             <TableRow>

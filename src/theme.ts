@@ -45,8 +45,8 @@ export const theme = createTheme(
         },
       },
       MuiCircularProgress: { defaultProps: { "aria-label": "불러오는 중" } },
-      // 위로 스크롤한 줄·칸이 고정된 위 막대에 가리지 않게 한다.
-      MuiCssBaseline: { styleOverrides: { html: { scrollPaddingTop: 64 } } },
+      // 키보드로 올라간 줄·칸이 고정된 위 막대(48px)와 표 머리에 가리지 않게 한다.
+      MuiCssBaseline: { styleOverrides: { html: { scrollPaddingTop: 96 } } },
       MuiButton: { defaultProps: { size: "small", disableElevation: true } },
       MuiIconButton: { defaultProps: { size: "small" } },
       MuiTextField: { defaultProps: { size: "small" } },
