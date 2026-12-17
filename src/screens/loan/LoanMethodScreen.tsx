@@ -2,7 +2,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Button,
   FormControl,
   FormControlLabel,
   FormHelperText,
@@ -19,26 +18,33 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLoanMethodChange } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { QueryNotice } from "../common/QueryState";
 import {
   BusinessDateField,
+  preventEnterSubmit,
+  sentLineLabel,
   today,
   useIdempotencyKey,
   WorkError,
-  preventEnterSubmit,
 } from "../common/work";
-import { QueryNotice } from "../common/QueryState";
 import { useEquipmentList } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { useTradeDocument, useTradeDocumentList, type TradeDocument } from "../project/projects";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { Actions, LoanMoveFrame, POSITIVE } from "./LoanMoveScreens";
+import { Actions, dateProblem, filledValues, LoanMoveFrame, useEdited } from "./LoanMoveScreens";
 import {
   LOANS_PATH,
+  loanTitle,
   SETTLEMENT_METHODS,
   settlementLabel,
   type Loan,
@@ -68,6 +74,8 @@ interface QuantityValue {
   quantity: string;
 }
 
+const EMPTY_QUANTITY: QuantityValue = { site: null, quantity: "" };
+
 /**
  * S-72-method 정산 방식 바꾸기 (STOCK_OPERATE 그리고 RECORD_CORRECT, 원장 규칙 13.9). 진행 중이고 정산 전인 문서만 바꾸고
  * 사유는 변경 이력에 남는다. 차입을 원물 반환(③)에서 현물·거래 전환으로 바꾸면 이 대차로 고객사 현장에 임시 설치된 장비가
@@ -93,6 +101,7 @@ function MethodForm({
   const [loan] = useState(latest);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const current = loan.settlementMethod;
   const choices = SETTLEMENT_METHODS.filter((m) => m.value !== current);
@@ -117,8 +126,7 @@ function MethodForm({
   const quantityLines = lines.filter(
     (l) => !serialManaged(l.product?.id) && (l.movedQuantity ?? 0) > 0,
   );
-  const quantityOf = (line: LoanLine): QuantityValue =>
-    quantities[line.id!] ?? { site: null, quantity: "" };
+  const quantityOf = (line: LoanLine): QuantityValue => quantities[line.id!] ?? EMPTY_QUANTITY;
   const chosenQuantity = delivering
     ? quantityLines.filter((l) => quantityOf(l).quantity.trim() !== "")
     : [];
@@ -135,6 +143,7 @@ function MethodForm({
     return chosen?.id ?? (options.length === 1 ? options[0]!.id! : "");
   };
 
+  /** 납품 줄의 이름. 보낸 순서(장비 묶음 → 수량 품목)대로다. */
   const rowLabels = [
     ...equipmentRows.map((r) => `${r.productText} · ${r.location.locationName ?? ""}`),
     ...chosenQuantity.map((l) => `${l.lineNo}번 품목`),
@@ -143,7 +152,8 @@ function MethodForm({
     if (!chosenQuantity.includes(line)) return undefined;
     const v = quantityOf(line);
     if (!v.site) return "고객사 현장을 골라 주세요";
-    if (!POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
+    const problem = quantityProblem(v.quantity);
+    if (problem) return problem;
     if (documentId && !tradeLineOf(line.id!, line.product?.id)) return "매출 품목을 골라 주세요";
     return undefined;
   };
@@ -151,17 +161,31 @@ function MethodForm({
     documentId && !tradeLineOf(row.key, row.productId) ? "매출 품목을 골라 주세요" : undefined;
   const methodError = method ? undefined : "새 정산 방식을 골라 주세요";
   const reasonError = reason.trim() ? undefined : "사유를 넣어 주세요";
+  const dateError = hasDelivery ? dateProblem(businessDate, "납품일을") : undefined;
   const documentError = hasDelivery && !documentId ? "매출서를 골라 주세요" : undefined;
   const invalid =
     methodError ??
     reasonError ??
+    dateError ??
     documentError ??
     (hasDelivery
       ? (equipmentRows.map(rowError).find(Boolean) ??
         quantityLines.map(quantityError).find(Boolean))
       : undefined);
 
-  const change = useMutation({
+  const release = useLeaveGuard(
+    useEdited([
+      method,
+      reason,
+      businessDate,
+      picked,
+      place,
+      tradeLineIds,
+      filledValues(quantities, EMPTY_QUANTITY),
+    ]),
+  );
+
+  const change = useMutation<unknown, Error, string[]>({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/settlement-method", {
@@ -194,6 +218,8 @@ function MethodForm({
     onSuccess: async () => {
       idempotency.renew();
       await afterLoanMethodChange(queryClient, loan.id!, hasDelivery);
+      notify({ message: `${loanTitle(loan)} 정산 방식을 바꿨습니다` });
+      release();
       void navigate(`${LOANS_PATH}/${loan.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -209,25 +235,21 @@ function MethodForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(true);
-        if (!invalid) change.mutate();
+        if (invalid) onInvalid(undefined, e);
+        else change.mutate(rowLabels);
       }}
     >
       {change.isError && (
-        <WorkError error={change.error} fieldLabel={methodFieldLabel(rowLabels)} />
-      )}
-      {/* 연 때의 version을 보내므로 이 화면에서 다시 보내면 또 막힌다. 대차 상세가 새로 읽는다. */}
-      {change.error instanceof ApiError && change.error.code === "VERSION_CONFLICT" && (
-        <Box>
-          <Button component={Link} to={`${LOANS_PATH}/${loan.id}`} variant="outlined">
-            최신 내용 다시 보기
-          </Button>
-        </Box>
+        <WorkError
+          error={change.error}
+          fieldLabel={sentLineLabel(change.variables, FIELD_LABELS)}
+        />
       )}
       <Typography>
         지금 정산 방식: <b>{settlementLabel(current)}</b>. 정산하기 전에만 바꿀 수 있고, 사유는 변경
         이력에 남습니다.
       </Typography>
-      <FormControl error={checked && !!methodError}>
+      <FormControl required error={checked && !!methodError}>
         <FormLabel id="new-method">새 정산 방식</FormLabel>
         <RadioGroup
           aria-labelledby="new-method"
@@ -238,7 +260,11 @@ function MethodForm({
             <FormControlLabel
               key={m.value}
               value={m.value}
-              control={<Radio />}
+              control={
+                <Radio
+                  slotProps={{ input: { "aria-invalid": (checked && !!methodError) || undefined } }}
+                />
+              }
               label={`${m.label} — ${m.help}`}
             />
           ))}
@@ -277,6 +303,7 @@ function MethodForm({
           onBusinessDate={setBusinessDate}
           picked={picked}
           onPick={setPicked}
+          dateError={checked ? dateError : undefined}
           documentError={checked ? documentError : undefined}
           place={place}
           onPlace={setPlace}
@@ -291,7 +318,19 @@ function MethodForm({
           quantityError={(line) => (checked ? quantityError(line) : undefined)}
         />
       )}
-      <Actions pending={change.isPending} label="정산 방식 바꾸기" loanId={loan.id!} />
+      <Actions
+        pending={change.isPending}
+        label="정산 방식 바꾸기"
+        loanId={loan.id!}
+        save={{
+          error: change.error,
+          // 연 때의 version을 보내므로 이 화면에서 다시 보내면 또 막힌다. 대차 상세가 새로 읽는다.
+          onReload: () => {
+            release();
+            void navigate(`${LOANS_PATH}/${loan.id}`);
+          },
+        }}
+      />
     </Stack>
   );
 }
@@ -306,6 +345,7 @@ function InstalledSection({
   onBusinessDate,
   picked,
   onPick,
+  dateError,
   documentError,
   place,
   onPlace,
@@ -326,6 +366,7 @@ function InstalledSection({
   onBusinessDate: (value: string) => void;
   picked: DocumentChoice | null;
   onPick: (value: DocumentChoice | null) => void;
+  dateError?: string;
   documentError?: string;
   place: string;
   onPlace: (value: string) => void;
@@ -358,7 +399,14 @@ function InstalledSection({
       )}
       {hasDelivery && (
         <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-          <BusinessDateField label="납품일" value={businessDate} onChange={onBusinessDate} />
+          <BusinessDateField
+            label="납품일"
+            required
+            value={businessDate}
+            onChange={onBusinessDate}
+            error={!!dateError}
+            helperText={dateError}
+          />
           <SalesDocumentPicker
             projectId={projectId}
             value={picked}
@@ -403,7 +451,8 @@ function InstalledSection({
             aria-label={`${line.lineNo}번 품목`}
           >
             <Typography sx={{ mb: 1 }}>
-              {line.lineNo}. {productLabel(line.product)} · 받은 수량 {line.movedQuantity}
+              {line.lineNo}. {productLabel(line.product)} · 받은 수량{" "}
+              {formatQuantity(line.movedQuantity)}
             </Typography>
             <Stack
               direction="row"
@@ -412,19 +461,18 @@ function InstalledSection({
             >
               <LocationPicker
                 label="고객사 현장"
+                required={value.quantity.trim() !== ""}
                 types={["CUSTOMER_SITE"]}
                 value={value.site}
                 onChange={(site) => onQuantity(line, { site })}
                 error={!!error && !value.site}
               />
-              <TextField
+              <NumberField
                 label="임시 설치 수량"
-                type="number"
                 value={value.quantity}
                 onChange={(e) => onQuantity(line, { quantity: e.target.value })}
                 error={!!error}
                 helperText={error ?? "임시 설치한 것이 없으면 비웁니다"}
-                slotProps={{ htmlInput: { min: 1 } }}
               />
               {tradeLinesOf && value.quantity.trim() !== "" && (
                 <TradeLineSelect
@@ -457,7 +505,7 @@ function TradeLineSelect({
   error?: string;
 }) {
   return (
-    <FormControl sx={{ minWidth: 220 }} error={!!error && !value}>
+    <FormControl sx={{ minWidth: 220 }} required error={!!error && !value}>
       <InputLabel id={`trade-line-${id}`}>매출 품목</InputLabel>
       <Select
         labelId={`trade-line-${id}`}
@@ -467,7 +515,7 @@ function TradeLineSelect({
       >
         {options.map((t) => (
           <MenuItem key={t.id} value={t.id}>
-            {t.lineNo}번 · 잔량 {t.remainingQuantity}
+            {t.lineNo}번 · 잔량 {formatQuantity(t.remainingQuantity)}
           </MenuItem>
         ))}
       </Select>
@@ -561,19 +609,11 @@ function groupEquipment(items: InstalledEquipment[]): EquipmentRow[] {
   return [...rows.values()];
 }
 
-/** 서버 오류 필드 이름 → 화면 이름. 납품 줄은 보낸 순서(장비 묶음 → 수량 품목)를 따른다. */
-function methodFieldLabel(rows: string[]) {
-  return (field: string) => {
-    const match = /^lines\[(\d+)]/.exec(field);
-    if (match) return rows[Number(match[1])] ?? "납품 줄";
-    return (
-      {
-        settlementMethod: "새 정산 방식",
-        reason: "사유",
-        businessDate: "납품일",
-        tradeDocumentId: "매출서",
-        lines: "임시 설치 장비",
-      }[field] ?? field
-    );
-  };
-}
+/** 서버 오류의 칸 이름. */
+const FIELD_LABELS: Record<string, string> = {
+  settlementMethod: "새 정산 방식",
+  businessDate: "납품일",
+  tradeDocumentId: "매출서",
+  place: "납품 장소",
+  lines: "임시 설치 장비",
+};

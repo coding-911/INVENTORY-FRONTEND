@@ -18,14 +18,20 @@ import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLoanChange, loanKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
+import { onInvalid } from "../common/focus";
+import { setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
 import { readLatest } from "../common/useEditForm";
-import { WorkError, preventEnterSubmit } from "../common/work";
+import { preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
@@ -60,13 +66,14 @@ const lineSchema = z
   .superRefine((line, ctx) => {
     if (!line.product)
       ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
-    if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    const problem = quantityProblem(line.quantity);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
     } else if (Number(line.quantity) < line.minimum) {
       ctx.addIssue({
         code: "custom",
         path: ["quantity"],
-        message: `처리된 수량(${line.minimum})보다 적을 수 없습니다`,
+        message: `처리된 수량(${formatQuantity(line.minimum)})보다 적을 수 없습니다`,
       });
     }
   });
@@ -85,6 +92,14 @@ const loanSchema = z.object({
 type LoanForm = z.infer<typeof loanSchema>;
 type LineForm = LoanForm["lines"][number];
 
+/** 승인이 필요한 내용이면 승인자도 다른 칸과 함께 검사한다. */
+const schemaWith = (approvalNeeded: (values: LoanForm) => boolean) =>
+  loanSchema.superRefine((values, ctx) => {
+    if (approvalNeeded(values) && !values.reviewer) {
+      ctx.addIssue({ code: "custom", path: ["reviewer"], message: "승인자를 골라 주세요" });
+    }
+  });
+
 const EMPTY_LINE: LineForm = { product: null, quantity: "1", note: "", minimum: 0 };
 
 /** 서버 칸 이름 → 폼 칸 이름. 품목 칸(lines[i].…)은 따로 붙인다. */
@@ -95,10 +110,14 @@ const SERVER_FIELDS: Record<string, keyof LoanForm> = {
   dueDate: "dueDate",
   settlementMethod: "settlementMethod",
 };
-const LINE_FIELDS: Record<string, "product" | "quantity"> = {
+const LINE_FIELDS: Record<string, "product" | "quantity" | "note"> = {
   productId: "product",
   quantity: "quantity",
+  note: "note",
 };
+
+/** 품목 카드의 이름. 서버 오류도 같은 이름으로 짚는다. */
+const lineLabel = (line: LineForm) => (line.lineNo ? `${line.lineNo}번 품목` : "새 품목");
 
 /** S-71 대차 문서 만들기. ?projectId=로 프로젝트를, ?direction=으로 차입·대여를 미리 고를 수 있다. */
 export function LoanCreateScreen() {
@@ -188,28 +207,27 @@ function needsReapproval(original: LoanForm, values: LoanForm): boolean {
   });
 }
 
-function lineFieldLabel(field: string): string {
-  const match = /^lines\[(\d+)]/.exec(field);
-  if (match) return `${Number(match[1]) + 1}번 줄`;
-  return field === "lines" ? "품목" : field;
-}
-
 function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
   // 폼을 연 때의 문서를 붙잡는다. 화면에 돌아올 때 다시 받아 온 문서의 version을 쓰면 다른 사람이 먼저 고친 것을
   // 충돌 없이 덮어쓴다. "다시 불러오기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
   const [{ initial, loan }, setBase] = useState(props);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const canAdjust = useCan("STOCK_ADJUST");
-  const form = useForm<LoanForm>({ resolver: zodResolver(loanSchema), defaultValues: initial });
+  // 승인이 필요한 대여: 기준일 전이 아닌 대여. 고칠 때는 상대 업체·품목이 바뀐 경우에만 승인자를 받는다.
+  const needsApproval = (v: LoanForm) =>
+    loan ? !!loan.approval && needsReapproval(initial, v) : v.direction === "OUT" && !v.preCutover;
+  const form = useForm<LoanForm>({
+    resolver: zodResolver(schemaWith(needsApproval)),
+    defaultValues: initial,
+  });
+  const release = useLeaveGuard(form.formState.isDirty);
   const lines = useFieldArray({ control: form.control, name: "lines", keyName: "key" });
   const values = useWatch({ control: form.control }) as LoanForm;
   const editing = !!loan;
   const moved = initial.lines.some((line) => line.minimum > 0);
-  // 승인이 필요한 대여: 기준일 전이 아닌 대여. 고칠 때는 상대 업체·품목이 바뀐 경우에만 승인자를 받는다.
-  const approvalNeeded = editing
-    ? !!loan.approval && needsReapproval(initial, values)
-    : values.direction === "OUT" && !values.preCutover;
+  const approvalNeeded = needsApproval(values);
 
   const save = useMutation({
     mutationFn: async (v: LoanForm) => {
@@ -225,32 +243,22 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
     },
     onSuccess: async (saved) => {
       await afterLoanChange(queryClient, saved?.id);
+      notify({
+        message: `${loanTitle(saved ?? {})} 문서를 ${editing ? "저장했" : "만들었"}습니다`,
+      });
+      release();
       void navigate(`${LOANS_PATH}/${saved?.id}`, { replace: editing });
     },
-    onError: (error) => {
-      if (!(error instanceof ApiError)) return;
-      for (const e of error.fieldErrors) {
-        const field = SERVER_FIELDS[e.field];
-        if (field) {
-          form.setError(field, { message: e.message });
-          continue;
-        }
-        const match = /^lines\[(\d+)]\.(\w+)$/.exec(e.field);
+    onError: (error) =>
+      setFieldErrors(form, error, (field) => {
+        const match = /^lines\[(\d+)]\.(\w+)$/.exec(field);
         const lineField = match ? LINE_FIELDS[match[2]!] : undefined;
-        if (match && lineField) {
-          form.setError(`lines.${Number(match[1])}.${lineField}`, { message: e.message });
-        }
-      }
-    },
+        if (match && lineField) return `lines.${Number(match[1])}.${lineField}`;
+        // 승인자 칸이 없을 때 온 오류는 안내에 나열한다.
+        if (field === "reviewerId" && !approvalNeeded) return undefined;
+        return SERVER_FIELDS[field];
+      }),
   });
-
-  function submit(v: LoanForm) {
-    if (approvalNeeded && !v.reviewer) {
-      form.setError("reviewer", { message: "승인자를 골라 주세요" });
-      return;
-    }
-    save.mutate(v);
-  }
 
   async function reload() {
     if (!loan) return;
@@ -281,10 +289,10 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
         noValidate
         spacing={2}
         aria-label={editing ? "대차 문서 수정" : "대차 문서 만들기"}
-        onSubmit={form.handleSubmit(submit)}
+        onSubmit={form.handleSubmit((v) => save.mutate(v), onInvalid)}
       >
         {editing && (
-          <Alert severity="info">
+          <Alert severity="info" role="note">
             상대 업체·프로젝트·품목·메모를 고칠 수 있고, 모든 변경은 이력에 남습니다. 기한은
             상세에서 사유와 함께 바꿉니다.
             {moved &&
@@ -292,20 +300,27 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
             {loan.approval && " 대여의 상대 업체·품목을 바꾸면 승인을 다시 받습니다."}
           </Alert>
         )}
-        {save.isError && <SaveError error={save.error} onReload={() => void reload()} />}
+        {save.isError && (
+          <WorkError
+            error={save.error}
+            fieldLabel={sentLineLabel(save.variables.lines.map(lineLabel), { lines: "품목" })}
+          />
+        )}
         {!editing && (
           <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
             <Controller
               control={form.control}
               name="direction"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <TextField
                   select
                   label="구분"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value as LoanDirection)}
+                  error={!!fieldState.error}
                   helperText={
-                    field.value === "IN" ? "다른 업체에서 빌려 온다" : "다른 업체에 빌려준다"
+                    fieldState.error?.message ??
+                    (field.value === "IN" ? "다른 업체에서 빌려 온다" : "다른 업체에 빌려준다")
                   }
                   sx={{ minWidth: 140 }}
                 >
@@ -376,6 +391,7 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
               render={({ field, fieldState }) => (
                 <PartnerPicker
                   label="상대 업체"
+                  required
                   value={field.value}
                   onChange={field.onChange}
                   disabled={moved}
@@ -413,14 +429,19 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
           />
         ))}
         {errors.lines?.root?.message || errors.lines?.message ? (
-          <Typography color="error">
-            {errors.lines?.root?.message ?? errors.lines?.message}
-          </Typography>
+          <Alert severity="error">{errors.lines?.root?.message ?? errors.lines?.message}</Alert>
         ) : null}
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>품목 추가</Button>
         </Box>
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          {...form.register("note")}
+          error={!!errors.note}
+          helperText={errors.note?.message}
+        />
         {approvalNeeded && (
           <Controller
             control={form.control}
@@ -441,31 +462,13 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
           />
         )}
         <Box>
-          <Button type="submit" variant="contained" disabled={save.isPending}>
+          <SaveButton busy={save.isPending} error={save.error} onReload={() => void reload()}>
             {editing ? "저장" : "만들기"}
-          </Button>
+          </SaveButton>
         </Box>
       </Stack>
     </Box>
   );
-}
-
-function SaveError({ error, onReload }: { error: unknown; onReload: () => void }) {
-  if (error instanceof ApiError && error.code === "VERSION_CONFLICT") {
-    return (
-      <Alert
-        severity="error"
-        action={
-          <Button color="inherit" size="small" onClick={onReload}>
-            최신 내용 다시 보기
-          </Button>
-        }
-      >
-        {error.message}
-      </Alert>
-    );
-  }
-  return <WorkError error={error} fieldLabel={lineFieldLabel} />;
 }
 
 function LineFields({
@@ -481,7 +484,7 @@ function LineFields({
 }) {
   const line = useWatch({ control: form.control, name: `lines.${index}` });
   const errors = form.formState.errors.lines?.[index];
-  const label = line.lineNo ? `${line.lineNo}번 품목` : "새 품목";
+  const label = lineLabel(line);
   const moved = line.minimum > 0;
 
   return (
@@ -497,6 +500,7 @@ function LineFields({
           name={`lines.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required
               value={field.value}
               onChange={field.onChange}
               disabled={moved}
@@ -508,20 +512,22 @@ function LineFields({
             />
           )}
         />
-        <TextField
+        <NumberField
           label="수량"
+          required
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={
             errors?.quantity?.message ??
-            (moved ? `${movedLabel(direction)}·정산 ${line.minimum}` : undefined)
+            (moved ? `${movedLabel(direction)}·정산 ${formatQuantity(line.minimum)}` : undefined)
           }
           sx={{ width: 120 }}
-          slotProps={{ htmlInput: { inputMode: "numeric" } }}
         />
         <TextField
           label="품목 메모"
           {...form.register(`lines.${index}.note`)}
+          error={!!errors?.note}
+          helperText={errors?.note?.message}
           sx={{ flexGrow: 1, minWidth: 160 }}
         />
         <Button

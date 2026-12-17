@@ -211,6 +211,9 @@ describe("S-72-method 정산 방식 바꾸기", () => {
 
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
     expect(within(form).getByText("새 정산 방식을 골라 주세요")).toBeVisible();
+    await waitFor(() =>
+      expect(within(form).getByRole("radio", { name: /^거래 전환/ })).toHaveFocus(),
+    );
     expect(sent).toHaveLength(0);
 
     await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
@@ -224,7 +227,80 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     });
     expect(sent[0]?.key).toBeTruthy();
     expect(urls.some((u) => u.pathname.endsWith("/equipment"))).toBe(false);
+    // 저장한 뒤에는 묻지 않고 옮긴 화면에서 알린다.
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(
+      await screen.findByText("차입 LN-20261210-000001 정산 방식을 바꿨습니다"),
+    ).toBeInTheDocument();
+  });
+
+  it("방식이나 사유를 넣은 뒤 취소하면 묻고, 나가면 상세로 간다", async () => {
+    me = CORRECTOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
+    await ui.click(within(form).getByRole("link", { name: "취소" }));
+    await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+  });
+
+  it("보낸 뒤 폼을 고쳐도 서버가 짚은 줄을 보낸 때의 이름으로 알린다", async () => {
+    me = CORRECTOR;
+    server.use(
+      http.post("*/api/v1/loan/:id/settlement-method", () =>
+        HttpResponse.json(
+          {
+            status: 400,
+            code: "INVALID_INPUT",
+            message: "입력값을 확인해 주세요",
+            data: {
+              errors: [
+                {
+                  field: "lines[1].quantity",
+                  code: "EXCEEDS",
+                  message: "설치한 수량보다 많습니다",
+                },
+              ],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+      http.get("*/api/v1/project/trade-document/:id", () =>
+        ok({
+          id: DOC,
+          documentNo: "SO-0001",
+          lines: [UPS, PDU].map((product, i) => ({
+            id: `trade-line-${i}`,
+            lineNo: i + 1,
+            product,
+            route: "WAREHOUSE",
+            quantity: 5,
+            remainingQuantity: 5,
+          })),
+        }),
+      ),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
+    await ui.type(within(form).getByLabelText(/사유/), "사기로 함");
+    await within(form).findByRole("group", { name: "0123 UPS 임시 설치 장비" });
+    const pdu = within(form).getByRole("group", { name: "2번 품목" });
+    await ui.type(within(pdu).getByLabelText("임시 설치 수량"), "1");
+    await ui.click(within(pdu).getByRole("combobox", { name: "고객사 현장" }));
+    await ui.click(await screen.findByRole("option", { name: /S-01/ }));
+    await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
+    await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
+    await within(pdu).findByText("2번 · 잔량 5");
+    await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
+    const line = "2번 품목: 설치한 수량보다 많습니다";
+    expect(await within(form).findByText(line)).toBeVisible();
+    await ui.clear(within(pdu).getByLabelText("임시 설치 수량"));
+    expect(within(form).getByText(line)).toBeVisible();
   });
 
   it("원물 반환을 현물로 바꾸면 임시 설치 장비를 모두 매출 납품으로 보낸다", async () => {
@@ -334,7 +410,11 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
     await ui.type(within(form).getByLabelText(/사유/), "사기로 함");
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
-    await ui.click(await within(form).findByRole("link", { name: "최신 내용 다시 보기" }));
+    const again = await within(form).findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(
+      within(form).queryByRole("button", { name: "정산 방식 바꾸기" }),
+    ).not.toBeInTheDocument();
+    await ui.click(again);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
   });
 

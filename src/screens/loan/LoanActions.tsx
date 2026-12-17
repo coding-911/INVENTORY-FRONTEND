@@ -6,6 +6,9 @@ import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterLoanChange, afterLoanSettle } from "../../api/invalidation";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
 import { useIdempotencyKey } from "../common/work";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
@@ -19,6 +22,7 @@ import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
  */
 export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [open, setOpen] = useState(false);
   // 연 때의 문서
   const [opened, setOpened] = useState(loan);
@@ -35,6 +39,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
     onSuccess: async () => {
       await afterLoanChange(queryClient, loan.id);
       setOpen(false);
+      notify({ message: `${title} 기한을 바꿨습니다` });
     },
   });
   const dateError =
@@ -59,6 +64,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         open={open}
         title={`${title} 기한 바꾸기`}
         confirmLabel="기한 바꾸기"
+        closeLabel="취소"
         reason={{ label: "사유", required: true }}
         pending={change.isPending}
         error={dateError ? undefined : change.error}
@@ -99,6 +105,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
 /** 대여 승인 요청 (STOCK_OPERATE). 반려됐거나 삭제·복구로 요청이 닫힌 대여만 다시 요청한다. */
 export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(loan.version!);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
@@ -113,6 +120,7 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
     onSuccess: async () => {
       await afterLoanChange(queryClient, loan.id);
       setOpen(false);
+      notify({ message: `${title} 승인을 요청했습니다` });
     },
   });
 
@@ -132,6 +140,7 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
         open={open}
         title={`${title} 승인 요청`}
         confirmLabel="승인 요청"
+        closeLabel="취소"
         pending={request.isPending}
         error={request.error}
         dirty={reviewer !== null}
@@ -154,7 +163,10 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
 /** 대차 문서 삭제 (STOCK_OPERATE). 받거나 내보내거나 정산한 문서는 지울 수 없다. 대기 중인 대여 승인 요청은 닫힌다. */
 export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const navigate = useNavigate();
+  // 상세에 열려 있는 다른 폼(대여료)의 넣던 값은 문서와 함께 지운다. 묻지 않고 목록으로 간다.
+  const release = useLeaveGuard(false);
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(loan.version!);
   const remove = useMutation({
@@ -168,6 +180,8 @@ export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string })
     onSuccess: async () => {
       await afterLoanChange(queryClient, loan.id);
       setOpen(false);
+      notify({ message: `${title} 문서를 삭제했습니다` });
+      release();
       void navigate(LOANS_PATH, { replace: true });
     },
   });
@@ -222,6 +236,7 @@ export function RestoreLoanButton({
   onRestored?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(version);
   const restore = useMutation({
@@ -235,6 +250,7 @@ export function RestoreLoanButton({
     onSuccess: async () => {
       await afterLoanChange(queryClient, id);
       setOpen(false);
+      notify({ message: `${title} 문서를 되살렸습니다` });
       onRestored?.();
     },
   });
@@ -288,6 +304,7 @@ export function SettlementCancelButton({
   label: string;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const cancel = useMutation({
@@ -305,6 +322,7 @@ export function SettlementCancelButton({
       idempotency.renew();
       await afterLoanSettle(queryClient, loan.id!);
       setOpen(false);
+      notify({ message: `${label} 정산을 취소했습니다` });
     },
     onError: idempotency.afterError,
   });
@@ -335,7 +353,8 @@ export function SettlementCancelButton({
         }}
       >
         <Typography sx={{ pt: 1 }}>
-          {settlement.settledDate}에 정산한 {settlement.quantity}개를 되돌립니다. 정산 수량이 줄고
+          {settlement.settledDate}에 정산한 {formatQuantity(settlement.quantity)}개를 되돌립니다.
+          정산 수량이 줄고
           {settlement.tradeDocument
             ? ` ${settlement.tradeDocument.documentNo}의 처리 수량도 줄어듭니다.`
             : ""}

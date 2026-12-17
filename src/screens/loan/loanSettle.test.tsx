@@ -368,6 +368,9 @@ describe("S-72-settle 대차 정산", () => {
     await ui.type(within(ups).getByLabelText("정산 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(
+      await screen.findByText("차입 LN-20261210-000001 정산 처리를 마쳤습니다"),
+    ).toBeInTheDocument();
     expect(sent[0]?.key).toBeTruthy();
     expect(sent[0]?.body).toMatchObject({
       lines: [
@@ -377,7 +380,21 @@ describe("S-72-settle 대차 정산", () => {
     expect((sent[0]?.body as { tradeDocumentId?: string }).tradeDocumentId).toBeUndefined();
   });
 
-  it("매입 전환은 그 업체의 확정 매입 문서를 고르고, 재고에 없으면 수량만 전환한다", async () => {
+  it("넣던 수량이 있으면 떠나기 전에 묻고, 지우면 묻지 않는다", async () => {
+    me = OPERATOR;
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    await ui.type(within(form).getByLabelText("정산 수량"), "1");
+    await ui.click(within(form).getByRole("link", { name: "취소" }));
+    await ui.click(await screen.findByRole("button", { name: "계속 입력" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.clear(within(form).getByLabelText("정산 수량"));
+    await ui.click(within(form).getByRole("link", { name: "취소" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+  });
+
+  it("매입 전환은 그 업체의 확정 발주서를 고르고, 재고에 없으면 수량만 전환한다", async () => {
     me = OPERATOR;
     current = loan({ settlementMethod: "CONVERT" });
     capture("*/api/v1/loan/:id/settle");
@@ -387,9 +404,9 @@ describe("S-72-settle 대차 정산", () => {
     const ups = within(form).getByRole("group", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("정산 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
-    expect(await within(form).findByText("매입 문서를 골라 주세요")).toBeVisible();
+    expect(await within(form).findByText("발주서를 골라 주세요")).toBeVisible();
 
-    await pick(ui, form, "매입 문서", /PO-0001/);
+    await pick(ui, form, "발주서", /PO-0001/);
     // 고른 문서의 이름으로 다시 검색하지 않는다(다시 열면 다른 문서도 보인다). 검색은 입력이 0.3초 멈춘 뒤에 나간다.
     await new Promise((r) => setTimeout(r, 400));
     expect(urls.filter((u) => u.searchParams.has("documentNo"))).toHaveLength(0);
@@ -417,7 +434,7 @@ describe("S-72-settle 대차 정산", () => {
     open(`/stock/loans/${LOAN}/settle`);
     const form = await screen.findByRole("form", { name: "대차 정산" });
     expect(within(form).getByRole("link", { name: "PO-0001" })).toBeVisible();
-    expect(within(form).queryByRole("combobox", { name: "매입 문서" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("combobox", { name: "발주서" })).not.toBeInTheDocument();
   });
 
   it("차입 상환은 동급 모델을 고르면 승인자를 골라 승인 요청한다", async () => {
@@ -442,6 +459,9 @@ describe("S-72-settle 대차 정산", () => {
     await pick(ui, form, "승인자", /박승인/);
     await ui.click(within(form).getByRole("button", { name: "승인 요청" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(
+      await screen.findByText("차입 LN-20261210-000001 정산 승인을 요청했습니다"),
+    ).toBeInTheDocument();
     expect(sent[0]?.body).toMatchObject({
       reviewerId: APPROVERS[1]!.id,
       lines: [
@@ -546,7 +566,13 @@ describe("S-72-settle 대차 정산", () => {
     const equipment = urls.find((u) => u.pathname.endsWith("/equipment"));
     expect(equipment?.searchParams.getAll("status")).toEqual(["LOANED_OUT"]);
     expect(equipment?.searchParams.getAll("loanLineId")).toEqual([L1, L2]);
-    await ui.type(within(ups).getByLabelText(/받은 시리얼/), "NEW-1");
+    const serials = within(ups).getByLabelText(/받은 시리얼/);
+    await ui.type(serials, "NEW-1{Enter}NEW-2");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(within(ups).getByText(/시리얼이 수량보다 많습니다/)).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await ui.clear(serials);
+    await ui.type(serials, "NEW-1");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({

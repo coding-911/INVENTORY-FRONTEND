@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -233,6 +233,11 @@ describe("S-72-receive 차입 받기", () => {
     const router = open(`/stock/loans/${LOAN}/receive`);
     const form = await screen.findByRole("form", { name: "차입 받기" });
     expect(within(form).queryByRole("group", { name: "2번 품목" })).not.toBeInTheDocument();
+    await ui.click(within(form).getByRole("button", { name: "받기" }));
+    expect(within(form).getByText("받은 수량을 하나 이상 넣어 주세요")).toBeVisible();
+    await waitFor(() =>
+      expect(within(form).getByRole("combobox", { name: "받는 위치" })).toHaveFocus(),
+    );
     await pick(ui, form, "받는 위치", /A-01/);
     const ups = within(form).getByRole("group", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("받은 수량"), "3");
@@ -244,6 +249,9 @@ describe("S-72-receive 차입 받기", () => {
     await ui.type(within(ups).getByLabelText("받은 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(
+      await screen.findByText("차입 LN-20261210-000001 받기 처리를 마쳤습니다"),
+    ).toBeInTheDocument();
     expect(sent[0]?.key).toBeTruthy();
     expect(sent[0]?.body).toMatchObject({
       locationId: A01.id,
@@ -251,6 +259,55 @@ describe("S-72-receive 차입 받기", () => {
     });
     expect((sent[0]?.body as { projectId?: string }).projectId).toBeUndefined();
   });
+
+  it("시리얼이 수량보다 많거나 겹치면 시리얼 칸에 보이고 보내지 않는다", async () => {
+    me = OPERATOR;
+    server.use(
+      http.get("*/api/v1/product/:id", ({ params }) =>
+        ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: true }),
+      ),
+    );
+    capture("*/api/v1/loan/:id/receive");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/receive`);
+    const form = await screen.findByRole("form", { name: "차입 받기" });
+    await pick(ui, form, "받는 위치", /A-01/);
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await ui.type(within(ups).getByLabelText("받은 수량"), "1");
+    const serials = within(ups).getByLabelText(/^시리얼/);
+    await ui.type(serials, "SN-1{Enter}SN-2");
+    expect(
+      within(ups).getByText("시리얼이 수량보다 많습니다 (시리얼 2 / 수량 1)"),
+    ).toBeInTheDocument();
+    await ui.click(within(form).getByRole("button", { name: "받기" }));
+    await waitFor(() => expect(serials).toHaveFocus());
+    expect(sent).toHaveLength(0);
+
+    await ui.clear(serials);
+    await ui.type(serials, "SN-1");
+    await ui.click(within(form).getByRole("button", { name: "받기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ lines: [{ serials: [{ serialNo: "SN-1" }] }] });
+  });
+
+  it.each(["receive", "issue", "temp-install"])(
+    "%s: 그대로 두고 나가면 묻지 않고, 넣던 값이 있으면 묻는다",
+    async (action) => {
+      me = OPERATOR;
+      if (action === "issue") {
+        current = loan({ direction: "OUT", approval: { status: "APPROVED" } });
+      }
+      const ui = userEvent.setup();
+      const router = open(`/stock/loans/${LOAN}/${action}`);
+      await ui.click(await screen.findByRole("link", { name: "취소" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+      await act(() => router.navigate(`/stock/loans/${LOAN}/${action}`));
+      await ui.type(await screen.findByLabelText("메모"), "급함");
+      await ui.click(screen.getByRole("link", { name: "취소" }));
+      expect(await screen.findByRole("button", { name: "계속 입력" })).toBeVisible();
+      expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}/${action}`);
+    },
+  );
 
   it("원물 반환 차입을 고객사 현장으로 받으면 프로젝트를 함께 보낸다", async () => {
     me = OPERATOR;
