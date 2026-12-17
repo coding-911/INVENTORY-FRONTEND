@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createPortal } from "react-dom";
 import { createMemoryRouter, RouterProvider, useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -74,6 +75,7 @@ function List() {
           <TableCell>1</TableCell>
           <TableCell>
             <button>지우기</button>
+            {name === "품목 2" && createPortal(<p>줄에서 연 창</p>, document.body)}
           </TableCell>
         </ListRow>
       ))}
@@ -276,10 +278,12 @@ describe("목록 표의 머리와 줄", () => {
     expect(router.state.location.search).toBe("?sort=name%2Cdesc");
   });
 
-  it("줄을 누르면 상세로 가고, 줄 안의 버튼을 누르면 가지 않는다", async () => {
+  it("줄을 누르면 상세로 가고, 줄 안의 버튼이나 줄에서 연 창을 누르면 가지 않는다", async () => {
     const { ui } = open();
     const row = (await screen.findByText("품목 1")).closest("tr")!;
     await ui.click(within(row).getByRole("button", { name: "지우기" }));
+    expect(screen.queryByText("품목 상세")).not.toBeInTheDocument();
+    await ui.click(screen.getByText("줄에서 연 창"));
     expect(screen.queryByText("품목 상세")).not.toBeInTheDocument();
     await ui.click(screen.getByText("품목 1"));
     expect(await screen.findByText("품목 상세")).toBeInTheDocument();

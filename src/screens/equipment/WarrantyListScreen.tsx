@@ -47,7 +47,8 @@ import {
 const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
   { label: "보증" },
-  { label: "만료일", sort: "endDate" },
+  // 날짜지만 곧 끝나는 것부터 본다.
+  { label: "만료일", sort: "endDate", firstDir: "asc" },
   { label: "시작일", sort: "startDate" },
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명", sort: "productName" },
@@ -86,12 +87,6 @@ export function WarrantyListScreen() {
     }
     setTooShort(false);
     update({ serialNo: value || undefined });
-  }
-
-  function sortBy(field: string) {
-    // 날짜 열은 최근 것부터지만, 만료일은 곧 끝나는 것부터 본다.
-    if (field === "endDate" && sort.field !== field) update({ sort: "endDate,asc" });
-    else sort.onSort(field);
   }
 
   function clear() {
@@ -213,7 +208,7 @@ export function WarrantyListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 장비가 없습니다."
-        sort={{ ...sort, onSort: sortBy }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,

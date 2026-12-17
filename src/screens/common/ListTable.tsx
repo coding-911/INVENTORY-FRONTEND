@@ -38,7 +38,7 @@ export type { ListColumn } from "./lists";
 /**
  * 목록 위 검색 줄 (docs/screens/components.md). 칸은 넘치면 다음 줄로 간다. 글자 검색이 있으면 onSubmit을
  * 주고 "검색" 버튼이 생긴다. 고르는 칸은 바로 반영한다. 조건이 있으면 "조건 지우기"를 준다. 화면 머리가
- * 여러 탭이 같이 쓰는 것이면 탭의 동작 버튼(예: 위치 추가)을 actions로 오른쪽 끝에 둔다.
+ * 여러 탭이 같이 쓰는 것이면 탭의 동작 버튼(예: 위치 등록)을 actions로 오른쪽 끝에 둔다.
  */
 export function FilterBar({
   label = "검색 조건",
@@ -348,7 +348,7 @@ export function ListPager({
 
 /**
  * 목록의 한 줄. to가 있으면 줄 어디를 눌러도 상세로 간다. 첫 칸에는 진짜 링크를 둬서 Ctrl+클릭·
- * 키보드 이동이 되게 한다. 줄 안의 버튼·링크·입력칸을 누르거나 글자를 고르는 중이면 넘어가지 않는다. 누를 수 있는 줄만
+ * 키보드 이동이 되게 한다. 줄 안의 버튼·링크·입력칸이나 줄에서 연 대화상자를 누르거나, 글자를 고르는 중이면 넘어가지 않는다. 누를 수 있는 줄만
  * 마우스를 올리면 색이 바뀐다.
  */
 export function ListRow({ to, children, ...props }: { to?: string } & TableRowProps) {
@@ -356,6 +356,8 @@ export function ListRow({ to, children, ...props }: { to?: string } & TableRowPr
   function open(event: MouseEvent<HTMLTableRowElement>) {
     if (!to) return;
     const target = event.target as HTMLElement;
+    // 줄 안에서 연 대화상자의 누름도 React에서는 줄로 올라온다.
+    if (!event.currentTarget.contains(target)) return;
     if (target.closest("a, button, input, select, textarea, label, [role=button]")) return;
     if (window.getSelection()?.toString()) return;
     void navigate(to);

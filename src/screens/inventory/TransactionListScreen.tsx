@@ -16,7 +16,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { StatusChip, type Tone } from "../common/DetailList";
+import { StatusChip } from "../common/DetailList";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
@@ -35,6 +35,7 @@ import {
   TRANSACTION_TYPES,
   TRANSACTIONS_PATH,
   transactionStatusLabel,
+  transactionStatusTone,
   transactionTypeLabel,
   useTransactionLines,
   useTransactionList,
@@ -65,11 +66,6 @@ const LINE_COLUMNS: ListColumn[] = [
   { label: "시리얼" },
   { label: "취소" },
 ];
-
-/** 처리 묶음 상태의 뜻. 처리 상세도 쓴다. */
-export function transactionStatusTone(status: string | undefined): Tone {
-  return status === "POSTED" ? "positive" : status === "DRAFT" ? "warning" : "neutral";
-}
 
 /** 주소에서 넘어온 제품·위치·장비 조건. 이름은 모르므로 "적용 중"으로만 보이고 지울 수 있다. */
 const ID_FILTERS = [

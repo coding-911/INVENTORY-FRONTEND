@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import type { Tone } from "../common/DetailList";
 import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 import type { PageTab } from "../common/menu";
 import { SUPPLIER_RETURN_REASONS } from "../delivery/returns";
@@ -120,6 +121,11 @@ const TRANSACTION_STATUS_LABELS: Record<string, string> = {
 /** 처리 묶음 상태. 승인이 필요한 처리(폐기)는 승인 대기 → 확정 또는 반려. */
 export function transactionStatusLabel(value: string | undefined): string {
   return TRANSACTION_STATUS_LABELS[value ?? ""] ?? value ?? "";
+}
+
+/** 처리 묶음 상태의 뜻. */
+export function transactionStatusTone(status: string | undefined): Tone {
+  return status === "POSTED" ? "positive" : status === "DRAFT" ? "warning" : "neutral";
 }
 
 export function ownerLabel(ownerType: string | undefined, partnerName?: string): string {

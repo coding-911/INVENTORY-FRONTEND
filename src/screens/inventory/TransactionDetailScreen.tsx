@@ -32,6 +32,7 @@ import {
   type StockTransaction,
   TRANSACTIONS_PATH,
   transactionStatusLabel,
+  transactionStatusTone,
   transactionTypeLabel,
   useTransaction,
 } from "./inventory";
@@ -41,7 +42,6 @@ import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { LOANS_PATH } from "../loan/loans";
 import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
-import { transactionStatusTone } from "./TransactionListScreen";
 
 /**
  * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는

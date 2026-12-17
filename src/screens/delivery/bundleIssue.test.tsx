@@ -247,7 +247,7 @@ describe("S-63 구성 묶음 납품", () => {
     expect(screen.getByRole("group", { name: "2번 품목" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "3번 품목" })).not.toBeInTheDocument();
     // 케이블은 4 × 2 = 8개가 필요하지만 잔량 6개까지 채운다.
-    expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue(6);
+    expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue("6");
     const summary = screen.getByText(/GXE3 GXE3 세트 2세트/).closest("[role=alert]")!;
     expect(
       within(summary as HTMLElement).getByText("09990001 전원 케이블: 6 / 8 (2 부족)"),
@@ -278,7 +278,7 @@ describe("S-63 구성 묶음 납품", () => {
     await pick(ui, document.body, "구성 묶음", /GXE3 GXE3 세트/);
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     const quantity = () => within(cable).getByLabelText("내보낼 수량");
-    expect(quantity()).toHaveValue(4);
+    expect(quantity()).toHaveValue("4");
     await pick(ui, cable, "위치", /^A-01/);
 
     // 칸을 비우는 동안에도 품목 입력은 남고 보내기만 막는다.
@@ -286,7 +286,7 @@ describe("S-63 구성 묶음 납품", () => {
     expect(screen.getByRole("group", { name: "1번 품목" })).toBe(cable);
     expect(screen.getByRole("button", { name: "출고" })).toBeDisabled();
     await ui.type(screen.getByLabelText("세트 수"), "2");
-    expect(quantity()).toHaveValue(6);
+    expect(quantity()).toHaveValue("6");
     expect(within(cable).getByRole("combobox", { name: "위치" })).toHaveValue(
       "A-01 1층 선반 (본사 창고)",
     );
@@ -295,14 +295,14 @@ describe("S-63 구성 묶음 납품", () => {
     await ui.clear(quantity());
     await ui.type(quantity(), "5");
     await setSets(ui, "1");
-    expect(quantity()).toHaveValue(5);
+    expect(quantity()).toHaveValue("5");
     await ui.click(screen.getByRole("button", { name: "출고" }));
     expect(await within(cable).findByText("세트 수량(4)보다 많습니다")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
 
     // 수량 다시 채우기는 고친 수량도 세트 수에 맞춘다.
     await ui.click(screen.getByRole("button", { name: "수량 다시 채우기" }));
-    expect(quantity()).toHaveValue(4);
+    expect(quantity()).toHaveValue("4");
     await ui.click(screen.getByRole("button", { name: "출고" }));
     await screen.findByText(/납품 DL-20261204-000001을\(를\) 만들었습니다/);
     expect(posts[0]!.body).toMatchObject({
@@ -318,7 +318,7 @@ describe("S-63 구성 묶음 납품", () => {
     await screen.findByRole("combobox", { name: "구성 묶음" });
     await pick(ui, document.body, "구성 묶음", /GXE3 GXE3 세트/);
     const cable = await screen.findByRole("group", { name: "1번 품목" });
-    expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue(4);
+    expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue("4");
     await ui.clear(within(cable).getByLabelText("내보낼 수량"));
     await ui.type(within(cable).getByLabelText("내보낼 수량"), "5");
     await pick(ui, document.body, "모든 품목 위치", /^A-01/);

@@ -9,7 +9,7 @@ export type Bundle = components["schemas"]["BundleResponse"];
 export type BundleComponent = components["schemas"]["Component"];
 export type BundleListQuery = NonNullable<operations["bundleList"]["parameters"]["query"]>;
 
-/** S-23 구성 묶음 목록. 만들기는 BUNDLE_NEW_PATH(S-24), 상세는 BUNDLES_PATH/{id}(S-24). */
+/** S-23 구성 묶음 목록. 등록은 BUNDLE_NEW_PATH(S-24), 상세는 BUNDLES_PATH/{id}(S-24). */
 export const BUNDLES_PATH = "/bundles";
 export const BUNDLE_NEW_PATH = `${BUNDLES_PATH}/new`;
 export const bundlePath = (id: string) => `${BUNDLES_PATH}/${id}`;

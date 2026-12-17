@@ -8,6 +8,8 @@ export interface ListColumn {
   label: ReactNode;
   /** 정렬할 수 있으면 API의 정렬 항목 이름. */
   sort?: string;
+  /** 처음 눌렀을 때의 방향. 없으면 날짜·시각·숫자는 큰 것(최근)부터, 나머지는 가나다순. */
+  firstDir?: "asc" | "desc";
   /** 숫자 열. 머리와 본문 칸을 오른쪽으로 맞춘다. */
   numeric?: boolean;
   /** 같은 이름의 열이 있으면 key. */
@@ -72,7 +74,7 @@ export interface ListSort {
 
 /**
  * 주소의 sort("항목,방향")로 목록을 정렬한다. ListTable의 sort에 그대로 넘긴다. 지금 열을 누르면 방향을 뒤집고, 다른 열은
- * 날짜·시각·숫자면 큰 것(최근)부터, 나머지는 가나다순으로 시작한다. defaultSort는 주소에 없을 때 서버가 쓰는 정렬이다.
+ * 그 열의 firstDir로 시작한다. defaultSort는 주소에 없을 때 서버가 쓰는 정렬이다.
  */
 export function useListSort(columns: readonly ListColumn[], defaultSort: string): ListSort {
   const [search, setSearch] = useSearchParams();
@@ -82,8 +84,9 @@ export function useListSort(columns: readonly ListColumn[], defaultSort: string)
     field,
     dir,
     onSort: (next) => {
-      const numeric = columns.find((c) => c.sort === next)?.numeric;
-      const first = numeric || /(At|Date)$/.test(next) ? "desc" : "asc";
+      const column = columns.find((c) => c.sort === next);
+      const first =
+        column?.firstDir ?? (column?.numeric || /(At|Date)$/.test(next) ? "desc" : "asc");
       const to = next !== field ? first : dir === "asc" ? "desc" : "asc";
       setSearch(nextSearch(search, { sort: `${next},${to}` }));
     },

@@ -22,7 +22,7 @@ import { afterDirectDelivery, productKeys } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
-import { quantityProblem } from "../common/numbers";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import {
@@ -460,6 +460,7 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
             render={({ field, fieldState }) => (
               <PurchaseLinePicker
                 productId={values.productId}
+                required={isDelivered(values)}
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -468,11 +469,9 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
             )}
           />
         )}
-        <TextField
+        <NumberField
           label="받은 수량"
-          type="number"
           sx={{ width: 140 }}
-          slotProps={{ htmlInput: { min: 1, max: values.remaining } }}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}

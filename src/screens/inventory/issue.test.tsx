@@ -528,6 +528,11 @@ describe("S-60 창고 출고", () => {
     const cable = await screen.findByRole("group", { name: "1번 품목" });
     await pick(ui, cable, "위치", /^A-01/);
     const quantity = within(cable).getByLabelText("내보낼 수량");
+    // 쉼표가 든 수량을 붙여 넣어도 비지 않는다.
+    await ui.click(quantity);
+    await ui.paste("1,004");
+    expect(quantity).toHaveValue("1004");
+    await ui.clear(quantity);
     await ui.type(quantity, "4");
     await ui.click(screen.getByRole("button", { name: "출고" }));
     expect(

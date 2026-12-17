@@ -420,9 +420,18 @@ describe("S-61 현장 직납", () => {
       await screen.findByText("현장에서 받은 수량을 하나 이상 넣어 주세요"),
     ).toBeInTheDocument();
 
+    const document = within(cable).getByRole("combobox", { name: "발주 문서" });
+    expect(document).not.toBeRequired();
+    // 엑셀에서 쉼표가 든 수량을 붙여 넣어도 비지 않는다.
+    await ui.click(within(cable).getByLabelText("받은 수량"));
+    await ui.paste("1,005");
+    expect(within(cable).getByLabelText("받은 수량")).toHaveValue("1005");
+    await ui.clear(within(cable).getByLabelText("받은 수량"));
     await ui.type(within(cable).getByLabelText("받은 수량"), "5");
+    expect(document).toBeRequired();
     await ui.click(screen.getByRole("button", { name: "직납 기록" }));
     expect(await within(cable).findByText("발주 품목을 골라 주세요")).toBeInTheDocument();
+    expect(document).toBeInvalid();
 
     await pick(ui, cable, "발주 문서", /PO-001/);
     await ui.click(screen.getByRole("button", { name: "직납 기록" }));

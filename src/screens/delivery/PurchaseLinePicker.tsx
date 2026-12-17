@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { formatQuantity } from "../common/lists";
 import {
   PURCHASE_SIDE,
   tradeTypeLabel,
@@ -40,12 +41,14 @@ const documentLabel = (d: DocumentChoice) =>
  */
 export function PurchaseLinePicker({
   productId,
+  required,
   value,
   onChange,
   error,
   helperText,
 }: {
   productId: string;
+  required?: boolean;
   value: PurchaseChoice | null;
   onChange: (value: PurchaseChoice | null) => void;
   error?: boolean;
@@ -118,11 +121,17 @@ export function PurchaseLinePicker({
           loadingText="찾는 중…"
           sx={{ minWidth: 280 }}
           renderInput={(params) => (
-            <TextField {...params} label="발주 문서" error={error && !document} />
+            <TextField
+              {...params}
+              label="발주 문서"
+              required={required}
+              // 문서를 골랐어도 발주 품목을 고르는 칸이 없으면 이 칸이 잘못된 것이다.
+              error={empty || (error && candidates.length <= 1)}
+            />
           )}
         />
         {candidates.length > 1 && (
-          <FormControl sx={{ minWidth: 160 }} error={error && !value}>
+          <FormControl sx={{ minWidth: 160 }} required={required} error={error && !value}>
             <InputLabel id={`purchase-line-${productId}`}>발주 품목</InputLabel>
             <Select
               labelId={`purchase-line-${productId}`}
@@ -134,7 +143,7 @@ export function PurchaseLinePicker({
             >
               {candidates.map((c) => (
                 <MenuItem key={c.lineId} value={c.lineId}>
-                  {c.lineNo}번 · 잔량 {c.remaining}
+                  {c.lineNo}번 · 잔량 {formatQuantity(c.remaining)}
                 </MenuItem>
               ))}
             </Select>
@@ -146,7 +155,7 @@ export function PurchaseLinePicker({
           ? "이 발주에는 직납으로 받을 이 제품의 잔량이 없습니다"
           : (helperText ??
             (value
-              ? `${value.documentNo} ${value.lineNo}번 품목 · 발주 잔량 ${value.remaining}`
+              ? `${value.documentNo} ${value.lineNo}번 품목 · 발주 잔량 ${formatQuantity(value.remaining)}`
               : ""))}
       </FormHelperText>
     </Stack>
