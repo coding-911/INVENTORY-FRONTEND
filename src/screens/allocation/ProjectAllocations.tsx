@@ -13,6 +13,8 @@ import {
 import { Link } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
+import { formatQuantity } from "../common/lists";
+import { serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { AllocationSourceText } from "./AllocationParts";
 import {
@@ -77,9 +79,9 @@ export function ProjectAllocations({
               <TableCell>출처</TableCell>
               <TableCell>소유</TableCell>
               <TableCell>장비</TableCell>
-              <TableCell>배정</TableCell>
-              <TableCell>소진·전환</TableCell>
-              <TableCell>남은 수량</TableCell>
+              <TableCell align="right">배정</TableCell>
+              <TableCell align="right">소진·전환</TableCell>
+              <TableCell align="right">남은 수량</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -93,10 +95,10 @@ export function ProjectAllocations({
                   <AllocationSourceText allocation={a} />
                 </TableCell>
                 <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
-                <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
-                <TableCell>{a.quantity}</TableCell>
-                <TableCell>{a.consumedQuantity}</TableCell>
-                <TableCell>{a.remainingQuantity}</TableCell>
+                <TableCell>{a.equipment ? serialLabel(a.equipment.serialNo) : ""}</TableCell>
+                <TableCell align="right">{formatQuantity(a.quantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(a.consumedQuantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(a.remainingQuantity)}</TableCell>
               </TableRow>
             ))}
             {list.isSuccess && items.length === 0 && (

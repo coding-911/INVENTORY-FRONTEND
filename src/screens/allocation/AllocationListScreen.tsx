@@ -14,10 +14,13 @@ import { Can } from "../../auth/can";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
+  formatQuantity,
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
+import { serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
@@ -40,28 +43,28 @@ import {
 } from "./allocations";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
-import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
 import { PROJECT_HUB } from "../common/menu";
 import { AllocationSourceText, AllocationSummaryLine } from "./AllocationParts";
 
-const COLUMNS = [
-  { label: "배정 일시", sort: "createdAt" },
+const COLUMNS: ListColumn[] = [
+  { label: "배정한 때", sort: "createdAt" },
   { label: "배정 대상", sort: "projectCode" },
+  { label: "상태" },
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명" },
+  { label: "배정", numeric: true },
+  { label: "소진·전환", numeric: true },
+  { label: "남은 수량", numeric: true },
   { label: "출처" },
   { label: "소유" },
   { label: "장비" },
-  { label: "배정" },
-  { label: "소진·전환" },
-  { label: "남은 수량" },
-  { label: "상태" },
 ];
 
 /**
  * S-50 배정 현황. 프로젝트·차입 상환(대차 문서)·제품·상태·출처로 배정을 찾는다. 상태를 고르지 않으면 활성만 본다. 조건은 주소에 담는다.
  * 표 위에 조건에 맞는 활성 배정의 남은 수량을 출처별로 보인다(상태 조건과 상관없이 활성만).
- * 배정 일시를 누르면 상세(이력, 수량 바꾸기·옮기기·해제)로 간다.
+ * 줄을 누르면 상세(이력, 수량 바꾸기·옮기기·해제)로 간다.
  */
 export function AllocationListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -72,15 +75,10 @@ export function AllocationListScreen() {
   const loan = useLoan(query.loanDocumentId ?? "");
   const product = useProduct(query.productId ?? "", !!query.productId);
   const statuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "createdAt,desc").split(",");
+  const sort = useListSort(COLUMNS, "createdAt,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   const newSearch = new URLSearchParams();
@@ -176,11 +174,7 @@ export function AllocationListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 배정이 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: sortBy,
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -193,22 +187,22 @@ export function AllocationListScreen() {
             <TableCell>
               <Link to={allocationPath(a.id!)}>{formatDateTime(a.createdAt)}</Link>
             </TableCell>
-            <TableCell>
+            <LongCell text={targetLabel(a.target)}>
               <Link to={targetPath(a.target)}>{targetLabel(a.target)}</Link>
+            </LongCell>
+            <TableCell>
+              <StatusChip label={allocationStatusText(a)} tone={allocationStatusTone(a.status)} />
             </TableCell>
             <TableCell>{a.product?.itemCode}</TableCell>
-            <TableCell>{a.product?.productName}</TableCell>
+            <LongCell text={a.product?.productName} />
+            <TableCell>{formatQuantity(a.quantity)}</TableCell>
+            <TableCell>{formatQuantity(a.consumedQuantity)}</TableCell>
+            <TableCell>{formatQuantity(a.remainingQuantity)}</TableCell>
             <TableCell>
               <AllocationSourceText allocation={a} />
             </TableCell>
             <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
-            <TableCell>{a.equipment ? (a.equipment.serialNo ?? "미확인") : ""}</TableCell>
-            <TableCell>{a.quantity}</TableCell>
-            <TableCell>{a.consumedQuantity}</TableCell>
-            <TableCell>{a.remainingQuantity}</TableCell>
-            <TableCell>
-              <StatusChip label={allocationStatusText(a)} tone={allocationStatusTone(a.status)} />
-            </TableCell>
+            <TableCell>{a.equipment ? serialLabel(a.equipment.serialNo) : ""}</TableCell>
           </ListRow>
         ))}
       </ListTable>

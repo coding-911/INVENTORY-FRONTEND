@@ -1,6 +1,6 @@
 import {
+  Alert,
   Box,
-  Button,
   CircularProgress,
   FormControlLabel,
   Paper,
@@ -17,12 +17,24 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { HiddenText } from "../common/HiddenText";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import {
+  preventEnterSubmit,
+  sentLineLabel,
+  SubmitButton,
+  useIdempotencyKey,
+  WorkError,
+} from "../common/work";
 import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
@@ -44,19 +56,13 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import { AvailableEquipmentPicker } from "./AvailableEquipmentPicker";
 
-const FIELD_LABELS: Record<string, string> = {
-  projectId: "프로젝트",
-  loanDocumentId: "차입 상환",
-  productId: "제품",
+const fieldLabel = sentLineLabel(undefined, {
+  loanDocumentId: "차입 문서",
   ownerType: "소유",
   ownerPartnerId: "소유 업체",
-  quantity: "수량",
   sourceTradeLineId: "발주 품목",
-  equipmentId: "장비",
   note: "비고",
-};
-
-const POSITIVE = /^[1-9]\d*$/;
+});
 
 const CHECK_ALLOCATIONS = "배정 현황에서 이미 배정됐는지 확인해 주세요";
 
@@ -72,6 +78,7 @@ export function AllocateScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const presetProject = useProject(search.get("projectId") ?? "");
   const presetLoan = useLoan(search.get("loanDocumentId") ?? "");
   const [repay, setRepay] = useState(!!search.get("loanDocumentId"));
@@ -92,6 +99,17 @@ export function AllocateScreen() {
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
+  // 주소로 미리 채운 값과 하나뿐이라 저절로 고른 소유·발주 품목은 넣은 것으로 보지 않는다.
+  const release = useLeaveGuard(
+    !!projectChoice ||
+      !!loanChoice ||
+      !!productChoice ||
+      !!candidate ||
+      !!owner ||
+      !!equipment ||
+      quantity !== "" ||
+      note.trim() !== "",
+  );
 
   const available = useAvailable(product?.id);
   // 차입 상환은 자사 소유로만 갚는다(OWN_ONLY).
@@ -137,11 +155,10 @@ export function AllocateScreen() {
   const equipmentError = !equipmentMode || equipment ? undefined : "장비를 골라 주세요";
   const quantityError = equipmentMode
     ? undefined
-    : !POSITIVE.test(quantity)
-      ? "1 이상의 수량을 넣어 주세요"
-      : limit != null && Number(quantity) > limit
-        ? `${planned ? "예정 배정" : "배정"} 가능 수량(${limit})보다 많습니다`
-        : undefined;
+    : (quantityProblem(quantity) ??
+      (limit != null && Number(quantity) > limit
+        ? `${planned ? "예정 배정" : "배정"} 가능 수량(${formatQuantity(limit)})보다 많습니다`
+        : undefined));
   const invalid =
     projectError ?? productError ?? ownerError ?? candidateError ?? equipmentError ?? quantityError;
 
@@ -182,6 +199,10 @@ export function AllocateScreen() {
     onSuccess: async (created) => {
       idempotency.renew();
       await afterAllocationChange(queryClient);
+      notify({
+        message: `${created.product?.itemCode ?? ""} ${formatQuantity(created.quantity)}개를 ${planned ? "예정 배정" : "배정"}했습니다`,
+      });
+      release();
       void navigate(allocationPath(created.id!));
     },
     onError: (error) => {
@@ -193,6 +214,13 @@ export function AllocateScreen() {
     },
   });
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setChecked(true);
+    if (invalid) onInvalid(undefined, event);
+    else allocate.mutate();
+  }
+
   function changeProduct(next: ProductChoice | null) {
     if (next?.id === product?.id) return;
     setProductChoice(next);
@@ -203,11 +231,11 @@ export function AllocateScreen() {
   }
 
   return (
-    <Box>
+    <Box component="form" noValidate onSubmit={submit} onKeyDown={preventEnterSubmit}>
       <PageHeader back={{ to: ALLOCATIONS_PATH, label: "배정 현황" }} title="배정하기" />
       {!!allocate.error && (
         <Box sx={{ mb: 2 }}>
-          <WorkError error={allocate.error} fieldLabel={(f) => FIELD_LABELS[f] ?? f} />
+          <WorkError error={allocate.error} fieldLabel={fieldLabel} />
         </Box>
       )}
       <Paper sx={{ p: 2 }}>
@@ -229,6 +257,7 @@ export function AllocateScreen() {
             {repay ? (
               <LoanPicker
                 label="차입 문서"
+                required
                 direction="IN"
                 methods={["IN_KIND"]}
                 value={loan}
@@ -242,6 +271,7 @@ export function AllocateScreen() {
               />
             ) : (
               <ProjectPicker
+                required
                 noStock
                 value={project}
                 onChange={setProjectChoice}
@@ -250,6 +280,7 @@ export function AllocateScreen() {
               />
             )}
             <ProductPicker
+              required
               value={product}
               onChange={changeProduct}
               error={checked && !!productError}
@@ -257,7 +288,9 @@ export function AllocateScreen() {
             />
           </Stack>
 
-          {available.isFetching && <CircularProgress size={24} />}
+          {available.isFetching && (
+            <CircularProgress size={24} aria-label="배정 가능 수량 불러오는 중" />
+          )}
           <QueryNotice query={available} />
           {available.data && (
             <>
@@ -280,13 +313,15 @@ export function AllocateScreen() {
                     >
                       <TableHead>
                         <TableRow>
-                          <TableCell padding="checkbox" />
+                          <TableCell padding="checkbox">
+                            <HiddenText>고르기</HiddenText>
+                          </TableCell>
                           <TableCell>발주 품목</TableCell>
                           <TableCell>공급사</TableCell>
                           <TableCell>문서 프로젝트</TableCell>
-                          <TableCell>발주 잔량</TableCell>
-                          <TableCell>예정 배정됨</TableCell>
-                          <TableCell>예정 배정 가능</TableCell>
+                          <TableCell align="right">발주 잔량</TableCell>
+                          <TableCell align="right">예정 배정됨</TableCell>
+                          <TableCell align="right">예정 배정 가능</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -307,9 +342,15 @@ export function AllocateScreen() {
                               <TableCell>
                                 {c.project?.projectCode} {c.project?.projectName}
                               </TableCell>
-                              <TableCell>{c.remainingQuantity}</TableCell>
-                              <TableCell>{c.plannedAllocated}</TableCell>
-                              <TableCell>{plannableQuantity(c)}</TableCell>
+                              <TableCell align="right">
+                                {formatQuantity(c.remainingQuantity)}
+                              </TableCell>
+                              <TableCell align="right">
+                                {formatQuantity(c.plannedAllocated)}
+                              </TableCell>
+                              <TableCell align="right">
+                                {formatQuantity(plannableQuantity(c))}
+                              </TableCell>
                             </TableRow>
                           );
                         })}
@@ -324,9 +365,7 @@ export function AllocateScreen() {
                     </Table>
                   </TableContainer>
                   {checked && candidateError && candidates.length > 0 && (
-                    <Typography color="error" variant="body2">
-                      {candidateError}
-                    </Typography>
+                    <Alert severity="error">{candidateError}</Alert>
                   )}
                   <Typography variant="body2" color="text.secondary">
                     입고하면 보유 재고 배정(검수 대기로 받으면 검수 대기 배정)으로 바뀝니다.
@@ -336,9 +375,11 @@ export function AllocateScreen() {
                 <Typography>
                   배정 가능 수량 합계:{" "}
                   <strong>
-                    {repay
-                      ? owners.reduce((sum, o) => sum + (o.availableQuantity ?? 0), 0)
-                      : available.data.availableQuantity}
+                    {formatQuantity(
+                      repay
+                        ? owners.reduce((sum, o) => sum + (o.availableQuantity ?? 0), 0)
+                        : available.data.availableQuantity,
+                    )}
                   </strong>
                   {repay && " (자사 소유)"}
                 </Typography>
@@ -358,6 +399,7 @@ export function AllocateScreen() {
                 <AvailableEquipmentPicker
                   productId={product!.id!}
                   ownOnly={repay}
+                  required
                   value={equipment}
                   onChange={setEquipment}
                   error={checked ? equipmentError : undefined}
@@ -374,11 +416,13 @@ export function AllocateScreen() {
                         >
                           <TableHead>
                             <TableRow>
-                              <TableCell padding="checkbox" />
+                              <TableCell padding="checkbox">
+                                <HiddenText>고르기</HiddenText>
+                              </TableCell>
                               <TableCell>소유</TableCell>
-                              <TableCell>정상 재고</TableCell>
-                              <TableCell>배정됨</TableCell>
-                              <TableCell>배정 가능</TableCell>
+                              <TableCell align="right">정상 재고</TableCell>
+                              <TableCell align="right">배정됨</TableCell>
+                              <TableCell align="right">배정 가능</TableCell>
                             </TableRow>
                           </TableHead>
                           <TableBody>
@@ -395,9 +439,15 @@ export function AllocateScreen() {
                                     />
                                   </TableCell>
                                   <TableCell>{name}</TableCell>
-                                  <TableCell>{o.stockQuantity}</TableCell>
-                                  <TableCell>{o.allocatedQuantity}</TableCell>
-                                  <TableCell>{o.availableQuantity}</TableCell>
+                                  <TableCell align="right">
+                                    {formatQuantity(o.stockQuantity)}
+                                  </TableCell>
+                                  <TableCell align="right">
+                                    {formatQuantity(o.allocatedQuantity)}
+                                  </TableCell>
+                                  <TableCell align="right">
+                                    {formatQuantity(o.availableQuantity)}
+                                  </TableCell>
                                 </TableRow>
                               );
                             })}
@@ -410,20 +460,18 @@ export function AllocateScreen() {
                         </Table>
                       </TableContainer>
                       {checked && ownerError && owners.length > 0 && (
-                        <Typography color="error" variant="body2">
-                          {ownerError}
-                        </Typography>
+                        <Alert severity="error">{ownerError}</Alert>
                       )}
                     </>
                   )}
-                  <TextField
+                  <NumberField
                     label="수량"
+                    required
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
                     error={checked && !!quantityError}
                     helperText={checked ? quantityError : undefined}
                     sx={{ maxWidth: 200 }}
-                    slotProps={{ htmlInput: { inputMode: "numeric" } }}
                   />
                 </>
               )}
@@ -437,16 +485,7 @@ export function AllocateScreen() {
             onChange={(e) => setNote(e.target.value)}
           />
           <Box>
-            <Button
-              variant="contained"
-              disabled={allocate.isPending}
-              onClick={() => {
-                setChecked(true);
-                if (!invalid) allocate.mutate();
-              }}
-            >
-              배정
-            </Button>
+            <SubmitButton busy={allocate.isPending}>배정</SubmitButton>
           </Box>
         </Stack>
       </Paper>

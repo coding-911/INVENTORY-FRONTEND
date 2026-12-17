@@ -11,14 +11,25 @@ import {
   RadioGroup,
   Stack,
   TextField,
+  type ButtonProps,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { dialogClose } from "../common/dialog";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterAllocationChange } from "../../api/invalidation";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import {
+  preventEnterSubmit,
+  SaveButton,
+  sentLineLabel,
+  useIdempotencyKey,
+  WorkError,
+} from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { usedWord, type Allocation } from "./allocations";
@@ -30,23 +41,16 @@ import { usedWord, type Allocation } from "./allocations";
 
 export type AllocationAction = "change" | "move" | "release";
 
-const FIELD_LABELS: Record<string, string> = {
-  quantity: "수량",
-  projectId: "프로젝트",
-  note: "비고",
-  reason: "사유",
-};
-const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
+const fieldLabel = sentLineLabel(undefined, { loanDocumentId: "차입 문서", note: "비고" });
 
-const POSITIVE = /^[1-9]\d*$/;
-
-/** 대화상자 틀. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기(닫기와 같다)를 보여 준다. */
+/** 대화상자 틀. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기(닫는 것과 같다)를 보여 준다. */
 function ActionDialog({
   open,
   title,
   action,
-  danger = false,
-  pending,
+  closeLabel,
+  color,
+  unchanged = false,
   busy,
   dirty,
   error,
@@ -57,20 +61,20 @@ function ActionDialog({
   open: boolean;
   title: string;
   action: string;
-  danger?: boolean;
-  /** 보내기 버튼을 막는다(보내는 중이거나 보낼 것이 없음). */
-  pending: boolean;
+  closeLabel: string;
+  color?: ButtonProps["color"];
+  /** 보낼 것이 없음. 보내기 버튼을 막는다. */
+  unchanged?: boolean;
   /** 보내는 중. 닫지 않는다. */
   busy: boolean;
   /** 넣은 내용이 있음. Esc로 닫지 않는다. */
   dirty: boolean;
   error: unknown;
   onClose: () => void;
-  onSubmit: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const conflict = error instanceof ApiError && error.code === "VERSION_CONFLICT";
 
   function close() {
     onClose();
@@ -84,34 +88,34 @@ function ActionDialog({
       fullWidth
       maxWidth="sm"
     >
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        {!!error && (
-          <Box sx={{ mb: 2 }}>
-            <WorkError error={error} fieldLabel={fieldLabel} />
-          </Box>
-        )}
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {children}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close} disabled={busy}>
-          닫기
-        </Button>
-        {conflict ? (
-          <Button onClick={close}>최신 내용 다시 보기</Button>
-        ) : (
-          <Button
-            variant="contained"
-            color={danger ? "error" : "primary"}
-            disabled={pending}
-            onClick={onSubmit}
-          >
-            {action}
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(e);
+        }}
+        onKeyDown={preventEnterSubmit}
+      >
+        <DialogTitle>{title}</DialogTitle>
+        <DialogContent>
+          {!!error && (
+            <Box sx={{ mb: 2 }}>
+              <WorkError error={error} fieldLabel={fieldLabel} />
+            </Box>
+          )}
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {children}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={close} disabled={busy}>
+            {closeLabel}
           </Button>
-        )}
-      </DialogActions>
+          <SaveButton error={error} onReload={close} busy={busy} disabled={unchanged} color={color}>
+            {action}
+          </SaveButton>
+        </DialogActions>
+      </form>
     </Dialog>
   );
 }
@@ -144,6 +148,7 @@ export function ChangeDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   // 연 때의 값. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 되돌리지 않게).
   const [base] = useState(() => ({
     quantity: String(allocation.quantity ?? ""),
@@ -159,11 +164,12 @@ export function ChangeDialog({
   const used = usedWord(allocation.sourceType);
   const quantityChanged = !byEquipment && quantity !== base.quantity;
   const noteChanged = note.trim() !== base.note;
-  const quantityError = !POSITIVE.test(quantity)
-    ? "1 이상의 수량을 넣어 주세요"
-    : Number(quantity) < consumed
-      ? `${used}된 수량(${consumed})보다 적게 줄일 수 없습니다`
-      : undefined;
+  const quantityError = quantityChanged
+    ? (quantityProblem(quantity) ??
+      (Number(quantity) < consumed
+        ? `${used}된 수량(${formatQuantity(consumed)})보다 적게 줄일 수 없습니다`
+        : undefined))
+    : undefined;
 
   const change = useMutation({
     mutationFn: async () =>
@@ -182,6 +188,7 @@ export function ChangeDialog({
     onSuccess: async () => {
       idempotency.renew();
       await afterAllocationChange(queryClient);
+      notify({ message: "배정을 바꿨습니다" });
       onClose();
     },
     onError: idempotency.afterError,
@@ -192,30 +199,32 @@ export function ChangeDialog({
       open={open}
       title="배정 수량·비고 바꾸기"
       action="저장"
-      pending={change.isPending || (!quantityChanged && !noteChanged)}
+      closeLabel="취소"
+      unchanged={!quantityChanged && !noteChanged}
       busy={change.isPending}
       dirty={quantityChanged || noteChanged || reason.trim() !== ""}
       error={change.error}
       onClose={onClose}
-      onSubmit={() => {
+      onSubmit={(e) => {
         setChecked(true);
-        if (!(quantityChanged && quantityError)) change.mutate();
+        if (quantityError) onInvalid(undefined, e);
+        else change.mutate();
       }}
     >
-      <TextField
+      <NumberField
         label="배정 수량"
+        required={!byEquipment}
         value={quantity}
         disabled={byEquipment}
         onChange={(e) => setQuantity(e.target.value)}
-        error={checked && quantityChanged && !!quantityError}
+        error={checked && !!quantityError}
         helperText={
           byEquipment
             ? "장비 배정은 수량을 바꿀 수 없습니다"
-            : checked && quantityChanged && quantityError
+            : checked && quantityError
               ? quantityError
-              : `${used} ${consumed}`
+              : `${used} ${formatQuantity(consumed)}`
         }
-        slotProps={{ htmlInput: { inputMode: "numeric" } }}
       />
       <TextField
         label="비고"
@@ -271,11 +280,10 @@ export function MoveDialog({
   const quantityError =
     quantity === ""
       ? undefined
-      : !POSITIVE.test(quantity)
-        ? "1 이상의 수량을 넣어 주세요"
-        : Number(quantity) > remaining
-          ? `남은 수량(${remaining})보다 많이 옮길 수 없습니다`
-          : undefined;
+      : (quantityProblem(quantity) ??
+        (Number(quantity) > remaining
+          ? `남은 수량(${formatQuantity(remaining)})보다 많이 옮길 수 없습니다`
+          : undefined));
 
   const move = useMutation({
     mutationFn: async () =>
@@ -305,14 +313,15 @@ export function MoveDialog({
       open={open}
       title="다른 대상으로 옮기기"
       action="옮기기"
-      pending={move.isPending}
+      closeLabel="취소"
       busy={move.isPending}
       dirty={project !== null || loan !== null || quantity !== "" || reason.trim() !== ""}
       error={move.error}
       onClose={onClose}
-      onSubmit={() => {
+      onSubmit={(e) => {
         setChecked(true);
-        if (!projectError && !quantityError) move.mutate();
+        if (projectError || quantityError) onInvalid(undefined, e);
+        else move.mutate();
       }}
     >
       <RadioGroup
@@ -332,6 +341,7 @@ export function MoveDialog({
       {repay ? (
         <LoanPicker
           label="옮길 차입 문서"
+          required
           direction="IN"
           methods={["IN_KIND"]}
           value={loan}
@@ -342,6 +352,7 @@ export function MoveDialog({
       ) : (
         <ProjectPicker
           label="옮길 프로젝트"
+          required
           noStock
           value={project}
           onChange={setProject}
@@ -350,15 +361,16 @@ export function MoveDialog({
         />
       )}
       {!byEquipment && (
-        <TextField
+        <NumberField
           label="옮길 수량"
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
           error={checked && !!quantityError}
           helperText={
-            checked && quantityError ? quantityError : `비우면 남은 ${remaining} 전부를 옮깁니다`
+            checked && quantityError
+              ? quantityError
+              : `비우면 남은 ${formatQuantity(remaining)} 전부를 옮깁니다`
           }
-          slotProps={{ htmlInput: { inputMode: "numeric" } }}
         />
       )}
       <ReasonField value={reason} onChange={setReason} />
@@ -378,6 +390,7 @@ export function ReleaseDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   // 연 때의 배정.
   const [allocation] = useState(current);
   const [reason, setReason] = useState("");
@@ -392,6 +405,7 @@ export function ReleaseDialog({
     onSuccess: async () => {
       idempotency.renew();
       await afterAllocationChange(queryClient);
+      notify({ message: "배정을 해제했습니다" });
       onClose();
     },
     onError: idempotency.afterError,
@@ -402,8 +416,8 @@ export function ReleaseDialog({
       open={open}
       title="배정 해제"
       action="해제"
-      danger
-      pending={release.isPending}
+      closeLabel="닫기"
+      color="error"
       busy={release.isPending}
       dirty={reason.trim() !== ""}
       error={release.error}
@@ -411,7 +425,7 @@ export function ReleaseDialog({
       onSubmit={() => release.mutate()}
     >
       <DialogContentText>
-        남은 {allocation.remainingQuantity}개를 풀어 배정 가능 수량으로 돌립니다.{" "}
+        남은 {formatQuantity(allocation.remainingQuantity)}개를 풀어 배정 가능 수량으로 돌립니다.{" "}
         {usedWord(allocation.sourceType)}된 수량은 그대로 남고, 해제는 되돌릴 수 없습니다.
       </DialogContentText>
       <ReasonField value={reason} onChange={setReason} />
