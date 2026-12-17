@@ -1,8 +1,5 @@
-import { STOCK_HUB } from "../common/menu";
-import { CUSTOMER_RETURN_PATH } from "../delivery/returns";
 import {
   Box,
-  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
@@ -17,7 +14,6 @@ import {
   Tooltip,
 } from "@mui/material";
 import { useState } from "react";
-import { Can } from "../../auth/can";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import {
@@ -33,21 +29,15 @@ import { PRODUCTS_PATH } from "../product/products";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import {
   conditionLabel,
-  DISPOSAL_PATH,
-  INSPECTION_PATH,
-  ISSUE_PATH,
   ownerLabel,
-  RECEIPT_PATH,
   STOCK_CONDITIONS,
   toStockQuery,
-  REPAIR_OUT_PATH,
-  TRANSFER_PATH,
   useStockList,
   type StockBalance,
   type StockGrouping,
 } from "./inventory";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 
 type Column = {
   label: string;
@@ -171,17 +161,8 @@ export function StockListScreen() {
 
   return (
     <Box>
-      <PageHeader
-        title="재고"
-        actions={
-          <Can need="STOCK_OPERATE">
-            <StockActions />
-          </Can>
-        }
-      />
-      <HubTabs hub={STOCK_HUB} />
+      <PageHeader title="재고" />
 
-      {/* 위의 탭(재고 | 장비 …)과 헷갈리지 않게 보기 전환은 단추 묶음이다. */}
       <ToggleButtonGroup
         exclusive
         size="small"
@@ -298,34 +279,5 @@ export function StockListScreen() {
         ))}
       </ListTable>
     </Box>
-  );
-}
-
-/** 재고 머리의 처리 버튼 (STOCK_OPERATE). 처리 화면은 메뉴에 두지 않고 여기·바로가기·문서 상세에서 연다. */
-function StockActions() {
-  return (
-    <>
-      <Button variant="outlined" component={Link} to={RECEIPT_PATH}>
-        입고
-      </Button>
-      <Button variant="outlined" component={Link} to={ISSUE_PATH}>
-        출고
-      </Button>
-      <Button variant="outlined" component={Link} to={TRANSFER_PATH}>
-        위치 옮기기
-      </Button>
-      <Button variant="outlined" component={Link} to={INSPECTION_PATH}>
-        검수
-      </Button>
-      <Button variant="outlined" component={Link} to={REPAIR_OUT_PATH}>
-        수리
-      </Button>
-      <Button variant="outlined" component={Link} to={DISPOSAL_PATH}>
-        폐기 요청
-      </Button>
-      <Button variant="outlined" component={Link} to={CUSTOMER_RETURN_PATH}>
-        반품·교체
-      </Button>
-    </>
   );
 }

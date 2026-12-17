@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useState, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
 // 목록 화면이 같이 쓰는 것: 페이지 크기(API 명세서 1.7), 주소의 검색 조건 바꾸기(컨벤션 2절), 정렬, 시각·수량 표시.
 
@@ -90,6 +90,32 @@ export function useListSort(columns: readonly ListColumn[], defaultSort: string)
       const to = next !== field ? first : dir === "asc" ? "desc" : "asc";
       setSearch(nextSearch(search, { sort: `${next},${to}` }));
     },
+  };
+}
+
+export interface SearchText {
+  /** 칸에 보이는 글자. */
+  text: string;
+  setText: (text: string) => void;
+  /** 칸의 글자를 주소에 넣는 변경. nextSearch에 다른 조건과 함께 넘긴다. */
+  changes: Record<string, string | undefined>;
+}
+
+/**
+ * 글자 검색 칸의 값. 주소의 key에서 시작하고, 주소가 바뀌면(메뉴로 다시 열기·뒤로 가기·조건 지우기·쪽 넘기기) 주소의 값으로
+ * 돌아간다. 그래서 칸에 보이는 글자와 걸린 조건이 늘 같다. 고르는 칸을 바꿀 때는 changes를 함께 넘겨, 치고 아직 "검색"을
+ * 누르지 않은 글자도 같이 건다.
+ */
+export function useSearchText(key: string): SearchText {
+  const [search] = useSearchParams();
+  const visit = useLocation().key;
+  const applied = search.get(key) ?? "";
+  const [typed, setTyped] = useState({ visit, text: applied });
+  const text = typed.visit === visit ? typed.text : applied;
+  return {
+    text,
+    setText: (next) => setTyped({ visit, text: next }),
+    changes: { [key]: text.trim() || undefined },
   };
 }
 

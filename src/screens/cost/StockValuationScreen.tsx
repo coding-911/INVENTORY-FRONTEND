@@ -1,7 +1,6 @@
 import { Alert, Box, Button, TableCell, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { STOCK_HUB } from "../common/menu";
 import {
   DEFAULT_PAGE_SIZE,
   clearedSearch,
@@ -10,7 +9,7 @@ import {
   nextSearch,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
@@ -51,7 +50,6 @@ export function StockValuationScreen() {
   return (
     <Box>
       <PageHeader title="재고 평가액" />
-      <HubTabs hub={STOCK_HUB} />
       <FilterBar
         onSubmit={() => update({ keyword: keyword.trim() || undefined })}
         onClear={

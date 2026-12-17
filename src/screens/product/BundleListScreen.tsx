@@ -20,8 +20,7 @@ import {
   nextSearch,
   useListSort,
 } from "../common/lists";
-import { MASTER_HUB } from "../common/menu";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import {
   BUNDLE_NEW_PATH,
   bundlePath,
@@ -69,7 +68,6 @@ export function BundleListScreen() {
           </Can>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
 
       <FilterBar
         onSubmit={() => update({ keyword: keyword.trim() || undefined })}

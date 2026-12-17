@@ -2,31 +2,30 @@ import { Box, Link as MuiLink, Stack, Tab, Tabs, Typography } from "@mui/materia
 import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { useMe } from "../../auth/me";
-import { bestMatch, visibleTabs, type Hub, type PageTab } from "./menu";
-
-/** 큰 메뉴(허브)의 탭 줄. 허브 안 목록 화면이 머리 아래에 둔다. */
-export function HubTabs({ hub }: { hub: Hub }) {
-  return <PageTabs label={hub.label} tabs={hub.tabs} />;
-}
+import { bestMatch, visibleTabs, type PageTab } from "./menu";
+import { GOING_BACK, useBack, useRecentVisit, type Back } from "./trail";
 
 /**
- * 화면 머리 (docs/screens/components.md). 위에 돌아갈 목록 링크, 제목(h1)과 그 옆 상태 칩, 아래 보조 줄,
+ * 화면 머리 (docs/screens/components.md). 위에 돌아갈 곳 링크(목록은 보던 조건 그대로, 다른 상세에서 열었으면 그
+ * 상세. trail.tsx), 제목(h1)과 그 옆 상태 칩, 아래 보조 줄,
  * 오른쪽에 동작 버튼. 동작은 주 동작 하나만 채운 버튼, 삭제·취소처럼 되돌리기 어려운 것은 빨간 테두리로
  * 두고 확인 대화상자를 거친다. 좁으면 동작 줄이 제목 아래로 내려간다. 브라우저 탭 제목도 바꾼다.
  */
 export function PageHeader({
   title,
-  back,
+  back: home,
   status,
   meta,
   actions,
 }: {
   title: ReactNode;
-  back?: { to: string; label: string };
+  back?: Back;
   status?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
 }) {
+  const back = useBack(home);
+  useRecentVisit(title);
   useEffect(() => {
     if (typeof title !== "string") return;
     document.title = `${title} - 재고관리`;
@@ -38,7 +37,14 @@ export function PageHeader({
   return (
     <Box component="header" sx={{ mb: 2 }}>
       {back && (
-        <MuiLink component={Link} to={back.to} variant="body2" underline="hover">
+        <MuiLink
+          component={Link}
+          to={back.to}
+          state={GOING_BACK}
+          variant="body2"
+          underline="hover"
+          sx={{ overflowWrap: "anywhere" }}
+        >
           ← {back.label}
         </MuiLink>
       )}
@@ -72,7 +78,7 @@ export function PageHeader({
 }
 
 /**
- * 탭 줄 (예: 재고 | 장비 | 처리 이력 | 실사). 탭마다 주소가 따로 있어 링크·새로고침·권한 검사가 화면
+ * 탭 줄 (예: 발주 입고 | 발주 없이 입고). 메뉴 하나가 여는 화면이 둘 이상일 때만 둔다. 탭마다 주소가 따로 있어 링크·새로고침·권한 검사가 화면
  * 단위로 그대로 된다. 권한 없는 탭은 숨기고, 보이는 탭이 하나뿐이면 탭 줄을 그리지 않는다. 좁으면 옆으로
  * 넘긴다.
  */

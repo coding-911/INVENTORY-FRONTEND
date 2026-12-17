@@ -1,4 +1,3 @@
-import { PROJECT_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -38,7 +37,7 @@ import {
   type ProjectStatus,
   projectStatusTone,
 } from "./projects";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -81,7 +80,6 @@ export function ProjectListScreen() {
           </Can>
         }
       />
-      <HubTabs hub={PROJECT_HUB} />
 
       {query.customerId && (
         <Alert

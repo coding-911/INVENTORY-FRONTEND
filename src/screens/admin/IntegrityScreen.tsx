@@ -1,4 +1,3 @@
-import { ADMIN_HUB } from "../common/menu";
 import {
   Alert,
   Box,
@@ -31,7 +30,7 @@ import {
 } from "./integrity";
 import { targetPath } from "./reviews";
 import { FilterBar, ListTable } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS = [
   { label: "점검" },
@@ -76,7 +75,6 @@ export function IntegrityScreen() {
           </Button>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <FormControl sx={{ minWidth: 120 }}>
           <InputLabel id="integrity-check-filter">점검</InputLabel>

@@ -26,8 +26,7 @@ import {
   type ListColumn,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
-import { STOCK_HUB } from "../common/menu";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
 import {
   approvalLabel,
@@ -93,7 +92,6 @@ export function LoanListScreen() {
           </>
         }
       />
-      <HubTabs hub={STOCK_HUB} />
 
       {(query.projectId || query.partnerId) && (
         <Alert

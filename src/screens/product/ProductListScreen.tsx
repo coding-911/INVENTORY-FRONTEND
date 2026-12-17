@@ -1,4 +1,3 @@
-import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -28,7 +27,7 @@ import {
   useProductList,
   type SortField,
 } from "./products";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -74,7 +73,6 @@ export function ProductListScreen() {
           </Can>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
 
       <FilterBar
         onSubmit={submitKeyword}

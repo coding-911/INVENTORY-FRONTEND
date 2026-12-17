@@ -75,9 +75,9 @@ import {
   type StockTransactionLine,
   type TransactionQuery,
 } from "./inventory";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice, QueryState, useOpened } from "../common/QueryState";
-import { ADMIN_HUB } from "../common/menu";
+import { START_TABS } from "../common/menu";
 import { dialogClose } from "../common/dialog";
 
 const lineSchema = z
@@ -342,7 +342,7 @@ export function OpeningScreen() {
           </Can>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
+      <PageTabs label="처음 시작" tabs={START_TABS} />
 
       {cutover.data && (
         <Paper component="section" variant="outlined" sx={{ p: 2, mb: 3 }} aria-label="기준일">

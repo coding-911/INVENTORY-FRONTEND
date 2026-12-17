@@ -1,4 +1,3 @@
-import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -21,7 +20,7 @@ import {
   type Category,
   type CategorySortField,
 } from "./categories";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable } from "../common/ListTable";
 import {
   clearedSearch,
@@ -75,7 +74,6 @@ export function CategoryScreen() {
           </Button>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         사용 중지한 품목군은 새 제품에 고를 수 없고, 이미 그 품목군인 제품은 그대로입니다. 제품이
         있는 품목군은 지울 수 없습니다.

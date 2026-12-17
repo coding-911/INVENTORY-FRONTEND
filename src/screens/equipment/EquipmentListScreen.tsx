@@ -31,8 +31,7 @@ import {
 } from "./equipment";
 import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
-import { HubTabs, PageHeader } from "../common/PageHeader";
-import { STOCK_HUB } from "../common/menu";
+import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
@@ -81,7 +80,6 @@ export function EquipmentListScreen() {
   return (
     <Box>
       <PageHeader title="장비" />
-      <HubTabs hub={STOCK_HUB} />
 
       <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
         <TextField

@@ -21,8 +21,7 @@ import {
   useListSort,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell, type ListColumn } from "../common/ListTable";
-import { STOCK_HUB } from "../common/menu";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
 import { ProjectPicker } from "../project/ProjectPicker";
 import { useProject } from "../project/projects";
@@ -98,7 +97,6 @@ export function WarrantyListScreen() {
   return (
     <Box>
       <PageHeader title="보증" />
-      <HubTabs hub={STOCK_HUB} />
 
       <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
         <TextField

@@ -14,7 +14,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ADMIN_HUB } from "../common/menu";
+import { CHANGE_TABS } from "../common/menu";
 import {
   DEFAULT_PAGE_SIZE,
   clearedSearch,
@@ -23,7 +23,7 @@ import {
   nextSearch,
 } from "../common/lists";
 import { FilterBar, ListTable } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   type ChangeHistory,
   TARGET_TYPES,
@@ -74,7 +74,7 @@ export function ChangeHistoryScreen() {
   return (
     <Box>
       <PageHeader title="변경 이력" />
-      <HubTabs hub={ADMIN_HUB} />
+      <PageTabs label="변경 이력" tabs={CHANGE_TABS} />
       <FilterBar
         onSubmit={() => update({ keyword: keyword.trim() || undefined })}
         onClear={

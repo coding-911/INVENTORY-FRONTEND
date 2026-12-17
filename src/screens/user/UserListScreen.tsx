@@ -1,4 +1,3 @@
-import { ADMIN_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -24,7 +23,7 @@ import {
   useListSort,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { UserCreateDialog } from "./UserCreateDialog";
 import { toListQuery, USERS_PATH, useRoles, useUserList } from "./users";
 
@@ -69,7 +68,6 @@ export function UserListScreen() {
           </Button>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
 
       <FilterBar
         onSubmit={submitKeyword}

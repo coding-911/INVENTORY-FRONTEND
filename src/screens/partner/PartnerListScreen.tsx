@@ -1,4 +1,3 @@
-import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -32,7 +31,7 @@ import {
   usePartnerList,
   type SortField,
 } from "./partners";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
@@ -75,7 +74,6 @@ export function PartnerListScreen() {
           </Can>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
 
       <FilterBar
         onSubmit={submitKeyword}

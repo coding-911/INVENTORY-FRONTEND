@@ -41,10 +41,9 @@ import {
   toAllocationQuery,
   useAllocationList,
 } from "./allocations";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
-import { PROJECT_HUB } from "../common/menu";
 import { AllocationSourceText, AllocationSummaryLine } from "./AllocationParts";
 
 const COLUMNS: ListColumn[] = [
@@ -102,7 +101,6 @@ export function AllocationListScreen() {
           </Can>
         }
       />
-      <HubTabs hub={PROJECT_HUB} />
 
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <ProjectPicker

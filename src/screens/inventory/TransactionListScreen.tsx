@@ -1,4 +1,3 @@
-import { STOCK_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -40,7 +39,7 @@ import {
   useTransactionLines,
   useTransactionList,
 } from "./inventory";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 
 type View = "transaction" | "line";
@@ -109,7 +108,6 @@ export function TransactionListScreen() {
           </Button>
         }
       />
-      <HubTabs hub={STOCK_HUB} />
 
       <ToggleButtonGroup
         exclusive
