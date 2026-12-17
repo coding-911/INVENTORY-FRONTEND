@@ -280,6 +280,30 @@ describe("S-40 재고 목록", () => {
     expect(params.get("groupBy")).toBe("PRODUCT");
     expect(params.getAll("stockCondition")).toEqual(["DEFECTIVE"]);
   });
+
+  it("수량은 쉼표를 넣고, 줄을 누르면 제품으로 간다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/stock", () => page([{ ...BALANCE, quantity: 12345 }])),
+      http.get("*/api/v1/product/:id", () => ok({ ...UPS, version: 1 })),
+    );
+    const router = open("/stock");
+    const cell = await screen.findByRole("cell", { name: "12,345" });
+    await userEvent.setup().click(cell);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/products/${UPS.id}`));
+  });
+
+  it("위치별로 정렬해 보다가 조건을 지워도 보기와 정렬은 남는다", async () => {
+    const router = open("/stock?groupBy=LOCATION&sort=locationName,desc&keyword=UPS");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "조건 지우기" }));
+    await waitFor(() => expect(router.state.location.search).not.toContain("keyword"));
+    const params = new URLSearchParams(router.state.location.search);
+    expect(params.get("groupBy")).toBe("LOCATION");
+    expect(params.get("sort")).toBe("locationName,desc");
+    expect(screen.getByRole("columnheader", { name: "위치 이름" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+  });
 });
 
 describe("S-43 위치 옮기기", () => {
@@ -888,6 +912,22 @@ describe("S-48 처리 이력", () => {
 
     await ui.click(within(lines).getByRole("link", { name: "ST-20261201-000001" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+  });
+
+  it("상태를 칩으로 보이고, 줄을 누르면 그 처리로 간다", async () => {
+    const router = open("/stock/transactions");
+    const chip = await screen.findByText("확정", { selector: ".MuiChip-label" });
+    await userEvent.setup().click(chip);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+  });
+
+  it("조건을 지우면 처리 번호 칸도 비고 보기는 남는다", async () => {
+    const router = open("/stock/transactions?view=line&transactionNo=ST-1");
+    const field = await screen.findByRole("textbox", { name: "처리 번호" });
+    expect(field).toHaveValue("ST-1");
+    await userEvent.setup().click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(field).toHaveValue("");
+    await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 
   it("장비 조건으로 들어오면 적용 중으로 보이고 지울 수 있다", async () => {

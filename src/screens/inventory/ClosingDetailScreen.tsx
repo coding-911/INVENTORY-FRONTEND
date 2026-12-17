@@ -25,7 +25,8 @@ import { unwrap } from "../../api/errors";
 import { afterPeriodChange } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { sentLineLabel, useIdempotencyKey, WorkError } from "../common/work";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { QueryState } from "../common/QueryState";
 import { HubTabs, PageHeader } from "../common/PageHeader";
@@ -68,7 +69,7 @@ function ClosingDetail({ closing: p }: { closing: PeriodClosing }) {
   return (
     <Box>
       <PageHeader
-        title={`${period} 월 마감`}
+        title={`${period} 마감`}
         back={BACK}
         status={
           <StatusChip
@@ -128,7 +129,7 @@ function ClosingDetail({ closing: p }: { closing: PeriodClosing }) {
         <Table size="small" aria-label="마감·해제 이력" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
             <TableRow>
-              <TableCell>때</TableCell>
+              <TableCell>처리한 때</TableCell>
               <TableCell>한 일</TableCell>
               <TableCell>한 사람</TableCell>
               <TableCell sx={{ minWidth: 240 }}>해제 사유</TableCell>
@@ -178,6 +179,7 @@ function ClosingDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const period = target.period;
@@ -200,6 +202,7 @@ function ClosingDialog({
       idempotency.renew();
       await afterPeriodChange(queryClient);
       onClose();
+      notify({ message: `${period} 마감을 ${reopen ? "해제" : "완료"}했습니다` });
     },
     onError: idempotency.afterError,
   });
@@ -228,7 +231,12 @@ function ClosingDialog({
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {mutation.isError && <WorkError error={mutation.error} />}
+          {mutation.isError && (
+            <WorkError
+              error={mutation.error}
+              fieldLabel={sentLineLabel([], { reason: "해제 사유" })}
+            />
+          )}
           {reopen ? (
             <>
               <DialogContentText>

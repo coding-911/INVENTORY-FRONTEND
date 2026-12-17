@@ -17,6 +17,7 @@ import { Link, useParams } from "react-router";
 import { useCan } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
@@ -40,6 +41,7 @@ import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { LOANS_PATH } from "../loan/loans";
 import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
+import { transactionStatusTone } from "./TransactionListScreen";
 
 /**
  * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
@@ -127,9 +129,7 @@ export function TransactionDetailScreen() {
             status={
               <StatusChip
                 label={transactionStatusLabel(t.status)}
-                tone={
-                  t.status === "POSTED" ? "positive" : t.status === "DRAFT" ? "warning" : "neutral"
-                }
+                tone={transactionStatusTone(t.status)}
               />
             }
             actions={
@@ -223,7 +223,7 @@ export function TransactionDetailScreen() {
                   <TableCell>위치</TableCell>
                   <TableCell>상태</TableCell>
                   <TableCell>소유</TableCell>
-                  <TableCell>수량</TableCell>
+                  <TableCell align="right">수량</TableCell>
                   <TableCell>시리얼</TableCell>
                   <TableCell>메모</TableCell>
                   <TableCell>취소</TableCell>
@@ -242,7 +242,7 @@ export function TransactionDetailScreen() {
                     <TableCell>
                       {ownerLabel(line.ownerType, line.ownerPartner?.partnerName)}
                     </TableCell>
-                    <TableCell>{signed(line.quantityDelta)}</TableCell>
+                    <TableCell align="right">{signed(line.quantityDelta)}</TableCell>
                     <TableCell>
                       {line.equipment && (
                         <Link to={`${EQUIPMENT_PATH}/${line.equipment.id}`}>
@@ -250,7 +250,7 @@ export function TransactionDetailScreen() {
                         </Link>
                       )}
                     </TableCell>
-                    <TableCell>{line.note ?? ""}</TableCell>
+                    <LongCell text={line.note} />
                     <TableCell>
                       {reversedBy.has(line.lineNo) && (
                         <Link

@@ -221,6 +221,7 @@ describe("S-82 월 마감", () => {
     await ui.click(await screen.findByRole("link", { name: "2026-10" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/closing/2026-10"));
     const history = await screen.findByRole("table", { name: "마감·해제 이력" });
+    expect(screen.getByRole("heading", { name: "2026-10 마감" })).toBeInTheDocument();
     expect(within(history).getByText("김마감")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "2026-10 마감 해제" })).not.toBeInTheDocument();
 
@@ -262,6 +263,7 @@ describe("S-82 월 마감", () => {
     await ui.click(within(dialog).getByRole("button", { name: "마감" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(posts).toHaveLength(1);
+    expect(screen.getByText("2026-11 마감을 완료했습니다")).toBeInTheDocument();
     expect(posts[0]!.url).toMatch(/period-closing\/2026-11\/close$/);
     expect(posts[0]!.key).toBeTruthy();
   });

@@ -11,7 +11,6 @@ import {
   MenuItem,
   Select,
   TableCell,
-  TableRow,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -21,7 +20,14 @@ import { useState } from "react";
 import { Can } from "../../auth/can";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
-import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+  formatQuantity,
+  useListSort,
+} from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
@@ -40,16 +46,20 @@ import {
   type StockBalance,
   type StockGrouping,
 } from "./inventory";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 
-interface Column {
+type Column = {
   label: string;
   /** 머리에 마우스를 올리거나 초점을 두면 보이는 뜻. */
   hint?: string;
   sort?: string;
-  cell: (row: StockBalance) => React.ReactNode;
-}
+  numeric?: boolean;
+} & (
+  | { long?: undefined; cell: (row: StockBalance) => React.ReactNode }
+  /** 길어질 수 있는 이름. 줄여 보인다. */
+  | { long: true; cell: (row: StockBalance) => string | undefined }
+);
 
 /** 뜻이 있는 열 머리. 열 이름은 그대로 두고(aria-describedby) 점선 밑줄로 뜻이 있음을 보인다. */
 function HintLabel({ label, hint }: { label: string; hint: string }) {
@@ -71,48 +81,58 @@ const productCell = (row: StockBalance) => (
 );
 const conditionCells: Column[] = STOCK_CONDITIONS.map((c) => ({
   label: c.label,
-  cell: (row) => row.conditionQuantities?.[c.value] ?? 0,
+  numeric: true,
+  cell: (row) => formatQuantity(row.conditionQuantities?.[c.value] ?? 0),
 }));
 
 /** 묶는 방식마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). */
 const COLUMNS: Record<StockGrouping, Column[]> = {
   NONE: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", cell: (r) => r.product?.productName },
+    { label: "제품명", sort: "productName", long: true, cell: (r) => r.product?.productName },
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
-    { label: "위치 이름", cell: (r) => r.location?.locationName },
+    { label: "위치 이름", long: true, cell: (r) => r.location?.locationName },
     { label: "창고", cell: (r) => r.warehouse?.warehouseName ?? "" },
     { label: "상태", sort: "stockCondition", cell: (r) => conditionLabel(r.stockCondition) },
     { label: "소유", cell: (r) => ownerLabel(r.ownerType, r.ownerPartner?.partnerName) },
-    { label: "수량", sort: "quantity", cell: (r) => r.quantity },
+    { label: "수량", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
   ],
   PRODUCT: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", cell: (r) => r.product?.productName },
+    { label: "제품명", sort: "productName", long: true, cell: (r) => r.product?.productName },
     ...conditionCells,
-    { label: "합계", sort: "quantity", cell: (r) => r.quantity },
+    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
     {
       label: "배정",
       hint: "아직 나가지 않은 보유 배정 수량입니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
+      numeric: true,
       cell: (r) =>
         r.allocatedQuantity ? (
-          <Link to={`${ALLOCATIONS_PATH}?productId=${r.product?.id}`}>{r.allocatedQuantity}</Link>
+          <Link to={`${ALLOCATIONS_PATH}?productId=${r.product?.id}`}>
+            {formatQuantity(r.allocatedQuantity)}
+          </Link>
         ) : (
-          r.allocatedQuantity
+          formatQuantity(r.allocatedQuantity)
         ),
     },
     {
       label: "배정 가능",
       hint: "자사 창고의 정상 재고에서 보유 배정을 뺀 수량으로, 배정하기 화면과 같습니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
-      cell: (r) => r.allocatableQuantity,
+      numeric: true,
+      cell: (r) => formatQuantity(r.allocatableQuantity),
     },
   ],
   LOCATION: [
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
-    { label: "위치 이름", sort: "locationName", cell: (r) => r.location?.locationName },
+    {
+      label: "위치 이름",
+      sort: "locationName",
+      long: true,
+      cell: (r) => r.location?.locationName,
+    },
     { label: "창고", cell: (r) => r.warehouse?.warehouseName ?? "" },
     ...conditionCells,
-    { label: "합계", sort: "quantity", cell: (r) => r.quantity },
+    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
   ],
 };
 
@@ -139,8 +159,7 @@ export function StockListScreen() {
   const list = useStockList(query);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const conditions = query.stockCondition ?? [];
-  const defaultSort = grouping === "LOCATION" ? "locationCode" : "itemCode";
-  const [sortField, sortDir] = (query.sort?.[0] ?? `${defaultSort},asc`).split(",");
+  const sort = useListSort(columns, grouping === "LOCATION" ? "locationCode,asc" : "itemCode,asc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -148,11 +167,6 @@ export function StockListScreen() {
 
   function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
-  }
-
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -260,11 +274,7 @@ export function StockListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 재고가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: sortBy,
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -273,11 +283,18 @@ export function StockListScreen() {
         }}
       >
         {list.data?.items?.map((row) => (
-          <TableRow key={rowKey(row)} hover>
-            {columns.map((col) => (
-              <TableCell key={col.label}>{col.cell(row)}</TableCell>
-            ))}
-          </TableRow>
+          <ListRow
+            key={rowKey(row)}
+            to={row.product?.id ? `${PRODUCTS_PATH}/${row.product.id}` : undefined}
+          >
+            {columns.map((col) =>
+              col.long ? (
+                <LongCell key={col.label} text={col.cell(row)} />
+              ) : (
+                <TableCell key={col.label}>{col.cell(row)}</TableCell>
+              ),
+            )}
+          </ListRow>
         ))}
       </ListTable>
     </Box>

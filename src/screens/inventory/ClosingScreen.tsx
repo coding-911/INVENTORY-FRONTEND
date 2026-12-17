@@ -3,7 +3,7 @@ import { Button, Stack, TableCell, Typography, Box, Alert } from "@mui/material"
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { INTEGRITY_PATH, runSummary, useIntegrityRun } from "../admin/integrity";
-import { DEFAULT_PAGE_SIZE, formatDateTime, nextSearch } from "../common/lists";
+import { DEFAULT_PAGE_SIZE, formatDateTime, formatQuantity, nextSearch } from "../common/lists";
 import { WorkError } from "../common/work";
 import { ListRow, ListTable } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
@@ -23,22 +23,26 @@ export function ClosingScreen() {
 
   return (
     <Box>
-      <PageHeader title="월 마감" />
-      <HubTabs hub={ADMIN_HUB} />
-      {data && (
-        <Stack direction="row" spacing={3} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
-          <Typography>기준일: {data.cutoverDate ?? "정하지 않음"}</Typography>
-          <Typography>
-            해결 안 된 정합성 점검 결과: {data.openIntegrityCount ?? 0}건{" "}
-            <Can need="AUDIT_VIEW">
-              <Link to={INTEGRITY_PATH}>결과 보기</Link>
-            </Can>
-          </Typography>
+      <PageHeader
+        title="월 마감"
+        actions={
           <Can need="AUDIT_VIEW">
             <Button variant="outlined" onClick={() => run.mutate()} disabled={run.isPending}>
               정합성 점검 지금 실행
             </Button>
           </Can>
+        }
+      />
+      <HubTabs hub={ADMIN_HUB} />
+      {data && (
+        <Stack direction="row" spacing={3} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
+          <Typography>기준일: {data.cutoverDate ?? "정하지 않음"}</Typography>
+          <Typography>
+            해결 안 된 정합성 점검 결과: {formatQuantity(data.openIntegrityCount ?? 0)}건{" "}
+            <Can need="AUDIT_VIEW">
+              <Link to={INTEGRITY_PATH}>결과 보기</Link>
+            </Can>
+          </Typography>
         </Stack>
       )}
       {run.isSuccess && (
@@ -87,7 +91,9 @@ export function ClosingScreen() {
               {p.closedBy ? `${p.closedBy.name} (${formatDateTime(p.closedAt)})` : ""}
             </TableCell>
             <TableCell align="right">{p.snapshotVersion || ""}</TableCell>
-            <TableCell align="right">{p.unfinishedStockCounts || ""}</TableCell>
+            <TableCell align="right">
+              {p.unfinishedStockCounts ? formatQuantity(p.unfinishedStockCounts) : ""}
+            </TableCell>
             <TableCell>{p.closable ? "마감할 차례" : p.reopenable ? "해제할 차례" : ""}</TableCell>
           </ListRow>
         ))}
