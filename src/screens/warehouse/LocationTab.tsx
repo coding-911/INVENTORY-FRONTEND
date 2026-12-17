@@ -14,8 +14,14 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { Can, useCan } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
+import { useCan } from "../../auth/can";
+import {
+  DEFAULT_PAGE_SIZE,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+  useListSort,
+} from "../common/lists";
 import { LocationConfirmDialog, LocationFormDialog } from "./LocationDialogs";
 import type { ConfirmAction } from "./WarehouseDialogs";
 import { WarehousePicker } from "./WarehousePicker";
@@ -36,10 +42,10 @@ import { StatusChip } from "../common/DetailList";
 const COLUMNS: { label: string; sort?: LocationSortField }[] = [
   { label: "코드", sort: "locationCode" },
   { label: "이름", sort: "locationName" },
+  { label: "상태" },
   { label: "유형", sort: "locationType" },
   { label: "창고·상대 업체" },
   { label: "구역-랙-선반" },
-  { label: "상태" },
   { label: "" },
 ];
 
@@ -53,7 +59,7 @@ export function LocationTab() {
   const canManage = useCan("MASTER_MANAGE");
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedTypes = query.locationType ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "locationCode,asc").split(",");
+  const sort = useListSort(COLUMNS, "locationCode,asc");
   const [target, setTarget] = useState<Location>();
   const [action, setAction] = useState<Action>();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>();
@@ -66,12 +72,7 @@ export function LocationTab() {
     update({ keyword: keyword.trim() || undefined });
   }
 
-  function sortBy(field: LocationSortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
-  }
-
-  function start(next: Action, location?: Location) {
+  function start(next: Action, location: Location) {
     setTarget(location);
     setAction(next);
     if (next !== "form") setConfirmAction(next);
@@ -81,13 +82,7 @@ export function LocationTab() {
     <Box>
       <FilterBar
         onSubmit={submitKeyword}
-        actions={
-          <Can need="MASTER_MANAGE">
-            <Button variant="contained" onClick={() => start("form")}>
-              위치 추가
-            </Button>
-          </Can>
-        }
+
         onClear={
           hasFilters(search)
             ? () => {
@@ -150,11 +145,7 @@ export function LocationTab() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 위치가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as LocationSortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -163,18 +154,18 @@ export function LocationTab() {
         }}
       >
         {list.data?.items?.map((location) => (
-          <TableRow key={location.id} hover>
+          <TableRow key={location.id}>
             <TableCell>{location.locationCode}</TableCell>
             <TableCell>{location.locationName}</TableCell>
-            <TableCell>{locationTypeLabel(location.locationType)}</TableCell>
-            <TableCell>{placeOf(location)}</TableCell>
-            <TableCell>{slotOf(location)}</TableCell>
             <TableCell>
               <StatusChip
                 label={location.isActive ? "사용" : "사용 중지"}
                 tone={location.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <TableCell>{locationTypeLabel(location.locationType)}</TableCell>
+            <TableCell>{placeOf(location)}</TableCell>
+            <TableCell>{slotOf(location)}</TableCell>
             <TableCell align="right">
               {canManage && (
                 <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>

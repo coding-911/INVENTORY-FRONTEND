@@ -16,8 +16,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterLocationChange } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, WorkError } from "../common/work";
 import { PartnerPicker } from "../partner/PartnerPicker";
 import type { ConfirmAction } from "./WarehouseDialogs";
 import { WarehousePicker } from "./WarehousePicker";
@@ -98,7 +100,7 @@ function updateBody(original: LocationForm, values: LocationForm, version: numbe
 }
 
 /**
- * S-25 위치 추가·고치기. 자사 창고 위치는 창고를, 외부 위치(수리처·대여처·고객사 현장)는 상대
+ * S-25 위치 등록·고치기. 자사 창고 위치는 창고를, 외부 위치(수리처·대여처·고객사 현장)는 상대
  * 업체를 고른다. 이력이 있는 위치는 유형·창고·상대 업체를 바꿀 수 없다.
  */
 export function LocationFormDialog({
@@ -111,6 +113,7 @@ export function LocationFormDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const original = toForm(location);
   const form = useForm<LocationForm>({ resolver: zodResolver(schema), values: original });
   const save = useMutation({
@@ -125,9 +128,10 @@ export function LocationFormDialog({
               body: createBody(values) as { locationCode: string; locationName: string },
             }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (_, values) => {
       await afterLocationChange(queryClient);
       close();
+      notify({ message: `${values.locationCode} 위치를 ${location ? "저장" : "등록"}했습니다` });
     },
     // 서버는 상대 업체 칸을 partnerId로 부른다.
     onError: (error) => setFieldErrors(form, error, { partnerId: "partner" }),
@@ -136,7 +140,7 @@ export function LocationFormDialog({
   const { errors } = form.formState;
   const type = useWatch({ control: form.control, name: "locationType" });
   const locked = !!location?.hasHistory;
-  const title = location ? `${location.locationCode} 고치기` : "위치 추가";
+  const title = location ? `${location.locationCode} 고치기` : "위치 등록";
 
   function close() {
     // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
@@ -169,11 +173,13 @@ export function LocationFormDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && <WorkError error={save.error} />}
           <TextField
             label="위치 코드"
+            required
             autoComplete="off"
             {...form.register("locationCode")}
             error={!!errors.locationCode}
@@ -181,6 +187,7 @@ export function LocationFormDialog({
           />
           <TextField
             label="위치 이름"
+            required
             {...form.register("locationName")}
             error={!!errors.locationName}
             helperText={errors.locationName?.message}
@@ -210,6 +217,7 @@ export function LocationFormDialog({
                   value={field.value || undefined}
                   onChange={(id) => field.onChange(id ?? "")}
                   activeOnly
+                  required
                   disabled={locked}
                   error={!!errors.warehouseId}
                   helperText={errors.warehouseId?.message ?? "사용 중인 창고만 고를 수 있습니다"}
@@ -223,6 +231,7 @@ export function LocationFormDialog({
               render={({ field }) => (
                 <PartnerPicker
                   label="상대 업체"
+                  required
                   value={field.value}
                   onChange={field.onChange}
                   disabled={locked}
@@ -263,7 +272,7 @@ export function LocationFormDialog({
           </Button>
         ) : (
           <Button type="submit" form="location-form" variant="contained" disabled={save.isPending}>
-            {location ? "저장" : "추가"}
+            {location ? "저장" : "등록"}
           </Button>
         )}
       </DialogActions>
@@ -284,6 +293,7 @@ export function LocationConfirmDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const id = location?.id ?? "";
   const version = location?.version ?? 0;
   const run = useMutation({
@@ -302,6 +312,7 @@ export function LocationConfirmDialog({
     onSuccess: async () => {
       await afterLocationChange(queryClient);
       close();
+      notify({ message: `${location?.locationCode} 위치를 ${done}했습니다` });
     },
   });
 
@@ -313,6 +324,7 @@ export function LocationConfirmDialog({
 
   const label = `${location?.locationCode}(${location?.locationName})`;
   const verb = action === "delete" ? "삭제" : location?.isActive ? "사용 중지" : "다시 사용";
+  const done = action === "delete" || location?.isActive ? verb : "다시 사용하게 ";
   const text =
     action === "delete"
       ? "삭제하면 되돌릴 수 없고 코드도 다시 쓸 수 없습니다. 재고·장비 이력이 있는 위치는 지울 수 없으니 사용 중지해 주세요."
