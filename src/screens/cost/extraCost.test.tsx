@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -277,10 +277,9 @@ describe("S-36 부대비용 (S-31 안)", () => {
     // 쉼표가 든 금액을 붙여 넣어도 되고, Enter로는 보내지 않는다.
     await user.click(within(dialog).getByLabelText("금액 *"));
     await user.paste("200,000");
-    await user.keyboard("{Enter}");
-    expect(
-      within(dialog).queryByText("대여료는 빌려 온 대차 문서를 골라 주세요"),
-    ).not.toBeInTheDocument();
+    expect(fireEvent.keyDown(within(dialog).getByLabelText("금액 *"), { key: "Enter" })).toBe(
+      false,
+    );
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(
       await within(dialog).findByText("대여료는 빌려 온 대차 문서를 골라 주세요"),

@@ -422,15 +422,20 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
 
   it("서버가 짚은 줄의 칸에 오류를 붙이고, 넣던 값이 있으면 떠나기 전에 묻는다", async () => {
     me = withPermissions("STOCK_ADJUST");
-    capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
-      fail(400, "VALIDATION_FAILED", "입력 내용을 확인해 주세요", {
-        errors: [
-          {
-            field: "items[0].deliveredPartnerId",
-            code: "NOT_FOUND",
-            message: "없는 거래처입니다",
-          },
-        ],
+    let answer = () => undefined as void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post("*/api/v1/equipment/pre-cutover-delivery", async () => {
+        await answered;
+        return fail(400, "VALIDATION_FAILED", "입력 내용을 확인해 주세요", {
+          errors: [
+            {
+              field: "items[0].deliveredPartnerId",
+              code: "NOT_FOUND",
+              message: "없는 거래처입니다",
+            },
+          ],
+        });
       }),
     );
     const router = open("/admin/pre-cutover-delivery");
@@ -444,7 +449,12 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     await pick(ui, line, "프로젝트", /서울 병원/);
     await ui.type(within(line).getByLabelText("납품일 *"), "2025-10-02");
     await ui.click(screen.getByRole("button", { name: "등록" }));
+    // 보내는 동안에는 줄을 빼거나 고칠 수 없다.
+    const form = screen.getByRole("form", { name: "기준일 전 납품 장비 등록" });
+    await waitFor(() => expect(form).toHaveAttribute("inert"));
+    answer();
     expect(await within(line).findByText("없는 거래처입니다")).toBeInTheDocument();
+    expect(form).not.toHaveAttribute("inert");
     await waitFor(() =>
       expect(within(line).getByRole("combobox", { name: "납품처" })).toHaveFocus(),
     );

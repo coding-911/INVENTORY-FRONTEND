@@ -273,6 +273,29 @@ describe("S-27 거래처 등록", () => {
     );
   });
 
+  it("보내는 동안 폼을 막아, 서버가 짚은 담당자 번호가 어긋나지 않게 한다", async () => {
+    me = MANAGER;
+    let answer = () => undefined as void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post("*/api/v1/partner", async () => {
+        await answered;
+        return fail(400, "VALIDATION_FAILED", {
+          errors: [{ field: "phone", message: "쓸 수 없는 번호입니다" }],
+        });
+      }),
+    );
+    open("/partners/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "거래처 등록" });
+    await ui.type(within(form).getByLabelText("거래처명 *"), "한빛");
+    await ui.click(within(form).getByRole("button", { name: "등록" }));
+    await waitFor(() => expect(form).toHaveAttribute("inert"));
+    answer();
+    expect(await within(form).findByText("쓸 수 없는 번호입니다")).toBeInTheDocument();
+    expect(form).not.toHaveAttribute("inert");
+  });
+
   it("등록의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/partner", () => HttpResponse.error());
