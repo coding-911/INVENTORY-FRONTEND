@@ -15,10 +15,18 @@ import { unwrap } from "../../api/errors";
 import { afterOpeningCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { FilterBar, ListTable, type ListColumn } from "../common/ListTable";
-import { clearedSearch, formatQuantity, hasFilters, nextSearch, pageOf } from "../common/lists";
-import { PageHeader } from "../common/PageHeader";
+import {
+  clearedSearch,
+  formatQuantity,
+  hasFilters,
+  nextSearch,
+  pageOf,
+  useSearchText,
+} from "../common/lists";
+import { START_TABS } from "../common/menu";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import { serialLabel } from "../equipment/equipment";
-import { conditionLabel, OPENING_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { conditionLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
 import {
@@ -78,7 +86,7 @@ export function OpeningCostScreen() {
     size,
   };
   const list = useOpeningCosts(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const canEdit = useCan(["STOCK_ADJUST", "COST_EDIT"]);
   const queryClient = useQueryClient();
   const [target, setTarget] = useState<OpeningCost>();
@@ -87,7 +95,9 @@ export function OpeningCostScreen() {
   const hasPrice = !!target?.unitCost;
 
   function update(changes: Record<string, string | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   async function save(values: PriceValues, clear: boolean) {
@@ -118,22 +128,16 @@ export function OpeningCostScreen() {
   const columns = canEdit ? [...COLUMNS, { label: "" }] : COLUMNS;
   return (
     <Box>
-      <PageHeader back={{ to: OPENING_PATH, label: "초기 재고" }} title="초기 단가" />
+      <PageHeader title="초기 단가" />
+      <PageTabs label="처음 시작" tabs={START_TABS} />
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="Item Code, 제품명, 시리얼"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
           sx={{ minWidth: 260 }}
         />
         <FormControlLabel

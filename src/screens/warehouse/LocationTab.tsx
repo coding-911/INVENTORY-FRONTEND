@@ -21,6 +21,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { LocationConfirmDialog, LocationFormDialog } from "./LocationDialogs";
 import type { ConfirmAction } from "./WarehouseDialogs";
@@ -57,19 +58,17 @@ export function LocationTab() {
   const query = toLocationQuery(search);
   const list = useLocationList(query);
   const canManage = useCan("MASTER_MANAGE");
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const selectedTypes = query.locationType ?? [];
-  const sort = useListSort(COLUMNS, "locationCode,asc");
+  const sort = useListSort(COLUMNS, "locationCode,asc", keyword.changes);
   const [target, setTarget] = useState<Location>();
   const [action, setAction] = useState<Action>();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>();
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   function start(next: Action, location: Location) {
@@ -81,21 +80,13 @@ export function LocationTab() {
   return (
     <Box>
       <FilterBar
-        onSubmit={submitKeyword}
-
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="위치 코드·이름"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <WarehousePicker
           value={query.warehouseId}

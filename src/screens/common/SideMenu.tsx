@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
@@ -15,6 +16,7 @@ import {
   ListItemButton,
   ListItemText,
   ListSubheader,
+  SvgIcon,
   Typography,
 } from "@mui/material";
 import { useState, type ReactNode } from "react";
@@ -26,10 +28,10 @@ import {
   bestMatch,
   defaultShortcutKeys,
   HOME,
-  HUBS,
+  MENU_GROUPS,
   REVIEWS,
   SHORTCUTS,
-  visibleTabs,
+  visibleEntries,
   type Shortcut,
 } from "./menu";
 
@@ -47,9 +49,49 @@ function readShortcuts(userId: string): string[] | null {
   }
 }
 
+const groupsKey = (userId: string) => `menu.groups.${userId}`;
+
+interface SavedGroups {
+  /** 사람이 직접 접고 편 그룹. 저절로 펼친 것은 넣지 않는다. */
+  open: Record<string, boolean>;
+  /** 마지막으로 접거나 편 화면. 이 화면에서 접은 그룹은 메뉴를 다시 그려도 접어 둔다. */
+  at?: string;
+}
+
+/** 저장한 그룹 상태. 저장한 적이 없거나 읽지 못하면 비어 있다(기본값을 쓴다). */
+function readGroups(userId: string): SavedGroups {
+  try {
+    const value = JSON.parse(localStorage.getItem(groupsKey(userId)) ?? "null") as {
+      open?: unknown;
+      at?: unknown;
+    } | null;
+    const open = Object.entries(value?.open ?? {}).filter(
+      (e): e is [string, boolean] => typeof e[1] === "boolean",
+    );
+    return {
+      open: Object.fromEntries(open),
+      at: typeof value?.at === "string" ? value.at : undefined,
+    };
+  } catch {
+    return { open: {} };
+  }
+}
+
+/** 메뉴를 처음 그릴 때 펼칠 그룹. 지금 화면이 든 그룹은 이 화면에서 접은 것이 아니면 펼친다. */
+function initialOpen(userId: string, pathname: string, current: string | undefined) {
+  const saved = readGroups(userId);
+  return Object.fromEntries(
+    MENU_GROUPS.map(({ key, openByDefault }) => {
+      const open = saved.open[key] ?? !!openByDefault;
+      const keptClosed = saved.open[key] === false && saved.at === pathname;
+      return [key, open || (key === current && !keptClosed)];
+    }),
+  );
+}
+
 /**
- * 왼쪽 메뉴: 승인·확인(모두, 늘 맨 위) + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함) + 홈 + 큰 메뉴
- * 4개(docs/screens/screen-list.md 3절). 큰 메뉴는 보이는 첫 탭으로 가고, 보이는 탭이 없으면 숨긴다.
+ * 왼쪽 메뉴: 승인·확인(모두, 늘 맨 위) + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함)와 "모든
+ * 처리" + 홈 + 접고 펴는 목록 화면 그룹(docs/screens/screen-list.md 3절). 보이는 줄이 없는 그룹은 숨긴다.
  */
 export function SideMenu({
   userId,
@@ -64,23 +106,48 @@ export function SideMenu({
 }) {
   const [saved, setSaved] = useState(() => readShortcuts(userId));
   const [editing, setEditing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const pending = usePendingReviewCount().data ?? 0;
   const canApprove = permissions.includes("APPROVE");
   const choices = SHORTCUTS.filter((s) => permits(permissions, s));
   const keys = saved ?? defaultShortcutKeys(permissions);
   const shortcuts = choices.filter((s) => keys.includes(s.key));
-  const hubs = HUBS.map((hub) => ({ hub, first: visibleTabs(permissions, hub.tabs)[0] })).filter(
-    (h) => !!h.first,
-  );
+  const groups = MENU_GROUPS.map((group) => ({
+    ...group,
+    entries: visibleEntries(permissions, group).map((e) => ({
+      ...e,
+      id: `g:${group.key}:${e.to}`,
+    })),
+  })).filter((group) => group.entries.length > 0);
   const active = bestMatch(pathname, [
     ["review", [REVIEWS.to]],
     ...shortcuts.map((s): [string, string[]] => [`s:${s.key}`, [s.to, ...(s.paths ?? [])]]),
     ["home", [HOME.to]],
-    ...hubs.map(({ hub }): [string, string[]] => [
-      `h:${hub.label}`,
-      hub.tabs.flatMap((t) => [t.to, ...(t.paths ?? [])]),
-    ]),
+    ...groups.flatMap((g) => g.entries.map((e): [string, string[]] => [e.id, e.paths])),
   ]);
+  const current = groups.find((g) => g.entries.some((e) => e.id === active))?.key;
+
+  const [openGroups, setOpenGroups] = useState(() => initialOpen(userId, pathname, current));
+  // 다른 화면으로 옮기면 그 화면이 든 그룹을 펼친다. 같은 화면에서는 사람이 접은 대로 둔다.
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    if (current && !openGroups[current]) setOpenGroups({ ...openGroups, [current]: true });
+  }
+
+  function toggle(key: string) {
+    const open = !openGroups[key];
+    setOpenGroups({ ...openGroups, [key]: open });
+    const next: SavedGroups = {
+      open: { ...readGroups(userId).open, [key]: open },
+      at: pathname,
+    };
+    try {
+      localStorage.setItem(groupsKey(userId), JSON.stringify(next));
+    } catch {
+      // 저장하지 못해도 이번 화면에서는 바뀐다.
+    }
+  }
 
   function save(next: string[]) {
     setSaved(next);
@@ -92,7 +159,12 @@ export function SideMenu({
     }
   }
 
-  const item = (id: string, label: string, to: string, badge?: ReactNode, name?: string) => (
+  const item = (
+    id: string,
+    label: string,
+    to: string,
+    { badge, name, indent }: { badge?: ReactNode; name?: string; indent?: boolean } = {},
+  ) => (
     <ListItem key={id} disablePadding>
       <ListItemButton
         component={Link}
@@ -101,7 +173,7 @@ export function SideMenu({
         selected={active === id}
         aria-current={active === id ? "page" : undefined}
         onClick={onNavigate}
-        sx={{ py: 0.5 }}
+        sx={{ py: 0.5, pl: indent ? 4 : undefined }}
       >
         <ListItemText primary={label} />
         {badge}
@@ -112,11 +184,9 @@ export function SideMenu({
   return (
     <Box sx={{ overflowY: "auto" }}>
       <List dense>
-        {item(
-          "review",
-          REVIEWS.label,
-          REVIEWS.to,
-          pending > 0 && (
+        {item("review", REVIEWS.label, REVIEWS.to, {
+          name: pending > 0 ? `${REVIEWS.label}, 대기 ${pending}건` : undefined,
+          badge: pending > 0 && (
             <Badge
               aria-hidden
               badgeContent={pending}
@@ -126,8 +196,7 @@ export function SideMenu({
               sx={{ mr: 1, "& .MuiBadge-badge": { position: "static", transform: "none" } }}
             />
           ),
-          pending > 0 ? `${REVIEWS.label}, 대기 ${pending}건` : undefined,
-        )}
+        })}
       </List>
       {choices.length > 0 && (
         <List
@@ -157,12 +226,53 @@ export function SideMenu({
               자주 하는 일을 편집으로 넣어 두세요.
             </Typography>
           )}
+          <ListItem disablePadding>
+            <ListItemButton
+              component="button"
+              aria-haspopup="dialog"
+              onClick={() => setChoosing(true)}
+              sx={{ py: 0.5 }}
+            >
+              <ListItemText primary="모든 처리…" />
+            </ListItemButton>
+          </ListItem>
         </List>
       )}
       <Divider />
       <List dense aria-label="메뉴">
         {item("home", HOME.label, HOME.to)}
-        {hubs.map(({ hub, first }) => item(`h:${hub.label}`, hub.label, first!.to))}
+        {groups.map((group) => {
+          const open = !!openGroups[group.key];
+          const headId = `menu-group-${group.key}`;
+          // 접은 그룹에 지금 화면이 있으면 그 줄 대신 머리를 강조한다.
+          const hidesCurrent = !open && group.key === current;
+          return (
+            <ListItem key={group.key} disablePadding sx={{ display: "block" }}>
+              <ListItemButton
+                component="button"
+                id={headId}
+                aria-expanded={open}
+                aria-controls={open ? `${headId}-list` : undefined}
+                aria-current={hidesCurrent ? "true" : undefined}
+                selected={hidesCurrent}
+                onClick={() => toggle(group.key)}
+                sx={{ width: "100%", py: 0.5 }}
+              >
+                <ListItemText
+                  primary={group.label}
+                  slotProps={{ primary: { color: "text.secondary", sx: { fontWeight: 600 } } }}
+                />
+                <ExpandIcon open={open} />
+              </ListItemButton>
+              {/* 접은 줄은 화면에서 빼서 Tab으로도 가지 않게 한다. */}
+              <Collapse in={open} unmountOnExit>
+                <List dense disablePadding id={`${headId}-list`} aria-labelledby={headId}>
+                  {group.entries.map((e) => item(e.id, e.label, e.to, { indent: true }))}
+                </List>
+              </Collapse>
+            </ListItem>
+          );
+        })}
       </List>
       <ShortcutDialog
         open={editing}
@@ -171,7 +281,80 @@ export function SideMenu({
         onClose={() => setEditing(false)}
         onSave={save}
       />
+      <AllActionsDialog
+        open={choosing}
+        choices={choices}
+        onClose={() => setChoosing(false)}
+        onChoose={() => {
+          setChoosing(false);
+          onNavigate();
+        }}
+      />
     </Box>
+  );
+}
+
+function ExpandIcon({ open }: { open: boolean }) {
+  return (
+    <SvgIcon
+      fontSize="small"
+      sx={{ color: "text.secondary", transform: open ? "rotate(180deg)" : undefined }}
+    >
+      <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
+    </SvgIcon>
+  );
+}
+
+/** 할 수 있는 처리를 모두 모아 보이는 대화상자. 고르면 닫고 그 화면으로 간다. */
+function AllActionsDialog({
+  open,
+  choices,
+  onClose,
+  onChoose,
+}: {
+  open: boolean;
+  choices: Shortcut[];
+  onClose: () => void;
+  onChoose: () => void;
+}) {
+  const names = [...new Set(choices.map((s) => s.group))];
+  return (
+    <Dialog open={open} onClose={onClose} aria-labelledby="all-actions-title" fullWidth>
+      <DialogTitle id="all-actions-title">모든 처리</DialogTitle>
+      <DialogContent
+        sx={{ display: "grid", gridTemplateColumns: { sm: "1fr 1fr" }, alignItems: "start" }}
+      >
+        {names.map((name, index) => (
+          <List
+            key={name}
+            dense
+            aria-labelledby={`all-actions-${index}`}
+            subheader={
+              <ListSubheader
+                id={`all-actions-${index}`}
+                component="div"
+                sx={{ lineHeight: "36px", position: "static" }}
+              >
+                {name}
+              </ListSubheader>
+            }
+          >
+            {choices
+              .filter((s) => s.group === name)
+              .map((s) => (
+                <ListItem key={s.key} disablePadding>
+                  <ListItemButton component={Link} to={s.to} onClick={onChoose}>
+                    <ListItemText primary={s.label} />
+                  </ListItemButton>
+                </ListItem>
+              ))}
+          </List>
+        ))}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>닫기</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 

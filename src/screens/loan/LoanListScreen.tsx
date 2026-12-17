@@ -11,7 +11,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
@@ -24,10 +23,10 @@ import {
   nextSearch,
   useListSort,
   type ListColumn,
+  useSearchText,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
-import { STOCK_HUB } from "../common/menu";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
 import {
   approvalLabel,
@@ -68,12 +67,12 @@ export function LoanListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toLoanQuery(search);
   const list = useLoanList(query);
-  const [loanNo, setLoanNo] = useState(query.loanNo ?? "");
+  const loanNo = useSearchText("loanNo");
   const selectedStatuses = query.status ?? [];
-  const sort = useListSort(COLUMNS, "createdAt,desc");
+  const sort = useListSort(COLUMNS, "createdAt,desc", loanNo.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(nextSearch(search, keepPage ? changes : { ...loanNo.changes, ...changes }, keepPage));
   }
 
   return (
@@ -93,7 +92,6 @@ export function LoanListScreen() {
           </>
         }
       />
-      <HubTabs hub={STOCK_HUB} />
 
       {(query.projectId || query.partnerId) && (
         <Alert
@@ -113,17 +111,14 @@ export function LoanListScreen() {
       )}
 
       <FilterBar
-        onSubmit={() => update({ loanNo: loanNo.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setLoanNo("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField label="대차 번호" value={loanNo} onChange={(e) => setLoanNo(e.target.value)} />
+        <TextField
+          label="대차 번호"
+          value={loanNo.text}
+          onChange={(e) => loanNo.setText(e.target.value)}
+        />
         <FormControl sx={{ minWidth: 120 }}>
           <InputLabel id="direction-filter">구분</InputLabel>
           <Select

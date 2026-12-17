@@ -19,6 +19,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SaveButton } from "../common/work";
+import { useForgetRecent } from "../common/trail";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import { PartnerLinks } from "../project/PartnerLinks";
 import {
@@ -417,6 +418,7 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [partner] = useState(latest);
+  const forget = useForgetRecent();
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -429,6 +431,7 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterPartnerDelete(queryClient, partner.id!);
+      forget(`${PARTNERS_PATH}/${partner.id}`);
       notify({ message: `${partner.partnerName} 거래처를 삭제했습니다` });
       release();
       void navigate(PARTNERS_PATH, { replace: true });

@@ -20,6 +20,7 @@ import {
   hasFilters,
   clearedSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import {
   WarehouseConfirmDialog,
@@ -53,19 +54,17 @@ export function WarehouseTab() {
   const query = toWarehouseQuery(search);
   const list = useWarehouseList(query);
   const canManage = useCan("MASTER_MANAGE");
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const sort = useListSort(COLUMNS, "warehouseCode,asc");
+  const keyword = useSearchText("keyword");
+  const sort = useListSort(COLUMNS, "warehouseCode,asc", keyword.changes);
   // 대상은 닫힌 뒤에도 남겨 둔다. 닫히는 동안 대화상자 내용이 비지 않게.
   const [target, setTarget] = useState<Warehouse>();
   const [action, setAction] = useState<Action>();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>();
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   function start(next: Action, warehouse: Warehouse) {
@@ -77,21 +76,13 @@ export function WarehouseTab() {
   return (
     <Box>
       <FilterBar
-        onSubmit={submitKeyword}
-
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="창고 코드·이름"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="warehouse-active-filter">상태</InputLabel>

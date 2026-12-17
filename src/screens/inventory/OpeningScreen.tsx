@@ -29,8 +29,6 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Can } from "../../auth/can";
-import { OPENING_COSTS_PATH } from "../cost/prices";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
@@ -75,9 +73,9 @@ import {
   type StockTransactionLine,
   type TransactionQuery,
 } from "./inventory";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice, QueryState, useOpened } from "../common/QueryState";
-import { ADMIN_HUB } from "../common/menu";
+import { START_TABS } from "../common/menu";
 import { dialogClose } from "../common/dialog";
 
 const lineSchema = z
@@ -332,17 +330,8 @@ export function OpeningScreen() {
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
-      <PageHeader
-        title="초기 재고"
-        actions={
-          <Can need="COST_VIEW">
-            <Button variant="outlined" component={Link} to={OPENING_COSTS_PATH}>
-              초기 단가
-            </Button>
-          </Can>
-        }
-      />
-      <HubTabs hub={ADMIN_HUB} />
+      <PageHeader title="초기 재고" />
+      <PageTabs label="처음 시작" tabs={START_TABS} />
 
       {cutover.data && (
         <Paper component="section" variant="outlined" sx={{ p: 2, mb: 3 }} aria-label="기준일">

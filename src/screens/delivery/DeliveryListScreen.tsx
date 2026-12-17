@@ -30,8 +30,7 @@ import {
   useListSort,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
-import { PROJECT_HUB } from "../common/menu";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { ProjectPicker } from "../project/ProjectPicker";
 import {
   projectLabel,
@@ -87,7 +86,6 @@ export function DeliveryListScreen() {
   return (
     <Box>
       <PageHeader title="납품 현황" />
-      <HubTabs hub={PROJECT_HUB} />
 
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <ProjectPicker

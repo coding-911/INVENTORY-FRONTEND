@@ -1,4 +1,3 @@
-import { MASTER_HUB } from "../common/menu";
 import { Box, Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -7,7 +6,7 @@ import { LocationFormDialog } from "./LocationDialogs";
 import { LocationTab } from "./LocationTab";
 import { WarehouseFormDialog } from "./WarehouseDialogs";
 import { WarehouseTab } from "./WarehouseTab";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 
 /**
  * S-25 창고·위치 관리. 조회는 누구나, 등록·고치기·사용 중지·삭제는 MASTER_MANAGE. 탭과 검색
@@ -31,7 +30,6 @@ export function WarehouseScreen() {
           </Can>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
       <ToggleButtonGroup
         exclusive
         size="small"

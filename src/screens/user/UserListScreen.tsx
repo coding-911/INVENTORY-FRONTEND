@@ -1,4 +1,3 @@
-import { ADMIN_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -22,9 +21,10 @@ import {
   hasFilters,
   nextSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { UserCreateDialog } from "./UserCreateDialog";
 import { toListQuery, USERS_PATH, useRoles, useUserList } from "./users";
 
@@ -46,17 +46,15 @@ export function UserListScreen() {
   const roles = useRoles();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
+  const keyword = useSearchText("keyword");
   const selectedRoles = query.role ?? [];
-  const sort = useListSort(COLUMNS, "loginId,asc");
+  const sort = useListSort(COLUMNS, "loginId,asc", keyword.changes);
 
   /** 조건을 바꾸면 첫 페이지로 간다. 페이지만 바꿀 때는 keepPage. */
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submitKeyword() {
-    update({ keyword: keyword.trim() || undefined });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   return (
@@ -69,23 +67,15 @@ export function UserListScreen() {
           </Button>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
 
       <FilterBar
-        onSubmit={submitKeyword}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
         <TextField
           label="로그인 ID·이름"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <FormControl sx={{ minWidth: 200, maxWidth: 360 }}>
           <InputLabel id="role-filter">역할</InputLabel>

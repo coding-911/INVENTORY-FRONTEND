@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { call, detail, pick } from "./helpers";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 const dayBefore = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -129,10 +129,7 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
       version: cutover.version ?? 0,
     });
   }
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "관리", exact: true })
-    .click();
+  await openMenu(page, "설정", "처음 시작");
   await page.getByRole("tab", { name: "기준일 전 납품 장비" }).click();
   const form = page.getByRole("form", { name: "기준일 전 납품 장비 등록" });
   const item = form.getByRole("group", { name: "1번 줄" });

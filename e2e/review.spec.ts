@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { call, detail, headerStatus, pick } from "./helpers";
 import { login } from "./login";
 
-// ⑪ 스모크: S-40 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
+// ⑪ 스모크: 바로가기 입고 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
 // 확인.
 // 재고 원장은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다). 반려 알림은 승인 종류(⑫ 실사
 // 차이 등)가 생긴 뒤 더한다.
@@ -58,8 +58,10 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   });
 
   // 입고 → 발주 없이 입고(S-42): 케이블 2개를 검수 대기로 넣는다.
-  await page.goto("/stock");
-  await page.getByRole("main").getByRole("link", { name: "입고", exact: true }).click();
+  await page
+    .getByRole("list", { name: "바로가기" })
+    .getByRole("link", { name: "입고", exact: true })
+    .click();
   await page.getByRole("tab", { name: "발주 없이 입고" }).click();
   const form = page.getByRole("form", { name: "발주 없이 입고" });
   await pick(page, form, "거래처", supplierName);

@@ -78,11 +78,11 @@ function capturePatch() {
 }
 
 describe("S-92 품목군 관리", () => {
-  it("MASTER_MANAGE가 없으면 화면과 상단 메뉴를 보여 주지 않는다", async () => {
+  it("MASTER_MANAGE가 없으면 화면과 메뉴를 보여 주지 않는다", async () => {
     me = { ...ADMIN_ME, permissions: ["PRODUCT_MANAGE"] };
     open();
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "품목군" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "품목군" })).not.toBeInTheDocument();
     expect(listCalls).toBe(0);
   });
 
@@ -106,7 +106,7 @@ describe("S-92 품목군 관리", () => {
     const table = await screen.findByRole("table", { name: "품목군 목록" });
     expect(await within(table).findByRole("button", { name: "UPS 사용 중지" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "KVM 다시 사용" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "품목군" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: "품목군" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { level: 1, name: "품목군" })).toBeInTheDocument();
     expect(document.title).toBe("품목군 - 재고관리");
   });

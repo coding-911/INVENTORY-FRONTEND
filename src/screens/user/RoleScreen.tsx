@@ -1,8 +1,7 @@
-import { ADMIN_HUB } from "../common/menu";
 import { Box, Button, Chip, Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { ListTable } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { RoleDeleteDialog, RoleFormDialog } from "./RoleDialogs";
 import { ADMIN_ROLE, usePermissions } from "./roles";
 import { useRoles, type Role } from "./users";
@@ -36,7 +35,6 @@ export function RoleScreen() {
           </Button>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         계정은 역할 하나를 갖고, 역할에 넣은 권한을 씁니다. 권한을 바꾸면 그 역할인 계정의 다음
         요청부터 적용됩니다.

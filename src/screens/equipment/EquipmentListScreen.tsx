@@ -9,7 +9,6 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   DEFAULT_PAGE_SIZE,
@@ -28,11 +27,11 @@ import {
   serialLabel,
   toEquipmentQuery,
   useEquipmentList,
+  useSerialSearch,
 } from "./equipment";
 import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
-import { HubTabs, PageHeader } from "../common/PageHeader";
-import { STOCK_HUB } from "../common/menu";
+import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
@@ -52,44 +51,30 @@ export function EquipmentListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toEquipmentQuery(search);
   const list = useEquipmentList(query);
-  const [serialNo, setSerialNo] = useState(search.get("serialNo") ?? "");
-  const [tooShort, setTooShort] = useState(false);
+  const serialNo = useSerialSearch();
   const statuses = query.status ?? [];
-  const sort = useListSort(COLUMNS, "itemCode,asc");
+  const sort = useListSort(COLUMNS, "itemCode,asc", serialNo.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function submit() {
-    const value = serialNo.trim();
-    // 서버도 1~2자는 받지 않는다(시리얼 인덱스가 3글자 조각으로 찾는다).
-    if (value && value.length < MIN_SERIAL_SEARCH) {
-      setTooShort(true);
-      return;
-    }
-    setTooShort(false);
-    update({ serialNo: value || undefined });
-  }
-
-  function clear() {
-    setSerialNo("");
-    setTooShort(false);
-    setSearch(clearedSearch(search));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...serialNo.changes, ...changes }, keepPage),
+    );
   }
 
   return (
     <Box>
       <PageHeader title="장비" />
-      <HubTabs hub={STOCK_HUB} />
 
-      <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
+      <FilterBar
+        onSubmit={() => serialNo.check() && update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+      >
         <TextField
           label="시리얼"
-          value={serialNo}
-          onChange={(e) => setSerialNo(e.target.value)}
-          error={tooShort}
-          helperText={tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
+          value={serialNo.text}
+          onChange={(e) => serialNo.setText(e.target.value)}
+          error={serialNo.tooShort}
+          helperText={serialNo.tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
         />
         <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
           <InputLabel id="status-filter">상태</InputLabel>

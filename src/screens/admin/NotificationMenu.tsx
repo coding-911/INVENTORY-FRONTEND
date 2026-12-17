@@ -22,7 +22,8 @@ import { notificationPath, useNotifications, type Notification } from "./reviews
 
 /**
  * S-03 알림. 상단 공통 영역에서 읽지 않은 알림 수를 보여 주고, 누르면 최근 알림을 연다. 알림을 누르면
- * 읽음으로 바꾸고 대상 화면으로 간다. 화면 안 알림만 둔다(#98).
+ * 읽음으로 바꾸고 대상 화면으로 간다. 갈 화면이 없는 알림은 누를 수 있게 보이지 않게 글로만 두고, 읽음 버튼을 따로
+ * 둔다. 화면 안 알림만 둔다(#98).
  */
 export function NotificationMenu() {
   const queryClient = useQueryClient();
@@ -37,13 +38,10 @@ export function NotificationMenu() {
     onSuccess: () => afterNotificationRead(queryClient),
   });
 
-  function openItem(n: Notification) {
+  function openItem(n: Notification, path: string) {
     if (!n.readAt && n.id) markRead.mutate({ ids: [n.id] });
-    const path = notificationPath(n);
-    if (path) {
-      setAnchor(null);
-      void navigate(path);
-    }
+    setAnchor(null);
+    void navigate(path);
   }
 
   return (
@@ -93,19 +91,41 @@ export function NotificationMenu() {
             </Typography>
           )}
           <List dense disablePadding sx={{ maxHeight: 420, overflowY: "auto" }}>
-            {notifications.data?.items?.map((n) => (
-              <ListItem key={n.id} disablePadding>
-                <ListItemButton
-                  onClick={() => openItem(n)}
-                  sx={{ bgcolor: n.readAt ? undefined : "action.hover" }}
-                >
-                  <ListItemText
-                    primary={`${n.readAt ? "" : "● "}${n.title ?? ""}`}
-                    secondary={`${n.message ?? ""} · ${formatDateTime(n.createdAt)}`}
-                  />
-                </ListItemButton>
-              </ListItem>
-            ))}
+            {notifications.data?.items?.map((n) => {
+              const path = notificationPath(n);
+              const bgcolor = n.readAt ? undefined : "action.hover";
+              const text = (
+                <ListItemText
+                  primary={`${n.readAt ? "" : "● "}${n.title ?? ""}`}
+                  secondary={`${n.message ?? ""} · ${formatDateTime(n.createdAt)}`}
+                />
+              );
+              if (path) {
+                return (
+                  <ListItem key={n.id} disablePadding>
+                    <ListItemButton onClick={() => openItem(n, path)} sx={{ bgcolor }}>
+                      {text}
+                    </ListItemButton>
+                  </ListItem>
+                );
+              }
+              return (
+                <ListItem key={n.id} sx={{ bgcolor, gap: 1 }}>
+                  {text}
+                  {!n.readAt && n.id && (
+                    <Button
+                      size="small"
+                      aria-label={`${n.title ?? ""} 읽음`}
+                      disabled={markRead.isPending}
+                      onClick={() => markRead.mutate({ ids: [n.id!] })}
+                      sx={{ flexShrink: 0 }}
+                    >
+                      읽음
+                    </Button>
+                  )}
+                </ListItem>
+              );
+            })}
           </List>
         </Box>
       </Popover>

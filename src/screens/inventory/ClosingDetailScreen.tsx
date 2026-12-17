@@ -1,4 +1,3 @@
-import { ADMIN_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -29,7 +28,7 @@ import { useNotice } from "../common/notice";
 import { sentLineLabel, useIdempotencyKey, WorkError } from "../common/work";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { QueryState } from "../common/QueryState";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
   CLOSING_PATH,
@@ -100,7 +99,6 @@ function ClosingDetail({ closing: p }: { closing: PeriodClosing }) {
           </Can>
         }
       />
-      <HubTabs hub={ADMIN_HUB} />
       <DetailList label="마감 상태">
         <DetailItem label="마감한 사람">
           {p.closedBy ? `${p.closedBy.name} (${formatDateTime(p.closedAt)})` : undefined}

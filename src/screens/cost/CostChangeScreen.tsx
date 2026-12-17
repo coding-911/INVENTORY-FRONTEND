@@ -1,6 +1,6 @@
 import { Alert, Box, Button, MenuItem, TableCell, TableRow, TextField } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { ADMIN_HUB } from "../common/menu";
+import { CHANGE_TABS } from "../common/menu";
 import {
   DEFAULT_PAGE_SIZE,
   clearedSearch,
@@ -9,7 +9,7 @@ import {
   nextSearch,
 } from "../common/lists";
 import { FilterBar, ListTable } from "../common/ListTable";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   type CostChange,
   COST_TARGET_TYPES,
@@ -66,7 +66,7 @@ export function CostChangeScreen() {
   return (
     <Box>
       <PageHeader title="금액 변경 이력" />
-      <HubTabs hub={ADMIN_HUB} />
+      <PageTabs label="변경 이력" tabs={CHANGE_TABS} />
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <TextField
           select

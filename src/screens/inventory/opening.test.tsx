@@ -443,20 +443,20 @@ describe("S-84 성공 안내", () => {
   });
 });
 
-describe("S-84 초기 단가 버튼", () => {
-  it("COST_VIEW에게만 초기 단가 버튼을 보인다", async () => {
+describe("처음 시작의 초기 단가 탭", () => {
+  it("COST_VIEW에게만 초기 단가 탭을 보인다", async () => {
     me = { ...ME, permissions: ["STOCK_ADJUST", "COST_VIEW"] };
     open();
-    expect(await screen.findByRole("link", { name: "초기 단가" })).toHaveAttribute(
+    expect(await screen.findByRole("tab", { name: "초기 단가" })).toHaveAttribute(
       "href",
       "/admin/opening/costs",
     );
   });
 
-  it("COST_VIEW가 없으면 초기 단가 버튼이 없다", async () => {
+  it("COST_VIEW가 없으면 초기 단가 탭이 없다", async () => {
     server.use(http.get("*/api/v1/inventory/cutover", () => ok({ locked: false })));
     open();
     expect(await screen.findByText("기준일을 먼저 정해 주세요.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "초기 단가" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "초기 단가" })).not.toBeInTheDocument();
   });
 });

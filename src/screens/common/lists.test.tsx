@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigate, useSearchParams } from "react-router";
 import { describe, expect, it } from "vitest";
 import {
   booleanOf,
@@ -11,6 +11,7 @@ import {
   nextSearch,
   pageOf,
   useListSort,
+  useSearchText,
   type ListColumn,
 } from "./lists";
 
@@ -99,6 +100,108 @@ describe("목록 정렬 (useListSort)", () => {
   it("정렬을 바꾸면 첫 쪽으로 가고 조건은 남는다", () => {
     const { press } = open("/?keyword=UPS&page=4&size=100");
     expect(press("name").toString()).toBe("keyword=UPS&size=100&sort=name%2Casc");
+  });
+});
+
+describe("글자 검색 칸 (useSearchText)", () => {
+  /** 목록 화면처럼 쓴다: 쪽만 바꿀 때를 빼고 칸의 글자를 함께 건다. */
+  function open(path: string) {
+    const { result } = renderHook(
+      () => {
+        const [search, setSearch] = useSearchParams();
+        const keyword = useSearchText("keyword");
+        return {
+          keyword,
+          sort: useListSort([{ label: "이름", sort: "name" }], "createdAt,desc", keyword.changes),
+          search: search.toString(),
+          navigate: useNavigate(),
+          update: (changes: Record<string, string | undefined>, keepPage = false) =>
+            setSearch(
+              nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+            ),
+          clear: () => setSearch(clearedSearch(search)),
+        };
+      },
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+        ),
+      },
+    );
+    return {
+      text: () => result.current.keyword.text,
+      search: () => result.current.search,
+      type: (text: string) => act(() => result.current.keyword.setText(text)),
+      update: (changes: Record<string, string | undefined>, keepPage?: boolean) =>
+        act(() => result.current.update(changes, keepPage)),
+      clear: () => act(() => result.current.clear()),
+      sort: (field: string) => act(() => result.current.sort.onSort(field)),
+      /** 메뉴·링크로 여는 것과 같다. */
+      go: (path: string) => act(async () => result.current.navigate(path)),
+      /** 뒤로(-1)·앞으로(1). */
+      move: (delta: number) => act(async () => result.current.navigate(delta)),
+    };
+  }
+
+  it("주소의 검색어에서 시작하고, 같은 목록을 조건 없이 다시 열면 치던 글자까지 빈다", async () => {
+    const { text, type, go } = open("/partners?keyword=UPS");
+    expect(text()).toBe("UPS");
+    type("UPS 10");
+    expect(text()).toBe("UPS 10");
+    await go("/partners");
+    expect(text()).toBe("");
+    // 이미 조건 없는 목록을 다시 열어도 같다.
+    type("PDU");
+    await go("/partners");
+    expect(text()).toBe("");
+  });
+
+  it("뒤로·앞으로 가면 그때 건 검색어로 돌아간다", async () => {
+    const { text, type, update, move } = open("/?keyword=UPS");
+    type("PDU");
+    update({});
+    expect(text()).toBe("PDU");
+    type("치던 글자");
+    await move(-1);
+    expect(text()).toBe("UPS");
+    await move(1);
+    expect(text()).toBe("PDU");
+  });
+
+  it("고르는 칸을 바꾸면 치던 글자도 같이 걸고, 앞뒤 빈칸은 뺀다. 빈 글자는 주소에서 뺀다", () => {
+    const { text, search, type, update } = open("/?keyword=UPS&page=3");
+    type("  PDU ");
+    update({ type: "A" });
+    expect(search()).toBe("keyword=PDU&type=A");
+    expect(text()).toBe("PDU");
+    type("  ");
+    update({ type: "B" });
+    expect(search()).toBe("type=B");
+    expect(text()).toBe("");
+  });
+
+  it("표 머리로 정렬해도 치던 글자를 같이 건다", () => {
+    const { text, search, type, sort } = open("/?keyword=PDU&page=3");
+    type("UPS");
+    sort("name");
+    expect(search()).toBe("keyword=UPS&sort=name%2Casc");
+    expect(text()).toBe("UPS");
+  });
+
+  it("쪽을 넘기면 치던 글자는 버리고 건 검색어로 돌아간다", () => {
+    const { text, search, type, update } = open("/?keyword=UPS");
+    type("PDU");
+    update({ page: "2" }, true);
+    expect(search()).toBe("keyword=UPS&page=2");
+    expect(text()).toBe("UPS");
+  });
+
+  it("조건을 지우면 칸도 빈다", () => {
+    const { text, search, type, clear } = open("/?keyword=UPS&sort=name%2Casc");
+    type("PDU");
+    clear();
+    expect(search()).toBe("sort=name%2Casc");
+    expect(text()).toBe("");
   });
 });
 

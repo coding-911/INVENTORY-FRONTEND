@@ -67,7 +67,7 @@ test("S-61 현장 직납 → S-62 납품 현황·직납 취소", async ({ page }
 
   // S-62: 매출서의 납품 현황에서 회차를 찾는다.
   await page.getByRole("link", { name: "매출서 보기" }).click();
-  await page.getByRole("link", { name: "납품 현황" }).click();
+  await page.getByRole("main").getByRole("link", { name: "납품 현황" }).click();
   await expect(page.getByRole("table", { name: "품목별 납품 진행" })).toContainText(
     `E2E 직납 UPS ${tag}`,
   );

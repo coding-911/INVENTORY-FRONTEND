@@ -60,6 +60,7 @@ import {
   projectStatusTone,
 } from "./projects";
 import { StatusChip } from "../common/DetailList";
+import { useForgetRecent } from "../common/trail";
 
 type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
@@ -424,6 +425,7 @@ function DeleteDialog({
   const navigate = useNavigate();
   const notify = useNotice();
   // 고치던 이름·메모는 프로젝트와 함께 지운다. 묻지 않고 목록으로 간다.
+  const forget = useForgetRecent();
   const release = useLeaveGuard(false);
   const [project] = useState(latest);
   const remove = useMutation({
@@ -436,6 +438,7 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProjectDelete(queryClient, project.id!);
+      forget(`${PROJECTS_PATH}/${project.id}`);
       notify({ message: `${project.projectName} 프로젝트를 삭제했습니다` });
       release();
       void navigate(PROJECTS_PATH, { replace: true });

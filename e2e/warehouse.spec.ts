@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 // S-25 스모크: 창고 등록 → 위치 등록 → 위치 고치기 → 위치가 있어 창고 삭제 막힘 → 위치 삭제 →
 // 창고 사용 중지 → 창고 삭제. 코드는 지운 것과도 겹칠 수 없어 매번 새로 만든다.
@@ -9,11 +9,7 @@ test("S-25 창고·위치 등록부터 삭제까지", async ({ page }) => {
   const locationCode = `E2E-L${tag}`;
 
   await login(page);
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "기준 정보", exact: true })
-    .click();
-  await page.getByRole("tab", { name: "창고·위치" }).click();
+  await openMenu(page, "기준 정보", "창고·위치");
 
   await page.getByRole("button", { name: "창고 등록" }).click();
   let form = page.getByRole("form", { name: "창고 등록" });

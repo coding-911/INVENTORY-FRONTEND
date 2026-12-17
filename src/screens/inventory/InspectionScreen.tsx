@@ -35,6 +35,7 @@ import {
   hasFilters,
   nextSearch,
   pageOf,
+  useSearchText,
 } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -94,7 +95,7 @@ export function InspectionScreen() {
     page,
     size,
   });
-  const [keyword, setKeyword] = useState(keywordParam);
+  const keyword = useSearchText("keyword");
   // 대상과 열림을 따로 두어 닫히는 동안 내용이 비지 않게 한다. key를 바꿔 열 때마다 빈 폼으로 새로 만든다.
   const [dialog, setDialog] = useState<{ target: StockBalance | null; open: boolean; key: number }>(
     { target: null, open: false, key: 0 },
@@ -106,7 +107,10 @@ export function InspectionScreen() {
   const stale = list.dataUpdatedAt < unsureAt;
 
   const update = (changes: Record<string, string | undefined>, keepPage = false) =>
-    setSearch(nextSearch(search, changes, keepPage), { replace: true });
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+      { replace: true },
+    );
   const filtered = hasFilters(search);
   const rows = list.data?.items ?? [];
 
@@ -127,20 +131,13 @@ export function InspectionScreen() {
         <ToggleButton value="AVAILABLE">정상 → 불량</ToggleButton>
       </ToggleButtonGroup>
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          filtered
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search), { replace: true });
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={filtered ? () => setSearch(clearedSearch(search), { replace: true }) : undefined}
       >
         <TextField
           label="Item Code·제품명"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
         />
         <WarehousePicker value={warehouseId} onChange={(warehouseId) => update({ warehouseId })} />
       </FilterBar>

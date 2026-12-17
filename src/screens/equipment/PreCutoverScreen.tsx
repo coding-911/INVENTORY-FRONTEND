@@ -41,9 +41,9 @@ import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { useTradeDocumentList } from "../project/projects";
 import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
-import { ADMIN_HUB } from "../common/menu";
+import { START_TABS } from "../common/menu";
 
 function itemSchema(cutover: string) {
   return z
@@ -139,7 +139,7 @@ export function PreCutoverScreen() {
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="기준일 전 납품 장비" />
-      <HubTabs hub={ADMIN_HUB} />
+      <PageTabs label="처음 시작" tabs={START_TABS} />
       <QueryNotice query={cutover} />
       {cutover.isPending && <LinearProgress aria-label="기준일 불러오는 중" />}
       {cutover.data && !date && (

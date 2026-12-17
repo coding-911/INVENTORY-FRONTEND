@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./login";
+import { login, openMenu } from "./login";
 
 // S-26·S-27 스모크: 등록(담당자 함께) → 수정 → 담당자 추가 → 사용 중지 → 삭제.
 // 사업자등록번호는 지운 거래처와도 겹칠 수 없어 매번 새로 만든다.
@@ -9,11 +9,7 @@ test("S-27 거래처 등록부터 삭제까지", async ({ page }) => {
   const bizNo = `${tag.slice(0, 3)}-${tag.slice(3, 5)}-${tag.slice(5)}`;
 
   await login(page);
-  await page
-    .getByRole("list", { name: "메뉴", exact: true })
-    .getByRole("link", { name: "기준 정보", exact: true })
-    .click();
-  await page.getByRole("tab", { name: "거래처" }).click();
+  await openMenu(page, "기준 정보", "거래처");
   await page.getByRole("link", { name: "거래처 등록" }).click();
 
   const form = page.getByRole("form", { name: "거래처 등록" });

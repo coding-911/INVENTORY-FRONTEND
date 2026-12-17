@@ -20,17 +20,19 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
+import { GlobalSearch } from "./GlobalSearch";
 import { AccountIcon, MenuIcon } from "./icons";
 import { LeaveDialog, LeaveGuardProvider, useAnyDirty } from "./leave";
 import { NoticeProvider } from "./notice";
 import { PASSWORD_PATH } from "./paths";
 import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
+import { TrailProvider } from "./trail";
 
 const MENU_WIDTH = 232;
 
 /**
- * 로그인한 뒤의 화면 틀: 위 막대(재고관리·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
+ * 로그인한 뒤의 화면 틀: 위 막대(재고관리·어디서든 검색·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
  * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. 내 정보를 읽은 뒤에는 다시 읽다 실패해도 화면을
  * 내리지 않고 한 줄로 알린다(넣던 값이 사라지지 않게).
  *
@@ -134,12 +136,22 @@ function Frame() {
           <Typography
             component={Link}
             to="/"
-            sx={{ flexGrow: 1, color: "inherit", textDecoration: "none", fontWeight: 600 }}
+            sx={{
+              flex: "1 1 0",
+              whiteSpace: "nowrap",
+              color: "inherit",
+              textDecoration: "none",
+              fontWeight: 600,
+            }}
           >
             재고관리
           </Typography>
-          <NotificationMenu />
-          <UserMenu name={me.data.name ?? ""} loginId={me.data.loginId ?? ""} />
+          <GlobalSearch wide={wide} />
+          {/* 왼쪽 이름과 같은 몫을 차지해 검색 칸을 가운데 둔다. */}
+          <Box sx={{ flex: { md: "1 1 0" }, display: "flex", justifyContent: "flex-end", gap: 1 }}>
+            <NotificationMenu />
+            <UserMenu name={me.data.name ?? ""} loginId={me.data.loginId ?? ""} />
+          </Box>
         </Toolbar>
       </AppBar>
       <Box component="nav" aria-label="주 메뉴" sx={{ width: { md: MENU_WIDTH }, flexShrink: 0 }}>
@@ -174,7 +186,9 @@ function Frame() {
       >
         <Toolbar variant="dense" />
         <QueryNotice query={me}>
-          <Outlet />
+          <TrailProvider userId={me.data.id ?? ""}>
+            <Outlet />
+          </TrailProvider>
         </QueryNotice>
       </Box>
     </Box>

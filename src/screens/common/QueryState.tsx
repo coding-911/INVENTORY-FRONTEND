@@ -1,8 +1,9 @@
 import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { ApiError, errorMessage } from "../../api/errors";
+import { GOING_BACK, useBack, useForgetRecent } from "./trail";
 
 /** 화면이 기다리는 조회. 여러 조회를 묶은 것이면 하나라도 못 읽은 동안 data를 비운다. */
 interface ReadQuery {
@@ -107,6 +108,13 @@ export function QueryState<T>({
   const missing = query.error instanceof ApiError && query.error.status === 404;
   const unread = (opened ? [query] : [query, ...others]).filter((q) => q.data === undefined);
   const failed = missing ? query : unread.find((q) => q.isError);
+  const goBack = useBack(back) ?? back;
+  const forget = useForgetRecent();
+  const { pathname } = useLocation();
+  // 그사이 지워진 것이다.
+  useEffect(() => {
+    if (missing) forget(pathname);
+  }, [missing, forget, pathname]);
   if (failed) {
     return (
       <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
@@ -120,8 +128,8 @@ export function QueryState<T>({
               다시 시도
             </Button>
           )}
-          <Button component={Link} to={back.to}>
-            {back.label}
+          <Button component={Link} to={goBack.to} state={GOING_BACK}>
+            {goBack.label}
           </Button>
         </Stack>
       </Stack>

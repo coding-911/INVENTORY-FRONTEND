@@ -25,7 +25,7 @@ export type CostChange = components["schemas"]["CostChangeResponse"];
 export type CostChangeQuery = NonNullable<operations["costChangeList"]["parameters"]["query"]>;
 export type CostTargetType = NonNullable<CostChangeQuery["targetType"]>;
 
-/** S-87 금액 변경 이력 (관리 허브 탭). */
+/** S-87 금액 변경 이력 (변경 이력의 탭). */
 export const COST_CHANGES_PATH = "/admin/cost-changes";
 
 /** 그 프로젝트·거래 문서·대상의 금액 변경 이력만 연다. */

@@ -183,6 +183,8 @@ afterEach(() => {
   currentDocument = document();
   urls = [];
   sent = [];
+  // 앞 테스트에서 보던 목록 조건이 "← 목록"에 남지 않게 한다.
+  sessionStorage.clear();
 });
 afterAll(() => server.close());
 

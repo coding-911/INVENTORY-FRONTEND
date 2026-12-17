@@ -11,7 +11,7 @@ export type StockValuationQuery = NonNullable<
   operations["stockValuationGet"]["parameters"]["query"]
 >;
 
-/** S-86 창고 재고 평가액 (재고 허브 "금액" 탭). */
+/** S-86 창고 재고 평가액 (메뉴 "재고 평가액"). */
 export const VALUATION_PATH = "/stock/valuation";
 
 /** 주소의 검색 조건 → API 쿼리. 기준일이 없으면 서버가 오늘로 본다. */

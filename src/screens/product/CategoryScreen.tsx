@@ -1,4 +1,3 @@
-import { MASTER_HUB } from "../common/menu";
 import {
   Box,
   Button,
@@ -21,7 +20,7 @@ import {
   type Category,
   type CategorySortField,
 } from "./categories";
-import { HubTabs, PageHeader } from "../common/PageHeader";
+import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable } from "../common/ListTable";
 import {
   clearedSearch,
@@ -29,6 +28,7 @@ import {
   hasFilters,
   nextSearch,
   useListSort,
+  useSearchText,
 } from "../common/lists";
 import { StatusChip } from "../common/DetailList";
 
@@ -47,11 +47,13 @@ export function CategoryScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toCategoryQuery(search);
   const list = useCategoryList(query);
-  const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const sort = useListSort(COLUMNS, "sortOrder,asc");
+  const keyword = useSearchText("keyword");
+  const sort = useListSort(COLUMNS, "sortOrder,asc", keyword.changes);
 
   function update(changes: Record<string, string | undefined>, keepPage = false) {
-    setSearch(nextSearch(search, changes, keepPage));
+    setSearch(
+      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+    );
   }
 
   // 대상은 닫힌 뒤에도 남겨 둔다. 닫히는 동안 대화상자 내용이 비지 않게.
@@ -75,24 +77,20 @@ export function CategoryScreen() {
           </Button>
         }
       />
-      <HubTabs hub={MASTER_HUB} />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         사용 중지한 품목군은 새 제품에 고를 수 없고, 이미 그 품목군인 제품은 그대로입니다. 제품이
         있는 품목군은 지울 수 없습니다.
       </Typography>
 
       <FilterBar
-        onSubmit={() => update({ keyword: keyword.trim() || undefined })}
-        onClear={
-          hasFilters(search)
-            ? () => {
-                setKeyword("");
-                setSearch(clearedSearch(search));
-              }
-            : undefined
-        }
+        onSubmit={() => update({})}
+        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField label="코드·이름" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <TextField
+          label="코드·이름"
+          value={keyword.text}
+          onChange={(e) => keyword.setText(e.target.value)}
+        />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="category-active-filter">상태</InputLabel>
           <Select

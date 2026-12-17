@@ -91,10 +91,10 @@ function open(path: string, ...permissions: string[]) {
 }
 
 describe("S-86 창고 재고 평가액", () => {
-  it("COST_VIEW가 없으면 화면을 열지 않고 재고 허브에 금액 탭이 없다", async () => {
+  it("COST_VIEW가 없으면 화면을 열지 않고 메뉴에도 없다", async () => {
     open("/stock/valuation", "STOCK_OPERATE");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "금액" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "재고 평가액" })).not.toBeInTheDocument();
     expect(urls).toHaveLength(0);
   });
 
@@ -113,7 +113,10 @@ describe("S-86 창고 재고 평가액", () => {
     expect(
       screen.getByText(/단가를 모르는 재고 3개는 평가액에 넣지 않았습니다/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "금액" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: "재고 평가액" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("기준일·검색어·창고를 주소에 담아 보낸다", async () => {
