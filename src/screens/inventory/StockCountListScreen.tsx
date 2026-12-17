@@ -14,7 +14,13 @@ import {
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+  useListSort,
+} from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
@@ -32,15 +38,15 @@ import {
 } from "./stockCounts";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
-import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { STOCK_HUB } from "../common/menu";
 
 const COLUMNS = [
   { label: "실사 번호", sort: "countNo" },
+  { label: "상태", sort: "status" },
   { label: "기준일", sort: "baseDate" },
   { label: "범위" },
   { label: "담당자" },
-  { label: "상태", sort: "status" },
   { label: "메모" },
 ];
 
@@ -56,7 +62,7 @@ export function StockCountListScreen() {
   const [countNo, setCountNo] = useState(query.countNo ?? "");
   const [prepare, setPrepare] = useState({ open: false, key: 0 });
   const statuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "baseDate,desc").split(",");
+  const sort = useListSort(COLUMNS, "baseDate,desc");
   const assignee = (operators.data ?? []).find((o) => o.id === query.assigneeId) ?? null;
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -64,10 +70,6 @@ export function StockCountListScreen() {
   }
   function submit() {
     update({ countNo: countNo.trim() || undefined });
-  }
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir === "desc" ? "asc" : "desc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -89,7 +91,14 @@ export function StockCountListScreen() {
 
       <FilterBar
         onSubmit={submit}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setCountNo("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField label="실사 번호" value={countNo} onChange={(e) => setCountNo(e.target.value)} />
         <FormControl sx={{ minWidth: 150, maxWidth: 320 }}>
@@ -169,11 +178,7 @@ export function StockCountListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 실사가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: sortBy,
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -186,18 +191,18 @@ export function StockCountListScreen() {
             <TableCell>
               <Link to={`${STOCK_COUNTS_PATH}/${c.id}`}>{c.countNo}</Link>
             </TableCell>
-            <TableCell>{c.baseDate}</TableCell>
-            <TableCell sx={{ whiteSpace: "normal" }}>
-              {(c.scopes ?? []).map(scopeLabel).join(", ")}
-            </TableCell>
-            <TableCell>{c.assignee?.name}</TableCell>
             <TableCell>
               <StatusChip
                 label={stockCountStatusLabel(c.status)}
                 tone={stockCountStatusTone(c.status)}
               />
             </TableCell>
-            <TableCell>{c.note ?? ""}</TableCell>
+            <TableCell>{c.baseDate}</TableCell>
+            <TableCell sx={{ whiteSpace: "normal" }}>
+              {(c.scopes ?? []).map(scopeLabel).join(", ")}
+            </TableCell>
+            <TableCell>{c.assignee?.name}</TableCell>
+            <LongCell text={c.note} />
           </ListRow>
         ))}
       </ListTable>

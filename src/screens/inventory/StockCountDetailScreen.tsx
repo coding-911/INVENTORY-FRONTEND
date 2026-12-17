@@ -12,15 +12,18 @@ import {
   TableHead,
   TableRow,
   ToggleButtonGroup,
-  TextField,
   Typography,
 } from "@mui/material";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Can, useCan } from "../../auth/can";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
-import { formatDateTime } from "../common/lists";
+import { HiddenText } from "../common/HiddenText";
+import { useLeaveGuard } from "../common/leave";
+import { formatDateTime, formatQuantity } from "../common/lists";
+import { LongCell } from "../common/ListTable";
+import { NumberField } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { today, WorkError } from "../common/work";
@@ -34,10 +37,12 @@ import {
   draftInputs,
   type Drafts,
   draftsAfterSave,
+  focusInvalidSoon,
   lineAfterSave,
   LineDialog,
   type OwnSave,
   RECOUNT,
+  sentLineName,
   StartDialog,
   SubmitDialog,
   SubmittedNotice,
@@ -52,7 +57,6 @@ import {
   lineName,
   quantityText,
   scopeLabel,
-  sentLineLabel,
   serialDifferences,
   serialResultLabel,
   STOCK_COUNTS_PATH,
@@ -97,6 +101,11 @@ function StockCountDetail({ id }: { id: string }) {
   const [submitted, setSubmitted] = useState<{ reviewRequestId?: string } | null>(null);
   // 표에서 넣고 아직 저장하지 않은 수량. 제출 대화상자도 본다.
   const [drafts, setDrafts] = useState<Drafts>({ lines: {} });
+  // 취소됐거나 제출된 실사에 남은 초안은 저장할 수 없으니 묻지 않는다.
+  useLeaveGuard(
+    count.data?.status === "IN_PROGRESS" &&
+      changedDrafts(count.data.lines ?? [], drafts).length > 0,
+  );
   // 내 저장은 다른 사람의 저장이 아니다. 저장하는 동안 넣던 값과 열어 둔 품목 대화상자를 새 version으로 이어 간다.
   const onSaved = (save: OwnSave) => {
     setDrafts((d) => draftsAfterSave(d, save));
@@ -282,9 +291,9 @@ function Summary({ count: c }: { count: StockCount }) {
           </Box>
         ))}
       </DetailItem>
-      <DetailItem label="시작">{c.startedAt && formatDateTime(c.startedAt)}</DetailItem>
+      <DetailItem label="시작한 때">{c.startedAt && formatDateTime(c.startedAt)}</DetailItem>
       {c.status === "APPROVED" && (
-        <DetailItem label="끝난 때">
+        <DetailItem label="완료한 때">
           {`${formatDateTime(c.approvedAt)} ${c.approvedBy ? `(승인 ${c.approvedBy.name})` : "(차이 없음)"}`}
         </DetailItem>
       )}
@@ -293,7 +302,9 @@ function Summary({ count: c }: { count: StockCount }) {
           <Link to={`${TRANSACTIONS_PATH}/${c.adjustmentTransactionId}`}>처리 보기</Link>
         </DetailItem>
       )}
-      <DetailItem label="준비">{`${c.createdBy?.name ?? ""} ${formatDateTime(c.createdAt)}`}</DetailItem>
+      <DetailItem label="준비한 사람">
+        {c.createdBy?.name} ({formatDateTime(c.createdAt)})
+      </DetailItem>
       <DetailItem label="메모" wide>
         {c.note}
       </DetailItem>
@@ -326,6 +337,7 @@ function Lines({
   onOpen: (line: StockCountLine) => void;
 }) {
   const lines = count.lines ?? [];
+  const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<LineView>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
   const enter = useEnterLines(count, { version: drafts.version, onSaved });
@@ -350,7 +362,7 @@ function Lines({
       kept.includes(l.id!),
   );
   const invalidIds = new Set(changed.filter(([, v]) => !/^\d+$/.test(v)).map(([id]) => id));
-  const sent = changed.map(([id]) => lines.find((l) => l.id === id));
+
   const blockedNames = lines
     .filter((l) => blocked.includes(l.id!) && invalidIds.has(l.id!))
     .map(lineName);
@@ -361,6 +373,7 @@ function Lines({
       // 숫자가 아닌 칸이 지금 보기에 숨어 있을 수 있어 전체로 바꿔 보여 준다.
       setBlocked([...invalidIds]);
       setView("all");
+      focusInvalidSoon(box);
       return;
     }
     setBlocked([]);
@@ -369,7 +382,7 @@ function Lines({
   }
 
   return (
-    <Box>
+    <Box ref={box}>
       <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <ToggleButtonGroup
           exclusive
@@ -383,9 +396,9 @@ function Lines({
           }}
           sx={{ flexGrow: 1, my: 1 }}
         >
-          <ToggleButton value="all">전체 {lines.length}</ToggleButton>
-          <ToggleButton value="uncounted">안 셈 {uncounted}</ToggleButton>
-          <ToggleButton value="different">차이 {different}</ToggleButton>
+          <ToggleButton value="all">전체 {formatQuantity(lines.length)}</ToggleButton>
+          <ToggleButton value="uncounted">안 셈 {formatQuantity(uncounted)}</ToggleButton>
+          <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
         </ToggleButtonGroup>
         {conflict ? (
           <Button variant="contained" onClick={() => void reload()}>
@@ -395,7 +408,7 @@ function Lines({
           editable &&
           changed.length > 0 && (
             <Button variant="contained" disabled={enter.saving} onClick={save}>
-              입력한 수량 저장 ({changed.length})
+              입력한 수량 저장 ({formatQuantity(changed.length)})
             </Button>
           )
         )}
@@ -405,7 +418,7 @@ function Lines({
           숫자가 아닌 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
         </Alert>
       )}
-      {enter.isError && <WorkError error={enter.error} fieldLabel={sentLineLabel(sent)} />}
+      {enter.isError && <WorkError error={enter.error} fieldLabel={sentLineName(lines, enter)} />}
       <ChangedByOthersAlert lines={others} drafts={drafts} />
       <TableContainer>
         <Table size="small" aria-label="실사 품목" sx={{ whiteSpace: "nowrap" }}>
@@ -421,7 +434,11 @@ function Lines({
               <TableCell align="right">차이</TableCell>
               <TableCell>시리얼</TableCell>
               <TableCell>메모</TableCell>
-              {editable && <TableCell />}
+              {editable && (
+                <TableCell>
+                  <HiddenText>동작</HiddenText>
+                </TableCell>
+              )}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -441,10 +458,10 @@ function Lines({
                     <TableCell>{l.location?.locationCode}</TableCell>
                     <TableCell>{conditionLabel(l.stockCondition)}</TableCell>
                     <TableCell>{ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}</TableCell>
-                    <TableCell align="right">{l.bookQuantity}</TableCell>
+                    <TableCell align="right">{formatQuantity(l.bookQuantity)}</TableCell>
                     <TableCell align="right">
                       {editable && !l.serialManaged ? (
-                        <TextField
+                        <NumberField
                           size="small"
                           value={drafts.lines[l.id!]?.value ?? quantityText(l.countedQuantity)}
                           onChange={(e) => onDraft(l, e.target.value, enter.saving)}
@@ -452,7 +469,7 @@ function Lines({
                             others.includes(l) &&
                             (l.countedQuantity == null
                               ? RECOUNT
-                              : `저장된 값 ${l.countedQuantity} · 다른 사람이 저장`)
+                              : `저장된 값 ${formatQuantity(l.countedQuantity)} · 다른 사람이 저장`)
                           }
                           error={invalidIds.has(l.id!)}
                           // 저장하지 않은 칸은 노랗게 보인다.
@@ -471,16 +488,13 @@ function Lines({
                               },
                             },
                             htmlInput: {
-                              inputMode: "numeric",
                               "aria-label": `${name} 실물 수량`,
                               style: { textAlign: "right", width: 60 },
                             },
                           }}
                         />
-                      ) : l.countedQuantity == null ? (
-                        "—"
                       ) : (
-                        l.countedQuantity
+                        formatQuantity(l.countedQuantity)
                       )}
                     </TableCell>
                     <TableCell align="right">
@@ -496,11 +510,11 @@ function Lines({
                           aria-label={`${name} 시리얼 대조`}
                           onClick={() => setExpanded((e) => (e === l.id ? null : l.id!))}
                         >
-                          {serialDiff ? `어긋남 ${serialDiff}` : "맞음"}
+                          {serialDiff ? `어긋남 ${formatQuantity(serialDiff)}` : "맞음"}
                         </Button>
                       )}
                     </TableCell>
-                    <TableCell>{l.note ?? ""}</TableCell>
+                    <LongCell text={l.note} maxWidth={200} />
                     {editable && (
                       <TableCell>
                         <Button size="small" aria-label={`${name} 입력`} onClick={() => onOpen(l)}>

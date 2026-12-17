@@ -17,7 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
@@ -28,8 +28,13 @@ import {
 } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { REVIEWS_PATH } from "../admin/reviews";
+import { focusInvalid } from "../common/focus";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import { readLatest } from "../common/useEditForm";
-import { useIdempotencyKey, WorkError } from "../common/work";
+import { sentLineLabel, useIdempotencyKey, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
@@ -40,7 +45,6 @@ import {
   hasDifference,
   lineName,
   quantityText,
-  sentLineLabel,
   type StockCount,
   type StockCountLine,
 } from "./stockCounts";
@@ -52,28 +56,36 @@ import { dialogClose } from "../common/dialog";
 export type LineInput = components["schemas"]["Line"];
 
 /** 한 줄 대화상자의 서버 오류는 보낸 줄이 하나라 "이 품목"이다. */
-const singleLine = (field: string) => (/^lines\[0]/.test(field) ? "이 품목" : field);
+const singleLine = sentLineLabel(["이 품목"]);
 
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+/** 여러 줄을 저장하다 난 서버 오류의 이름. 보낸 줄의 품목으로 찾아, 오류 뒤 표를 고쳐도 다른 품목을 가리키지 않는다. */
+export const sentLineName = (
+  lines: StockCountLine[],
+  sent: { variables?: { lines: LineInput[] } },
+) =>
+  sentLineLabel(
+    sent.variables?.lines.map(({ lineId }) => {
+      const line = lines.find((l) => l.id === lineId);
+      return line && lineName(line);
+    }),
+  );
+
+/** 검사에 걸린 칸을 그린 뒤 첫 칸으로 간다. */
+export function focusInvalidSoon(box: RefObject<HTMLElement | null>) {
+  setTimeout(() => box.current && focusInvalid(box.current));
 }
+
+/** 시리얼 칸에 견줄 수량. 아직 제대로 넣지 않았으면 없다. */
+const countOf = (quantity: string) =>
+  quantityProblem(quantity, { zero: true }) ? undefined : Number(quantity);
+
+/** 넣은 수량 글자를 보일 때. 숫자면 쉼표를 넣고, 아니면 넣은 그대로. */
+const shownQuantity = (text: string) => (/^\d+$/.test(text) ? formatQuantity(Number(text)) : text);
 
 /**
- * 시리얼 제품의 수량·시리얼 입력 검사. 시리얼은 수량보다 많을 수 없고 같은 시리얼이 두 번 있으면 안 된다. 모자란 만큼은
- * 시리얼을 모르는 장비(미확인·읽지 못함)로 센다(재고 원장 처리 규칙 12.2).
+ * 서버에 보낼 시리얼: 아는 시리얼 + 모자란 만큼 빈 값(미확인·읽지 못함, 재고 원장 처리 규칙 12.2). 시리얼 제품이 아니면 빈
+ * 목록.
  */
-function checkCount(quantity: string, serials: string[] | null): string | undefined {
-  if (!/^\d+$/.test(quantity)) return "0 이상의 수량을 넣어 주세요";
-  if (serials && serials.length > Number(quantity)) return "시리얼이 수량보다 많습니다";
-  if (serials && new Set(serials).size !== serials.length) return "같은 시리얼이 두 번 있습니다";
-  return undefined;
-}
-
-/** 서버에 보낼 시리얼: 아는 시리얼 + 모자란 만큼 빈 값. 시리얼 제품이 아니면 빈 목록. */
 function serialsToSend(quantity: number, serials: string[] | null): string[] {
   if (!serials) return [];
   return [...serials, ...Array<string>(Math.max(0, quantity - serials.length)).fill("")];
@@ -134,8 +146,9 @@ export function ChangedByOthersAlert({
       수량을 넣은 뒤 바뀐 품목이 있습니다. 저장하면 넣은 값으로 바뀝니다:{" "}
       {lines
         .map((l) => {
-          const stored = l.countedQuantity == null ? RECOUNT : `저장된 값 ${l.countedQuantity}`;
-          return `${lineName(l)} ${stored}, 넣은 값 ${drafts.lines[l.id!]!.value || "없음"}`;
+          const stored =
+            l.countedQuantity == null ? RECOUNT : `저장된 값 ${formatQuantity(l.countedQuantity)}`;
+          return `${lineName(l)} ${stored}, 넣은 값 ${shownQuantity(drafts.lines[l.id!]!.value) || "없음"}`;
         })
         .join(" / ")}
     </Alert>
@@ -237,6 +250,7 @@ export function useEnterLines(
   { version = count.version!, onSaved }: { version?: number; onSaved: (save: OwnSave) => void },
 ) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const id = count.id!;
   const mutationKey = ["stock-count-line", id];
   const saving = useIsMutating({ mutationKey }) > 0;
@@ -251,7 +265,7 @@ export function useEnterLines(
         }),
       ),
     }),
-    onSuccess: async ({ from, saved }, { handled }) => {
+    onSuccess: async ({ from, saved }, { lines, handled }) => {
       queryClient.setQueryData(stockCountKeys.detail(id), saved);
       // 한 번 저장하면 version이 1 오른다. 더 올랐으면 응답에 다른 사람의 저장도 들었으니 이어 가지 않는다.
       const alone = saved.version! <= from + 1;
@@ -261,6 +275,7 @@ export function useEnterLines(
         lines: alone ? (saved.lines ?? []) : [],
         handled,
       });
+      notify({ message: `실사 품목 ${formatQuantity(lines.length)}개를 저장했습니다` });
       await afterStockCountChange(queryClient, id);
     },
   });
@@ -338,6 +353,7 @@ export function StartDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const start = useMutation({
     mutationFn: async () =>
@@ -351,6 +367,7 @@ export function StartDialog({
       idempotency.renew();
       await afterStockCountChange(queryClient, count.id!);
       onClose();
+      notify({ message: "실사를 시작했습니다" });
     },
     onError: idempotency.afterError,
   });
@@ -471,13 +488,7 @@ export function SubmitDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <SendError sent={submit} unread={submitConflict.unread} />
-          <SendError
-            sent={enter}
-            unread={unread}
-            fieldLabel={sentLineLabel(
-              (toSave ?? []).map((i) => lines.find((l) => l.id === i.lineId)),
-            )}
-          />
+          <SendError sent={enter} unread={unread} fieldLabel={sentLineName(lines, enter)} />
           <ChangedByOthersAlert lines={changedByOthers(lines, drafts)} drafts={drafts} />
           {unsaved > 0 ? (
             <Alert
@@ -506,24 +517,25 @@ export function SubmitDialog({
                 )
               }
             >
-              표에 저장하지 않은 수량이 {unsaved}개 있습니다. 저장한 수량으로만 판단하므로 먼저
-              저장해야 낼 수 있습니다.
+              표에 저장하지 않은 수량이 {formatQuantity(unsaved)}개 있습니다. 저장한 수량으로만
+              판단하므로 먼저 저장해야 낼 수 있습니다.
               {!toSave &&
                 ` 숫자가 아닌 칸이 있어 표에서 고쳐야 합니다: ${invalidDraftNames(lines, drafts).join(", ")}`}
             </Alert>
           ) : uncounted > 0 ? (
             <Alert severity="warning">
-              세지 않은 품목이 {uncounted}개 있습니다. 모두 센 뒤에 낼 수 있습니다(없으면 0).
+              세지 않은 품목이 {formatQuantity(uncounted)}개 있습니다. 모두 센 뒤에 낼 수
+              있습니다(없으면 0).
             </Alert>
           ) : different === 0 ? (
             <DialogContentText>
-              차이가 없습니다. 내면 바로 끝나고 범위의 잠금이 풀립니다.
+              차이가 없습니다. 제출하면 바로 완료되고 범위의 잠금이 풀립니다.
             </DialogContentText>
           ) : (
             <>
               <DialogContentText>
-                차이가 있는 품목이 {different}개 있습니다. 승인되면 기준일({count.baseDate})로 실사
-                조정이 기록됩니다.
+                차이가 있는 품목이 {formatQuantity(different)}개 있습니다. 승인되면 기준일(
+                {count.baseDate})로 실사 조정이 기록됩니다.
               </DialogContentText>
               <ApproverPicker
                 value={reviewer}
@@ -575,6 +587,7 @@ export function CancelDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
   const cancel = useMutation({
@@ -588,6 +601,7 @@ export function CancelDialog({
     onSuccess: async () => {
       await afterStockCountSubmit(queryClient, count.id!);
       onClose();
+      notify({ message: "실사를 취소했습니다" });
     },
   });
   // 다른 사람이 이미 끝냈거나 취소했으면 취소할 수 없어 닫는다.
@@ -665,6 +679,9 @@ function enteredSerials(line: StockCountLine): string[] {
     .map((s) => s.serialNo!);
 }
 
+/** 시리얼 칸이 비었을 때의 안내. */
+const UNKNOWN_SERIALS = "시리얼을 모르는 장비는 비워 두면 미확인으로 셉니다";
+
 /** 품목 내용 한 줄. 연 때·저장된 것·지금 넣은 것을 견주고, 저장된 것을 보여 줄 때 쓴다. */
 function contentText(
   quantity: string,
@@ -673,7 +690,7 @@ function contentText(
   note: string | undefined,
 ): string {
   return [
-    `저장된 값 ${quantity}`,
+    `저장된 값 ${shownQuantity(quantity)}`,
     serials.length > 0 && `시리얼 ${[...serials].sort().join(", ")}`,
     recounted && "다시 셈",
     note && `메모 ${note}`,
@@ -726,8 +743,8 @@ export function LineDialog({
   const [recounted, setRecounted] = useState(initial.recounted);
   const [note, setNote] = useState(initial.note);
   const [invalid, setInvalid] = useState<string>();
+  const box = useRef<HTMLDivElement>(null);
   const serials = line.serialManaged ? serialsOf(serialText) : null;
-  const unknown = serials && /^\d+$/.test(quantity) ? Number(quantity) - serials.length : 0;
   const now = count.lines?.find((l) => l.id === line.id) ?? line;
   const recount = now.countedQuantity == null && countChanged(line, now);
   const stored = savedContent(now);
@@ -737,9 +754,13 @@ export function LineDialog({
     stored !== contentText(quantity, serials ?? [], recounted, note.trim());
 
   function save() {
-    const problem = checkCount(quantity, serials);
+    const problem = quantityProblem(quantity, { zero: true });
     setInvalid(problem);
-    if (problem) return;
+    // 시리얼 칸의 잘못은 넣는 동안 그 칸에 이미 보인다.
+    if (problem || (serials && serialProblem(serials, Number(quantity)))) {
+      focusInvalidSoon(box);
+      return;
+    }
     enter.mutate(
       {
         lines: [
@@ -779,7 +800,7 @@ export function LineDialog({
       <DialogTitle id="line-title">
         {line.product?.itemCode} {line.product?.productName} · {line.location?.locationCode}
       </DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
           {recount && <Alert severity="warning">{RECOUNT}</Alert>}
@@ -788,28 +809,22 @@ export function LineDialog({
               다른 사람이 이 품목을 저장했습니다({stored}). 저장하면 지금 넣은 내용으로 바뀝니다.
             </Alert>
           )}
-          <TextField
+          <NumberField
             label="실물 수량"
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             error={!!invalid}
-            helperText={invalid ?? `장부 ${now.bookQuantity ?? 0}`}
-            slotProps={{ htmlInput: { inputMode: "numeric" } }}
+            helperText={invalid ?? `장부 ${formatQuantity(now.bookQuantity ?? 0)}`}
             sx={{ width: 200 }}
           />
           {line.serialManaged && (
-            <TextField
-              label="시리얼 (한 줄에 하나)"
-              multiline
+            <SerialListField
               minRows={4}
               value={serialText}
-              onChange={(e) => setSerialText(e.target.value)}
-              helperText={
-                unknown > 0
-                  ? `시리얼을 모르는 장비 ${unknown}대는 미확인으로 셉니다`
-                  : "센 장비의 시리얼을 넣습니다"
-              }
+              onChange={setSerialText}
+              quantity={countOf(quantity)}
+              helperText={UNKNOWN_SERIALS}
             />
           )}
           <FormControlLabel
@@ -823,7 +838,7 @@ export function LineDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={close} disabled={enter.isPending}>
-          닫기
+          취소
         </Button>
         {conflict ? (
           <ReloadButton reload={reload} />
@@ -866,6 +881,7 @@ export function AddLineDialog({
   const [serialText, setSerialText] = useState("");
   const [note, setNote] = useState("");
   const [invalid, setInvalid] = useState<Record<string, string>>({});
+  const box = useRef<HTMLDivElement>(null);
   const serials = product?.serialManaged ? serialsOf(serialText) : null;
 
   function save() {
@@ -873,10 +889,13 @@ export function AddLineDialog({
     if (!product) problems.product = "제품을 골라 주세요";
     if (!location) problems.location = "위치를 골라 주세요";
     if (ownerType === "THIRD_PARTY" && !owner) problems.owner = "소유 업체를 골라 주세요";
-    const countProblem = checkCount(quantity, serials);
+    const countProblem = quantityProblem(quantity, { zero: true });
     if (countProblem) problems.quantity = countProblem;
     setInvalid(problems);
-    if (Object.keys(problems).length) return;
+    if (Object.keys(problems).length || (serials && serialProblem(serials, Number(quantity)))) {
+      focusInvalidSoon(box);
+      return;
+    }
     enter.mutate(
       {
         lines: [
@@ -921,10 +940,11 @@ export function AddLineDialog({
       fullWidth
     >
       <DialogTitle id="add-line-title">장부에 없던 품목 추가</DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
           <ProductPicker
+            required
             value={product}
             onChange={setProduct}
             error={!!invalid.product}
@@ -932,6 +952,7 @@ export function AddLineDialog({
           />
           <LocationPicker
             label="위치"
+            required
             types={["INTERNAL"]}
             value={location}
             onChange={setLocation}
@@ -969,6 +990,7 @@ export function AddLineDialog({
             {ownerType === "THIRD_PARTY" && (
               <PartnerPicker
                 label="소유 업체"
+                required
                 value={owner}
                 onChange={setOwner}
                 error={!!invalid.owner}
@@ -976,24 +998,22 @@ export function AddLineDialog({
               />
             )}
           </Stack>
-          <TextField
+          <NumberField
             label="실물 수량"
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             error={!!invalid.quantity}
             helperText={invalid.quantity}
-            slotProps={{ htmlInput: { inputMode: "numeric" } }}
             sx={{ width: 200 }}
           />
           {product?.serialManaged && (
-            <TextField
-              label="시리얼 (한 줄에 하나)"
-              multiline
+            <SerialListField
               minRows={3}
               value={serialText}
-              onChange={(e) => setSerialText(e.target.value)}
-              helperText="시리얼을 모르는 장비는 비워 두면 미확인으로 셉니다"
+              onChange={setSerialText}
+              quantity={countOf(quantity)}
+              helperText={UNKNOWN_SERIALS}
             />
           )}
           <TextField label="메모" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -1001,7 +1021,7 @@ export function AddLineDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={close} disabled={enter.isPending}>
-          닫기
+          취소
         </Button>
         {conflict ? (
           <ReloadButton reload={reload} />
@@ -1022,6 +1042,6 @@ export function SubmittedNotice({ reviewRequestId }: { reviewRequestId: string |
       승인 요청을 보냈습니다. <Link to={`${REVIEWS_PATH}/${reviewRequestId}`}>요청 보기</Link>
     </Alert>
   ) : (
-    <Alert severity="success">차이가 없어 실사를 끝냈습니다. 잠금이 풀렸습니다.</Alert>
+    <Alert severity="success">차이가 없어 실사를 완료했습니다. 잠금이 풀렸습니다.</Alert>
   );
 }
