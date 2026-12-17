@@ -54,8 +54,8 @@ equipmentForms(
       name: "재고 조정",
       path: "/stock/transactions/tx/adjustment",
       before: async (ui) => {
-        await ui.click(await screen.findByRole("button", { name: "행 추가" }));
-        await ui.type(screen.getByRole("textbox", { name: "1번 행 늘리기·줄이기 수량" }), "-1");
+        await ui.click(await screen.findByRole("button", { name: "줄 추가" }));
+        await ui.type(screen.getByRole("textbox", { name: "1번 줄 늘리기·줄이기 수량" }), "-1");
       },
       fields: [
         ["제품", "P-1"],

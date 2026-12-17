@@ -100,13 +100,13 @@ describe("S-44 검수 판정 대화상자", () => {
     async function fill(dialog: HTMLElement) {
       await ui.click(within(dialog).getByRole("combobox", { name: "판정" }));
       await ui.click(await screen.findByRole("option", { name: "불량" }));
-      const quantity = within(dialog).getByLabelText("수량");
+      const quantity = within(dialog).getByRole("textbox", { name: "수량" });
       await ui.clear(quantity);
       await ui.type(quantity, "2");
       await ui.type(within(dialog).getByLabelText("사유 (선택)"), "상자 파손");
     }
     async function expectEmpty(dialog: HTMLElement) {
-      expect(await within(dialog).findByLabelText("수량")).toHaveValue(1);
+      expect(await within(dialog).findByRole("textbox", { name: "수량" })).toHaveValue("1");
       expect(within(dialog).getByRole("combobox", { name: "판정" })).toHaveTextContent("정상");
       expect(within(dialog).getByLabelText("사유 (선택)")).toHaveValue("");
     }
@@ -133,7 +133,7 @@ describe("S-44 검수 판정 대화상자", () => {
     // 보기를 바꿔 같은 품목을 열면 그 보기에서 할 수 있는 판정으로 열린다.
     await ui.click(screen.getByRole("button", { name: "정상 → 불량" }));
     dialog = await judge(ui, "09990001 A-01");
-    await within(dialog).findByLabelText("수량");
+    await within(dialog).findByRole("textbox", { name: "수량" });
     expect(within(dialog).getByRole("combobox", { name: "판정" })).toHaveTextContent("불량");
   });
 
@@ -196,7 +196,7 @@ describe("S-44 결과를 모르는 판정", () => {
   }
   async function send(ui: ReturnType<typeof userEvent.setup>, count = "3") {
     const dialog = await judge(ui, "09990001 A-01");
-    const quantity = await within(dialog).findByLabelText("수량");
+    const quantity = await within(dialog).findByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, count);
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));

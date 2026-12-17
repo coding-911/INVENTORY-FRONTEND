@@ -11,14 +11,22 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterAdjustment } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
+  preventEnterSubmit,
+  sentLineLabel,
   today,
   SubmitButton,
   useIdempotencyKey,
@@ -55,7 +63,7 @@ const OWN = "OWN";
 
 interface Row {
   key: number;
-  /** 원래 처리의 줄을 묶은 행. 제품·위치·상태·소유는 고정이다. */
+  /** 원래 처리의 줄을 묶은 것. 제품·위치·상태·소유는 고정이다. */
   fromSource: boolean;
   product: ProductChoice | null;
   location: Place | null;
@@ -84,7 +92,7 @@ function remainingLines(t: StockTransaction): LedgerLine[] {
 
 /**
  * 원래 처리의 줄을 재고 열쇠(제품·위치·상태·소유)와 발주 품목으로 묶는다. 시리얼 제품은 장비마다 줄이 있어
- * 한 행이 된다. 장비가 걸린 줄이 있으면 시리얼 제품이다.
+ * 하나로 모은다. 장비가 걸린 줄이 있으면 시리얼 제품이다.
  */
 function sourceRows(t: StockTransaction): Row[] {
   const groups = new Map<string, LedgerLine[]>();
@@ -114,27 +122,28 @@ function sourceRows(t: StockTransaction): Row[] {
   });
 }
 
-const serialsOf = (text: string) =>
-  text
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
 const deltaOf = (row: Row) => (/^[+-]?\d+$/.test(row.delta.trim()) ? Number(row.delta) : NaN);
 const changed = (row: Row) => row.delta.trim() !== "" && deltaOf(row) !== 0;
 
-/** 행의 입력 오류. 없으면 null. */
-function rowError(row: Row): string | null {
-  if (!changed(row)) return row.fromSource ? null : "늘리거나 줄일 수량을 넣어 주세요";
+type RowErrors = Partial<
+  Record<"delta" | "product" | "location" | "equipment" | "serials", string>
+>;
+
+/** 줄의 칸마다 입력 오류. */
+function rowErrors(row: Row): RowErrors {
+  if (row.fromSource && !changed(row)) return {};
+  const errors: RowErrors = {};
   const delta = deltaOf(row);
-  if (Number.isNaN(delta)) return "수량은 +2, -1처럼 정수로 넣어 주세요";
-  if (!row.product || !row.location) return "제품과 위치를 골라 주세요";
-  if (!row.product.serialManaged) return null;
-  if (delta < 0 && row.equipment.length !== -delta) return `뺄 장비를 ${-delta}대 골라 주세요`;
-  const serials = serialsOf(row.serials);
-  if (delta > 0 && serials.length > delta) return "시리얼이 수량보다 많습니다";
-  if (new Set(serials).size !== serials.length) return "같은 시리얼을 두 번 넣었습니다";
-  return null;
+  if (!changed(row)) errors.delta = "늘리거나 줄일 수량을 넣어 주세요";
+  else if (Number.isNaN(delta)) errors.delta = "+2, -1처럼 정수로 넣어 주세요";
+  else errors.delta = quantityProblem(String(Math.abs(delta)));
+  if (!row.product) errors.product = "제품을 골라 주세요";
+  if (!row.location) errors.location = "위치를 골라 주세요";
+  if (row.product?.serialManaged && delta < 0 && row.equipment.length !== -delta)
+    errors.equipment = `뺄 장비를 ${formatQuantity(-delta)}대 골라 주세요`;
+  if (row.product?.serialManaged && delta > 0)
+    errors.serials = serialProblem(serialsOf(row.serials), delta);
+  return errors;
 }
 
 function toLine(row: Row): AdjustmentLine {
@@ -158,8 +167,8 @@ function toLine(row: Row): AdjustmentLine {
 
 /**
  * S-83 재고 조정 (STOCK_ADJUST, 재고 원장 처리 규칙 #17·#62·#63). 마감된 달의 처리에서 잘못된 것을 이번 달
- * 조정으로 바로잡는다. 마감된 달은 취소·정정할 수 없어서다. 원래 처리의 줄로 행을 채워 두고 고칠 행에만
- * 늘리거나 줄일 수량을 넣는다. 다른 곳으로 들어갔어야 했으면 행을 더한다. 발주 품목 줄은 발주 처리 수량도
+ * 조정으로 바로잡는다. 마감된 달은 취소·정정할 수 없어서다. 원래 처리의 줄로 채워 두고 고칠 줄에만
+ * 늘리거나 줄일 수량을 넣는다. 다른 곳으로 들어갔어야 했으면 줄을 더한다. 발주 품목 줄은 발주 처리 수량도
  * 함께 고친다(자사 재고만). 사유는 오류 수정으로 고정이다.
  */
 export function AdjustmentScreen() {
@@ -212,21 +221,28 @@ export function AdjustmentScreen() {
 function AdjustmentForm({ source }: { source: StockTransaction }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
-  const [rows, setRows] = useState<Row[]>(() => sourceRows(source));
-  const [businessDate, setBusinessDate] = useState(today);
+  // 연 때의 값. 이것과 다르면 넣던 것이 있다.
+  const [initial] = useState(() => ({ rows: sourceRows(source), businessDate: today() }));
+  const [rows, setRows] = useState<Row[]>(initial.rows);
+  const [businessDate, setBusinessDate] = useState(initial.businessDate);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
-  /** 보낸 줄 → 화면 행 번호. 서버의 lines[i] 오류를 행에 맞춘다. */
-  const [sent, setSent] = useState<number[]>([]);
+  const release = useLeaveGuard(
+    reason.trim() !== "" ||
+      note.trim() !== "" ||
+      businessDate !== initial.businessDate ||
+      JSON.stringify(rows) !== JSON.stringify(initial.rows),
+  );
 
   const thirdParties = new Map(
     remainingLines(source)
       .filter((l) => l.ownerType === "THIRD_PARTY" && l.ownerPartner?.id)
       .map((l) => [l.ownerPartner!.id!, l.ownerPartner!.partnerName ?? ""]),
   );
-  const errors = rows.map(rowError);
+  const errors = rows.map(rowErrors);
   const nothing = !rows.some(changed);
   const reasonError = !reason.trim();
   const lookingUp = useSerialLookupBusy();
@@ -253,7 +269,8 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
   }
 
   const adjust = useMutation({
-    mutationFn: async (indexes: number[]) =>
+    /** names는 보낸 줄마다 화면의 이름. 서버의 lines[i] 오류에 붙인다. */
+    mutationFn: async ({ lines }: { lines: AdjustmentLine[]; names: string[] }) =>
       unwrap(
         await api.POST("/api/v1/inventory/adjustment", {
           params: { header: { "Idempotency-Key": idempotency.key } },
@@ -262,47 +279,63 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
             sourceTransactionId: source.id!,
             reason: reason.trim(),
             note: note.trim() || undefined,
-            lines: indexes.map((i) => toLine(rows[i]!)),
+            lines,
           },
         }),
       ),
     onSuccess: async (created) => {
       idempotency.renew();
       await afterAdjustment(queryClient);
+      notify({ message: "재고를 조정했습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${created.id}`, { replace: true });
     },
     onError: (error) => idempotency.afterError(error),
   });
 
-  function submit() {
+  function submit(event: FormEvent) {
+    event.preventDefault();
     setChecked(true);
-    if (reasonError || nothing || errors.some(Boolean)) return;
-    const indexes = rows.flatMap((r, i) => (changed(r) ? [i] : []));
-    setSent(indexes);
-    adjust.mutate(indexes);
+    if (reasonError || nothing || errors.some((row) => Object.values(row).some(Boolean))) {
+      onInvalid(undefined, event);
+      return;
+    }
+    const sent = rows.flatMap((row, i) =>
+      changed(row) ? [{ row, name: `${i + 1}번 줄 (${productLabel(row.product)})` }] : [],
+    );
+    adjust.mutate({ lines: sent.map((s) => toLine(s.row)), names: sent.map((s) => s.name) });
   }
-
-  const fieldLabel = (field: string) => {
-    const match = /^lines\[(\d+)]/.exec(field);
-    const row = match ? sent[Number(match[1])] : undefined;
-    return row === undefined ? field : `${row + 1}번 행`;
-  };
 
   return (
     <Box>
       <PageHeader
         back={{ to: `${TRANSACTIONS_PATH}/${source.id}`, label: "처리 상세" }}
         title={`재고 조정 · ${source.transactionNo}`}
-        meta={`${transactionTypeLabel(source.transactionType)} (${source.businessDate})의 잘못된 것을 이번 달 조정으로 바로잡습니다. 고칠 행에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).`}
+        meta={`${transactionTypeLabel(source.transactionType)} (${source.businessDate})의 잘못된 것을 이번 달 조정으로 바로잡습니다. 고칠 줄에만 늘리거나 줄일 수량을 넣습니다(예: +2, -1).`}
       />
-      <Stack spacing={2}>
-        {adjust.isError && <WorkError error={adjust.error} fieldLabel={fieldLabel} />}
+      <Stack
+        component="form"
+        onKeyDown={preventEnterSubmit}
+        noValidate
+        spacing={2}
+        aria-label="재고 조정"
+        onSubmit={submit}
+      >
+        {adjust.isError && (
+          <WorkError
+            error={adjust.error}
+            fieldLabel={sentLineLabel(adjust.variables.names, {
+              businessDate: "조정 날짜",
+              reason: "조정 사유",
+            })}
+          />
+        )}
         {rows.map((row, index) => (
           <AdjustmentRow
             key={row.key}
             index={index}
             row={row}
-            error={checked ? (errors[index] ?? null) : null}
+            errors={checked ? errors[index]! : {}}
             thirdParties={thirdParties}
             onChange={(change) => update(row.key, change)}
             onRemove={
@@ -313,11 +346,12 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           />
         ))}
         <Box>
-          <Button onClick={addRow}>행 추가</Button>
+          <Button onClick={addRow}>줄 추가</Button>
         </Box>
-        {checked && nothing && <Alert severity="error">고칠 행에 수량을 넣어 주세요</Alert>}
+        {checked && nothing && <Alert severity="error">고칠 줄에 수량을 넣어 주세요</Alert>}
         <BusinessDateField
           label="조정 날짜"
+          required
           value={businessDate}
           onChange={setBusinessDate}
           noDayLimit
@@ -339,9 +373,7 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           sx={{ maxWidth: 640 }}
         />
         <Box>
-          <SubmitButton type="button" onClick={submit} busy={adjust.isPending || lookingUp}>
-            조정하기
-          </SubmitButton>
+          <SubmitButton busy={adjust.isPending || lookingUp}>조정하기</SubmitButton>
         </Box>
       </Stack>
     </Box>
@@ -351,21 +383,21 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
 function AdjustmentRow({
   index,
   row,
-  error,
+  errors,
   thirdParties,
   onChange,
   onRemove,
 }: {
   index: number;
   row: Row;
-  error: string | null;
+  errors: RowErrors;
   thirdParties: Map<string, string>;
   onChange: (change: Partial<Row>) => void;
   onRemove?: () => void;
 }) {
   const delta = deltaOf(row);
   const serial = !!row.product?.serialManaged;
-  const name = `${index + 1}번 행`;
+  const name = `${index + 1}번 줄`;
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "center", rowGap: 2 }}>
@@ -385,6 +417,9 @@ function AdjustmentRow({
         ) : (
           <>
             <ProductPicker
+              required
+              error={!!errors.product}
+              helperText={errors.product}
               value={row.product}
               onChange={(product) => {
                 if (product?.id === row.product?.id) return;
@@ -393,6 +428,9 @@ function AdjustmentRow({
             />
             <LocationPicker
               label="위치"
+              required
+              error={!!errors.location}
+              helperText={errors.location}
               value={row.location as Location | null}
               onChange={(location) => {
                 if (location?.id === row.location?.id) return;
@@ -432,13 +470,22 @@ function AdjustmentRow({
             )}
           </>
         )}
-        <TextField
+        <NumberField
           label="늘리기·줄이기"
+          required={!row.fromSource}
+          error={!!errors.delta}
+          helperText={errors.delta}
           value={row.delta}
           onChange={(e) => onChange({ delta: e.target.value })}
           placeholder="+2, -1"
-          slotProps={{ htmlInput: { "aria-label": `${name} 늘리기·줄이기 수량` } }}
-          sx={{ width: 140 }}
+          slotProps={{
+            htmlInput: {
+              "aria-label": `${name} 늘리기·줄이기 수량`,
+              // 숫자 자판에는 +, -가 없다.
+              inputMode: "text",
+            },
+          }}
+          sx={{ width: 180 }}
         />
         {row.tradeLineId && row.owner === OWN && (
           <FormControlLabel
@@ -453,7 +500,7 @@ function AdjustmentRow({
         )}
         {onRemove && (
           <Button color="error" onClick={onRemove} aria-label={`${name} 빼기`}>
-            행 빼기
+            줄 빼기
           </Button>
         )}
       </Stack>
@@ -461,6 +508,9 @@ function AdjustmentRow({
         <Box sx={{ mt: 2 }}>
           <EquipmentPicker
             label="뺄 장비"
+            required
+            error={!!errors.equipment}
+            helperText={errors.equipment}
             productId={row.product?.id}
             locationId={row.location?.id}
             stockCondition={row.stockCondition}
@@ -470,20 +520,13 @@ function AdjustmentRow({
         </Box>
       )}
       {serial && delta > 0 && (
-        <TextField
-          label="새 시리얼"
-          multiline
-          minRows={2}
+        <SerialListField
+          label="새 시리얼 (한 줄에 하나)"
+          quantity={delta}
           value={row.serials}
-          onChange={(e) => onChange({ serials: e.target.value })}
-          helperText="한 줄에 하나. 모르는 시리얼은 비워 두면 미확인으로 넣습니다"
+          onChange={(serials) => onChange({ serials })}
           sx={{ mt: 2, width: 360 }}
         />
-      )}
-      {error && (
-        <Typography color="error" variant="body2" sx={{ mt: 1 }}>
-          {error}
-        </Typography>
       )}
     </Paper>
   );

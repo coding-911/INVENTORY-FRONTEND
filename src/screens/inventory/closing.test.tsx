@@ -393,7 +393,7 @@ describe("S-83 재고 조정", () => {
     expect(await screen.findByText(/마감된 달의 확정된 처리만/)).toBeInTheDocument();
   });
 
-  it("원래 처리의 줄로 채우고, 바꾼 행만 보낸다. 발주 품목은 처리 수량도 고친다", async () => {
+  it("원래 처리의 줄로 채우고, 바꾼 줄만 보낸다. 발주 품목은 처리 수량도 고친다", async () => {
     details = closedNov;
     me = withPermissions("STOCK_ADJUST");
     respond = () => ok({ ...RECEIPT, id: NEW_TX }, 201);
@@ -407,12 +407,13 @@ describe("S-83 재고 조정", () => {
     expect(screen.getByRole("checkbox", { name: "발주 처리 수량도 고치기" })).toBeChecked();
 
     await ui.click(screen.getByRole("button", { name: "조정하기" }));
-    expect(screen.getByText("고칠 행에 수량을 넣어 주세요")).toBeInTheDocument();
+    expect(screen.getByText("고칠 줄에 수량을 넣어 주세요")).toBeInTheDocument();
     expect(screen.getByText("조정 사유를 넣어 주세요")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "조정 사유" })).toHaveFocus());
 
-    await ui.type(screen.getByRole("textbox", { name: "1번 행 늘리기·줄이기 수량" }), "-1");
-    await ui.type(screen.getByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }), "+2");
-    await ui.type(screen.getByRole("textbox", { name: "새 시리얼" }), "B-9");
+    await ui.type(screen.getByRole("textbox", { name: "1번 줄 늘리기·줄이기 수량" }), "-1");
+    await ui.type(screen.getByRole("textbox", { name: "2번 줄 늘리기·줄이기 수량" }), "+2");
+    await ui.type(screen.getByRole("textbox", { name: "새 시리얼 (한 줄에 하나)" }), "B-9");
     await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "입고 수량 착오");
     await ui.click(screen.getByRole("button", { name: "조정하기" }));
 
@@ -438,7 +439,7 @@ describe("S-83 재고 조정", () => {
     });
   });
 
-  it("시리얼 제품을 줄이면 뺄 장비를 골라야 하고, 서버의 줄 오류는 행 번호로 보인다", async () => {
+  it("시리얼 제품을 줄이면 뺄 장비를 골라야 하고, 서버의 줄 오류는 줄 이름으로 보인다", async () => {
     details = closedNov;
     me = withPermissions("STOCK_ADJUST");
     respond = () =>
@@ -456,17 +457,17 @@ describe("S-83 재고 조정", () => {
     );
     const ui = userEvent.setup();
     open(`/stock/transactions/${TX}/adjustment`);
-    await ui.type(await screen.findByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }), "-1");
+    await ui.type(await screen.findByRole("textbox", { name: "2번 줄 늘리기·줄이기 수량" }), "-1");
     await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "분실");
     await ui.click(screen.getByRole("button", { name: "조정하기" }));
     expect(screen.getByText("뺄 장비를 1대 골라 주세요")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
 
-    await ui.clear(screen.getByRole("textbox", { name: "2번 행 늘리기·줄이기 수량" }));
-    await ui.type(screen.getByRole("textbox", { name: "1번 행 늘리기·줄이기 수량" }), "+1");
+    await ui.clear(screen.getByRole("textbox", { name: "2번 줄 늘리기·줄이기 수량" }));
+    await ui.type(screen.getByRole("textbox", { name: "1번 줄 늘리기·줄이기 수량" }), "+1");
     await ui.click(screen.getByRole("button", { name: "조정하기" }));
     expect(
-      await screen.findByText(/1번 행: 발주 품목은 자사 재고로만 고칩니다/),
+      await screen.findByText(/^1번 줄 \(.+\): 발주 품목은 자사 재고로만 고칩니다$/),
     ).toBeInTheDocument();
   });
 });

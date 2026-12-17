@@ -19,6 +19,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterReversal } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { serialLabel } from "../equipment/equipment";
+import { useNotice } from "../common/notice";
 import { daysBefore, today, useIdempotencyKey, WorkError } from "../common/work";
 import {
   type LedgerLine,
@@ -73,6 +74,7 @@ export function ReversalDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const canCorrect = useCan("RECORD_CORRECT");
   const lines = reversibleLines(transaction);
@@ -121,6 +123,7 @@ export function ReversalDialog({
       idempotency.renew();
       await afterReversal(queryClient);
       onClose();
+      notify({ message: "처리를 취소했습니다" });
       navigate(`${TRANSACTIONS_PATH}/${created.id}`);
     },
     onError: idempotency.afterError,
@@ -290,6 +293,13 @@ function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void
         <Alert severity="error">
           그 뒤 같은 문서 품목을 다시 처리해 잔량이 모자라 되돌릴 수 없습니다. 뒤 처리를 먼저
           취소하거나 문서를 고쳐 주세요.
+        </Alert>
+      );
+    case "NOT_POSTED":
+      return (
+        <Alert severity="error">
+          확정되지 않은 처리라 취소할 것이 없습니다. 승인 대기이거나 반려된 처리는 재고가 움직이지
+          않았습니다.
         </Alert>
       );
     case "REVERSAL_LINE":

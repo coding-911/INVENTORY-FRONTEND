@@ -21,15 +21,26 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, pageOf } from "../common/lists";
+import { focusInvalid } from "../common/focus";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  formatQuantity,
+  hasFilters,
+  nextSearch,
+  pageOf,
+} from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
+  sentLineLabel,
   today,
   SubmitButton,
   useIdempotencyKey,
@@ -97,7 +108,7 @@ export function InspectionScreen() {
 
   const update = (changes: Record<string, string | undefined>, keepPage = false) =>
     setSearch(nextSearch(search, changes, keepPage), { replace: true });
-  const filtered = !!keywordParam || !!warehouseId;
+  const filtered = hasFilters(search);
   const rows = list.data?.items ?? [];
 
   return (
@@ -122,7 +133,7 @@ export function InspectionScreen() {
           filtered
             ? () => {
                 setKeyword("");
-                update({ keyword: undefined, warehouseId: undefined });
+                setSearch(clearedSearch(search), { replace: true });
               }
             : undefined
         }
@@ -188,7 +199,7 @@ export function InspectionScreen() {
                 {row.location?.locationCode} {row.location?.locationName}
               </TableCell>
               <TableCell>{ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}</TableCell>
-              <TableCell align="right">{row.quantity}</TableCell>
+              <TableCell align="right">{formatQuantity(row.quantity)}</TableCell>
               <TableCell>
                 <Can need="STOCK_OPERATE">
                   <Button
@@ -244,6 +255,7 @@ export function InspectionDialog({
   { from: From; stock: StockBalance; correcting?: undefined } | { correcting: StockTransaction }
 )) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const prefill = correcting ? inspectionPrefill(correcting) : null;
   const from = (prefill?.from ?? ("from" in target ? target.from : "INSPECTION")) as From;
@@ -267,6 +279,7 @@ export function InspectionDialog({
   const [equipment, setEquipment] = useState<Equipment[]>(initial.equipment);
   const [reason, setReason] = useState(initial.reason);
   const [checked, setChecked] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
   const equipmentIds = (list: Equipment[]) =>
     list
       .map((e) => e.id)
@@ -283,11 +296,10 @@ export function InspectionDialog({
   const count = serial ? equipment.length : Number(quantity);
   const quantityError = serial
     ? equipment.length === 0 && "판정할 장비를 골라 주세요"
-    : !/^[1-9]\d*$/.test(quantity)
-      ? "1 이상의 수량을 넣어 주세요"
-      : stock.quantity !== undefined &&
+    : (quantityProblem(quantity) ??
+      (stock.quantity !== undefined &&
         count > stock.quantity &&
-        `재고(${stock.quantity})보다 많습니다`;
+        `재고(${formatQuantity(stock.quantity)})보다 많습니다`));
   const reasonError =
     from === "AVAILABLE" && !reason.trim() && "불량으로 바꾸는 사유를 넣어 주세요";
 
@@ -324,6 +336,8 @@ export function InspectionDialog({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await reread();
+      // 판정은 목록 위에 처리 링크와 함께 알린다.
+      if (correcting) notify({ message: "검수 판정을 정정했습니다" });
       onDone(transaction?.id ?? "");
     },
     onError: (error) => {
@@ -347,6 +361,8 @@ export function InspectionDialog({
     setChecked(true);
     const ok = correction.check();
     if (ok && !quantityError && !reasonError) judge.mutate();
+    // 오류가 칸에 그려진 다음에 찾는다.
+    else setTimeout(() => content.current && focusInvalid(content.current));
   }
 
   return (
@@ -360,24 +376,32 @@ export function InspectionDialog({
       <DialogTitle id="inspection-title">
         {productLabel(stock.product)} · {stock.location?.locationCode}
       </DialogTitle>
-      <DialogContent>
+      <DialogContent ref={content}>
         {product.isPending && <CircularProgress />}
         {product.isError && <Alert severity="error">{errorMessage(product.error)}</Alert>}
         {product.data && (
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {judge.isError && <WorkError error={judge.error} />}
+            {judge.isError && (
+              <WorkError
+                error={judge.error}
+                fieldLabel={sentLineLabel(
+                  [productLabel(stock.product)],
+                  correcting ? { reason: "정정 사유" } : undefined,
+                )}
+              />
+            )}
             {correcting ? (
               <Typography>
                 원래 판정: {conditionLabel(from)} → {conditionLabel(prefill?.to)}{" "}
-                {prefill?.quantity}개
+                {formatQuantity(prefill?.quantity)}개
               </Typography>
             ) : (
               <Typography>
-                {conditionLabel(from)} {stock.quantity}개
+                {conditionLabel(from)} {formatQuantity(stock.quantity)}개
               </Typography>
             )}
             {correction.field}
-            <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+            <BusinessDateField required value={businessDate} onChange={setBusinessDate} />
             <FormControl>
               <InputLabel id="to-condition">판정</InputLabel>
               <Select
@@ -397,6 +421,7 @@ export function InspectionDialog({
               <Box>
                 <EquipmentPicker
                   label="판정할 장비"
+                  required
                   original={prefill?.equipment}
                   productId={stock.product?.id}
                   locationId={stock.location?.id}
@@ -406,21 +431,21 @@ export function InspectionDialog({
                   error={checked && !!quantityError}
                   helperText={checked && quantityError ? quantityError : undefined}
                 />
-                <FormHelperText>{equipment.length}대</FormHelperText>
+                <FormHelperText>{formatQuantity(equipment.length)}대</FormHelperText>
               </Box>
             ) : (
-              <TextField
+              <NumberField
                 label="수량"
-                type="number"
+                required
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                slotProps={{ htmlInput: { min: 1, max: stock.quantity } }}
                 error={checked && !!quantityError}
                 helperText={checked && quantityError ? quantityError : undefined}
               />
             )}
             <TextField
               label={from === "AVAILABLE" ? "사유" : "사유 (선택)"}
+              required={from === "AVAILABLE"}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               error={checked && !!reasonError}

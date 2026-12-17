@@ -294,6 +294,17 @@ describe("S-49 처리 취소", () => {
     expect(within(dialog).getByRole("button", { name: "처리 취소" })).toBeDisabled();
   });
 
+  it("연 사이 확정되지 않은 처리가 됐으면 취소할 것이 없다고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    respond = () => fail(400, "REVERSAL_NOT_ALLOWED", { details: { reason: "NOT_POSTED" } });
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText(/확정되지 않은 처리라/)).toBeInTheDocument();
+  });
+
   it("뒤 처리가 있으면 그 처리로 가는 링크를 보여 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     respond = () =>
