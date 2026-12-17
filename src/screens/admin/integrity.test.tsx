@@ -97,6 +97,7 @@ describe("S-95 정합성 점검", () => {
       within(table).getByRole("link", { name: /01230850 UPS 3kVA · A-01 1층 선반 · 정상 · 자사/ }),
     ).toHaveAttribute("href", `/products/${PRODUCT_ID}`);
     expect(integrityQueries[0]!.get("openOnly")).toBe("true");
+    expect(screen.getByText("총 1건")).toBeInTheDocument();
 
     await ui.click(screen.getByRole("checkbox", { name: "해결 안 된 것만" }));
     await waitFor(() => expect(router.state.location.search).toBe("?openOnly=false"));
@@ -104,6 +105,20 @@ describe("S-95 정합성 점검", () => {
 
     await ui.click(screen.getByRole("button", { name: "지금 실행" }));
     expect(await screen.findByText(/점검을 마쳤습니다/)).toBeInTheDocument();
+  });
+
+  it.each([
+    { path: "/admin/integrity", text: "해결 안 된 결과가 없습니다." },
+    { path: "/admin/integrity?openOnly=false", text: "점검 결과가 없습니다." },
+  ])("결과가 없으면 조건에 맞게 알린다: $path", async (c) => {
+    me = withPermissions("AUDIT_VIEW");
+    server.use(
+      http.get("*/api/v1/admin/integrity-check", () =>
+        ok({ items: [], page: 1, size: 50, totalCount: 0 }),
+      ),
+    );
+    open(c.path);
+    expect(await screen.findByText(c.text)).toBeInTheDocument();
   });
 });
 
