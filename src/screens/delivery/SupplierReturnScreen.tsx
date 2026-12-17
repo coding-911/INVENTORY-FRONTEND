@@ -25,11 +25,17 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
+  sentLineLabel,
   SubmitButton,
   useIdempotencyKey,
   WorkError,
@@ -38,6 +44,7 @@ import {
 import type { Equipment } from "../equipment/equipment";
 import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import {
+  conditionLabel,
   STOCK_PATH,
   TRANSACTIONS_PATH,
   useTransaction,
@@ -63,7 +70,6 @@ import { RETURN_TABS, SUPPLIER_RETURN_REASONS, type SupplierReturnReason } from 
 // 처리(S-49)에서 ?unplanned=로 출처를 채워 연다. 한 번에 출처 하나에서 돌려보낸다.
 
 const SEARCH_DELAY_MS = 300;
-const POSITIVE = /^[1-9]\d*$/;
 
 type SourceKind = "PURCHASE" | "UNPLANNED";
 
@@ -72,26 +78,41 @@ interface Candidate {
   key: string;
   tradeLineId?: string;
   productId: string;
+  /** "C-100 케이블". */
+  name: string;
   label: string;
   /** 발주 없이 입고: 들어온 위치·상태(기본값). */
   location?: Location;
 }
 
-const RETURNABLE_CONDITIONS: { value: StockCondition; label: string }[] = [
-  { value: "AVAILABLE", label: "정상" },
-  { value: "INSPECTION", label: "검수 대기" },
-  { value: "DEFECTIVE", label: "불량" },
-];
+/** 수리 중인 재고는 돌려보낼 수 없다. */
+const RETURNABLE_CONDITIONS = [
+  "AVAILABLE",
+  "INSPECTION",
+  "DEFECTIVE",
+] as const satisfies StockCondition[];
 
-const lineSchema = z.object({
-  candidate: z.string(),
-  location: z.custom<Location | null>(),
-  stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
-  quantity: z.string(),
-  equipment: z.custom<Equipment[]>(),
-  /** 시리얼 제품인지(줄이 제품을 읽어 채운다). */
-  serial: z.boolean(),
-});
+const lineSchema = z
+  .object({
+    candidate: z.string().min(1, "품목을 골라 주세요"),
+    location: z.custom<Location | null>(),
+    stockCondition: z.enum(RETURNABLE_CONDITIONS),
+    quantity: z.string(),
+    equipment: z.custom<Equipment[]>(),
+    /** 시리얼 제품인지(줄이 제품을 읽어 채운다). */
+    serial: z.boolean(),
+  })
+  .superRefine((line, ctx) => {
+    if (!line.location)
+      ctx.addIssue({ code: "custom", path: ["location"], message: "보낼 위치를 골라 주세요" });
+    if (line.serial) {
+      if (line.equipment.length === 0)
+        ctx.addIssue({ code: "custom", path: ["equipment"], message: "보낼 장비를 골라 주세요" });
+      return;
+    }
+    const problem = quantityProblem(line.quantity);
+    if (problem) ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
+  });
 
 const schema = z.object({
   businessDate: z.string().min(1, "처리 날짜를 넣어 주세요"),
@@ -121,12 +142,16 @@ const emptyLine = (kind: SourceKind): Line => ({
 function documentCandidates(d: TradeDocument | undefined): Candidate[] {
   return (d?.lines ?? [])
     .filter((l) => l.route !== "DIRECT")
-    .map((l) => ({
-      key: l.id!,
-      tradeLineId: l.id!,
-      productId: l.product?.id ?? "",
-      label: `${l.lineNo}번 · ${l.product?.itemCode ?? ""} ${l.product?.productName ?? ""} · 입고 ${l.fulfilledQuantity ?? 0}`,
-    }));
+    .map((l) => {
+      const name = `${l.product?.itemCode ?? ""} ${l.product?.productName ?? ""}`;
+      return {
+        key: l.id!,
+        tradeLineId: l.id!,
+        productId: l.product?.id ?? "",
+        name,
+        label: `${l.lineNo}번 · ${name} · 입고 ${formatQuantity(l.fulfilledQuantity ?? 0)}`,
+      };
+    });
 }
 
 function unplannedCandidates(t: StockTransaction | undefined): Candidate[] {
@@ -136,12 +161,13 @@ function unplannedCandidates(t: StockTransaction | undefined): Candidate[] {
     const c = byProduct.get(l.product.id) ?? {
       key: l.product.id,
       productId: l.product.id,
+      name: `${l.itemCodeSnapshot ?? ""} ${l.productNameSnapshot ?? ""}`,
       label: "",
       location: (l.location ?? undefined) as Location | undefined,
       quantity: 0,
     };
     c.quantity += l.quantityDelta ?? 0;
-    c.label = `${l.itemCodeSnapshot ?? ""} ${l.productNameSnapshot ?? ""} · 입고 ${c.quantity}`;
+    c.label = `${c.name} · 입고 ${formatQuantity(c.quantity)}`;
     byProduct.set(l.product.id, c);
   }
   return [...byProduct.values()];
@@ -166,6 +192,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -192,17 +219,21 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
       : receipt.data?.counterpartyPartner?.partnerName;
 
   const lookingUp = useSerialLookupBusy();
+  const release = useLeaveGuard(form.formState.isDirty);
 
   /** 출처를 바꾸면 줄은 그 출처의 품목이 아니니 비운다. */
   function changeSource(nextKind: SourceKind, nextId: string) {
     if (nextKind === current && nextId === currentId) return;
-    form.setValue("kind", nextKind);
-    form.setValue("sourceId", nextId, { shouldValidate: form.formState.isSubmitted });
-    form.setValue("lines", [emptyLine(nextKind)]);
+    form.setValue("kind", nextKind, { shouldDirty: true });
+    form.setValue("sourceId", nextId, {
+      shouldDirty: true,
+      shouldValidate: form.formState.isSubmitted,
+    });
+    form.setValue("lines", [emptyLine(nextKind)], { shouldDirty: true });
   }
 
   const send = useMutation({
-    mutationFn: async (values: Form) =>
+    mutationFn: async ({ values }: { values: Form; names: string[] }) =>
       unwrap(
         await api.POST("/api/v1/delivery/supplier-return", {
           params: { header: { "Idempotency-Key": idempotency.key } },
@@ -231,32 +262,18 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
+      notify({ message: "공급사에 반품했습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
   });
 
   function submit(values: Form) {
-    let ok = true;
-    values.lines.forEach((line, i) => {
-      if (!line.candidate) {
-        form.setError(`lines.${i}.candidate`, { message: "품목을 골라 주세요" });
-        ok = false;
-      }
-      if (!line.location) {
-        form.setError(`lines.${i}.location`, { message: "보낼 위치를 골라 주세요" });
-        ok = false;
-      }
-      if (line.serial && line.equipment.length === 0) {
-        form.setError(`lines.${i}.equipment`, { message: "보낼 장비를 골라 주세요" });
-        ok = false;
-      }
-      if (!line.serial && !POSITIVE.test(line.quantity)) {
-        form.setError(`lines.${i}.quantity`, { message: "1 이상의 수량을 넣어 주세요" });
-        ok = false;
-      }
-    });
-    if (ok) send.mutate(values);
+    const names = values.lines.map(
+      (line, i) => `${i + 1}번 줄(${candidates.find((c) => c.key === line.candidate)?.name})`,
+    );
+    send.mutate({ values, names });
   }
 
   const reasonHelp = SUPPLIER_RETURN_REASONS.find((r) => r.value === reasonCode)?.help;
@@ -270,9 +287,18 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
         noValidate
         spacing={2}
         aria-label="공급사 반품"
-        onSubmit={form.handleSubmit(submit)}
+        onSubmit={form.handleSubmit(submit, onInvalid)}
       >
-        {send.isError && <WorkError error={send.error} />}
+        {send.isError && (
+          <WorkError
+            error={send.error}
+            fieldLabel={sentLineLabel(send.variables?.names, {
+              purchaseDocumentId: "발주 문서",
+              unplannedReceiptId: "발주 없이 입고한 처리",
+              reasonCode: "반품 종류",
+            })}
+          />
+        )}
         <RadioGroup
           row
           aria-label="출처"
@@ -305,6 +331,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
             name="businessDate"
             render={({ field, fieldState }) => (
               <BusinessDateField
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -378,7 +405,14 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
             <Button onClick={() => lines.append(emptyLine(current))}>줄 추가</Button>
           </Box>
         )}
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          {...form.register("note")}
+          error={!!form.formState.errors.note}
+          helperText={form.formState.errors.note?.message}
+        />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={send.isPending || lookingUp}>공급사에 반품</SubmitButton>
           <Button component={Link} to={STOCK_PATH}>
@@ -423,7 +457,7 @@ function SupplierReturnLineFields({
           control={form.control}
           name={`lines.${index}.candidate`}
           render={({ field, fieldState }) => (
-            <FormControl sx={{ minWidth: 280 }} error={!!fieldState.error}>
+            <FormControl sx={{ minWidth: 280 }} required error={!!fieldState.error}>
               <InputLabel id={`supplier-return-line-${index}`}>품목</InputLabel>
               <Select
                 labelId={`supplier-return-line-${index}`}
@@ -432,7 +466,12 @@ function SupplierReturnLineFields({
                 onChange={(e) => {
                   field.onChange(e.target.value);
                   const next = candidates.find((c) => c.key === e.target.value);
-                  if (next?.location) form.setValue(`lines.${index}.location`, next.location);
+                  if (next?.location) {
+                    form.setValue(`lines.${index}.location`, next.location, {
+                      shouldDirty: true,
+                      shouldValidate: form.formState.isSubmitted,
+                    });
+                  }
                   clearEquipment();
                 }}
               >
@@ -454,6 +493,7 @@ function SupplierReturnLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="보낼 위치"
+              required
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
@@ -482,8 +522,8 @@ function SupplierReturnLineFields({
                 }}
               >
                 {RETURNABLE_CONDITIONS.map((c) => (
-                  <MenuItem key={c.value} value={c.value}>
-                    {c.label}
+                  <MenuItem key={c} value={c}>
+                    {conditionLabel(c)}
                   </MenuItem>
                 ))}
               </Select>
@@ -498,6 +538,7 @@ function SupplierReturnLineFields({
               <Box>
                 <EquipmentPicker
                   label="보낼 장비"
+                  required
                   productId={candidate?.productId}
                   locationId={line?.location?.id}
                   stockCondition={line?.stockCondition ?? "AVAILABLE"}
@@ -511,11 +552,10 @@ function SupplierReturnLineFields({
             )}
           />
         ) : (
-          <TextField
+          <NumberField
             label="수량"
-            type="number"
+            required
             sx={{ width: 110 }}
-            slotProps={{ htmlInput: { min: 1 } }}
             {...form.register(`lines.${index}.quantity`)}
             error={!!errors?.quantity}
             helperText={errors?.quantity?.message}

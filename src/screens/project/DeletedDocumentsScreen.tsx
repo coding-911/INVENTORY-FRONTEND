@@ -1,18 +1,6 @@
-import {
-  Alert,
-  Box,
-  LinearProgress,
-  TextField,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-} from "@mui/material";
+import { Box, TableCell, TextField } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
 import {
   DEFAULT_PAGE_SIZE,
@@ -30,9 +18,19 @@ import {
   useTradeDocumentList,
 } from "./projects";
 import { RestoreButton } from "./TradeDocumentActions";
-import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { DELETED_TABS } from "../common/menu";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+
+const COLUMNS = [
+  { label: "삭제한 때" },
+  { label: "삭제한 사람" },
+  { label: "구분" },
+  { label: "문서번호" },
+  { label: "거래처" },
+  { label: "프로젝트" },
+  { label: "문서일" },
+];
 
 /**
  * S-96 삭제된 문서의 거래 문서 탭. 지운 거래 문서를 최근에 지운 것부터 보여 주고 DOCUMENT_MANAGE는 되살린다(진행 중인
@@ -50,7 +48,6 @@ export function DeletedDocumentsScreen() {
     sort: ["deletedAt,desc"],
   });
   const canRestore = useCan("DOCUMENT_MANAGE");
-  const columns = 7 + (canRestore ? 1 : 0);
   const [keyword, setKeyword] = useState(documentNo ?? "");
 
   function submit() {
@@ -74,65 +71,47 @@ export function DeletedDocumentsScreen() {
       >
         <TextField label="문서번호" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
       </FilterBar>
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
-      <TableContainer>
-        <Table aria-label="삭제된 거래 문서" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>지운 시각</TableCell>
-              <TableCell>지운 사람</TableCell>
-              <TableCell>구분</TableCell>
-              <TableCell>문서번호</TableCell>
-              <TableCell>거래처</TableCell>
-              <TableCell>프로젝트</TableCell>
-              <TableCell>문서일</TableCell>
-              {canRestore && <TableCell />}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((doc) => {
-              const title = `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo || "(번호 없음)"}`;
-              return (
-                <TableRow key={doc.id} hover>
-                  <TableCell>{formatDateTime(doc.deletedAt)}</TableCell>
-                  <TableCell>{doc.deletedBy?.name ?? ""}</TableCell>
-                  <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
-                  <TableCell>
-                    <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-                      {doc.documentNo || "(번호 없음)"}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
-                  <TableCell>
-                    <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>
-                      {projectLabel(doc.project)}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{doc.documentDate}</TableCell>
-                  {canRestore && (
-                    <TableCell>
-                      <RestoreButton id={doc.id!} version={doc.version!} title={title} />
-                    </TableCell>
-                  )}
-                </TableRow>
-              );
-            })}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={columns}>삭제된 거래 문서가 없습니다.</TableCell>
-              </TableRow>
+      <ListTable
+        label="삭제된 거래 문서"
+        columns={canRestore ? [...COLUMNS, { label: "" }] : COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="삭제된 거래 문서가 없습니다."
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page,
+          size: size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => setSearch(nextSearch(search, changes, !!changes.page)),
+        }}
+      >
+        {list.data?.items?.map((doc) => (
+          <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+            <TableCell>{formatDateTime(doc.deletedAt)}</TableCell>
+            <TableCell>{doc.deletedBy?.name ?? ""}</TableCell>
+            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
+            <TableCell>
+              <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+                {doc.documentNo || "(번호 없음)"}
+              </Link>
+            </TableCell>
+            <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
+            <LongCell text={projectLabel(doc.project)}>
+              <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>{projectLabel(doc.project)}</Link>
+            </LongCell>
+            <TableCell>{doc.documentDate}</TableCell>
+            {canRestore && (
+              // 되살리기 창의 누름도 이 칸을 거쳐 줄로 올라간다. 창을 눌러 상세로 넘어가지 않게 한다.
+              <TableCell onClick={(event) => event.stopPropagation()}>
+                <RestoreButton
+                  id={doc.id!}
+                  version={doc.version!}
+                  title={`${tradeTypeLabel(doc.tradeType)} ${doc.documentNo || "(번호 없음)"}`}
+                />
+              </TableCell>
             )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <ListPager
-        count={list.data?.totalCount ?? 0}
-        page={page}
-        size={size ?? DEFAULT_PAGE_SIZE}
-        onChange={(changes) => setSearch(nextSearch(search, changes, !!changes.page))}
-      />
+          </ListRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }

@@ -21,10 +21,12 @@ import { afterDirectDelivery } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
-import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { projectLabel, PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
@@ -109,7 +111,7 @@ export function DeliveryDetailScreen() {
             {d.bundle && (
               <DetailItem label="구성 묶음">
                 <Link to={bundlePath(d.bundle.id!)}>{bundleLabel(d.bundle)}</Link> ·{" "}
-                {d.bundleSetQuantity}세트
+                {formatQuantity(d.bundleSetQuantity)}세트
                 {d.componentShortage && " · 구성품을 덜 보냈습니다(덜 보낸 수량은 잔량으로 남음)"}
               </DetailItem>
             )}
@@ -183,7 +185,7 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
                 <TableCell>
                   {l.equipment && (
                     <Link to={`${EQUIPMENT_PATH}/${l.equipment.id}`}>
-                      {l.equipment.serialNo ?? "미확인"}
+                      {serialLabel(l.equipment.serialNo)}
                     </Link>
                   )}
                 </TableCell>
@@ -198,8 +200,10 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
                     {l.loanLineId && "차입"}
                   </TableCell>
                 )}
-                <TableCell align="right">{l.quantity}</TableCell>
-                <TableCell align="right">{l.returnedQuantity || ""}</TableCell>
+                <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
+                <TableCell align="right">
+                  {l.returnedQuantity ? formatQuantity(l.returnedQuantity) : ""}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -232,8 +236,8 @@ function DeliveryReturns({ delivery }: { delivery: Delivery }) {
               <TableRow key={`${r.transactionId}-${r.deliveryLineId}-${i}`}>
                 <TableCell>{r.returnDate}</TableCell>
                 <TableCell>{lineNo.get(r.deliveryLineId)}번</TableCell>
-                <TableCell align="right">{r.quantity}</TableCell>
-                <TableCell>{r.reason}</TableCell>
+                <TableCell align="right">{formatQuantity(r.quantity)}</TableCell>
+                <TableCell sx={{ whiteSpace: "normal", minWidth: 200 }}>{r.reason}</TableCell>
                 <TableCell>
                   {r.transactionId && (
                     <Link to={`${TRANSACTIONS_PATH}/${r.transactionId}`}>처리 보기</Link>
@@ -260,6 +264,7 @@ function CancelDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   // 연 때의 version. 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보낸다.
   const [version] = useState(delivery.version!);
   const cancel = useMutation({
@@ -273,6 +278,7 @@ function CancelDialog({
     onSuccess: async () => {
       idempotency.renew();
       await afterDirectDelivery(queryClient);
+      notify({ message: `납품 ${delivery.deliveryNo} 직납을 취소했습니다` });
       onClose();
     },
     onError: idempotency.afterError,

@@ -179,6 +179,30 @@ describe("S-70 대차 목록", () => {
       expect(url.searchParams.get("direction")).toBe("OUT");
     });
   });
+
+  it("번호 뒤에 상태·승인을 보이고 처음에는 만든 때로 정렬한다. 줄을 누르면 상세로 간다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/stock/loans");
+    const table = await screen.findByRole("table", { name: "대차 목록" });
+    const heads = within(table).getAllByRole("columnheader");
+    expect(heads.map((h) => h.textContent).slice(0, 3)).toEqual(["대차 번호", "상태", "승인"]);
+    expect(within(table).getByRole("columnheader", { name: "만든 때" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    await ui.click(await within(table).findByText("2026-12-09 09:00"));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+  });
+
+  it("조건을 지우면 대차 번호 칸도 비운다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/stock/loans?loanNo=LN-1&size=20");
+    const box = await screen.findByLabelText("대차 번호");
+    expect(box).toHaveValue("LN-1");
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(box).toHaveValue("");
+    expect(router.state.location.search).toBe("?size=20");
+  });
 });
 
 describe("S-71 대차 문서 만들기·수정", () => {
@@ -200,6 +224,9 @@ describe("S-71 대차 문서 만들기·수정", () => {
     await pick(ui, form, "제품", /UPS/);
     await ui.click(within(form).getByRole("button", { name: "만들기" }));
     expect(await within(form).findByText("승인자를 골라 주세요")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(form).getByRole("combobox", { name: "승인자" })).toHaveFocus(),
+    );
     expect(sent).toHaveLength(0);
     await pick(ui, form, "승인자", /박승인/);
     await ui.click(within(form).getByRole("button", { name: "만들기" }));
@@ -244,7 +271,7 @@ describe("S-71 대차 문서 만들기·수정", () => {
     expect(within(first).getByRole("button", { name: "1번 품목 빼기" })).toBeDisabled();
     // 메모만 바꾸면 승인을 다시 받지 않는다.
     expect(within(form).queryByRole("combobox", { name: "승인자" })).not.toBeInTheDocument();
-    const quantity = within(first).getByLabelText("수량");
+    const quantity = within(first).getByLabelText(/^수량/);
     await ui.clear(quantity);
     await ui.type(quantity, "1");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
@@ -271,6 +298,7 @@ describe("S-71 대차 문서 만들기·수정", () => {
       fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
         errors: [
           { field: "lines[1].productId", code: "INACTIVE", message: "사용 중지된 제품입니다" },
+          { field: "lines[0].id", code: "NOT_FOUND", message: "이 문서의 품목이 아닙니다" },
         ],
       }),
     );
@@ -280,10 +308,44 @@ describe("S-71 대차 문서 만들기·수정", () => {
     await ui.type(within(form).getByLabelText("메모"), "급함");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     const second = within(form).getByRole("group", { name: "2번 품목" });
-    expect((await within(second).findAllByText("사용 중지된 제품입니다")).length).toBeGreaterThan(
-      0,
+    expect(await within(second).findByText("사용 중지된 제품입니다")).toBeVisible();
+    await waitFor(() =>
+      expect(within(second).getByRole("combobox", { name: "제품" })).toHaveFocus(),
     );
+    // 붙일 칸이 없는 것만 안내에 품목 이름과 함께 나열한다.
+    expect(
+      within(form)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["1번 품목: 이 문서의 품목이 아닙니다"]);
     expect(sent[0]!.body).not.toHaveProperty("reviewerId");
+  });
+
+  it("보내는 동안 줄을 빼면 서버의 품목 칸 오류를 그 자리에 온 다른 품목에 붙이지 않는다", async () => {
+    me = OPERATOR;
+    let reply = () => {};
+    const waiting = new Promise<void>((resolve) => (reply = resolve));
+    server.use(
+      http.post("*/api/v1/loan", async () => {
+        await waiting;
+        return fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+          errors: [{ field: "lines[0].quantity", code: "MAX", message: "수량이 많습니다" }],
+        });
+      }),
+    );
+    const ui = userEvent.setup();
+    open("/stock/loans/new?direction=IN");
+    const form = await screen.findByRole("form", { name: "대차 문서 만들기" });
+    await pick(ui, form, "상대 업체", /버티브/);
+    const first = within(form).getByRole("group", { name: "새 품목" });
+    await pick(ui, first, "제품", /UPS/);
+    await ui.click(within(form).getByRole("button", { name: "품목 추가" }));
+    await pick(ui, within(form).getAllByRole("group", { name: "새 품목" })[1]!, "제품", /PDU/);
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+    await ui.click(within(first).getByRole("button", { name: "새 품목 빼기" }));
+    reply();
+    expect(await within(form).findByText("새 품목: 수량이 많습니다")).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^수량/)).toBeValid();
   });
 
   it("고치는 중에 문서를 다시 받아 와도 연 때의 version을 보내고, 충돌하면 최신 내용으로 되돌린다", async () => {
@@ -313,13 +375,43 @@ describe("S-71 대차 문서 만들기·수정", () => {
     focusManager.setFocused(undefined);
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
-    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
+    const again = await screen.findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await ui.click(again);
     await waitFor(() => expect(within(form).getByLabelText("메모")).toHaveValue("다른 사람 메모"));
     await ui.click(within(form).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[0]!.body).toMatchObject({ version: 4, note: "급함" });
     expect(sent[1]!.body).toMatchObject({ version: 5, note: "다른 사람 메모" });
+  });
+
+  it("넣던 값이 있으면 떠나기 전에 묻고, 저장한 뒤에는 묻지 않고 알린다", async () => {
+    me = OPERATOR;
+    current = loan({ direction: "IN", approval: undefined });
+    capture("patch", "*/api/v1/loan/:id");
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}/edit`);
+    const form = await screen.findByRole("form", { name: "대차 문서 수정" });
+    await ui.type(within(form).getByLabelText("메모"), "급함");
+    await ui.click(screen.getByRole("link", { name: /대차 상세$/ }));
+    await ui.click(await screen.findByRole("button", { name: "계속 입력" }));
+    expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}/edit`);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
+    expect(
+      await screen.findByText("차입 LN-20261209-000001 문서를 저장했습니다"),
+    ).toBeInTheDocument();
+  });
+
+  it("고른 것이 없으면 만들기 화면을 떠날 때 묻지 않는다", async () => {
+    me = OPERATOR;
+    const ui = userEvent.setup();
+    const router = open("/stock/loans/new?direction=OUT");
+    await screen.findByRole("form", { name: "대차 문서 만들기" });
+    await ui.click(screen.getByRole("link", { name: /대차 목록$/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/stock/loans"));
   });
 });
 
@@ -385,9 +477,25 @@ describe("S-72 대차 문서 상세", () => {
     await ui.click(within(dialog).getByRole("button", { name: "승인 요청" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ reviewerId: APPROVERS[1]!.id, version: 4 });
+    expect(
+      await screen.findByText("대여 LN-20261209-000001 승인을 요청했습니다"),
+    ).toBeInTheDocument();
   });
 
-  it("삭제하면 목록으로 가고, 지울 수 없으면 서버 문구를 보인다", async () => {
+  it("삭제하면 목록으로 가서 알린다", async () => {
+    me = OPERATOR;
+    capture("delete", "*/api/v1/loan/:id");
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans/${LOAN}`);
+    await ui.click(await screen.findByRole("button", { name: "대여 LN-20261209-000001 삭제" }));
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/stock/loans"));
+    expect(
+      await screen.findByText("대여 LN-20261209-000001 문서를 삭제했습니다"),
+    ).toBeInTheDocument();
+  });
+
+  it("지울 수 없으면 서버 문구를 보인다", async () => {
     me = OPERATOR;
     capture("delete", "*/api/v1/loan/:id", () => fail(409, "LOAN_HAS_HISTORY"));
     const ui = userEvent.setup();
@@ -407,13 +515,22 @@ describe("S-72 대차 문서 상세", () => {
     method?: "post" | "delete";
     picker?: string;
     reason?: boolean;
+    /** 입력 대화상자의 닫는 버튼은 "취소", 확인 대화상자는 "닫기". */
+    close?: string;
     extra?: Record<string, unknown>;
   }[] = [
-    { button: "기한 바꾸기", path: "/due-date", picker: "확인자", reason: true },
+    {
+      button: "기한 바꾸기",
+      path: "/due-date",
+      picker: "확인자",
+      reason: true,
+      close: "취소",
+    },
     {
       button: "승인 요청",
       path: "/approval-request",
       picker: "승인자",
+      close: "취소",
       extra: { approval: { status: "REJECTED" } },
     },
     { button: "삭제", path: "", method: "delete" },
@@ -492,7 +609,15 @@ describe("S-72 대차 문서 상세", () => {
 
   it.each(ACTIONS)(
     "$button 응답을 못 받으면 대화상자를 닫을 때 문서를 다시 읽는다. 연 동안에는 읽지 않는다",
-    async ({ button, path, method = "post", picker, reason = false, extra = {} }) => {
+    async ({
+      button,
+      path,
+      method = "post",
+      picker,
+      reason = false,
+      close = "닫기",
+      extra = {},
+    }) => {
       me = OPERATOR;
       current = loan(extra);
       capture(method, `*/api/v1/loan/:id${path}`, () => {
@@ -513,20 +638,24 @@ describe("S-72 대차 문서 상세", () => {
       ).toBeInTheDocument();
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(screen.queryByText("반영된 문서")).not.toBeInTheDocument();
-      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await ui.click(within(dialog).getByRole("button", { name: close }));
       expect(await screen.findByText("반영된 문서")).toBeInTheDocument();
     },
   );
 });
 
 describe("S-96 삭제된 대차 문서", () => {
-  it("권한이 없으면 되살리기 버튼이 없다", async () => {
+  it("권한이 없으면 되살리기 버튼이 없고, 줄을 누르면 상세로 간다", async () => {
     current = loan({ deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } });
-    open("/deleted-documents/loans");
+    const ui = userEvent.setup();
+    const router = open("/deleted-documents/loans");
     const table = await screen.findByRole("table", { name: "삭제된 대차 문서" });
     expect(await within(table).findByText("김재고")).toBeVisible();
     expect(urls.at(-1)!.searchParams.get("deleted")).toBe("true");
     expect(screen.queryByRole("button", { name: /되살리기/ })).not.toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "삭제한 때" })).toBeVisible();
+    await ui.click(within(table).getByText("김재고"));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
   });
 
   it("STOCK_OPERATE는 version을 보내 되살린다", async () => {
@@ -534,8 +663,11 @@ describe("S-96 삭제된 대차 문서", () => {
     current = loan({ deletedAt: "2026-12-09T05:00:00Z", deletedBy: { name: "김재고" } });
     capture("post", "*/api/v1/loan/:id/restore");
     const ui = userEvent.setup();
-    open("/deleted-documents/loans");
+    const router = open("/deleted-documents/loans");
     await ui.click(await screen.findByRole("button", { name: "대여 LN-20261209-000001 되살리기" }));
+    // 창은 목록 줄 안에서 열리지만 창의 글을 눌러도 줄을 누른 것이 아니다.
+    await ui.click(screen.getByText(/지우기 전 상태 그대로/));
+    expect(router.state.location.pathname).toBe("/deleted-documents/loans");
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "되살리기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/loan/${LOAN}/restore`);

@@ -18,6 +18,7 @@ import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
 import { ListTable } from "../common/ListTable";
+import { useNotice } from "../common/notice";
 import { useIdempotencyKey } from "../common/work";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
@@ -247,6 +248,7 @@ function DetachDialog({
   onDetached: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const detach = useMutation({
     mutationFn: async (id: string) =>
       unwrap(await api.DELETE("/api/v1/importing/attachment/{id}", { params: { path: { id } } })),
@@ -254,6 +256,7 @@ function DetachDialog({
       await afterAttachmentChange(queryClient, targetId);
       onDetached();
       onClose();
+      notify({ message: `${attachment?.originalName} 파일을 뗐습니다` });
     },
   });
 
@@ -295,6 +298,7 @@ function UploadDialog({
   onUploaded: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const [file, setFile] = useState<File>();
   const [problem, setProblem] = useState<string>();
@@ -326,6 +330,7 @@ function UploadDialog({
       await afterAttachmentChange(queryClient, targetId);
       onUploaded();
       onClose();
+      notify({ message: `${file!.name} 파일을 올렸습니다` });
     },
     onError: (error) => {
       idempotency.afterError(error);
@@ -348,6 +353,7 @@ function UploadDialog({
       open={open}
       title="파일 올리기"
       confirmLabel={duplicates ? "그래도 올리기" : "올리기"}
+      closeLabel="취소"
       reason={{ label: "메모" }}
       pending={upload.isPending}
       error={duplicatesOf(upload.error) ? undefined : upload.error}

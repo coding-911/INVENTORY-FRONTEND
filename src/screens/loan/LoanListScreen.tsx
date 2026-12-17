@@ -9,15 +9,23 @@ import {
   MenuItem,
   Select,
   TableCell,
-  TableRow,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
-import { clearedSearch, DEFAULT_PAGE_SIZE, hasFilters, nextSearch } from "../common/lists";
-import { FilterBar, ListTable } from "../common/ListTable";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  formatDateTime,
+  formatQuantity,
+  hasFilters,
+  nextSearch,
+  useListSort,
+  type ListColumn,
+} from "../common/lists";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { STOCK_HUB } from "../common/menu";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
@@ -40,15 +48,16 @@ import {
   type LoanStatus,
 } from "./loans";
 
-const COLUMNS: { label: string; sort?: LoanSortField }[] = [
+const COLUMNS: (ListColumn & { sort?: LoanSortField })[] = [
   { label: "대차 번호", sort: "loanNo" },
+  { label: "상태" },
+  { label: "승인" },
   { label: "구분" },
   { label: "상대 업체" },
   { label: "프로젝트" },
   { label: "정산 방식" },
   { label: "기한", sort: "dueDate" },
-  { label: "상태" },
-  { label: "승인" },
+  { label: "만든 때", sort: "createdAt" },
 ];
 
 /**
@@ -61,15 +70,10 @@ export function LoanListScreen() {
   const list = useLoanList(query);
   const [loanNo, setLoanNo] = useState(query.loanNo ?? "");
   const selectedStatuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "createdAt,desc").split(",");
+  const sort = useListSort(COLUMNS, "createdAt,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function sortBy(field: LoanSortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -110,7 +114,14 @@ export function LoanListScreen() {
 
       <FilterBar
         onSubmit={() => update({ loanNo: loanNo.trim() || undefined })}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setLoanNo("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField label="대차 번호" value={loanNo} onChange={(e) => setLoanNo(e.target.value)} />
         <FormControl sx={{ minWidth: 120 }}>
@@ -189,11 +200,7 @@ export function LoanListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 대차가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as LoanSortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -202,23 +209,9 @@ export function LoanListScreen() {
         }}
       >
         {list.data?.items?.map((loan) => (
-          <TableRow key={loan.id} hover>
+          <ListRow key={loan.id} to={`${LOANS_PATH}/${loan.id}`}>
             <TableCell>
               <Link to={`${LOANS_PATH}/${loan.id}`}>{loan.loanNo}</Link>
-            </TableCell>
-            <TableCell>
-              {directionLabel(loan.direction)}
-              {loan.preCutover ? " (기준일 전)" : ""}
-            </TableCell>
-            <TableCell>{loan.partner?.partnerName ?? ""}</TableCell>
-            <TableCell>
-              {loan.project && (
-                <Link to={`${PROJECTS_PATH}/${loan.project.id}`}>{projectLabel(loan.project)}</Link>
-              )}
-            </TableCell>
-            <TableCell>{settlementLabel(loan.settlementMethod)}</TableCell>
-            <TableCell>
-              <DueDate dueDate={loan.dueDate} overdueDays={loan.overdueDays} />
             </TableCell>
             <TableCell>
               <StatusChip label={loanStatusLabel(loan.status)} tone={loanStatusTone(loan.status)} />
@@ -231,7 +224,22 @@ export function LoanListScreen() {
                 />
               )}
             </TableCell>
-          </TableRow>
+            <TableCell>
+              {directionLabel(loan.direction)}
+              {loan.preCutover ? " (기준일 전)" : ""}
+            </TableCell>
+            <TableCell>{loan.partner?.partnerName ?? ""}</TableCell>
+            <LongCell text={loan.project && projectLabel(loan.project)}>
+              {loan.project && (
+                <Link to={`${PROJECTS_PATH}/${loan.project.id}`}>{projectLabel(loan.project)}</Link>
+              )}
+            </LongCell>
+            <TableCell>{settlementLabel(loan.settlementMethod)}</TableCell>
+            <TableCell>
+              <DueDate dueDate={loan.dueDate} overdueDays={loan.overdueDays} />
+            </TableCell>
+            <TableCell>{formatDateTime(loan.createdAt)}</TableCell>
+          </ListRow>
         ))}
       </ListTable>
     </Box>
@@ -246,7 +254,7 @@ export function DueDate({ dueDate, overdueDays }: { dueDate?: string; overdueDay
       {dueDate}
       {overdueDays ? (
         <Box component="span" sx={{ color: "error.main", ml: 1 }}>
-          {overdueDays}일 지남
+          {formatQuantity(overdueDays)}일 지남
         </Box>
       ) : null}
     </>

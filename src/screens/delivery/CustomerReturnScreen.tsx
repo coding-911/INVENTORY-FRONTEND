@@ -18,17 +18,23 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
-import { useRef } from "react";
+import type { BaseSyntheticEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
+  sentLineLabel,
   SubmitButton,
   useIdempotencyKey,
   WorkError,
@@ -129,6 +135,22 @@ function FromDelivery({ id }: { id: string }) {
   );
 }
 
+/** 넣은 반품 수량을 보낼 수 없는 까닭. 비워 두거나 0이면 반품 받지 않는 품목이다. */
+function returnProblem(line: DeliveryLine, value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const left = returnableOf(line);
+  return (
+    quantityProblem(value, { zero: true }) ??
+    (Number(value) > left ? `${formatQuantity(left)}까지` : undefined)
+  );
+}
+
+/** 보낼 줄과, 서버가 준 줄별 오류(lines[i])를 알릴 화면의 품목 이름. */
+interface SentLine {
+  name: string;
+  body: ReturnLine;
+}
+
 function CustomerReturnForm({
   delivery,
   lines = [],
@@ -142,6 +164,7 @@ function CustomerReturnForm({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const left = delivery ? returnableLines(delivery).length : 0;
   const form = useForm<Form>({
     resolver: zodResolver(schema),
@@ -156,27 +179,30 @@ function CustomerReturnForm({
   });
   const lookingUp = useSerialLookupBusy();
   const back = delivery ? deliveryPath(delivery.id!) : STOCK_PATH;
-  /** 보낸 줄 → 화면의 품목 이름(서버 칸 오류 lines[i]를 화면 줄로 알린다). */
-  const sent = useRef<string[]>([]);
+  const release = useLeaveGuard(form.formState.isDirty);
+
+  const linesOf = (values: Form): SentLine[] =>
+    delivery
+      ? lines.flatMap((l): SentLine[] => {
+          const n = Number(values.quantities[l.id!] || 0);
+          if (n <= 0) return [];
+          return [
+            {
+              name: `${l.lineNo}번 품목`,
+              body: l.equipment
+                ? { equipmentId: l.equipment.id! }
+                : { deliveryLineId: l.id!, quantity: n },
+            },
+          ];
+        })
+      : values.equipment.map((row, i) => ({
+          name: `${i + 1}번 줄(${serialLabel(row.value!.serialNo)})`,
+          body: { equipmentId: row.value!.id! },
+        }));
 
   const receive = useMutation({
-    mutationFn: async (values: Form) => {
-      const labels: string[] = [];
-      const body: ReturnLine[] = delivery
-        ? lines.flatMap((l): ReturnLine[] => {
-            const n = Number(values.quantities[l.id!] || 0);
-            if (n <= 0) return [];
-            labels.push(`${l.lineNo}번 품목`);
-            return l.equipment
-              ? [{ equipmentId: l.equipment.id! }]
-              : [{ deliveryLineId: l.id!, quantity: n }];
-          })
-        : values.equipment.map((row, i): ReturnLine => {
-            labels.push(`${i + 1}번 줄`);
-            return { equipmentId: row.value!.id! };
-          });
-      sent.current = labels;
-      return unwrap(
+    mutationFn: async ({ values, sent }: { values: Form; sent: SentLine[] }) =>
+      unwrap(
         await api.POST("/api/v1/delivery/customer-return", {
           params: { header: { "Idempotency-Key": idempotency.key } },
           body: {
@@ -184,32 +210,37 @@ function CustomerReturnForm({
             locationId: values.location!.id!,
             reason: values.reason.trim(),
             note: values.note.trim() || undefined,
-            lines: body,
+            lines: sent.map((line) => line.body),
           },
         }),
-      );
-    },
+      ),
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
+      notify({ message: "고객 반품을 받았습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
   });
 
-  function submit(values: Form) {
-    if (delivery && !lines.some((l) => Number(values.quantities[l.id!] || 0) > 0)) {
-      form.setError("root", { message: "반품 받을 품목을 골라 주세요" });
+  // 받을 수 있는 수량은 새로 읽은 납품을 따르므로 폼의 검사(schema)가 아니라 여기서 본다.
+  function submit(values: Form, event?: BaseSyntheticEvent) {
+    const sent = linesOf(values);
+    const wrong = lines.find((l) => returnProblem(l, values.quantities[l.id!]));
+    if (!wrong && sent.length) {
+      receive.mutate({ values, sent });
       return;
     }
-    const over = lines.find((l) => Number(values.quantities[l.id!] || 0) > returnableOf(l));
-    if (over) {
-      form.setError("root", {
-        message: `${over.lineNo}번 품목은 ${returnableOf(over)}개까지 반품 받을 수 있습니다`,
-      });
-      return;
-    }
-    receive.mutate(values);
+    const problem = wrong && quantityProblem(values.quantities[wrong.id!]!, { zero: true });
+    form.setError("root", {
+      message: !wrong
+        ? "반품 받을 품목을 골라 주세요"
+        : problem
+          ? `${wrong.lineNo}번 품목: ${problem}`
+          : `${wrong.lineNo}번 품목은 ${formatQuantity(returnableOf(wrong))}개까지 반품 받을 수 있습니다`,
+    });
+    onInvalid(undefined, event);
   }
 
   return (
@@ -233,15 +264,15 @@ function CustomerReturnForm({
         noValidate
         spacing={2}
         aria-label="고객 반품 받기"
-        onSubmit={form.handleSubmit(submit)}
+        onSubmit={form.handleSubmit(submit, onInvalid)}
       >
         {receive.isError && (
           <WorkError
             error={receive.error}
-            fieldLabel={(field) => {
-              const match = /^lines\[(\d+)]/.exec(field);
-              return (match && sent.current[Number(match[1])]) || field;
-            }}
+            fieldLabel={sentLineLabel(
+              receive.variables?.sent.map((line) => line.name),
+              { locationId: "받을 위치" },
+            )}
           />
         )}
         {form.formState.errors.root && (
@@ -257,6 +288,7 @@ function CustomerReturnForm({
             name="businessDate"
             render={({ field, fieldState }) => (
               <BusinessDateField
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -270,6 +302,7 @@ function CustomerReturnForm({
             render={({ field, fieldState }) => (
               <LocationPicker
                 label="받을 위치"
+                required
                 types={["INTERNAL"]}
                 value={field.value}
                 onChange={field.onChange}
@@ -298,7 +331,14 @@ function CustomerReturnForm({
         ) : (
           <EquipmentRows form={form} />
         )}
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          {...form.register("note")}
+          error={!!form.formState.errors.note}
+          helperText={form.formState.errors.note?.message}
+        />
         <Stack direction="row" spacing={1}>
           <SubmitButton
             busy={receive.isPending || lookingUp}
@@ -327,8 +367,13 @@ function DeliveryLines({
   sending: boolean;
 }) {
   const quantities = useWatch({ control: form.control, name: "quantities" });
-  const set = (id: string, value: string) =>
-    form.setValue("quantities", { ...form.getValues("quantities"), [id]: value });
+  function set(id: string, value: string) {
+    form.clearErrors("root");
+    const next = { ...form.getValues("quantities"), [id]: value };
+    // 도로 지운 줄은 넣은 값이 아니다(떠날 때 묻지 않는다).
+    if (!value) delete next[id];
+    form.setValue("quantities", next, { shouldDirty: true });
+  }
   return (
     <TableContainer>
       <Table size="small" aria-label="반품 받을 품목" sx={{ whiteSpace: "nowrap" }}>
@@ -345,15 +390,14 @@ function DeliveryLines({
         <TableBody>
           {lines.map((l) => {
             const value = quantities[l.id!] ?? "";
-            const max = returnableOf(l);
-            const over = !sending && (Number(value) > max || Number(value) < 0);
+            const problem = sending ? undefined : returnProblem(l, value);
             return (
               <TableRow key={l.id}>
                 <TableCell>{l.lineNo}번</TableCell>
                 <TableCell>{l.product?.itemCode}</TableCell>
                 <TableCell>{l.product?.productName}</TableCell>
                 <TableCell>{l.equipment && serialLabel(l.equipment.serialNo)}</TableCell>
-                <TableCell align="right">{max}</TableCell>
+                <TableCell align="right">{formatQuantity(returnableOf(l))}</TableCell>
                 <TableCell>
                   {l.equipment ? (
                     <Checkbox
@@ -366,17 +410,14 @@ function DeliveryLines({
                       }}
                     />
                   ) : (
-                    <TextField
+                    <NumberField
                       size="small"
-                      type="number"
                       sx={{ width: 100 }}
                       value={value}
                       onChange={(e) => set(l.id!, e.target.value)}
-                      error={over}
-                      helperText={over ? `${max}까지` : undefined}
-                      slotProps={{
-                        htmlInput: { min: 0, max, "aria-label": `${l.lineNo}번 품목 반품 수량` },
-                      }}
+                      error={!!problem}
+                      helperText={problem}
+                      slotProps={{ htmlInput: { "aria-label": `${l.lineNo}번 품목 반품 수량` } }}
                     />
                   )}
                 </TableCell>
@@ -419,6 +460,7 @@ function EquipmentRows({ form }: { form: UseFormReturn<Form> }) {
                 <Box>
                   <EquipmentSearchPicker
                     label="반품 장비 (시리얼)"
+                    required
                     query={{ status: ["DELIVERED"], projectId: projectOf(index) }}
                     value={field.value}
                     onChange={field.onChange}

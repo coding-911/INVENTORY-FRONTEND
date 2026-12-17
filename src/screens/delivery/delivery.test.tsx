@@ -430,6 +430,32 @@ describe("S-61 현장 직납", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("일부 품목만 보낸 뒤 서버가 짚은 줄을 화면의 품목 번호로 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("direct", () =>
+      fail(400, "VALIDATION_FAILED", "입력 내용을 확인해 주세요", {
+        errors: [
+          { field: "lines[0].serials[0].serialNo", code: "SIZE", message: "시리얼이 너무 깁니다" },
+        ],
+      }),
+    );
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("group", { name: "2번 품목" });
+    await pick(ui, ups, "발주 문서", /PO-001/);
+    await pick(ui, ups, "발주 품목", /^2번 · 잔량 2/);
+    await ui.type(within(ups).getByLabelText("받은 수량"), "2");
+    const serials = within(ups).getByRole("textbox", { name: /시리얼/ });
+    await ui.type(serials, "SN-1{Enter}SN-1");
+    expect(within(ups).getByText("두 번 넣은 시리얼이 있습니다: SN-1")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    await waitFor(() => expect(serials).toHaveFocus());
+    expect(posts).toHaveLength(0);
+    await ui.type(serials, "0");
+    await ui.click(screen.getByRole("button", { name: "직납 기록" }));
+    expect(await screen.findByText("2번 품목: 시리얼이 너무 깁니다")).toBeInTheDocument();
+  });
+
   it("서버가 발주 잔량 초과로 막으면 어느 발주 품목인지 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("direct", () =>
@@ -495,6 +521,25 @@ describe("S-62 납품 현황", () => {
   });
 });
 
+describe("S-62 납품 현황의 열", () => {
+  it("납품 번호·상태부터 보이고 납품일 최신순으로 정렬돼 있다. 다른 열을 누르면 주소에 남는다", async () => {
+    const router = open("/deliveries");
+    const table = await screen.findByRole("table", { name: "납품 회차 목록" });
+    const heads = within(table).getAllByRole("columnheader");
+    expect(heads.slice(0, 3).map((h) => h.textContent)).toEqual(["납품 번호", "상태", "납품일"]);
+    expect(heads[2]).toHaveAttribute("aria-sort", "descending");
+    await userEvent.setup().click(within(heads[0]!).getByRole("button"));
+    await waitFor(() => expect(router.state.location.search).toBe("?sort=deliveryNo%2Casc"));
+  });
+
+  it("매출서의 납품 진행을 아직 못 읽었으면 빈 표를 그리지 않는다", async () => {
+    server.use(http.get("*/api/v1/delivery", () => new Promise<Response>(() => {})));
+    open(`/deliveries?salesDocumentId=${SO_ID}`);
+    expect(await screen.findByText(/의 납품 진행/)).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "품목별 납품 진행" })).not.toBeInTheDocument();
+  });
+});
+
 describe("S-62 구성품 부족 표시", () => {
   it("구성 묶음 납품은 묶음·세트 수를 보이고, 덜 보낸 회차는 구성품 부족으로 표시한다", async () => {
     open("/deliveries");
@@ -544,6 +589,7 @@ describe("S-62 납품 회차 상세", () => {
     await ui.click(within(dialog).getByRole("button", { name: "직납 취소" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("납품 DL-20261204-000002 직납을 취소했습니다")).toBeInTheDocument();
     expect(posts[0]!.url).toBe(`/api/v1/delivery/${DIRECT_ID}/cancel`);
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({ reason: "잘못 기록", version: 3 });

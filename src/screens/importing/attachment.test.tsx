@@ -246,6 +246,7 @@ describe("S-34 증빙 첨부", () => {
     expect(detached).toEqual([attachment(1).id]);
     expect(listUrls.length).toBeGreaterThan(reads);
     expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
+    expect(screen.getByText("견적서-1.pdf 파일을 뗐습니다")).toBeInTheDocument();
   });
 
   it("떼기의 응답을 못 받으면 대화상자를 닫을 때 목록을 다시 읽는다", async () => {
@@ -290,6 +291,7 @@ describe("S-34 증빙 첨부", () => {
     await ui.type(within(dialog).getByRole("textbox", { name: "메모" }), "12월분");
     await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("세금계산서.pdf 파일을 올렸습니다")).toBeInTheDocument();
 
     expect(uploads).toHaveLength(1);
     expect(uploads[0]!.fileName).toBe("세금계산서.pdf");
@@ -318,7 +320,7 @@ describe("S-34 증빙 첨부", () => {
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "증빙 첨부", hidden: true });
     expect(within(table).queryByText("견적서-2.pdf")).not.toBeInTheDocument();
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
   });
 
@@ -506,7 +508,7 @@ describe("S-34 증빙 첨부", () => {
     await ui.upload(input, pdf());
     await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
     await waitFor(() => expect(uploads).toHaveLength(1));
-    const close = within(dialog).getByRole("button", { name: "닫기" });
+    const close = within(dialog).getByRole("button", { name: "취소" });
     expect(close).toBeDisabled();
     expect(input).toBeDisabled();
     reply();

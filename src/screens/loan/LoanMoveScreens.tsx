@@ -18,15 +18,23 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLoanMove, productKeys } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
-  today,
+  preventEnterSubmit,
+  SaveButton,
+  sentLineLabel,
   SubmitButton,
+  today,
   useIdempotencyKey,
   WorkError,
-  preventEnterSubmit,
 } from "../common/work";
 import {
   EquipmentPicker,
@@ -41,15 +49,24 @@ import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
 
-export const POSITIVE = /^[1-9]\d*$/;
-
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-export function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+/** 넣은 값이 폼을 연 때와 다른지. 처음부터 채워진 값(오늘 날짜, 문서의 프로젝트)은 넣던 값으로 보지 않는다. */
+export function useEdited(values: unknown): boolean {
+  const now = JSON.stringify(values);
+  const [opened] = useState(now);
+  return now !== opened;
 }
+
+/** 품목마다 넣은 값 가운데 비어 있지 않은 것. 넣었다가 지운 품목은 뺀다. */
+export function filledValues<T>(values: Record<string, T>, empty: T): [string, T][] {
+  const blank = JSON.stringify(empty);
+  return Object.entries(values).filter(([, value]) => JSON.stringify(value) !== blank);
+}
+
+/** 넣은 수량. 비었거나 잘못 넣었으면 undefined. */
+export const enteredQuantity = (text: string) => (quantityProblem(text) ? undefined : Number(text));
+
+export const dateProblem = (date: string, name = "처리 날짜를") =>
+  date ? undefined : `${name} 넣어 주세요`;
 
 /**
  * 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. 이 화면에서 처리할 수 없는 문서면 blocked가 준
@@ -145,55 +162,63 @@ function blocked(loan: Loan, kind: "receive" | "issue" | "tempInstall"): string 
   return undefined;
 }
 
-/**
- * 보낸 줄(lines[i])을 화면의 품목 이름으로 바꿔 오류를 보여 준다. 이름은 보낸 때의 것(mutate 인자)을 쓴다 — 오류 뒤
- * 폼을 고쳐도 번호가 다른 품목을 가리키지 않게.
- */
-export function lineFieldLabel(sent: string[] = []) {
-  return (field: string) => {
-    const match = /^lines\[(\d+)]/.exec(field);
-    return match ? (sent[Number(match[1])] ?? "품목") : (FIELD_LABELS[field] ?? field);
-  };
-}
-
+/** 서버 오류의 칸 이름. 줄(lines[i])은 보낸 때의 품목 이름(mutate 인자)으로 바꾼다. */
 const FIELD_LABELS: Record<string, string> = {
   locationId: "받는 위치",
-  projectId: "프로젝트",
   toLocationId: "대여처 위치",
-  siteLocationId: "고객사 현장",
-  businessDate: "처리 날짜",
-  tradeDocumentId: "거래 문서",
+  lines: "품목",
 };
 
-function useLoanMove(loan: Loan, post: (key: string) => Promise<{ id?: string } | undefined>) {
+/** 대차 이동을 보낸다. action은 알림에 쓸 이름, edited면 넣던 값이 있어 떠나기 전에 묻는다. */
+function useLoanMove(
+  loan: Loan,
+  action: string,
+  edited: boolean,
+  post: (key: string) => Promise<{ id?: string } | undefined>,
+) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
+  const release = useLeaveGuard(edited);
   const idempotency = useIdempotencyKey();
   return useMutation<{ id?: string } | undefined, Error, string[]>({
     mutationFn: () => post(idempotency.key),
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterLoanMove(queryClient, loan.id!);
+      notify({ message: `${loanTitle(loan)} ${action} 처리를 마쳤습니다` });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
   });
 }
 
-/** 보내기·취소 버튼. 장비 시리얼을 찾는 중에는 보내지 않는다. */
+/**
+ * 보내기·취소 버튼. 장비 시리얼을 찾는 중에는 보내지 않는다. version을 보내는 폼은 save를 주고, 다른 사람이 먼저 고쳤으면
+ * 보내기 대신 최신 내용을 다시 본다.
+ */
 export function Actions({
   pending,
   label,
   loanId,
+  save,
 }: {
   pending: boolean;
   label: string;
   loanId: string;
+  save?: { error: unknown; onReload: () => void };
 }) {
-  const lookingUp = useSerialLookupBusy();
+  const busy = useSerialLookupBusy() || pending;
   return (
     <Stack direction="row" spacing={1}>
-      <SubmitButton busy={pending || lookingUp}>{label}</SubmitButton>
+      {save ? (
+        <SaveButton busy={busy} {...save}>
+          {label}
+        </SaveButton>
+      ) : (
+        <SubmitButton busy={busy}>{label}</SubmitButton>
+      )}
       <Button component={Link} to={`${LOANS_PATH}/${loanId}`}>
         취소
       </Button>
@@ -251,25 +276,39 @@ function ReceiveForm({
   const lineError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
     if (v.quantity.trim() === "") return undefined;
-    if (!POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
-    if (Number(v.quantity) > movableQuantity(line)) {
-      return `남은 수량(${movableQuantity(line)})보다 많습니다`;
-    }
-    if (serialManaged(line.product?.id)) {
-      const serials = serialsOf(v.serials);
-      if (serials.length > Number(v.quantity)) return "시리얼이 수량보다 많습니다";
-      if (new Set(serials).size !== serials.length) return "같은 시리얼이 두 번 있습니다";
-    }
-    return undefined;
+    const problem = quantityProblem(v.quantity);
+    if (problem) return problem;
+    return Number(v.quantity) > movableQuantity(line)
+      ? `남은 수량(${formatQuantity(movableQuantity(line))})보다 많습니다`
+      : undefined;
+  };
+  /** 시리얼 칸이 스스로 보이는 오류. 받는 품목이면 보내기도 막는다. */
+  const serialError = (line: LoanLine): string | undefined => {
+    const v = valueOf(line);
+    if (v.quantity.trim() === "" || !serialManaged(line.product?.id)) return undefined;
+    return serialProblem(serialsOf(v.serials), enteredQuantity(v.quantity));
   };
   const chosen = lines.filter((l) => valueOf(l).quantity.trim() !== "");
+  const dateError = dateProblem(businessDate);
   const locationError = location ? undefined : "받는 위치를 골라 주세요";
   const projectError = toSite && !project ? "현장으로 받으면 프로젝트를 골라 주세요" : undefined;
   const linesError = chosen.length ? undefined : "받은 수량을 하나 이상 넣어 주세요";
-  const invalid = locationError ?? projectError ?? linesError ?? lines.map(lineError).find(Boolean);
+  const invalid =
+    dateError ??
+    locationError ??
+    projectError ??
+    linesError ??
+    lines.map((l) => lineError(l) ?? serialError(l)).find(Boolean);
   const sent = chosen.map((l) => `${l.lineNo}번 품목`);
+  const edited = useEdited([
+    businessDate,
+    location,
+    project?.id,
+    note,
+    filledValues(values, EMPTY_RECEIVE),
+  ]);
 
-  const receive = useLoanMove(loan, async (key) =>
+  const receive = useLoanMove(loan, "받기", edited, async (key) =>
     unwrap(
       await api.POST("/api/v1/loan/{id}/receive", {
         params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
@@ -307,17 +346,28 @@ function ReceiveForm({
         e.preventDefault();
         // 보낸 뒤에는 그것이 빠진 남은 수량으로 검사한 결과를 보이지 않는다.
         setChecked(!!invalid);
-        if (!invalid) receive.mutate(sent);
+        if (invalid) onInvalid(undefined, e);
+        else receive.mutate(sent);
       }}
     >
       {receive.isError && (
-        <WorkError error={receive.error} fieldLabel={lineFieldLabel(receive.variables)} />
+        <WorkError
+          error={receive.error}
+          fieldLabel={sentLineLabel(receive.variables, FIELD_LABELS)}
+        />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <BusinessDateField
+          required
+          value={businessDate}
+          onChange={setBusinessDate}
+          error={checked && !!dateError}
+          helperText={checked ? dateError : undefined}
+        />
         <LocationPicker
           label="받는 위치"
+          required
           types={site ? ["INTERNAL", "CUSTOMER_SITE"] : ["INTERNAL"]}
           value={location}
           onChange={setLocation}
@@ -332,6 +382,7 @@ function ReceiveForm({
         />
         {toSite && (
           <ProjectPicker
+            required
             value={project}
             onChange={setProject}
             error={checked && !!projectError}
@@ -354,23 +405,21 @@ function ReceiveForm({
             aria-label={`${line.lineNo}번 품목`}
           >
             <Typography sx={{ mb: 1 }}>
-              {line.lineNo}. {productLabel(line.product)} · 수량 {line.quantity} · 남은{" "}
-              <b>{movableQuantity(line)}</b>
+              {line.lineNo}. {productLabel(line.product)} · 수량 {formatQuantity(line.quantity)} ·
+              남은 <b>{formatQuantity(movableQuantity(line))}</b>
             </Typography>
             <Stack
               direction="row"
               spacing={2}
               sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
             >
-              <TextField
+              <NumberField
                 label="받은 수량"
-                type="number"
                 sx={{ width: 140 }}
                 value={v.quantity}
                 onChange={(e) => update(line, { quantity: e.target.value })}
                 error={!!error}
                 helperText={error}
-                slotProps={{ htmlInput: { min: 1, max: movableQuantity(line) } }}
               />
               {!toSite && (
                 <FormControl sx={{ minWidth: 130 }}>
@@ -392,14 +441,10 @@ function ReceiveForm({
                 </FormControl>
               )}
               {serialManaged(line.product?.id) && (
-                <TextField
-                  label="시리얼 (한 줄에 하나)"
-                  multiline
-                  minRows={2}
-                  sx={{ minWidth: 240 }}
+                <SerialListField
                   value={v.serials}
-                  onChange={(e) => update(line, { serials: e.target.value })}
-                  helperText="모르는 시리얼은 비워 두면 미확인으로 넣습니다"
+                  onChange={(serials) => update(line, { serials })}
+                  quantity={enteredQuantity(v.quantity)}
                 />
               )}
             </Stack>
@@ -456,9 +501,10 @@ function useOutLines(all: OutLine[]) {
     if (!chosen.includes(line)) return undefined;
     const v = valueOf(line);
     if (!v.from) return "출발 위치를 골라 주세요";
-    if (!line.serial && !POSITIVE.test(v.quantity)) return "1 이상의 수량을 넣어 주세요";
+    const problem = line.serial ? undefined : quantityProblem(v.quantity);
+    if (problem) return problem;
     if (line.max != null && quantityOf(line) > line.max) {
-      return `남은 수량(${line.max})보다 많습니다`;
+      return `남은 수량(${formatQuantity(line.max)})보다 많습니다`;
     }
     return undefined;
   };
@@ -471,12 +517,13 @@ function useOutLines(all: OutLine[]) {
         equipmentIds: line.serial ? v.equipment.map((e) => e.id!) : undefined,
       };
     });
-  return { lines, valueOf, update, chosen, errorOf, body };
+  return { lines, valueOf, update, chosen, errorOf, body, filled: filledValues(values, EMPTY_OUT) };
 }
 
 function OutLineFields({
   line,
   value,
+  chosen,
   error,
   hint,
   owner,
@@ -485,6 +532,8 @@ function OutLineFields({
 }: {
   line: OutLine;
   value: OutValue;
+  /** 이 품목을 보낸다. 그러면 출발 위치가 꼭 있어야 한다. */
+  chosen: boolean;
   error?: string;
   hint: string;
   owner: EquipmentOwner;
@@ -501,6 +550,7 @@ function OutLineFields({
       >
         <LocationPicker
           label="출발 위치"
+          required={chosen}
           types={["INTERNAL"]}
           value={value.from}
           onChange={(next) => {
@@ -525,15 +575,13 @@ function OutLineFields({
             <FormHelperText>{value.equipment.length}대</FormHelperText>
           </Box>
         ) : (
-          <TextField
+          <NumberField
             label="수량"
-            type="number"
             sx={{ width: 120 }}
             value={value.quantity}
             onChange={(e) => onChange({ quantity: e.target.value })}
             error={!!error}
             helperText={error ?? hint}
-            slotProps={{ htmlInput: { min: 1, max: line.max } }}
           />
         )}
       </Stack>
@@ -564,7 +612,7 @@ function IssueForm({
   const out = useOutLines(
     (loan.lines ?? []).map((l) => ({
       key: l.id!,
-      label: `${l.lineNo}. ${productLabel(l.product)} · 수량 ${l.quantity} · 남은 ${movableQuantity(l)}`,
+      label: `${l.lineNo}. ${productLabel(l.product)} · 수량 ${formatQuantity(l.quantity)} · 남은 ${formatQuantity(movableQuantity(l))}`,
       productId: l.product?.id ?? "",
       serial: serialManaged(l.product?.id),
       max: movableQuantity(l),
@@ -575,12 +623,15 @@ function IssueForm({
   const [to, setTo] = useState<Location | null>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
+  const dateError = dateProblem(businessDate);
   const toError = to ? undefined : "대여처 위치를 골라 주세요";
   const linesError = out.chosen.length ? undefined : "내보낼 품목을 하나 이상 넣어 주세요";
-  const invalid = toError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
+  const invalid = dateError ?? toError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
   const sent = out.chosen.map((l) => l.label.split(" · ")[0] ?? l.label);
 
-  const issue = useLoanMove(loan, async (key) =>
+  const edited = useEdited([businessDate, to, note, out.filled]);
+
+  const issue = useLoanMove(loan, "내보내기", edited, async (key) =>
     unwrap(
       await api.POST("/api/v1/loan/{id}/issue", {
         params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
@@ -604,17 +655,25 @@ function IssueForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(!!invalid);
-        if (!invalid) issue.mutate(sent);
+        if (invalid) onInvalid(undefined, e);
+        else issue.mutate(sent);
       }}
     >
       {issue.isError && (
-        <WorkError error={issue.error} fieldLabel={lineFieldLabel(issue.variables)} />
+        <WorkError error={issue.error} fieldLabel={sentLineLabel(issue.variables, FIELD_LABELS)} />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <BusinessDateField
+          required
+          value={businessDate}
+          onChange={setBusinessDate}
+          error={checked && !!dateError}
+          helperText={checked ? dateError : undefined}
+        />
         <LocationPicker
           label="대여처 위치"
+          required
           types={["LOAN_OUT"]}
           partnerId={loan.partner?.id}
           value={to}
@@ -636,6 +695,7 @@ function IssueForm({
           key={line.key}
           line={line}
           value={out.valueOf(line)}
+          chosen={out.chosen.includes(line)}
           error={checked ? out.errorOf(line) : undefined}
           hint="비우면 내보내지 않습니다"
           owner={{ ownerType: "OWN" }}
@@ -692,14 +752,21 @@ function TempInstallForm({
   const [site, setSite] = useState<Location | null>(null);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
+  const dateError = dateProblem(businessDate);
   const projectError = project ? undefined : "프로젝트를 골라 주세요";
   const siteError = site ? undefined : "고객사 현장을 골라 주세요";
   const linesError = out.chosen.length ? undefined : "옮길 장비·수량을 하나 이상 넣어 주세요";
   const invalid =
-    projectError ?? siteError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
+    dateError ??
+    projectError ??
+    siteError ??
+    linesError ??
+    out.lines.map(out.errorOf).find(Boolean);
   const sent = out.chosen.map((l) => l.label);
 
-  const install = useLoanMove(loan, async (key) =>
+  const edited = useEdited([businessDate, project?.id, site, note, out.filled]);
+
+  const install = useLoanMove(loan, "임시 설치", edited, async (key) =>
     unwrap(
       await api.POST("/api/v1/loan/{id}/temp-install", {
         params: { path: { id: loan.id! }, header: { "Idempotency-Key": key } },
@@ -724,16 +791,27 @@ function TempInstallForm({
       onSubmit={(e) => {
         e.preventDefault();
         setChecked(!!invalid);
-        if (!invalid) install.mutate(sent);
+        if (invalid) onInvalid(undefined, e);
+        else install.mutate(sent);
       }}
     >
       {install.isError && (
-        <WorkError error={install.error} fieldLabel={lineFieldLabel(install.variables)} />
+        <WorkError
+          error={install.error}
+          fieldLabel={sentLineLabel(install.variables, FIELD_LABELS)}
+        />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-        <BusinessDateField value={businessDate} onChange={setBusinessDate} />
+        <BusinessDateField
+          required
+          value={businessDate}
+          onChange={setBusinessDate}
+          error={checked && !!dateError}
+          helperText={checked ? dateError : undefined}
+        />
         <ProjectPicker
+          required
           value={project}
           onChange={setProject}
           error={checked && !!projectError}
@@ -741,6 +819,7 @@ function TempInstallForm({
         />
         <LocationPicker
           label="고객사 현장"
+          required
           types={["CUSTOMER_SITE"]}
           value={site}
           onChange={setSite}
@@ -757,6 +836,7 @@ function TempInstallForm({
           key={line.key}
           line={line}
           value={out.valueOf(line)}
+          chosen={out.chosen.includes(line)}
           error={checked ? out.errorOf(line) : undefined}
           hint="비우면 옮기지 않습니다"
           owner={{ ownerType: "THIRD_PARTY", ownerPartnerId: loan.partner?.id }}

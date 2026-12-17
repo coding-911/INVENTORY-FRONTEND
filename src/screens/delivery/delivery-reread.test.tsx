@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { DELIVERY, DIRECT, directWith, doc, PURCHASE, returned, SALES } from "../../test-fixtures";
@@ -6,13 +7,13 @@ import {
   api,
   comeBack,
   leftGrows,
-  offlineBack,
   open,
   opensFresh,
   productSwapped,
   rereadFails,
   rereadShows,
   sendsPart,
+  settle,
   startServer,
 } from "../../test-reread";
 
@@ -61,7 +62,7 @@ it("S-64 고객 반품: 넣던 품목이 그 사이 다 반품돼도 줄과 값�
   await waitFor(() => expect(api.reads).toContain("/delivery/delivery-1"));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(within(table).getAllByRole("row")).toHaveLength(3);
-  expect(quantity).toHaveValue(2);
+  expect(quantity).toHaveValue("2");
   expect(within(table).getByText("0까지")).toBeInTheDocument();
 });
 
@@ -84,14 +85,26 @@ opensFresh([
   },
 ]);
 
-offlineBack([
-  {
-    name: "S-64 고객 반품",
-    path: "/stock/customer-return?delivery=delivery-2",
-    of: (id) => ({ [`/delivery/delivery-${id}`]: { ...DELIVERY, id: `delivery-${id}` } }),
-    field: /^메모/,
-  },
-]);
+// 떠날지 먼저 묻는 화면이라 공통 시나리오(offlineBack)를 쓰지 않고 묻는 창에 답한다.
+it("S-64 고객 반품: 인터넷이 끊긴 채 다른 납품으로 돌아가면 앞 납품의 폼을 이어 쓰지 않는다", async () => {
+  for (const id of ["delivery-1", "delivery-2"]) {
+    api.answers[`/delivery/${id}`] = { ...DELIVERY, id };
+  }
+  const { router } = open("/stock/customer-return?delivery=delivery-2");
+  await screen.findByLabelText("메모");
+  await act(() => router.navigate(RETURN));
+  await settle();
+  const typed = await screen.findByLabelText("메모");
+  const ui = userEvent.setup();
+  await ui.type(typed, "첫 대상");
+  onlineManager.setOnline(false);
+  await act(() => router.navigate(-1));
+  await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
+  await settle();
+  expect(router.state.location.search).toBe("?delivery=delivery-2");
+  expect(typed).not.toBeInTheDocument();
+  expect(screen.getByLabelText("메모")).toHaveValue("");
+});
 
 rereadShows([
   {

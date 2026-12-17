@@ -19,7 +19,11 @@ import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange } from "../../api/invalidation";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import { formatDateTime } from "../common/lists";
+import { HiddenText } from "../common/HiddenText";
+import { useLeaveGuard } from "../common/leave";
+import { formatDateTime, formatQuantity } from "../common/lists";
+import { LongCell } from "../common/ListTable";
+import { useNotice } from "../common/notice";
 import { changesOf } from "../admin/changes";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
@@ -52,7 +56,7 @@ import { LinePriceSection } from "../cost/LinePriceSection";
 import { AttachmentSection } from "../importing/AttachmentSection";
 
 /**
- * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출로
+ * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출서로
  * 복사하고, CLOSING은 품목 잔량을 마감한다. COST_VIEW는 품목 단가를 보고, DOCUMENT_MANAGE 그리고 COST_EDIT은
  * 넣고 고친다(LinePriceSection). 증빙 파일을 붙인다(AttachmentSection). 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과
  * 같은 동작). 삭제된 문서의 단가는 보이지 않는다.
@@ -79,7 +83,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
   const canClose = useCan(["CLOSING"]) && !deleted && document.status === "CONFIRMED";
   const copied = document.copiedFromDocument;
-  // 매출로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
+  // 매출서로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
   const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
   // 잔량 마감으로 풀린 예정 배정. 마감하면 그 줄의 버튼이 사라지므로 여기서 들고 있다. 닫히는 동안 내용이
   // 비지 않게 열림 상태와 따로 둔다.
@@ -114,7 +118,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
             tone={documentStatusTone(document.status)}
           />
         }
-        meta={`등록 ${formatDateTime(document.createdAt)} · 마지막 수정 ${formatDateTime(document.updatedAt)}`}
+        meta={`만든 때 ${formatDateTime(document.createdAt)} · 마지막 수정 ${formatDateTime(document.updatedAt)}`}
         actions={
           <>
             {stockWork && (
@@ -261,7 +265,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
               <TableCell align="right">잔량</TableCell>
               <TableCell>마감 사유</TableCell>
               <TableCell>메모</TableCell>
-              {canClose && <TableCell />}
+              {canClose && (
+                <TableCell>
+                  <HiddenText>동작</HiddenText>
+                </TableCell>
+              )}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -270,13 +278,13 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                 <TableCell>{line.lineNo}</TableCell>
                 <TableCell>{productLabel(line.product)}</TableCell>
                 <TableCell>{routeLabel(line.route)}</TableCell>
-                <TableCell align="right">{line.quantity}</TableCell>
-                <TableCell align="right">{line.openingFulfilledQuantity}</TableCell>
-                <TableCell align="right">{line.fulfilledQuantity}</TableCell>
-                <TableCell align="right">{line.closedQuantity}</TableCell>
-                <TableCell align="right">{line.remainingQuantity}</TableCell>
-                <TableCell>{line.closedReason ?? ""}</TableCell>
-                <TableCell>{line.note ?? ""}</TableCell>
+                <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(line.openingFulfilledQuantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(line.fulfilledQuantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
+                <LongCell text={line.closedReason} />
+                <LongCell text={line.note} />
                 {canClose && (
                   <TableCell>
                     {(line.remainingQuantity ?? 0) > 0 && (
@@ -321,6 +329,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
 /** 작성 중 → 확정 (DOCUMENT_MANAGE, 중복 요청 키). 품목이 없으면 서버가 막는다. 확정해야 입고·출고에 쓸 수 있다. */
 function ConfirmButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   // 연 때의 version을 보낸다(TradeDocumentActions와 같은 규칙).
@@ -337,6 +346,7 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
       idempotency.renew();
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
+      notify({ message: `${title} 문서를 확정했습니다` });
     },
     onError: idempotency.afterError,
   });
@@ -378,6 +388,9 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
 function DeleteButton({ document, title }: { document: TradeDocument; title: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
+  // 넣던 단가는 문서와 함께 지운다. 묻지 않고 목록으로 간다.
+  const release = useLeaveGuard(false);
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(document.version!);
   const remove = useMutation({
@@ -391,6 +404,8 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
     onSuccess: async () => {
       await afterTradeDocumentChange(queryClient, document.id);
       setOpen(false);
+      notify({ message: `${title} 문서를 삭제했습니다` });
+      release();
       void navigate(TRADE_DOCUMENTS_PATH, { replace: true });
     },
   });

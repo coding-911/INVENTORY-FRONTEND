@@ -28,11 +28,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange } from "../../api/invalidation";
 import { Can } from "../../auth/can";
-import { booleanOf, nextSearch } from "../common/lists";
-import { WorkError } from "../common/work";
+import { booleanOf, formatQuantity, nextSearch } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { isVersionConflict, sentLineLabel, WorkError } from "../common/work";
 import { productLabel } from "../product/ProductPicker";
 import {
   comparisonResultLabel,
@@ -193,7 +194,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
             aria-label="고른 품목 반대쪽으로 복사"
           >
             {picked
-              ? `고른 ${picked.lines.length}개를 ${picked.side === "PURCHASE" ? "매출서" : "매입 문서"}로 복사`
+              ? `고른 ${formatQuantity(picked.lines.length)}개를 ${picked.side === "PURCHASE" ? "매출서" : "매입 문서"}로 복사`
               : "반대쪽으로 복사"}
           </Button>
         </Can>
@@ -246,10 +247,10 @@ function Comparison({ id, project }: { id: string; project: Project }) {
               >
                 <TableCell>{productLabel(item.product)}</TableCell>
                 <TableCell align="right" sx={{ color: PURCHASE_COLOR }}>
-                  {item.purchaseQuantity}
+                  {formatQuantity(item.purchaseQuantity)}
                 </TableCell>
                 <TableCell align="right" sx={{ color: SALES_COLOR }}>
-                  {item.salesQuantity}
+                  {formatQuantity(item.salesQuantity)}
                 </TableCell>
                 <TableCell>{differenceOf(item)}</TableCell>
                 <TableCell>
@@ -315,8 +316,8 @@ function Comparison({ id, project }: { id: string; project: Project }) {
 }
 
 function differenceOf(item: ComparisonItem): string {
-  if (item.unsoldQuantity) return `미판매 ${item.unsoldQuantity}`;
-  if (item.shortQuantity) return `부족 ${item.shortQuantity}`;
+  if (item.unsoldQuantity) return `미판매 ${formatQuantity(item.unsoldQuantity)}`;
+  if (item.shortQuantity) return `부족 ${formatQuantity(item.shortQuantity)}`;
   return "";
 }
 
@@ -376,7 +377,7 @@ function LineList({
             <Link to={`${TRADE_DOCUMENTS_PATH}/${line.document?.id}`}>
               {docLabel(line.document ?? {})}
             </Link>{" "}
-            {line.lineNo}번 · {line.quantity}개
+            {line.lineNo}번 · {formatQuantity(line.quantity)}개
           </>
         );
         if (!pickable) {
@@ -417,7 +418,7 @@ function LineList({
 /**
  * 고른 품목을 반대쪽 문서(작성 중·확정)로 복사. 대상 문서의 version은 문서 상세에서 읽는다. 오류로 끝난 요청도
  * 반영됐을 수 있어, 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT)
- * 복사 대신 다시 불러오기(닫기와 같다)를 보여 준다. 고른 품목은 닫아도 남고, 복사된 것은 다시 읽어 오면 빠진다.
+ * 복사 대신 최신 내용 다시 보기(취소와 같다)를 보여 준다. 고른 품목은 닫아도 남고, 복사된 것은 다시 읽어 오면 빠진다.
  */
 function CopyLineDialog({
   open,
@@ -436,17 +437,18 @@ function CopyLineDialog({
   onCopied: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const [targetId, setTargetId] = useState("");
   const target = useTradeDocument(targetId, open && !!targetId);
   // 오류로 끝난 요청이 있다. 문서를 다시 골라 오류를 지워도 닫을 때 다시 읽게 따로 둔다.
   const [failed, setFailed] = useState(false);
   const copy = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (lines: Picked["lines"]) =>
       unwrap(
         await api.POST("/api/v1/project/{id}/purchase-sales-comparison/copy-line", {
           params: { path: { id: projectId } },
           body: {
-            sourceLineIds: picked.lines.map((p) => p.line.id!),
+            sourceLineIds: lines.map((p) => p.line.id!),
             targetDocumentId: targetId,
             targetVersion: target.data!.version!,
           },
@@ -456,6 +458,9 @@ function CopyLineDialog({
       await afterTradeDocumentChange(queryClient, targetId);
       setTargetId("");
       onCopied();
+      notify({
+        message: `고른 품목을 ${docLabel(targets.find((d) => d.id === targetId) ?? {})}에 복사했습니다`,
+      });
     },
     onError: () => {
       // 대화상자를 닫지 않고 화면을 나갈 수도 있다.
@@ -463,7 +468,7 @@ function CopyLineDialog({
       setFailed(true);
     },
   });
-  const conflict = copy.error instanceof ApiError && copy.error.code === "VERSION_CONFLICT";
+  const conflict = isVersionConflict(copy.error);
 
   function close() {
     onClose(failed);
@@ -471,10 +476,12 @@ function CopyLineDialog({
   }
 
   const sideLabel = picked.side === "PURCHASE" ? "매출서" : "매입 문서";
-  const lineLabel = (field: string) => {
-    const match = /^sourceLineIds\[(\d+)\]/.exec(field);
-    return match ? (picked.lines[Number(match[1])]?.label ?? field) : field;
-  };
+  const sentLabel = sentLineLabel(
+    copy.variables?.map((p) => p.label),
+    { targetDocumentId: "복사할 문서", sourceLineIds: "고른 품목" },
+  );
+  // 이 요청은 품목을 lines가 아니라 sourceLineIds로 보낸다.
+  const lineLabel = (field: string) => sentLabel(field.replace(/^sourceLineIds(?=\[)/, "lines"));
 
   return (
     <Dialog
@@ -492,7 +499,7 @@ function CopyLineDialog({
         )}
         <DialogContentText sx={{ mb: 2 }}>
           고른 문서에 새 품목으로 더합니다:{" "}
-          {picked.lines.map((p) => `${p.label} ${p.line.quantity}개`).join(", ")}
+          {picked.lines.map((p) => `${p.label} ${formatQuantity(p.line.quantity)}개`).join(", ")}
         </DialogContentText>
         {targets.length === 0 ? (
           <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel}가 없습니다.</Alert>
@@ -526,7 +533,7 @@ function CopyLineDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={close} disabled={copy.isPending}>
-          닫기
+          취소
         </Button>
         {conflict ? (
           <Button variant="contained" onClick={close}>
@@ -536,7 +543,7 @@ function CopyLineDialog({
           <Button
             variant="contained"
             disabled={!target.data || target.isFetching || copy.isPending}
-            onClick={() => copy.mutate()}
+            onClick={() => copy.mutate(picked.lines)}
           >
             복사
           </Button>

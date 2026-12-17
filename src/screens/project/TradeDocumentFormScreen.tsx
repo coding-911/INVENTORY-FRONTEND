@@ -3,25 +3,30 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   MenuItem,
   Paper,
+  Skeleton,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterTradeDocumentChange, tradeDocumentKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useCan } from "../../auth/can";
+import { onInvalid, showFailure } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { today, WorkError, preventEnterSubmit } from "../common/work";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { preventEnterSubmit, SaveButton, sentLineLabel, today, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
@@ -47,8 +52,6 @@ import {
 type CreateBody = components["schemas"]["TradeDocumentCreateRequest"];
 type UpdateBody = components["schemas"]["TradeDocumentUpdateRequest"];
 
-const WHOLE = /^\d+$/;
-
 const lineSchema = z
   .object({
     id: z.string().optional(),
@@ -66,21 +69,21 @@ const lineSchema = z
   .superRefine((line, ctx) => {
     if (!line.product)
       ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
-    if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
-      return;
+    const problems = {
+      quantity: quantityProblem(line.quantity),
+      opening: quantityProblem(line.opening, { zero: true }),
+    };
+    for (const [field, message] of Object.entries(problems)) {
+      if (message) ctx.addIssue({ code: "custom", path: [field], message });
     }
-    if (!WHOLE.test(line.opening)) {
-      ctx.addIssue({ code: "custom", path: ["opening"], message: "0 이상의 수량을 넣어 주세요" });
-      return;
-    }
+    if (problems.quantity || problems.opening) return;
     const quantity = Number(line.quantity);
     const opening = Number(line.opening);
     if (quantity < line.otherProcessed + opening) {
       ctx.addIssue({
         code: "custom",
         path: ["quantity"],
-        message: `처리된 수량(${line.otherProcessed + opening})보다 적을 수 없습니다`,
+        message: `처리된 수량(${formatQuantity(line.otherProcessed + opening)})보다 적을 수 없습니다`,
       });
     }
   });
@@ -137,7 +140,14 @@ export function TradeDocumentCreateScreen() {
     projectId && project.isPending ? undefined : { initial, back },
     true,
   );
-  return opened ? <DocumentFormBody {...opened} /> : <CircularProgress />;
+  if (opened) return <DocumentFormBody {...opened} />;
+  return (
+    <Stack spacing={1} aria-label="불러오는 중" aria-busy>
+      <Skeleton variant="text" width={120} />
+      <Skeleton variant="text" width={280} height={40} />
+      <Skeleton variant="rounded" height={120} />
+    </Stack>
+  );
 }
 
 /** S-33 거래 문서 수정. 상태별로 고칠 수 있는 것이 다르다(원장 규칙 11절). */
@@ -177,6 +187,9 @@ export function TradeDocumentEditScreen() {
   );
 }
 
+const documentTitle = (doc: TradeDocument) =>
+  `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo || "(번호 없음)"}`;
+
 function toForm(doc: TradeDocument): DocumentForm {
   return {
     tradeType: doc.tradeType ?? "PURCHASE",
@@ -199,11 +212,20 @@ function toForm(doc: TradeDocument): DocumentForm {
   };
 }
 
-/** 서버 칸 이름 → 폼 칸 이름. 품목 칸(lines[i].…)은 WorkError가 줄 번호와 함께 보여 준다. */
+/** 서버 칸 이름 → 폼 칸 이름. */
 const SERVER_FIELDS: Record<string, keyof DocumentForm> = {
   projectId: "project",
   partnerId: "partner",
 };
+const LINE_FIELDS: Record<string, "product" | "quantity" | "note" | "opening"> = {
+  productId: "product",
+  quantity: "quantity",
+  note: "note",
+  openingFulfilledQuantity: "opening",
+};
+
+/** 품목 카드의 이름. 서버 오류도 같은 이름으로 짚는다. */
+const lineLabel = (line: LineForm) => (line.lineNo ? `${line.lineNo}번 품목` : "새 품목");
 
 function DocumentFormBody(props: {
   initial: DocumentForm;
@@ -211,26 +233,31 @@ function DocumentFormBody(props: {
   back?: { to: string; label: string };
 }) {
   // 폼을 연 때의 문서를 붙잡는다. 화면에 돌아올 때 다시 받아 온 문서의 version을 쓰면 다른 사람이 먼저 고친 것을
-  // 충돌 없이 덮어쓴다. "다시 불러오기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
+  // 충돌 없이 덮어쓴다. "최신 내용 다시 보기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
   const [{ initial, document, back }, setBase] = useState(props);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const canCorrect = useCan("RECORD_CORRECT");
   const canAdjust = useCan("STOCK_ADJUST");
   const form = useForm<DocumentForm>({
     resolver: zodResolver(documentSchema),
     defaultValues: initial,
   });
+  const release = useLeaveGuard(form.formState.isDirty);
   const lines = useFieldArray({ control: form.control, name: "lines", keyName: "key" });
   const tradeType = useWatch({ control: form.control, name: "tradeType" });
   const status = document?.status;
   const editing = !!document;
-  // 등록할 때 매출서의 거래처는 거의 늘 프로젝트 고객사라, 비어 있으면 미리 넣는다. 바꿀 수 있다.
+  // 만들 때 매출서의 거래처는 거의 늘 프로젝트 고객사라, 비어 있으면 미리 넣는다. 바꿀 수 있다.
   const chosenProject = useWatch({ control: form.control, name: "project" });
   const customer = useProject(editing ? "" : (chosenProject?.id ?? "")).data?.customer;
   useEffect(() => {
     if (editing || tradeType !== "SALES" || !customer?.id || form.getValues("partner")) return;
-    form.setValue("partner", { id: customer.id, partnerName: customer.partnerName });
+    // 화면이 채운 값은 넣던 값이 아니다(떠날 때 묻지 않는다).
+    form.resetField("partner", {
+      defaultValue: { id: customer.id, partnerName: customer.partnerName },
+    });
   }, [editing, tradeType, customer?.id, customer?.partnerName, form]);
   const hasProcessing = initial.lines.some((line) => line.processed > 0);
   // 완료 문서는 메모만 고친다. 확정 문서의 거래처·프로젝트는 RECORD_CORRECT가 있고 처리가 없을 때만.
@@ -254,9 +281,25 @@ function DocumentFormBody(props: {
     },
     onSuccess: async (saved) => {
       await afterTradeDocumentChange(queryClient, saved?.id);
+      notify({
+        message: `${documentTitle(saved ?? {})} 문서를 ${editing ? "저장했" : "만들었"}습니다`,
+      });
+      release();
       void navigate(`${TRADE_DOCUMENTS_PATH}/${saved?.id}`, { replace: editing });
     },
-    onError: (error) => setFieldErrors(form, error, SERVER_FIELDS),
+    onError: (error, sent) =>
+      setFieldErrors(form, error, (field) => {
+        const match = /^lines\[(\d+)]\.(\w+)$/.exec(field);
+        const lineField = match ? LINE_FIELDS[match[2]!] : undefined;
+        if (!match || !lineField) return SERVER_FIELDS[field];
+        // 칸이 없거나, 보낸 뒤 줄을 빼 다른 품목이 온 자리면 안내에 나열한다.
+        const index = Number(match[1]);
+        const now = form.getValues("lines")[index];
+        const same =
+          now?.id === sent.lines[index]?.id && now?.product?.id === sent.lines[index]?.product?.id;
+        if (!same || (lineField === "opening" && !showOpening)) return undefined;
+        return `lines.${index}.${lineField}`;
+      }),
   });
 
   async function reload() {
@@ -272,9 +315,7 @@ function DocumentFormBody(props: {
     form.reset(toForm(fresh));
   }
 
-  const title = editing
-    ? `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? ""} 수정`.replace(/\s+/g, " ")
-    : "거래 문서 만들기";
+  const title = editing ? `${documentTitle(document)} 수정` : "거래 문서 만들기";
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -292,21 +333,25 @@ function DocumentFormBody(props: {
         noValidate
         spacing={2}
         aria-label={editing ? "거래 문서 수정" : "거래 문서 만들기"}
-        onSubmit={form.handleSubmit((values) => save.mutate(values))}
+        onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
       >
         {editing && <EditHelp status={status!} headLocked={headLocked} canCorrect={canCorrect} />}
-        {save.isError && <SaveError error={save.error} onReload={() => void reload()} />}
+        {save.isError && (
+          <SaveError error={save.error} sent={save.variables.lines.map(lineLabel)} />
+        )}
         <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
           {!editing && (
             <Controller
               control={form.control}
               name="tradeType"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <TextField
                   select
                   label="구분"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value as TradeType)}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
                   sx={{ minWidth: 140 }}
                 >
                   {TRADE_TYPES.map((t) => (
@@ -323,6 +368,7 @@ function DocumentFormBody(props: {
             name="project"
             render={({ field, fieldState }) => (
               <ProjectPicker
+                required={!headLocked}
                 value={field.value}
                 onChange={field.onChange}
                 disabled={headLocked}
@@ -338,6 +384,7 @@ function DocumentFormBody(props: {
               render={({ field, fieldState }) => (
                 <PartnerPicker
                   label="거래처"
+                  required={!headLocked}
                   preferRole={preferredRole(tradeType)}
                   value={field.value}
                   onChange={field.onChange}
@@ -362,6 +409,7 @@ function DocumentFormBody(props: {
           <TextField
             type="date"
             label="문서일"
+            required={!noteOnly}
             {...form.register("documentDate")}
             error={!!form.formState.errors.documentDate}
             helperText={form.formState.errors.documentDate?.message}
@@ -392,11 +440,18 @@ function DocumentFormBody(props: {
             <Button onClick={() => lines.append(EMPTY_LINE)}>품목 추가</Button>
           </Box>
         )}
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          {...form.register("note")}
+          error={!!form.formState.errors.note}
+          helperText={form.formState.errors.note?.message}
+        />
         <Box>
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {editing ? "저장" : "등록"}
-          </Button>
+          <SaveButton busy={save.isPending} error={save.error} onReload={() => void reload()}>
+            {editing ? "저장" : "만들기"}
+          </SaveButton>
         </Box>
       </Stack>
     </Box>
@@ -449,54 +504,47 @@ interface ReduceDetails {
   plannedQuantity?: number;
 }
 
-/** 예정 배정이 걸린 품목을 뺐으면(HAS_PLANNED) 서버가 칸을 "lines"로 준다. */
-function saveFieldLabel(field: string): string {
-  const match = /^lines\[(\d+)]/.exec(field);
-  if (match) return `${Number(match[1]) + 1}번 줄`;
-  return field === "lines" ? "품목" : field;
+/** 저장 실패 안내를 보이는 자리로 옮긴다. 저장 버튼은 긴 폼의 맨 아래에 있다(WorkError와 같다). */
+function FailureAlert({ error, children }: { error: unknown; children: ReactNode }) {
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => showFailure(alert.current, false), [error]);
+  return (
+    <Alert ref={alert} severity="error" sx={{ scrollMarginTop: 64 }}>
+      {children}
+    </Alert>
+  );
 }
 
-/** 저장 실패 안내. 문서번호가 겹치면 기존 문서로 가는 길을, 수량을 너무 줄였으면 어느 품목인지 보여 준다. */
-function SaveError({ error, onReload }: { error: unknown; onReload: () => void }) {
-  if (!(error instanceof ApiError)) {
-    return <WorkError error={error} />;
-  }
-  if (error.code === "VERSION_CONFLICT") {
+/**
+ * 저장 실패 안내. 문서번호가 겹치면 기존 문서로 가는 길을, 수량을 너무 줄였으면 어느 품목인지 보여 준다. 예정 배정이 걸린
+ * 품목을 뺐으면(HAS_PLANNED) 서버가 칸을 "lines"로 준다. sent는 보낸 품목의 이름들.
+ */
+function SaveError({ error, sent }: { error: unknown; sent: string[] }) {
+  const code = error instanceof ApiError ? error.code : undefined;
+  const details = error instanceof ApiError ? error.details : undefined;
+  if (code === "DOCUMENT_NO_DUPLICATE" && details) {
+    const existing = details as DuplicateDetails;
     return (
-      <Alert
-        severity="error"
-        action={
-          <Button color="inherit" size="small" onClick={onReload}>
-            최신 내용 다시 보기
-          </Button>
-        }
-      >
-        {error.message}
-      </Alert>
-    );
-  }
-  if (error.code === "DOCUMENT_NO_DUPLICATE" && error.details) {
-    const existing = error.details as DuplicateDetails;
-    return (
-      <Alert severity="error">
-        {error.message}{" "}
+      <FailureAlert error={error}>
+        {errorMessage(error)}{" "}
         <Link to={`${TRADE_DOCUMENTS_PATH}/${existing.id}`}>
           {existing.documentNo} (
           {existing.deleted ? "삭제됨" : documentStatusLabel(existing.status)})
         </Link>
-      </Alert>
+      </FailureAlert>
     );
   }
-  if (error.code === "TRADE_LINE_REDUCE_BLOCKED" && error.details) {
-    const detail = error.details as ReduceDetails;
+  if (code === "TRADE_LINE_REDUCE_BLOCKED" && details) {
+    const detail = details as ReduceDetails;
     return (
-      <Alert severity="error">
-        {error.message} ({detail.lineNo}번 품목, 처리된 수량 {detail.processedQuantity}
-        {detail.plannedQuantity ? `, 예정 배정 ${detail.plannedQuantity}` : ""})
-      </Alert>
+      <FailureAlert error={error}>
+        {errorMessage(error)} ({detail.lineNo}번 품목, 처리된 수량{" "}
+        {formatQuantity(detail.processedQuantity)}
+        {detail.plannedQuantity ? `, 예정 배정 ${formatQuantity(detail.plannedQuantity)}` : ""})
+      </FailureAlert>
     );
   }
-  return <WorkError error={error} fieldLabel={saveFieldLabel} />;
+  return <WorkError error={error} fieldLabel={sentLineLabel(sent, { lines: "품목" })} />;
 }
 
 function LineFields({
@@ -515,7 +563,7 @@ function LineFields({
   const line = useWatch({ control: form.control, name: `lines.${index}` });
   const errors = form.formState.errors.lines?.[index];
   const processed = line.processed;
-  const label = line.lineNo ? `${line.lineNo}번 품목` : "새 품목";
+  const label = lineLabel(line);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
@@ -530,6 +578,7 @@ function LineFields({
           name={`lines.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required={!readOnly}
               value={field.value}
               onChange={field.onChange}
               disabled={readOnly || processed > 0}
@@ -541,15 +590,17 @@ function LineFields({
             />
           )}
         />
-        <TextField
+        <NumberField
           label="수량"
+          required={!readOnly}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={
-            errors?.quantity?.message ?? (processed > 0 ? `처리됨 ${processed}` : undefined)
+            errors?.quantity?.message ??
+            (processed > 0 ? `처리됨 ${formatQuantity(processed)}` : undefined)
           }
           sx={{ width: 120 }}
-          slotProps={{ htmlInput: { inputMode: "numeric", readOnly } }}
+          slotProps={{ htmlInput: { readOnly } }}
         />
         <Controller
           control={form.control}
@@ -572,18 +623,19 @@ function LineFields({
           )}
         />
         {showOpening && (
-          <TextField
+          <NumberField
             label="기준일 이전 처리"
             {...form.register(`lines.${index}.opening`)}
             error={!!errors?.opening}
             helperText={errors?.opening?.message ?? "첫 월 마감 전까지"}
             sx={{ width: 150 }}
-            slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
         )}
         <TextField
           label="품목 메모"
           {...form.register(`lines.${index}.note`)}
+          error={!!errors?.note}
+          helperText={errors?.note?.message}
           sx={{ flexGrow: 1, minWidth: 160 }}
           slotProps={{ htmlInput: { readOnly } }}
         />

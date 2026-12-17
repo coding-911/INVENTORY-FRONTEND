@@ -1,6 +1,8 @@
-import { Box, Button, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useLeaveGuard } from "../common/leave";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import {
@@ -61,7 +63,10 @@ function BundleChoice({
   const [sets, setSets] = useState("1");
   // 칸을 지우고 다시 치는 동안에도 품목 입력은 마지막 올바른 세트 수로 남긴다(보내기만 막는다).
   const [lastValid, setLastValid] = useState(1);
-  const valid = /^[1-9]\d*$/.test(sets);
+  const problem = quantityProblem(sets);
+  const valid = !problem;
+  // 묶음과 세트 수는 아래 품목 폼 밖에 있어 여기서 따로 묻게 한다.
+  useLeaveGuard(bundle !== null || sets !== "1");
   const document = useTradeDocument(documentId);
   return (
     <Stack spacing={2}>
@@ -74,18 +79,16 @@ function BundleChoice({
         sx={{ alignItems: "flex-start", flexWrap: "wrap", rowGap: 2 }}
       >
         <BundlePicker value={bundle} onChange={setBundle} />
-        <TextField
+        <NumberField
           label="세트 수"
-          type="number"
           sx={{ width: 120 }}
           value={sets}
           onChange={(e) => {
             setSets(e.target.value);
-            if (/^[1-9]\d*$/.test(e.target.value)) setLastValid(Number(e.target.value));
+            if (!quantityProblem(e.target.value)) setLastValid(Number(e.target.value));
           }}
-          slotProps={{ htmlInput: { min: 1 } }}
           error={!valid}
-          helperText={valid ? undefined : "1 이상"}
+          helperText={problem}
         />
       </Stack>
       {bundle ? (

@@ -14,8 +14,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterProjectCreate } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { dialogClose } from "../common/dialog";
 
@@ -50,6 +52,7 @@ export function ProjectFields({
     <>
       <TextField
         label="프로젝트명"
+        required={!readOnly}
         {...form.register("projectName")}
         error={!!errors.projectName}
         helperText={errors.projectName?.message}
@@ -75,6 +78,8 @@ export function ProjectFields({
         multiline
         minRows={2}
         {...form.register("note")}
+        error={!!errors.note}
+        helperText={errors.note?.message}
         slotProps={{ htmlInput: { readOnly } }}
       />
     </>
@@ -92,6 +97,7 @@ export function ProjectCreateDialog({
   onCreated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const form = useForm<ProjectForm>({ resolver: zodResolver(projectSchema), defaultValues: EMPTY });
   const create = useMutation({
     mutationFn: async ({ projectName, customer, note }: ProjectForm) =>
@@ -103,6 +109,7 @@ export function ProjectCreateDialog({
     onSuccess: async (project) => {
       await afterProjectCreate(queryClient);
       close();
+      notify({ message: `${project?.projectName ?? ""} 프로젝트를 만들었습니다`.trim() });
       if (project?.id) onCreated(project.id);
     },
     onError: (error) => setProjectFieldErrors(form, error),
@@ -132,9 +139,10 @@ export function ProjectCreateDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label="프로젝트 만들기"
-          onSubmit={form.handleSubmit((values) => create.mutate(values))}
+          onKeyDown={preventEnterSubmit}
+          onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
         >
-          {create.isError && <WorkError error={create.error} listFields={false} />}
+          {create.isError && <WorkError error={create.error} />}
           <ProjectFields form={form} />
         </Stack>
       </DialogContent>
@@ -142,9 +150,9 @@ export function ProjectCreateDialog({
         <Button onClick={close} disabled={create.isPending}>
           취소
         </Button>
-        <Button type="submit" form="project-create" variant="contained" disabled={create.isPending}>
+        <SubmitButton form="project-create" busy={create.isPending}>
           만들기
-        </Button>
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );

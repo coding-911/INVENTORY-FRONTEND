@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { call, pick } from "./helpers";
 import { login } from "./login";
 
-// S-30 → S-31 → S-33 → S-34 → S-32 스모크: 프로젝트 만들기 → 발주서 등록(품목 함께) → 확정 →
+// S-30 → S-31 → S-33 → S-34 → S-32 스모크: 프로젝트 만들기 → 발주서 만들기(품목 함께) → 확정 →
 // 확정 문서 수량 늘리기 → 문서 삭제 → 프로젝트 취소. 지운 문서가 남아 프로젝트는 지울 수 없어 취소하고,
 // 문서에 쓴 공급사·제품도 이력이 있어 남는다(코드·이름은 매번 새로 만든다).
 test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", async ({ page }) => {
@@ -34,7 +34,7 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
 
-  // 프로젝트 상세에서 문서 등록으로 가면 프로젝트가 골라져 있다.
+  // 프로젝트 상세에서 거래 문서 만들기로 가면 프로젝트가 골라져 있다.
   await page.getByRole("link", { name: `${projectName} 거래 문서 만들기` }).click();
   const form = page.getByRole("form", { name: "거래 문서 만들기" });
   await expect(form.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
@@ -45,7 +45,7 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   const newLine = form.getByRole("group", { name: "새 품목" });
   await pick(page, newLine, "제품", `E2P${tag}`);
   await newLine.getByLabel("수량").fill("5");
-  await form.getByRole("button", { name: "등록" }).click();
+  await form.getByRole("button", { name: "만들기" }).click();
 
   const title = `발주서 ${documentNo}`;
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

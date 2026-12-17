@@ -4,7 +4,7 @@ import { login } from "./login";
 
 type Line = { id: string };
 
-// ⑱-3a 스모크: 전환 차입(API)으로 3개를 받고, S-72 정산에서 매입 문서를 골라 창고에 있는 2개를 소유 전환하고 나머지 1개는
+// ⑱-3a 스모크: 전환 차입(API)으로 3개를 받고, S-72 정산에서 발주서를 골라 창고에 있는 2개를 소유 전환하고 나머지 1개는
 // 재고 없이 수량만 전환해 정산 완료가 되는지 본다. 정산 취소로 수량 전환을, 처리 이력에서 소유 전환·받기를 되돌린 뒤 문서를
 // 지운다. 원장·거래 문서는 남는다(코드는 매번 새로).
 test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취소", async ({ page }) => {
@@ -75,7 +75,7 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
     await page.goto(`/stock/loans/${loan.id}`);
     await page.getByRole("link", { name: `${title} 정산`, exact: true }).click();
     const form = page.getByRole("form", { name: "대차 정산" });
-    if (document) await pick(page, form, "매입 문서", document);
+    if (document) await pick(page, form, "발주서", document);
     const row = form.getByRole("group", { name: "1번 품목" });
     if (location) await pick(page, row, "있는 위치", location);
     await expect(row.getByRole("combobox", { name: "거래 품목" })).toContainText("1번");

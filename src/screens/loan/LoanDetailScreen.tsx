@@ -16,7 +16,9 @@ import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations
 import { Can } from "../../auth/can";
 import { LoanFeeSection, LoanRentalCostSection } from "../cost/LoanFeeSection";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
-import { formatDateTime } from "../common/lists";
+import { HiddenText } from "../common/HiddenText";
+import { formatDateTime, formatQuantity } from "../common/lists";
+import { LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -103,7 +105,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
         status={
           <StatusChip label={loanStatusLabel(loan.status)} tone={loanStatusTone(loan.status)} />
         }
-        meta={`등록 ${formatDateTime(loan.createdAt)} ${loan.createdBy?.name ?? ""} · 마지막 수정 ${formatDateTime(loan.updatedAt)}`}
+        meta={`만든 때 ${formatDateTime(loan.createdAt)} ${loan.createdBy?.name ?? ""} · 마지막 수정 ${formatDateTime(loan.updatedAt)}`}
         actions={
           open && (
             <>
@@ -255,14 +257,15 @@ function LoanDetail({ loan }: { loan: Loan }) {
               <TableRow key={line.id}>
                 <TableCell>{line.lineNo}</TableCell>
                 <TableCell>{productLabel(line.product)}</TableCell>
-                <TableCell align="right">{line.quantity}</TableCell>
-                <TableCell align="right">{line.movedQuantity}</TableCell>
+                <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
+                <TableCell align="right">{formatQuantity(line.movedQuantity)}</TableCell>
                 <TableCell align="right">
-                  {line.settledQuantity}
-                  {pendingQuantity(loan, line) > 0 && ` · 승인 대기 ${pendingQuantity(loan, line)}`}
+                  {formatQuantity(line.settledQuantity)}
+                  {pendingQuantity(loan, line) > 0 &&
+                    ` · 승인 대기 ${formatQuantity(pendingQuantity(loan, line))}`}
                 </TableCell>
-                <TableCell align="right">{line.remainingQuantity}</TableCell>
-                <TableCell>{line.note ?? ""}</TableCell>
+                <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
+                <LongCell text={line.note} />
               </TableRow>
             ))}
           </TableBody>
@@ -350,8 +353,10 @@ function Settlements({ loan }: { loan: Loan }) {
                   <TableCell>거래 문서</TableCell>
                   <TableCell>상태</TableCell>
                   <TableCell>메모</TableCell>
-                  <TableCell>등록</TableCell>
-                  <TableCell />
+                  <TableCell>기록한 때</TableCell>
+                  <TableCell>
+                    <HiddenText>동작</HiddenText>
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -381,7 +386,7 @@ function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSe
         {equivalent && " (동급 모델)"}
       </TableCell>
       <TableCell>{serial}</TableCell>
-      <TableCell align="right">{s.quantity}</TableCell>
+      <TableCell align="right">{formatQuantity(s.quantity)}</TableCell>
       <TableCell>
         {s.transaction ? (
           <Link to={`${TRANSACTIONS_PATH}/${s.transaction.id}`}>{s.transaction.transactionNo}</Link>
@@ -459,6 +464,9 @@ function describe(change: LoanChange): { item: string; before: string; after: st
   };
 }
 
+/** 바뀐 값은 메모일 수도 있어 끝까지 읽게 줄을 바꾼다. */
+const CHANGED_VALUE = { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 160 } as const;
+
 /** 변경 이력: 만든 뒤 바뀐 항목, 승인 상태, 삭제·복구. 오래된 순. */
 function Changes({ changes }: { changes: LoanChange[] }) {
   return (
@@ -488,8 +496,8 @@ function Changes({ changes }: { changes: LoanChange[] }) {
                   <TableRow key={index}>
                     <TableCell>{formatDateTime(change.changedAt)}</TableCell>
                     <TableCell>{row.item}</TableCell>
-                    <TableCell>{row.before}</TableCell>
-                    <TableCell>{row.after}</TableCell>
+                    <TableCell sx={CHANGED_VALUE}>{row.before}</TableCell>
+                    <TableCell sx={CHANGED_VALUE}>{row.after}</TableCell>
                     <TableCell sx={{ whiteSpace: "normal" }}>{change.reason ?? ""}</TableCell>
                     <TableCell>{change.changedBy?.name ?? ""}</TableCell>
                   </TableRow>
