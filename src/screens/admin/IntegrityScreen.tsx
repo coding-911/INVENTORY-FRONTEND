@@ -7,18 +7,12 @@ import {
   FormControl,
   FormControlLabel,
   InputLabel,
-  LinearProgress,
   MenuItem,
   Select,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
   TableRow,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
@@ -36,10 +30,20 @@ import {
   useIntegrityRun,
 } from "./integrity";
 import { targetPath } from "./reviews";
-import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { FilterBar, ListTable } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 
-const COLUMNS = ["점검", "대상", "내용", "처음 발견", "마지막 발견", "해결"];
+const COLUMNS = [
+  { label: "점검" },
+  { label: "대상" },
+  { label: "내용" },
+  { label: "처음 발견" },
+  { label: "마지막 발견" },
+  { label: "해결" },
+];
+
+/** 끝까지 읽어야 어긋난 것을 알 수 있는 칸. 줄이지 않고 줄을 바꾼다. */
+const WRAP = { whiteSpace: "normal" } as const;
 
 /** 대상 이름. 열 화면이 있으면 링크. */
 function TargetCell({ result }: { result: IntegrityResult }) {
@@ -64,7 +68,14 @@ export function IntegrityScreen() {
 
   return (
     <Box>
-      <PageHeader title="정합성 점검" />
+      <PageHeader
+        title="정합성 점검"
+        actions={
+          <Button variant="contained" onClick={() => run.mutate()} disabled={run.isPending}>
+            지금 실행
+          </Button>
+        }
+      />
       <HubTabs hub={ADMIN_HUB} />
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <FormControl sx={{ minWidth: 120 }}>
@@ -92,9 +103,6 @@ export function IntegrityScreen() {
             />
           }
         />
-        <Button variant="outlined" onClick={() => run.mutate()} disabled={run.isPending}>
-          지금 실행
-        </Button>
       </FilterBar>
       {run.isSuccess && (
         <Alert severity="info" sx={{ mb: 2 }}>
@@ -102,57 +110,34 @@ export function IntegrityScreen() {
         </Alert>
       )}
       {run.isError && <WorkError error={run.error} />}
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
-      <TableContainer>
-        <Table aria-label="정합성 점검 결과">
-          <TableHead>
-            <TableRow>
-              {COLUMNS.map((c) => (
-                <TableCell key={c} sx={{ whiteSpace: "nowrap" }}>
-                  {c}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.data?.items?.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  {r.checkCode} {r.checkName}
-                </TableCell>
-                <TableCell>
-                  <TargetCell result={r} />
-                </TableCell>
-                <TableCell>{r.summary}</TableCell>
-                <TableCell sx={{ whiteSpace: "nowrap" }}>
-                  {formatDateTime(r.firstFoundAt)}
-                </TableCell>
-                <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(r.lastFoundAt)}</TableCell>
-                <TableCell sx={{ whiteSpace: "nowrap" }}>
-                  {r.resolvedAt ? formatDateTime(r.resolvedAt) : "해결 안 됨"}
-                </TableCell>
-              </TableRow>
-            ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={COLUMNS.length}>
-                  {query.openOnly !== false
-                    ? "해결 안 된 결과가 없습니다."
-                    : "점검 결과가 없습니다."}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <ListPager
-        count={list.data?.totalCount ?? 0}
-        page={query.page ?? 1}
-        size={query.size ?? DEFAULT_PAGE_SIZE}
-        onChange={(changes) => update(changes, !!changes.page)}
-      />
+      <ListTable
+        label="정합성 점검 결과"
+        columns={COLUMNS}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty={query.openOnly !== false ? "해결 안 된 결과가 없습니다." : "점검 결과가 없습니다."}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {list.data?.items?.map((r) => (
+          <TableRow key={r.id}>
+            <TableCell sx={WRAP}>
+              {r.checkCode} {r.checkName}
+            </TableCell>
+            <TableCell sx={WRAP}>
+              <TargetCell result={r} />
+            </TableCell>
+            <TableCell sx={WRAP}>{r.summary}</TableCell>
+            <TableCell>{formatDateTime(r.firstFoundAt)}</TableCell>
+            <TableCell>{formatDateTime(r.lastFoundAt)}</TableCell>
+            <TableCell>{r.resolvedAt ? formatDateTime(r.resolvedAt) : "해결 안 됨"}</TableCell>
+          </TableRow>
+        ))}
+      </ListTable>
     </Box>
   );
 }

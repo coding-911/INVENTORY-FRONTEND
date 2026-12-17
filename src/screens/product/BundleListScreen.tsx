@@ -12,8 +12,14 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
-import { FilterBar, ListRow, ListTable } from "../common/ListTable";
-import { clearedSearch, DEFAULT_PAGE_SIZE, hasFilters, nextSearch } from "../common/lists";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  hasFilters,
+  nextSearch,
+  useListSort,
+} from "../common/lists";
 import { MASTER_HUB } from "../common/menu";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import {
@@ -30,8 +36,8 @@ import { useProduct } from "./products";
 const COLUMNS: { label: string; sort?: BundleSortField }[] = [
   { label: "묶음 코드", sort: "bundleCode" },
   { label: "묶음명", sort: "bundleName" },
-  { label: "구성품(세트당)" },
   { label: "상태" },
+  { label: "구성품(세트당)" },
 ];
 
 /**
@@ -45,7 +51,7 @@ export function BundleListScreen() {
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   // 주소의 들어간 제품 조건은 제품 상세로 이름을 붙인다(새로고침·뒤로 가기에도 칸에 보이게).
   const product = useProduct(query.productId ?? "", !!query.productId);
-  const [sortField, sortDir] = (query.sort?.[0] ?? "bundleCode,asc").split(",");
+  const sort = useListSort(COLUMNS, "bundleCode,asc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -58,7 +64,7 @@ export function BundleListScreen() {
         actions={
           <Can need="MASTER_MANAGE">
             <Button variant="contained" component={Link} to={BUNDLE_NEW_PATH}>
-              묶음 만들기
+              구성 묶음 등록
             </Button>
           </Can>
         }
@@ -108,14 +114,7 @@ export function BundleListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 구성 묶음이 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => {
-            const dir = sortField === f && sortDir !== "desc" ? "desc" : "asc";
-            update({ sort: `${f},${dir}` });
-          },
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -128,14 +127,14 @@ export function BundleListScreen() {
             <TableCell>
               <Link to={bundlePath(bundle.id!)}>{bundle.bundleCode}</Link>
             </TableCell>
-            <TableCell>{bundle.bundleName}</TableCell>
-            <TableCell>{componentsLabel(bundle.components) || "구성품 없음"}</TableCell>
+            <LongCell text={bundle.bundleName} />
             <TableCell>
               <StatusChip
                 label={bundle.isActive ? "사용" : "사용 중지"}
                 tone={bundle.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <LongCell text={componentsLabel(bundle.components) || "구성품 없음"} maxWidth={480} />
           </ListRow>
         ))}
       </ListTable>

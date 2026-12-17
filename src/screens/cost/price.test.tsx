@@ -199,8 +199,8 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
-    expect(within(dialog).queryByLabelText("사유")).not.toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("단가"), "120.5");
+    expect(within(dialog).queryByLabelText(/^사유/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("단가 *"), "120.5");
     await user.click(within(dialog).getByLabelText("통화"));
     await user.click(await screen.findByRole("option", { name: "USD" }));
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -208,11 +208,11 @@ describe("S-34 품목 단가", () => {
       await within(dialog).findByText("0보다 큰 환율을 소수 여섯째 자리까지 넣어 주세요"),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("환율 기준일을 넣어 주세요")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("환율 (원)"), "1350.5");
-    await user.type(within(dialog).getByLabelText("환율 기준일"), "2026-12-02");
+    await user.type(within(dialog).getByLabelText("환율 (원) *"), "1350.5");
+    await user.type(within(dialog).getByLabelText("환율 기준일 *"), "2026-12-02");
     await user.click(within(dialog).getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "직접 고름" }));
-    await user.type(within(dialog).getByLabelText("귀속일"), "2026-12-15");
+    await user.type(within(dialog).getByLabelText("귀속일 *"), "2026-12-15");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -248,13 +248,13 @@ describe("S-34 품목 단가", () => {
         /2026-12은\(는\) 마감된 달입니다\. 저장하면 이 단가는 바로 잠겨/,
       ),
     ).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("단가"), "120");
+    await user.type(within(dialog).getByLabelText("단가 *"), "120");
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
 
     // 직접 고른 귀속일이 열린 달이면 경고하지 않는다.
     await user.click(within(dialog).getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "직접 고름" }));
-    await user.type(within(dialog).getByLabelText("귀속일"), "2027-01-05");
+    await user.type(within(dialog).getByLabelText("귀속일 *"), "2027-01-05");
     await waitFor(() =>
       expect(within(dialog).queryByText(/마감된 달입니다/)).not.toBeInTheDocument(),
     );
@@ -275,13 +275,13 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
-    await user.type(within(dialog).getByLabelText("단가"), "120");
+    await user.type(within(dialog).getByLabelText("단가 *"), "120");
     await user.click(await within(dialog).findByLabelText("금액을 다시 확인했습니다"));
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled();
 
     await user.click(within(dialog).getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "직접 고름" }));
-    await user.type(within(dialog).getByLabelText("귀속일"), "2026-11-10");
+    await user.type(within(dialog).getByLabelText("귀속일 *"), "2026-11-10");
     expect(await within(dialog).findByText(/2026-11은\(는\) 마감된 달입니다/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText("금액을 다시 확인했습니다")).not.toBeChecked();
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
@@ -300,12 +300,12 @@ describe("S-34 품목 단가", () => {
     const save = () => dialog.getByRole("button", { name: "저장" });
     // 빈 금액을 확인해 두어도 금액을 넣으면 풀린다.
     await user.click(await dialog.findByLabelText("금액을 다시 확인했습니다"));
-    await user.type(dialog.getByLabelText("단가"), "15000");
+    await user.type(dialog.getByLabelText("단가 *"), "15000");
     expect(ack()).not.toBeChecked();
     await user.click(ack());
     expect(save()).toBeEnabled();
 
-    await user.type(dialog.getByLabelText("단가"), "0");
+    await user.type(dialog.getByLabelText("단가 *"), "0");
     expect(ack()).not.toBeChecked();
     expect(save()).toBeDisabled();
 
@@ -314,10 +314,10 @@ describe("S-34 품목 단가", () => {
     await user.click(await screen.findByRole("option", { name: "USD" }));
     expect(ack()).not.toBeChecked();
 
-    await user.type(dialog.getByLabelText("환율 (원)"), "1385");
+    await user.type(dialog.getByLabelText("환율 (원) *"), "1385");
     await user.click(ack());
     expect(save()).toBeEnabled();
-    await user.type(dialog.getByLabelText("환율 (원)"), "12");
+    await user.type(dialog.getByLabelText("환율 (원) *"), "12");
     expect(ack()).not.toBeChecked();
     expect(save()).toBeDisabled();
   });
@@ -353,7 +353,7 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "120");
+    await user.type(dialog.getByLabelText("단가 *"), "120");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
 
     status = "CLOSED";
@@ -361,7 +361,7 @@ describe("S-34 품목 단가", () => {
     expect(await dialog.findByText(/2026-12은\(는\) 마감된 달입니다/)).toBeInTheDocument();
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled());
     expect(sent).toHaveLength(0);
-    expect(dialog.getByLabelText("단가")).toHaveValue("120");
+    expect(dialog.getByLabelText("단가 *")).toHaveValue("120");
 
     await user.click(dialog.getByLabelText("금액을 다시 확인했습니다"));
     await user.click(dialog.getByRole("button", { name: "저장" }));
@@ -378,7 +378,7 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "120");
+    await user.type(dialog.getByLabelText("단가 *"), "120");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
 
     broken = true;
@@ -409,7 +409,7 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "120");
+    await user.type(dialog.getByLabelText("단가 *"), "120");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(reads).toBe(2));
@@ -446,13 +446,13 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "120");
+    await user.type(dialog.getByLabelText("단가 *"), "120");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "직접 고름" }));
 
     onlineManager.setOnline(false);
-    await user.type(dialog.getByLabelText("귀속일"), "2026-11-10");
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-10");
     expect(
       await dialog.findByText(/네트워크가 끊겨 귀속월\(2026-11\)이 마감됐는지/),
     ).toBeInTheDocument();
@@ -480,7 +480,7 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
-    await user.type(within(dialog).getByLabelText("단가"), "120");
+    await user.type(within(dialog).getByLabelText("단가 *"), "120");
     // 문서 일자(2026-12-01)의 달은 열려 있다.
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled());
     expect(within(dialog).queryByText(/마감된 달입니다/)).not.toBeInTheDocument();
@@ -522,7 +522,7 @@ describe("S-34 품목 단가", () => {
     openWith(client, `/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "2번 품목 단가 넣기" });
-    await user.type(within(dialog).getByLabelText("단가"), "120");
+    await user.type(within(dialog).getByLabelText("단가 *"), "120");
     expect(
       await within(dialog).findByText(/귀속월\(2026-12\)이 마감됐는지 확인하지 못해/),
     ).toBeInTheDocument();
@@ -543,14 +543,14 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
     const dialog = await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" });
-    expect(within(dialog).getByLabelText("단가")).toHaveValue("1500000");
-    const amount = within(dialog).getByLabelText("단가");
+    expect(within(dialog).getByLabelText("단가 *")).toHaveValue("1500000");
+    const amount = within(dialog).getByLabelText("단가 *");
     await user.clear(amount);
     await user.type(amount, "1400000");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(await within(dialog).findByText("사유를 넣어 주세요")).toBeInTheDocument();
     expect(sent).toHaveLength(0);
-    await user.type(within(dialog).getByLabelText("사유"), "공급사 정정");
+    await user.type(within(dialog).getByLabelText("사유 *"), "공급사 정정");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
@@ -569,7 +569,7 @@ describe("S-34 품목 단가", () => {
 
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
     const again = await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" });
-    await user.type(within(again).getByLabelText("사유"), "잘못 넣음");
+    await user.type(within(again).getByLabelText("사유 *"), "잘못 넣음");
     await user.click(within(again).getByRole("button", { name: "비우기" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({ lines: [{ tradeLineId: L1, version: 2 }], reason: "잘못 넣음" });
@@ -581,7 +581,7 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
     const dialog = await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" });
-    expect(within(dialog).queryByLabelText("사유")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^사유/)).not.toBeInTheDocument();
   });
 
   it("귀속월이 마감된 단가는 고칠 수 없고 취소된 문서는 보기만 한다", async () => {
@@ -624,11 +624,50 @@ describe("S-34 품목 단가", () => {
     open(`/trade-documents/${DOC}`, ...EDITOR);
     await user.click(await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 넣기" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText("단가"), "1");
+    await user.type(within(dialog).getByLabelText("단가 *"), "1");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(await within(dialog).findByText("단가를 확인해 주세요")).toBeInTheDocument();
     // 칸 옆에 보인 오류를 위 안내에서 되풀이하지 않는다.
     expect(within(dialog).getAllByText(/단가를 확인해 주세요/)).toHaveLength(1);
+  });
+
+  it("연 사이 문서가 확정돼 서버가 사유를 요구하면 사유 칸을 보여 준다", async () => {
+    currentDocument = document({ status: "DRAFT" });
+    server.use(
+      http.patch("*/api/v1/cost/trade-document/:id/line-price", async ({ request }) => {
+        const body = (await request.json()) as { reason?: string };
+        sent.push(body);
+        if (sent.length > 2) return ok(currentPrices);
+        const error = body.reason
+          ? { field: "lines[0].unitPrice", code: "INVALID", message: "쓸 수 없는 단가입니다" }
+          : { field: "reason", code: "REQUIRED", message: "사유를 넣어 주세요" };
+        return HttpResponse.json(
+          {
+            status: 400,
+            code: "VALIDATION_FAILED",
+            message: "입력 오류",
+            data: { errors: [error] },
+          },
+          { status: 400 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByLabelText(/^사유/)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    const reason = await dialog.findByLabelText("사유 *");
+    await waitFor(() => expect(reason).toHaveFocus());
+    await user.type(reason, "정정");
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    // 다음에 다른 칸의 오류가 와도 넣은 사유는 보인다.
+    expect(await dialog.findByText("쓸 수 없는 단가입니다")).toBeInTheDocument();
+    expect(dialog.getByLabelText("사유 *")).toHaveValue("정정");
+    expect(sent[1]).toMatchObject({ reason: "정정" });
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("단가를 저장했습니다")).toBeInTheDocument();
   });
 
   it("다른 사람이 먼저 넣었으면 최신 내용 다시 보기를 주고, 누르면 표를 다시 읽는다", async () => {
@@ -643,7 +682,7 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "120");
+    await user.type(dialog.getByLabelText("단가 *"), "120");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await user.click(await dialog.findByRole("button", { name: "최신 내용 다시 보기" }));
@@ -663,11 +702,11 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "777");
+    await user.type(dialog.getByLabelText("단가 *"), "777");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByRole("button", { name: "저장" }));
     expect(await dialog.findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
-    expect(dialog.getByLabelText("단가")).toHaveValue("777");
+    expect(dialog.getByLabelText("단가 *")).toHaveValue("777");
     await user.click(dialog.getByRole("button", { name: "취소" }));
     expect(
       await screen.findByRole("button", { name: "발주서 PO-1 2번 단가 고치기" }),
@@ -685,7 +724,7 @@ describe("S-34 품목 단가", () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
     const dialog = await openFirstPrice(user);
-    await user.type(dialog.getByLabelText("단가"), "777");
+    await user.type(dialog.getByLabelText("단가 *"), "777");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(lose).toBeDefined());
@@ -700,8 +739,8 @@ describe("S-34 품목 단가", () => {
   });
 
   it.each([
-    { name: "처음 넣는 단가", line: "2번 단가 넣기", label: "단가", typed: "15000" },
-    { name: "고치는 사유", line: "1번 단가 고치기", label: "사유", typed: "정정" },
+    { name: "처음 넣는 단가", line: "2번 단가 넣기", label: "단가 *", typed: "15000" },
+    { name: "고치는 사유", line: "1번 단가 고치기", label: "사유 *", typed: "정정" },
   ])("$name: 넣은 값이 있으면 Esc로 닫지 않는다", async ({ line, label, typed }) => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
@@ -776,7 +815,7 @@ describe("S-84-cost 초기 단가", () => {
     open("/admin/opening/costs", "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
     await user.click(await screen.findByRole("button", { name: "0123 초기 단가 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "초기 단가 넣기" });
-    await user.type(within(dialog).getByLabelText("평가 단가"), "650000");
+    await user.type(within(dialog).getByLabelText("평가 단가 *"), "650000");
     await user.type(within(dialog).getByLabelText("평가 근거"), "송장 평균");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -797,7 +836,7 @@ describe("S-84-cost 초기 단가", () => {
     const edit = await screen.findByRole("dialog", { name: "초기 단가 고치기" });
     await user.click(within(edit).getByRole("button", { name: "저장" }));
     expect(await within(edit).findByText("사유를 넣어 주세요")).toBeInTheDocument();
-    await user.type(within(edit).getByLabelText("사유"), "재평가");
+    await user.type(within(edit).getByLabelText("사유 *"), "재평가");
     await user.click(within(edit).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({
@@ -826,7 +865,7 @@ describe("S-84-cost 초기 단가", () => {
     open("/admin/opening/costs", "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
     await user.click(await screen.findByRole("button", { name: "0123 초기 단가 넣기" }));
     const dialog = within(await screen.findByRole("dialog", { name: "초기 단가 넣기" }));
-    await user.type(dialog.getByLabelText("평가 단가"), "650000");
+    await user.type(dialog.getByLabelText("평가 단가 *"), "650000");
     await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await user.click(await dialog.findByRole("button", { name: "최신 내용 다시 보기" }));

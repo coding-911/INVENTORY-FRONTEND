@@ -22,12 +22,14 @@ export function AvailableEquipmentPicker({
   ownOnly,
   value,
   onChange,
+  required,
   error,
 }: {
   productId: string;
   ownOnly: boolean;
   value: AvailableEquipment | null;
   onChange: (value: AvailableEquipment | null) => void;
+  required?: boolean;
   error?: string;
 }) {
   const [input, setInput] = useState("");
@@ -72,6 +74,7 @@ export function AvailableEquipmentPicker({
         <TextField
           {...params}
           label="장비"
+          required={required}
           error={!!error}
           helperText={error ?? more ?? "자사 창고 정상 재고 중 배정되지 않은 장비입니다"}
         />

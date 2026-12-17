@@ -9,6 +9,7 @@ import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
@@ -132,6 +133,7 @@ function DecisionDialog({
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const spec = DECISIONS[kind];
   const id = review.id!;
   // 연 때의 version. 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보낸다.
@@ -167,6 +169,7 @@ function DecisionDialog({
     onSuccess: async (decided) => {
       idempotency.renew();
       await afterReviewDecision(queryClient, id, decided?.requestType);
+      notify({ message: `요청을 ${spec.title}했습니다` });
       onClose();
     },
     // 확인은 키를 보내지 않으므로 키가 있는 동작의 안내(같은 버튼을 다시 누르기)를 쓰지 않는다.

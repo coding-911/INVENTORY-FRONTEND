@@ -8,7 +8,6 @@ import {
   MenuItem,
   Select,
   TableCell,
-  TableRow,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { useCan } from "../../auth/can";
@@ -18,6 +17,7 @@ import {
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
 import {
   REQUEST_TYPES,
@@ -31,20 +31,20 @@ import {
   toReviewQuery,
   useReviewList,
 } from "./reviews";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS = [
-  { label: "요청 시각", sort: "requestedAt" },
+  { label: "요청한 때", sort: "requestedAt" },
+  { label: "상태" },
   { label: "구분" },
   { label: "요청 유형" },
   { label: "내용" },
   { label: "요청한 사람" },
   { label: "승인자" },
-  { label: "상태" },
   { label: "처리한 사람" },
-  { label: "처리 시각", sort: "decidedAt" },
+  { label: "처리한 때", sort: "decidedAt" },
 ];
 
 /**
@@ -58,14 +58,10 @@ export function ReviewListScreen() {
   const list = useReviewList(query);
   const canApprove = useCan("APPROVE");
   const statuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "requestedAt,desc").split(",");
+  const sort = useListSort(COLUMNS, "requestedAt,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
-  }
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir === "desc" ? "asc" : "desc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -157,11 +153,7 @@ export function ReviewListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 요청이 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: sortBy,
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -170,21 +162,21 @@ export function ReviewListScreen() {
         }}
       >
         {list.data?.items?.map((r) => (
-          <TableRow key={r.id} hover>
+          <ListRow key={r.id} to={`${REVIEWS_PATH}/${r.id}`}>
             <TableCell>{formatDateTime(r.requestedAt)}</TableCell>
-            <TableCell>{reviewKindLabel(r.kind)}</TableCell>
-            <TableCell>{requestTypeLabel(r.requestType)}</TableCell>
-            <TableCell>
-              <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
-            </TableCell>
-            <TableCell>{r.requestedBy?.name}</TableCell>
-            <TableCell>{r.reviewer?.name ?? ""}</TableCell>
             <TableCell>
               <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
             </TableCell>
+            <TableCell>{reviewKindLabel(r.kind)}</TableCell>
+            <TableCell>{requestTypeLabel(r.requestType)}</TableCell>
+            <LongCell text={r.summary} maxWidth={360}>
+              <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
+            </LongCell>
+            <TableCell>{r.requestedBy?.name}</TableCell>
+            <TableCell>{r.reviewer?.name ?? ""}</TableCell>
             <TableCell>{r.decidedBy?.name ?? ""}</TableCell>
             <TableCell>{r.decidedAt ? formatDateTime(r.decidedAt) : ""}</TableCell>
-          </TableRow>
+          </ListRow>
         ))}
       </ListTable>
     </Box>

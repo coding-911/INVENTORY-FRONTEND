@@ -130,6 +130,23 @@ describe("S-90 승인·확인 대기함", () => {
     expect(screen.queryByRole("button", { name: "확인" })).not.toBeInTheDocument();
   });
 
+  it("줄 어디를 눌러도 상세로 가고, 기본은 최근 요청부터다", async () => {
+    requests = { [CONFIRM_ID]: CONFIRM_REQUEST };
+    const router = open("/admin/review");
+    const ui = userEvent.setup();
+    await screen.findByText("이입고");
+    await ui.click(screen.getByRole("button", { name: "요청한 때" }));
+    await waitFor(() =>
+      expect(urls.at(-1)!.searchParams.getAll("sort")).toEqual(["requestedAt,asc"]),
+    );
+    await ui.click(screen.getByRole("button", { name: "처리한 때" }));
+    await waitFor(() =>
+      expect(urls.at(-1)!.searchParams.getAll("sort")).toEqual(["decidedAt,desc"]),
+    );
+    await ui.click(await screen.findByText("이입고"));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/review/${CONFIRM_ID}`));
+  });
+
   it("필터는 주소에 담아 보낸다", async () => {
     me = withPermissions("APPROVE");
     open("/admin/review?status=PENDING&status=CONFIRMED&kind=CONFIRM&mine=true&assignedToMe=true");
@@ -155,6 +172,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.click(within(dialog).getByRole("button", { name: "확인" }));
 
     expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(await screen.findByText("요청을 확인했습니다")).toBeInTheDocument();
     expect(posts).toEqual([
       { path: `${CONFIRM_ID}/confirm`, body: { version: 0, note: "실물 확인함" }, key: null },
     ]);

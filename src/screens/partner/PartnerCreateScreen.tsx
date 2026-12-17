@@ -7,7 +7,12 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterPartnerCreate } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
+import { useKeepFocus } from "../common/useEditForm";
+import { preventEnterSubmit, SubmitButton } from "../common/work";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import {
   EMPTY_CONTACT,
@@ -40,6 +45,8 @@ export function PartnerCreateScreen() {
   const [target, setTarget] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const release = useLeaveGuard(form.formState.isDirty || contacts.length > 0);
+  const notify = useNotice();
 
   const create = useMutation({
     mutationFn: async (values: PartnerForm) =>
@@ -58,10 +65,13 @@ export function PartnerCreateScreen() {
       ),
     onSuccess: async (partner) => {
       await afterPartnerCreate(queryClient);
+      notify({ message: `${partner?.partnerName} 거래처를 등록했습니다` });
+      release();
       void navigate(`${PARTNERS_PATH}/${partner?.id}`, { replace: true });
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  useKeepFocus(create.isPending);
 
   function edit(index: number | null) {
     setTarget(index);
@@ -87,7 +97,10 @@ export function PartnerCreateScreen() {
         noValidate
         spacing={2}
         aria-label="거래처 등록"
-        onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        // 보내는 사이 담당자를 빼면 서버가 짚은 번호가 다른 담당자를 가리킨다.
+        inert={create.isPending}
+        onKeyDown={preventEnterSubmit}
+        onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
       >
         {create.isError && <PartnerErrorAlert error={create.error} />}
         <PartnerFormFields form={form} />
@@ -118,9 +131,7 @@ export function PartnerCreateScreen() {
         />
 
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={create.isPending}>
-            등록
-          </Button>
+          <SubmitButton busy={create.isPending}>등록</SubmitButton>
           <Button component={Link} to={PARTNERS_PATH}>
             취소
           </Button>

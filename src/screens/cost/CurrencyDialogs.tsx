@@ -18,8 +18,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterCurrencyChange } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Currency } from "./currencies";
 import { dialogClose } from "../common/dialog";
@@ -48,9 +50,10 @@ type AddValues = z.output<typeof addSchema>;
 
 const ADD_EMPTY: AddForm = { code: "", name: "", minorUnit: 2, isActive: false };
 
-/** S-93 통화 추가. 코드·소수 자리는 나중에 바꿀 수 없다(금액 기록이 기댄다). */
+/** S-93 통화 등록. 코드·소수 자리는 나중에 바꿀 수 없다(금액 기록이 기댄다). */
 export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const form = useForm<AddForm, unknown, AddValues>({
     resolver: zodResolver(addSchema),
     defaultValues: ADD_EMPTY,
@@ -58,8 +61,9 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
   const add = useMutation({
     mutationFn: async (body: AddValues) =>
       unwrap(await api.POST("/api/v1/cost/currency", { body })),
-    onSuccess: async () => {
+    onSuccess: async (_, { name }) => {
       await afterCurrencyChange(queryClient);
+      notify({ message: `${name} 통화를 등록했습니다` });
       close();
     },
     onError: (error) => setFieldErrors(form, error),
@@ -81,7 +85,7 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
       fullWidth
       maxWidth="xs"
     >
-      <DialogTitle>통화 추가</DialogTitle>
+      <DialogTitle>통화 등록</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -89,20 +93,23 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
           noValidate
           spacing={2}
           sx={{ pt: 1 }}
-          aria-label="통화 추가"
-          onSubmit={form.handleSubmit((values) => add.mutate(values))}
+          aria-label="통화 등록"
+          onSubmit={form.handleSubmit((values) => add.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
-          {add.isError && <WorkError error={add.error} listFields={false} />}
+          {add.isError && <WorkError error={add.error} />}
           <TextField
             label="통화 코드"
+            required
             autoComplete="off"
             {...form.register("code")}
             slotProps={{ htmlInput: { maxLength: 3, style: { textTransform: "uppercase" } } }}
             error={!!errors.code}
-            helperText={errors.code?.message ?? "ISO 4217 코드. 추가한 뒤에는 바꿀 수 없습니다"}
+            helperText={errors.code?.message ?? "ISO 4217 코드. 등록한 뒤에는 바꿀 수 없습니다"}
           />
           <TextField
             label="이름"
+            required
             {...form.register("name")}
             error={!!errors.name}
             helperText={errors.name?.message}
@@ -116,7 +123,7 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
                 label="소수 자리"
                 {...field}
                 onChange={(e) => field.onChange(Number(e.target.value))}
-                helperText="금액을 보여 주고 반올림하는 자리. 추가한 뒤에는 바꿀 수 없습니다"
+                helperText="금액을 보여 주고 반올림하는 자리. 등록한 뒤에는 바꿀 수 없습니다"
               >
                 {MINOR_UNITS.map((unit) => (
                   <MenuItem key={unit} value={unit}>
@@ -147,9 +154,9 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
         <Button onClick={close} disabled={add.isPending}>
           취소
         </Button>
-        <Button type="submit" form="currency-add" variant="contained" disabled={add.isPending}>
-          추가
-        </Button>
+        <SubmitButton form="currency-add" busy={add.isPending}>
+          등록
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );
@@ -169,6 +176,7 @@ export function CurrencyRenameDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const form = useForm<RenameForm>({
     resolver: zodResolver(renameSchema),
     values: { name: currency?.name ?? "" },
@@ -183,6 +191,7 @@ export function CurrencyRenameDialog({
       ),
     onSuccess: async () => {
       await afterCurrencyChange(queryClient);
+      notify({ message: `${currency?.code} 통화의 이름을 바꿨습니다` });
       close();
     },
     onError: (error) => setFieldErrors(form, error),
@@ -212,11 +221,13 @@ export function CurrencyRenameDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label="통화 이름 바꾸기"
-          onSubmit={form.handleSubmit((values) => rename.mutate(values))}
+          onSubmit={form.handleSubmit((values) => rename.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
-          {rename.isError && <WorkError error={rename.error} listFields={false} />}
+          {rename.isError && <WorkError error={rename.error} />}
           <TextField
             label="이름"
+            required
             {...form.register("name")}
             error={!!errors.name}
             helperText={errors.name?.message}
@@ -227,14 +238,9 @@ export function CurrencyRenameDialog({
         <Button onClick={close} disabled={rename.isPending}>
           취소
         </Button>
-        <Button
-          type="submit"
-          form="currency-rename"
-          variant="contained"
-          disabled={rename.isPending}
-        >
+        <SubmitButton form="currency-rename" busy={rename.isPending}>
           저장
-        </Button>
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );
@@ -254,6 +260,7 @@ export function CurrencyActiveDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const turnOn = !currency?.isActive;
   const change = useMutation({
     mutationFn: async () =>
@@ -265,6 +272,7 @@ export function CurrencyActiveDialog({
       ),
     onSuccess: async () => {
       await afterCurrencyChange(queryClient);
+      notify({ message: `${currency?.name} 통화를 ${turnOn ? "켰습니다" : "껐습니다"}` });
       close();
     },
   });

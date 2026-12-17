@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { Link } from "react-router";
 import type { components } from "../../api/schema";
+import { formatQuantity } from "../common/lists";
 import { projectLabel, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ALLOCATION_SOURCES,
@@ -54,9 +55,9 @@ export function AllocationSummaryLine({ summary }: { summary?: AllocationSummary
   return (
     <Typography variant="body2" aria-label="출처별 활성 배정">
       활성 배정 남은 수량:{" "}
-      {ALLOCATION_SOURCES.map((s) => `${s.label} ${summary[SUMMARY_FIELDS[s.value]!] ?? 0}`).join(
-        " · ",
-      )}
+      {ALLOCATION_SOURCES.map(
+        (s) => `${s.label} ${formatQuantity(summary[SUMMARY_FIELDS[s.value]!] ?? 0)}`,
+      ).join(" · ")}
     </Typography>
   );
 }
@@ -73,7 +74,7 @@ export function ReleasedAllocationsTable({ released }: { released: ReleasedAlloc
             <TableCell>프로젝트</TableCell>
             <TableCell>Item Code</TableCell>
             <TableCell>제품명</TableCell>
-            <TableCell>푼 수량</TableCell>
+            <TableCell align="right">푼 수량</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -84,7 +85,7 @@ export function ReleasedAllocationsTable({ released }: { released: ReleasedAlloc
               </TableCell>
               <TableCell>{r.product?.itemCode}</TableCell>
               <TableCell>{r.product?.productName}</TableCell>
-              <TableCell>{r.quantity}</TableCell>
+              <TableCell align="right">{formatQuantity(r.quantity)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

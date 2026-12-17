@@ -19,7 +19,7 @@ test("S-10 홈 작업대에서 입고 화면으로", async ({ page }) => {
   }
 
   const receipt = main.getByRole("region", { name: "입고 대기" });
-  await expect(receipt.getByLabel(/^\d+건$/)).toBeVisible();
+  await expect(receipt.getByLabel(/^[\d,]+건$/)).toBeVisible();
   const rows = receipt.locator("a[href*='documentId=']");
   if ((await rows.count()) > 0) {
     const href = await rows.first().getAttribute("href");
@@ -49,11 +49,15 @@ test("S-10 진행 중 프로젝트 수·품목군별 창고 재고", async ({ pa
 
   const main = page.getByRole("main");
   const projects = main.getByRole("region", { name: "진행 중 프로젝트" });
-  await expect(projects.getByLabel(`매입 프로젝트 ${home.projectCounts.purchase}개`)).toBeVisible();
-  await expect(projects.getByLabel(`매출 프로젝트 ${home.projectCounts.sales}개`)).toBeVisible();
-  await expect(
-    projects.getByLabel(`선발주 프로젝트 ${home.projectCounts.preOrder}개`),
-  ).toBeVisible();
+  for (const [label, count] of [
+    ["발주서", home.projectCounts.purchase],
+    ["매출서", home.projectCounts.sales],
+    ["선발주", home.projectCounts.preOrder],
+  ]) {
+    await expect(
+      projects.getByLabel(`${label} 프로젝트 ${count.toLocaleString("ko-KR")}개`),
+    ).toBeVisible();
+  }
 
   const name = `E2E 홈 품목군 ${tag}`;
   const card = main
@@ -68,9 +72,9 @@ test("S-10 진행 중 프로젝트 수·품목군별 창고 재고", async ({ pa
 
   await call(page, "DELETE", `/api/v1/product/category/${category.id}`);
 
-  // 매입 칸을 누르면 같은 기준의 프로젝트 목록이 열리고 건수가 같다.
+  // 발주서 칸을 누르면 같은 기준의 프로젝트 목록이 열리고 건수가 같다.
   await page.goto("/");
-  await page.getByRole("link", { name: "매입 프로젝트 보기" }).click();
+  await page.getByRole("link", { name: "발주서 프로젝트 보기" }).click();
   await expect(page).toHaveURL("/projects?tradeType=PURCHASE&status=ACTIVE&includeStock=false");
   await expect(
     page.getByText(`총 ${home.projectCounts.purchase.toLocaleString("ko-KR")}건`),

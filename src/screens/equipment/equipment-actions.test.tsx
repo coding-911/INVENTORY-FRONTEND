@@ -172,7 +172,7 @@ describe("S-46 상태별 처리와 현장 수리", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "현장 수리 기록" }));
     const dialog = await screen.findByRole("dialog", { name: "현장 수리 기록" });
-    const date = within(dialog).getByLabelText("고친 날");
+    const date = within(dialog).getByLabelText("고친 날 *");
     const yesterday = daysBefore(today(), 1);
     await ui.clear(date);
     await ui.type(date, yesterday);

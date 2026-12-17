@@ -199,11 +199,11 @@ describe("S-10 홈 작업대", () => {
     open();
 
     const projects = await card("진행 중 프로젝트");
-    expect(await within(projects).findByLabelText("매입 프로젝트 12개")).toBeInTheDocument();
-    expect(within(projects).getByLabelText("매출 프로젝트 9개")).toBeInTheDocument();
+    expect(await within(projects).findByLabelText("발주서 프로젝트 12개")).toBeInTheDocument();
+    expect(within(projects).getByLabelText("매출서 프로젝트 9개")).toBeInTheDocument();
     expect(within(projects).getByLabelText("선발주 프로젝트 0개")).toBeInTheDocument();
     // 누르면 같은 기준의 프로젝트 목록으로 간다.
-    expect(within(projects).getByRole("link", { name: "매출 프로젝트 보기" })).toHaveAttribute(
+    expect(within(projects).getByRole("link", { name: "매출서 프로젝트 보기" })).toHaveAttribute(
       "href",
       "/projects?tradeType=SALES&status=ACTIVE&includeStock=false",
     );

@@ -4,8 +4,10 @@ import {
   Box,
   Button,
   FormControl,
+  FormHelperText,
   IconButton,
   InputLabel,
+  LinearProgress,
   MenuItem,
   Paper,
   Select,
@@ -15,13 +17,24 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, type Path, type UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterPreCutoverDelivery } from "../../api/invalidation";
-import { useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useKeepFocus } from "../common/useEditForm";
+import {
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+  sentLineLabel,
+  SubmitButton,
+} from "../common/work";
 import { OPENING_PATH, useCutover } from "../inventory/inventory";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
@@ -99,6 +112,21 @@ const EMPTY_ITEM: ItemForm = {
   note: "",
 };
 
+/** 요청과 화면의 이름이 다른 칸. */
+const ITEM_FIELDS: Record<string, keyof ItemForm> = {
+  productId: "product",
+  deliveredPartnerId: "partner",
+  projectId: "project",
+};
+
+/** 서버가 짚은 `items[0].productId` → 그 줄의 칸. */
+function fieldOf(field: string): Path<PreCutoverForm> | undefined {
+  const [, index, sent] = /^items\[(\d+)]\.(\w+)$/.exec(field) ?? [];
+  if (!index || !sent) return undefined;
+  const name = ITEM_FIELDS[sent] ?? sent;
+  return name in EMPTY_ITEM ? (`items.${index}.${name}` as Path<PreCutoverForm>) : undefined;
+}
+
 /**
  * S-85 기준일 전 납품 장비 등록 (STOCK_ADJUST). 기준일 전에 고객에게 납품해 보증이 남은 장비를 재고 없이
  * 납품 완료로 넣는다(확정 사항 #50). 납품일은 기준일보다 앞서야 하고, 매출서를 고르면 장비 이력의
@@ -113,6 +141,7 @@ export function PreCutoverScreen() {
       <PageHeader title="기준일 전 납품 장비" />
       <HubTabs hub={ADMIN_HUB} />
       <QueryNotice query={cutover} />
+      {cutover.isPending && <LinearProgress aria-label="기준일 불러오는 중" />}
       {cutover.data && !date && (
         <Alert severity="info">
           기준일을 먼저 정해 주세요. <Link to={OPENING_PATH}>초기 재고 넣기</Link>에서 정합니다.
@@ -133,6 +162,8 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
     defaultValues: { items: [EMPTY_ITEM] },
   });
   const items = useFieldArray({ control: form.control, name: "items" });
+  // 등록하고도 이 화면에 남는다. 그때 폼을 비워(reset) 묻지 않게 된다.
+  useLeaveGuard(form.formState.isDirty);
 
   const register = useMutation({
     mutationFn: async (values: PreCutoverForm) =>
@@ -159,8 +190,12 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
       setCreated(equipment ?? []);
       form.reset({ items: [EMPTY_ITEM] });
     },
-    onError: idempotency.afterError,
+    onError: (error) => {
+      idempotency.afterError(error);
+      setFieldErrors(form, error, fieldOf);
+    },
   });
+  useKeepFocus(register.isPending);
 
   return (
     <Stack
@@ -169,14 +204,16 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
       noValidate
       spacing={2}
       aria-label="기준일 전 납품 장비 등록"
-      onSubmit={form.handleSubmit((values) => register.mutate(values))}
+      // 보내는 사이 줄을 빼면 서버가 짚은 줄 번호가 어긋나고, 이어 넣은 값은 등록 뒤 비울 때 사라진다.
+      inert={register.isPending}
+      onSubmit={form.handleSubmit((values) => register.mutate(values), onInvalid)}
     >
       <Typography>
         기준일: <b>{cutover}</b>. 납품일은 기준일보다 앞서야 합니다. 재고는 바뀌지 않습니다.
       </Typography>
       {created && (
         <Alert severity="success" onClose={() => setCreated(null)}>
-          {created.length}대를 넣었습니다:{" "}
+          {formatQuantity(created.length)}대를 넣었습니다:{" "}
           {created.map((e, i) => (
             <span key={e.id}>
               {i > 0 && ", "}
@@ -185,7 +222,13 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
           ))}
         </Alert>
       )}
-      {register.isError && <WorkError error={register.error} />}
+      {register.isError && (
+        // 칸에 붙이지 못한 오류도 몇 번 줄인지는 보인다.
+        <WorkError
+          error={register.error}
+          fieldLabel={(field) => sentLineLabel()(field.replace(/^items/, "lines"))}
+        />
+      )}
       {items.fields.map((item, index) => (
         <ItemFields
           key={item.id}
@@ -198,9 +241,7 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
         <Button onClick={() => items.append(EMPTY_ITEM)}>줄 추가</Button>
       </Box>
       <Box>
-        <Button type="submit" variant="contained" disabled={register.isPending}>
-          등록
-        </Button>
+        <SubmitButton busy={register.isPending}>등록</SubmitButton>
       </Box>
     </Stack>
   );
@@ -231,6 +272,7 @@ function ItemFields({
           name={`items.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required
               includeInactive
               value={field.value}
               onChange={field.onChange}
@@ -251,6 +293,7 @@ function ItemFields({
           render={({ field, fieldState }) => (
             <PartnerPicker
               label="납품처"
+              required
               preferRole="CUSTOMER"
               value={field.value}
               onChange={field.onChange}
@@ -264,6 +307,7 @@ function ItemFields({
           name={`items.${index}.project`}
           render={({ field, fieldState }) => (
             <ProjectPicker
+              required
               anyStatus
               value={field.value}
               onChange={(next) => {
@@ -279,6 +323,7 @@ function ItemFields({
         <TextField
           type="date"
           label="납품일"
+          required
           sx={{ width: 180 }}
           slotProps={{ inputLabel: { shrink: true } }}
           {...form.register(`items.${index}.deliveredDate`)}
@@ -288,16 +333,23 @@ function ItemFields({
         <Controller
           control={form.control}
           name={`items.${index}.salesDocumentId`}
-          render={({ field }) => (
+          render={({ field, fieldState }) => (
             <SalesDocumentSelect
               index={index}
               projectId={project?.id}
               value={field.value}
               onChange={field.onChange}
+              error={fieldState.error?.message}
             />
           )}
         />
-        <TextField label="메모" sx={{ minWidth: 240 }} {...form.register(`items.${index}.note`)} />
+        <TextField
+          label="메모"
+          sx={{ minWidth: 240 }}
+          {...form.register(`items.${index}.note`)}
+          error={!!errors?.note}
+          helperText={errors?.note?.message}
+        />
         {onRemove && (
           <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
             ✕
@@ -314,15 +366,17 @@ function SalesDocumentSelect({
   projectId,
   value,
   onChange,
+  error,
 }: {
   index: number;
   projectId?: string;
   value: string;
   onChange: (value: string) => void;
+  error?: string;
 }) {
   const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
-    <FormControl sx={{ minWidth: 200 }} disabled={!projectId}>
+    <FormControl sx={{ minWidth: 200 }} disabled={!projectId} error={!!error}>
       <InputLabel id={`sales-${index}`}>매출서 (선택)</InputLabel>
       <Select
         labelId={`sales-${index}`}
@@ -337,6 +391,7 @@ function SalesDocumentSelect({
           </MenuItem>
         ))}
       </Select>
+      {error && <FormHelperText>{error}</FormHelperText>}
     </FormControl>
   );
 }

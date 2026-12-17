@@ -3,11 +3,11 @@ import { lostResponseDialogs } from "../../test-dialogs";
 lostResponseDialogs(
   [
     {
-      name: "S-93 통화 추가",
+      name: "S-93 통화 등록",
       path: "/admin/currencies",
-      opener: "통화 추가",
+      opener: "통화 등록",
       type: { "통화 코드": "EUR", 이름: "유로" },
-      submit: "추가",
+      submit: "등록",
       cancel: "취소",
     },
     {

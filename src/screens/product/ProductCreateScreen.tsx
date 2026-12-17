@@ -6,8 +6,11 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterProductCreate } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import {
   EMPTY_PRODUCT,
   ProductFormFields,
@@ -27,6 +30,8 @@ export function ProductCreateScreen() {
     resolver: zodResolver(productSchema),
     defaultValues: EMPTY_PRODUCT,
   });
+  const release = useLeaveGuard(form.formState.isDirty);
+  const notify = useNotice();
   const create = useMutation({
     // 빈 선택 칸은 보내지 않는다. 단위가 없으면 서버가 EA로 둔다.
     mutationFn: async (values: ProductForm) =>
@@ -48,6 +53,8 @@ export function ProductCreateScreen() {
       ),
     onSuccess: async (product) => {
       await afterProductCreate(queryClient);
+      notify({ message: `${product?.itemCode} 제품을 등록했습니다` });
+      release();
       void navigate(`${PRODUCTS_PATH}/${product?.id}`, { replace: true });
     },
     onError: (error) => setFieldErrors(form, error),
@@ -61,9 +68,10 @@ export function ProductCreateScreen() {
         noValidate
         spacing={2}
         aria-label="제품 등록"
-        onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        onKeyDown={preventEnterSubmit}
+        onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
       >
-        {create.isError && <WorkError error={create.error} listFields={false} />}
+        {create.isError && <WorkError error={create.error} />}
         <ProductFormFields
           form={form}
           helpers={{
@@ -74,9 +82,7 @@ export function ProductCreateScreen() {
           }}
         />
         <Stack direction="row" spacing={1}>
-          <Button type="submit" variant="contained" disabled={create.isPending}>
-            등록
-          </Button>
+          <SubmitButton busy={create.isPending}>등록</SubmitButton>
           <Button component={Link} to={PRODUCTS_PATH}>
             취소
           </Button>

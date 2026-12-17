@@ -109,7 +109,7 @@ describe("S-92 품목군 관리", () => {
     expect(screen.getByRole("tab", { name: "품목군" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("추가한다. 순서를 비우면 보내지 않는다", async () => {
+  it("등록한다. 순서를 비우면 보내지 않는다", async () => {
     server.use(
       http.post("*/api/v1/product/category", async ({ request }) => {
         lastBody = await request.json();
@@ -119,13 +119,14 @@ describe("S-92 품목군 관리", () => {
     open();
     await screen.findByRole("button", { name: "UPS 고치기" });
     const ui = userEvent.setup();
-    await ui.click(screen.getByRole("button", { name: "품목군 추가" }));
-    const form = screen.getByRole("form", { name: "품목군 추가" });
-    await ui.type(within(form).getByLabelText("코드"), " PDU ");
-    await ui.type(within(form).getByLabelText("이름"), "rPDU");
-    await ui.click(screen.getByRole("button", { name: "추가" }));
+    await ui.click(screen.getByRole("button", { name: "품목군 등록" }));
+    const form = screen.getByRole("form", { name: "품목군 등록" });
+    await ui.type(within(form).getByLabelText("코드 *"), " PDU ");
+    await ui.type(within(form).getByLabelText("이름 *"), "rPDU");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
 
     await waitFor(() => expect(lastBody).toEqual({ code: "PDU", name: "rPDU" }));
+    expect(await screen.findByText("PDU 품목군을 등록했습니다")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(listCalls).toBe(2);
   });
@@ -137,8 +138,8 @@ describe("S-92 품목군 관리", () => {
     await ui.click(await screen.findByRole("button", { name: "UPS 고치기" }));
     const form = screen.getByRole("form", { name: "UPS 고치기" });
     expect(within(form).getByLabelText("표시 순서")).toHaveValue("1");
-    await ui.clear(within(form).getByLabelText("이름"));
-    await ui.type(within(form).getByLabelText("이름"), "UPS 장비");
+    await ui.clear(within(form).getByLabelText("이름 *"));
+    await ui.type(within(form).getByLabelText("이름 *"), "UPS 장비");
     await ui.clear(within(form).getByLabelText("표시 순서"));
     await ui.type(within(form).getByLabelText("표시 순서"), "3");
     await ui.click(screen.getByRole("button", { name: "저장" }));
@@ -157,11 +158,11 @@ describe("S-92 품목군 관리", () => {
     const lost = /처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요/;
 
     await screen.findByRole("button", { name: "UPS 사용 중지" });
-    await ui.click(screen.getByRole("button", { name: "품목군 추가" }));
-    const form = screen.getByRole("form", { name: "품목군 추가" });
-    await ui.type(within(form).getByLabelText("코드"), "BAT");
-    await ui.type(within(form).getByLabelText("이름"), "배터리");
-    await ui.click(screen.getByRole("button", { name: "추가" }));
+    await ui.click(screen.getByRole("button", { name: "품목군 등록" }));
+    const form = screen.getByRole("form", { name: "품목군 등록" });
+    await ui.type(within(form).getByLabelText("코드 *"), "BAT");
+    await ui.type(within(form).getByLabelText("이름 *"), "배터리");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
     expect(await within(form).findByText(lost)).toBeInTheDocument();
     expect(listCalls).toBe(1);
     await ui.click(screen.getByRole("button", { name: "취소" }));

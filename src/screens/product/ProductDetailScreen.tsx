@@ -9,14 +9,17 @@ import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProductChange, afterProductDelete, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
-import { WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
@@ -73,7 +76,7 @@ function ProductDetail({ product }: { product: Product }) {
         }
         meta={
           <>
-            등록 {formatDateTime(product.createdAt)} · 마지막 수정{" "}
+            등록한 때 {formatDateTime(product.createdAt)} · 마지막 수정{" "}
             {formatDateTime(product.updatedAt)}
             {canManage && product.hasHistory && (
               <>
@@ -159,6 +162,7 @@ function EditForm({ product }: { product: Product }) {
   });
   const { form, original } = edit;
   const { errors, isDirty } = form.formState;
+  useLeaveGuard(isDirty);
   const update = useMutation({
     mutationFn: async (values: ProductForm) =>
       unwrap(
@@ -171,10 +175,15 @@ function EditForm({ product }: { product: Product }) {
       edit.refill(saved);
       void afterProductChange(queryClient, product.id!);
     },
-    onError: (error) => setFieldErrors(form, error),
+    onError: (error) => {
+      setFieldErrors(form, error);
+      // 연 사이 처리 기록이 생겨 서버가 사유를 요구했다. 다시 읽어야 사유 칸이 나타난다.
+      if (error instanceof ApiError && error.fieldErrors.some((e) => e.field === "reason")) {
+        void queryClient.invalidateQueries({ queryKey: productKeys.detail(product.id!) });
+      }
+    },
   });
   useKeepFocus(update.isPending);
-  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
   const itemCode = useWatch({ control: form.control, name: "itemCode" });
   const itemCodeChanged = itemCode.trim() !== original.itemCode;
 
@@ -189,26 +198,15 @@ function EditForm({ product }: { product: Product }) {
       spacing={2}
       aria-label="제품 정보"
       inert={update.isPending}
-      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {conflict ? (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={() => void reload()}>
-              최신 내용 다시 보기
-            </Button>
-          }
-        >
-          {errorMessage(update.error)}
-        </Alert>
-      ) : (
-        update.isError && <WorkError error={update.error} listFields={false} />
-      )}
+      {update.isError && <WorkError error={update.error} />}
       <ProductFormFields
         form={form}
         readOnly={!canManage}
+        unitRequired
         locks={
           hasHistory
             ? {
@@ -229,6 +227,7 @@ function EditForm({ product }: { product: Product }) {
       {canManage && hasHistory && itemCodeChanged && (
         <TextField
           label="Item Code 변경 사유"
+          required
           multiline
           minRows={2}
           {...form.register("reason")}
@@ -237,9 +236,14 @@ function EditForm({ product }: { product: Product }) {
         />
       )}
       {canManage && (
-        <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+        <SaveButton
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
           저장
-        </Button>
+        </SaveButton>
       )}
     </Stack>
   );
@@ -305,6 +309,7 @@ function ActivationDialog({
   const [product] = useState(latest);
   const id = product.id!;
   const action = product.isActive ? "deactivate" : "activate";
+  const notify = useNotice();
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -320,6 +325,12 @@ function ActivationDialog({
       ),
     onSuccess: async () => {
       await afterProductChange(queryClient, id);
+      notify({
+        message:
+          action === "deactivate"
+            ? `${product.itemCode} 제품을 사용 중지했습니다`
+            : `${product.itemCode} 제품을 다시 사용합니다`,
+      });
       onClose();
     },
   });
@@ -375,6 +386,8 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [product] = useState(latest);
+  const release = useLeaveGuard(false);
+  const notify = useNotice();
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -385,6 +398,8 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProductDelete(queryClient, product.id!);
+      notify({ message: `${product.itemCode} 제품을 삭제했습니다` });
+      release();
       void navigate(PRODUCTS_PATH, { replace: true });
     },
   });

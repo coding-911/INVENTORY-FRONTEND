@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { call, pick } from "./helpers";
 import { login } from "./login";
 
-// ⑯-2 스모크: S-24에서 구성 묶음을 만들고 고친 뒤 지운다. 세트 출고는 bundle-issue.spec.ts.
-test("S-23·S-24 구성 묶음 만들기·수정·삭제", async ({ page }) => {
+// ⑯-2 스모크: S-24에서 구성 묶음을 등록하고 고친 뒤 지운다. 세트 출고는 bundle-issue.spec.ts.
+test("S-23·S-24 구성 묶음 등록·수정·삭제", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   await login(page);
   const category = await call(page, "POST", "/api/v1/product/category", {
@@ -18,14 +18,14 @@ test("S-23·S-24 구성 묶음 만들기·수정·삭제", async ({ page }) => {
   });
 
   await page.goto("/bundles");
-  await page.getByRole("link", { name: "묶음 만들기" }).click();
-  const form = page.getByRole("form", { name: "구성 묶음 만들기" });
+  await page.getByRole("link", { name: "구성 묶음 등록" }).click();
+  const form = page.getByRole("form", { name: "구성 묶음 등록" });
   await form.getByLabel("묶음 코드").fill(`E2E-B${tag}`);
   await form.getByLabel("묶음명").fill(`E2E 묶음 ${tag}`);
-  await form.getByRole("button", { name: "구성품 더하기" }).click();
+  await form.getByRole("button", { name: "구성품 추가" }).click();
   await pick(page, form.getByRole("group", { name: "구성품 1" }), "제품", `E2EB${tag}`);
   await form.getByRole("group", { name: "구성품 1" }).getByLabel("세트당 수량").fill("2");
-  await form.getByRole("button", { name: "만들기" }).click();
+  await form.getByRole("button", { name: "등록" }).click();
   await expect(page).toHaveURL(/\/bundles\/[0-9a-f-]{36}$/);
 
   const edit = page.getByRole("form", { name: "구성 묶음 정보" });

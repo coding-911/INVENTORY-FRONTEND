@@ -15,10 +15,10 @@ import { Link, useParams } from "react-router";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { AllocationSourceText } from "./AllocationParts";
-import { formatDateTime } from "../common/lists";
+import { formatDateTime, formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { EQUIPMENT_PATH } from "../equipment/equipment";
+import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import {
   ChangeDialog,
@@ -116,7 +116,7 @@ function AllocationDetail({ id }: { id: string }) {
           />
           {moved && (
             <Alert severity="success" sx={{ mb: 2 }}>
-              {targetLabel(moved.target)}에 {moved.quantity}개를 옮겼습니다.{" "}
+              {targetLabel(moved.target)}에 {formatQuantity(moved.quantity)}개를 옮겼습니다.{" "}
               <Link to={allocationPath(moved.id!)}>옮긴 배정 보기</Link>
             </Alert>
           )}
@@ -133,13 +133,15 @@ function AllocationDetail({ id }: { id: string }) {
             {a.equipment && (
               <DetailItem label="장비">
                 <Link to={`${EQUIPMENT_PATH}/${a.equipment.id}`}>
-                  {a.equipment.serialNo ?? "미확인"}
+                  {serialLabel(a.equipment.serialNo)}
                 </Link>
               </DetailItem>
             )}
-            <DetailItem label="배정 수량">{a.quantity}</DetailItem>
-            <DetailItem label={`${usedWord(a.sourceType)} 수량`}>{a.consumedQuantity}</DetailItem>
-            <DetailItem label="남은 수량">{a.remainingQuantity}</DetailItem>
+            <DetailItem label="배정 수량">{formatQuantity(a.quantity)}</DetailItem>
+            <DetailItem label={`${usedWord(a.sourceType)} 수량`}>
+              {formatQuantity(a.consumedQuantity)}
+            </DetailItem>
+            <DetailItem label="남은 수량">{formatQuantity(a.remainingQuantity)}</DetailItem>
             {a.note && (
               <DetailItem label="비고" wide>
                 <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
@@ -156,9 +158,9 @@ function AllocationDetail({ id }: { id: string }) {
             <Table size="small" aria-label="배정 이력" sx={{ whiteSpace: "nowrap" }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>일시</TableCell>
+                  <TableCell>처리한 때</TableCell>
                   <TableCell>동작</TableCell>
-                  <TableCell>수량</TableCell>
+                  <TableCell align="right">수량</TableCell>
                   <TableCell>사유</TableCell>
                   <TableCell>처리한 사람</TableCell>
                 </TableRow>
@@ -178,7 +180,7 @@ function AllocationDetail({ id }: { id: string }) {
                         </>
                       )}
                     </TableCell>
-                    <TableCell>{eventQuantity(e)}</TableCell>
+                    <TableCell align="right">{eventQuantity(e)}</TableCell>
                     <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
                     <TableCell>{e.actedBy?.name ?? ""}</TableCell>
                   </TableRow>

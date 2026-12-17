@@ -20,21 +20,26 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { errorMessage, unwrap } from "../../api/errors";
 import { afterExtraCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { today, WorkError } from "../common/work";
+import { HiddenText } from "../common/HiddenText";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField } from "../common/numbers";
+import { preventEnterSubmit, SaveButton, today, WorkError } from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
 import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
 import { costChangesOf } from "./costChanges";
-import { KRW, useCurrencies } from "./currencies";
+import { KRW, useCurrencies, useMinorUnits } from "./currencies";
 import {
   EXTRA_COST_BASES,
   EXTRA_COST_TYPES,
@@ -45,7 +50,7 @@ import {
   type ExtraCostType,
 } from "./extraCosts";
 import { AMOUNT, checkExchangeRate } from "./PriceDialog";
-import { formatAmount, periodLabel } from "./prices";
+import { formatAmount, periodLabel, plainAmount } from "./prices";
 import { dialogClose } from "../common/dialog";
 
 const PAGE_SIZE = 20;
@@ -59,6 +64,7 @@ const PAGE_SIZE = 20;
 export function ExtraCostSection({ project }: { project: Project }) {
   const [page, setPage] = useState(1);
   const costs = useExtraCosts({ projectId: project.id!, page, size: PAGE_SIZE });
+  const minorUnit = useMinorUnits();
   const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]);
   const [target, setTarget] = useState<ExtraCost>();
   const [editing, setEditing] = useState(false);
@@ -74,7 +80,7 @@ export function ExtraCostSection({ project }: { project: Project }) {
         </Typography>
         {costs.data && (
           <Typography color="text.secondary" sx={{ flexGrow: 1 }}>
-            합계 {formatAmount(costs.data.totalKrw)}원 · {costs.data.totalCount}건
+            합계 {formatAmount(costs.data.totalKrw)}원 · {formatQuantity(costs.data.totalCount)}건
           </Typography>
         )}
         <Button
@@ -112,7 +118,11 @@ export function ExtraCostSection({ project }: { project: Project }) {
                 <TableCell>연결 문서</TableCell>
                 <TableCell>귀속월</TableCell>
                 <TableCell>메모</TableCell>
-                {canEdit && <TableCell />}
+                {canEdit && (
+                  <TableCell>
+                    <HiddenText>동작</HiddenText>
+                  </TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -122,7 +132,9 @@ export function ExtraCostSection({ project }: { project: Project }) {
                   <TableRow key={cost.id}>
                     <TableCell>{cost.costDate}</TableCell>
                     <TableCell>{extraCostTypeLabel(cost.costType)}</TableCell>
-                    <TableCell align="right">{formatAmount(cost.amount)}</TableCell>
+                    <TableCell align="right">
+                      {formatAmount(cost.amount, minorUnit(cost.currency))}
+                    </TableCell>
                     <TableCell>{cost.currency}</TableCell>
                     <TableCell align="right">
                       {cost.currency === KRW
@@ -273,13 +285,12 @@ function schemaOf(editing: boolean) {
 }
 
 function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
-  const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
   return {
     costType: cost?.costType ?? "SHIPPING",
     costDate: cost?.costDate ?? today(),
-    amount: plain(cost?.amount),
+    amount: plainAmount(cost?.amount),
     currency: cost?.currency ?? KRW,
-    exchangeRate: cost && cost.currency !== KRW ? plain(cost.exchangeRate) : "",
+    exchangeRate: cost && cost.currency !== KRW ? plainAmount(cost.exchangeRate) : "",
     exchangeRateDate: cost?.exchangeRateDate ?? "",
     tradeDocumentId: cost?.tradeDocument?.id ?? "",
     loan: cost?.loanDocument
@@ -294,6 +305,18 @@ function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
     attributionDate: cost?.attributionDate ?? "",
     reason: "",
   };
+}
+
+/**
+ * 서버가 짚은 칸 → 대화상자의 칸. 지금 숨은 칸(대여료가 아닌 대차 문서, 원화의 환율, 직접 고름이 아닌 귀속일)의 오류는 그 칸을
+ * 숨긴 고르기 칸에 보인다.
+ */
+function fieldOf(field: string, values: ExtraCostValues): Path<ExtraCostValues> | undefined {
+  if (field === "loanDocumentId") return values.costType === "RENTAL" ? "loan" : "costType";
+  if (field.startsWith("exchangeRate") && values.currency === KRW) return "currency";
+  if (field === "attributionDate" && values.attributionBasis !== "MANUAL")
+    return "attributionBasis";
+  return field in values ? (field as Path<ExtraCostValues>) : undefined;
 }
 
 /**
@@ -317,6 +340,7 @@ function ExtraCostDialog({
   const form = useForm<ExtraCostValues>({ resolver: zodResolver(schema), values: initial });
   const currencies = useCurrencies(true);
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const currency = useWatch({ control: form.control, name: "currency" });
   const basis = useWatch({ control: form.control, name: "attributionBasis" });
   const costType = useWatch({ control: form.control, name: "costType" });
@@ -359,11 +383,12 @@ function ExtraCostDialog({
       await afterExtraCostChange(queryClient);
       return result;
     },
-    onSuccess: () => close(),
-    // 대차 문서 오류는 loanDocumentId로 온다.
-    onError: (error) => setFieldErrors(form, error, { loanDocumentId: "loan" }),
+    onSuccess: () => {
+      notify({ message: "부대비용을 저장했습니다" });
+      close();
+    },
+    onError: (error) => setFieldErrors(form, error, (field) => fieldOf(field, form.getValues())),
   });
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
 
   function close() {
@@ -390,15 +415,23 @@ function ExtraCostDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && <WorkError error={save.error} />}
           <Stack direction="row" spacing={2}>
             <Controller
               control={form.control}
               name="costType"
               render={({ field }) => (
-                <TextField select label="종류" {...field} sx={{ flex: 1 }}>
+                <TextField
+                  select
+                  label="종류"
+                  {...field}
+                  error={!!errors.costType}
+                  helperText={errors.costType?.message}
+                  sx={{ flex: 1 }}
+                >
                   {EXTRA_COST_TYPES.map((t) => (
                     <MenuItem key={t.value} value={t.value}>
                       {t.label}
@@ -409,6 +442,7 @@ function ExtraCostDialog({
             />
             <TextField
               label="비용 발생일"
+              required
               type="date"
               {...form.register("costDate")}
               slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }}
@@ -418,10 +452,11 @@ function ExtraCostDialog({
             />
           </Stack>
           <Stack direction="row" spacing={2}>
-            <TextField
+            <NumberField
+              decimal
               label="금액"
+              required
               {...form.register("amount")}
-              slotProps={{ htmlInput: { inputMode: "decimal" } }}
               error={!!errors.amount}
               helperText={errors.amount?.message ?? "원래 통화 기준, 부가세 제외"}
               sx={{ flex: 2 }}
@@ -430,7 +465,14 @@ function ExtraCostDialog({
               control={form.control}
               name="currency"
               render={({ field }) => (
-                <TextField select label="통화" {...field} sx={{ flex: 1 }}>
+                <TextField
+                  select
+                  label="통화"
+                  {...field}
+                  error={!!errors.currency}
+                  helperText={errors.currency?.message}
+                  sx={{ flex: 1 }}
+                >
                   {codes.map((code) => (
                     <MenuItem key={code} value={code}>
                       {code}
@@ -442,16 +484,18 @@ function ExtraCostDialog({
           </Stack>
           {currency !== KRW && (
             <Stack direction="row" spacing={2}>
-              <TextField
+              <NumberField
+                decimal
                 label="환율 (원)"
+                required
                 {...form.register("exchangeRate")}
-                slotProps={{ htmlInput: { inputMode: "decimal" } }}
                 error={!!errors.exchangeRate}
                 helperText={errors.exchangeRate?.message ?? `1 ${currency}의 원화 값`}
                 sx={{ flex: 1 }}
               />
               <TextField
                 label="환율 기준일"
+                required
                 type="date"
                 {...form.register("exchangeRateDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -468,6 +512,7 @@ function ExtraCostDialog({
               render={({ field }) => (
                 <LoanPicker
                   label="빌려 온 대차 문서"
+                  required
                   direction="IN"
                   statuses={["OPEN", "SETTLED"]}
                   value={field.value}
@@ -534,6 +579,7 @@ function ExtraCostDialog({
             {basis === "MANUAL" && (
               <TextField
                 label="귀속일"
+                required
                 type="date"
                 {...form.register("attributionDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -546,6 +592,7 @@ function ExtraCostDialog({
           {editing && (
             <TextField
               label="사유"
+              required
               {...form.register("reason")}
               error={!!errors.reason}
               helperText={errors.reason?.message ?? "넣은 비용을 고치는 사유. 이력에 남습니다"}
@@ -557,20 +604,14 @@ function ExtraCostDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            form="extra-cost-form"
-            variant="contained"
-            disabled={save.isPending}
-          >
-            저장
-          </Button>
-        )}
+        <SaveButton
+          form="extra-cost-form"
+          error={save.error}
+          onReload={close}
+          busy={save.isPending}
+        >
+          저장
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );
@@ -586,6 +627,8 @@ function DeleteExtraCostDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
+  const minorUnit = useMinorUnits();
   const remove = useMutation({
     mutationFn: async (reason: string) => {
       unwrap(
@@ -596,7 +639,10 @@ function DeleteExtraCostDialog({
       );
       await afterExtraCostChange(queryClient);
     },
-    onSuccess: () => close(),
+    onSuccess: () => {
+      notify({ message: "부대비용을 삭제했습니다" });
+      close();
+    },
   });
 
   function close() {
@@ -619,7 +665,7 @@ function DeleteExtraCostDialog({
       onClose={close}
     >
       {cost &&
-        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount)} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
+        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount, minorUnit(cost.currency))} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
     </ConfirmDialog>
   );
 }

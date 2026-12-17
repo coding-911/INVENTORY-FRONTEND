@@ -18,7 +18,7 @@ import { Can, useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { REVIEWS_PATH, requestTypeLabel, useReviewList } from "../admin/reviews";
 import { INTEGRITY_PATH, useIntegrityResults } from "../admin/integrity";
-import { formatDateTime } from "../common/lists";
+import { formatDateTime, formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import {
   INSPECTION_PATH,
@@ -96,12 +96,11 @@ const tileGrid = (min: number) => ({
 /** 누르면 S-30 프로젝트 목록을 같은 기준(진행 중, 스탁 제외, 그 구분의 취소되지 않은 문서가 있음)으로 연다. */
 const PROJECT_TILES: {
   key: keyof NonNullable<Home["projectCounts"]>;
-  label: string;
   tradeType: TradeType;
 }[] = [
-  { key: "purchase", label: "매입", tradeType: "PURCHASE" },
-  { key: "sales", label: "매출", tradeType: "SALES" },
-  { key: "preOrder", label: "선발주", tradeType: "PRE_ORDER" },
+  { key: "purchase", tradeType: "PURCHASE" },
+  { key: "sales", tradeType: "SALES" },
+  { key: "preOrder", tradeType: "PRE_ORDER" },
 ];
 
 /** 진행 중 프로젝트 수와 품목군별 창고 재고. 사용자마다 같고 홈을 열 때마다 다시 읽는다. */
@@ -123,20 +122,20 @@ function StockSummary() {
       <Box component="section" aria-labelledby={projectsId} sx={{ mt: 4 }}>
         <SummaryHeading id={projectsId}>진행 중 프로젝트</SummaryHeading>
         <Box sx={tileGrid(160)}>
-          {PROJECT_TILES.map(({ key, label, tradeType }) => (
+          {PROJECT_TILES.map(({ key, tradeType }) => (
             <Paper key={key} variant="outlined">
               <CardActionArea
                 component={Link}
                 to={`${PROJECTS_PATH}?tradeType=${tradeType}&status=ACTIVE&includeStock=false`}
-                aria-label={`${label} 프로젝트 보기`}
+                aria-label={`${tradeTypeLabel(tradeType)} 프로젝트 보기`}
                 sx={{ px: 2, py: 1.5 }}
               >
                 <Typography variant="body2" color="text.secondary">
-                  {label}
+                  {tradeTypeLabel(tradeType)}
                 </Typography>
                 <BigNumber
                   value={data?.projectCounts?.[key]}
-                  label={`${label} 프로젝트`}
+                  label={`${tradeTypeLabel(tradeType)} 프로젝트`}
                   unit="개"
                 />
               </CardActionArea>
@@ -183,10 +182,10 @@ function BigNumber({
     <Typography
       variant="h5"
       component="p"
-      aria-label={value === undefined ? undefined : `${label} ${value}${unit}`}
+      aria-label={value === undefined ? undefined : `${label} ${formatQuantity(value)}${unit}`}
       sx={{ fontVariantNumeric: "tabular-nums" }}
     >
-      {value ?? "—"}
+      {formatQuantity(value)}
     </Typography>
   );
 }
@@ -211,7 +210,7 @@ function CategoryCard({ stock }: { stock: CategoryStock }) {
           color="text.secondary"
           sx={{ fontVariantNumeric: "tabular-nums" }}
         >
-          배정 가능 {stock.availableQuantity ?? 0}
+          배정 가능 {formatQuantity(stock.availableQuantity ?? 0)}
         </Typography>
       </CardActionArea>
     </Paper>
@@ -282,7 +281,7 @@ function InspectionTask() {
       rows={(stock.data?.items ?? []).map((s) => ({
         key: `${s.product?.id}-${s.location?.id}-${s.ownerType}-${s.ownerPartner?.id ?? ""}`,
         primary: `${s.product?.itemCode ?? ""} ${s.product?.productName ?? ""}`.trim(),
-        secondary: `${s.warehouse?.warehouseName ?? ""} ${s.location?.locationCode ?? ""} · ${s.quantity ?? 0}개`,
+        secondary: `${s.warehouse?.warehouseName ?? ""} ${s.location?.locationCode ?? ""} · ${formatQuantity(s.quantity ?? 0)}개`,
         to: INSPECTION_PATH,
       }))}
       empty="검수를 기다리는 재고가 없습니다"
@@ -403,13 +402,15 @@ function TaskCard({
         <Typography
           component="span"
           variant="h6"
-          aria-label={count === undefined ? undefined : `${count}건`}
+          aria-label={count === undefined ? undefined : `${formatQuantity(count)}건`}
           sx={{ ml: "auto", fontVariantNumeric: "tabular-nums" }}
         >
-          {count ?? "—"}
+          {formatQuantity(count)}
         </Typography>
       </Box>
-      <Box sx={{ height: 4 }}>{loading && <LinearProgress />}</Box>
+      <Box sx={{ height: 4 }}>
+        {loading && <LinearProgress aria-label={`${title} 불러오는 중`} />}
+      </Box>
       {error ? (
         <Alert severity="error" sx={{ m: 2 }}>
           {errorMessage(error)}

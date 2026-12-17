@@ -19,12 +19,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterRoleChange } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { useMe } from "../../auth/me";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { usePermissions } from "./roles";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Role } from "./users";
@@ -64,7 +66,7 @@ function toForm(role: Role | undefined): RoleForm {
 const sameSet = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 
 /**
- * S-97 역할 만들기·고치기. role이 있으면 고치기이고, 코드는 바꿀 수 없으며 바꾼 칸만 보낸다.
+ * S-97 역할 등록·고치기. role이 있으면 고치기이고, 코드는 바꿀 수 없으며 바꾼 칸만 보낸다.
  * 권한을 바꾸면 그 역할인 계정의 다음 요청부터 적용된다 (R5).
  */
 export function RoleFormDialog({
@@ -78,6 +80,7 @@ export function RoleFormDialog({
 }) {
   const queryClient = useQueryClient();
   const me = useMe();
+  const notify = useNotice();
   const permissions = usePermissions();
   const original = toForm(role);
   const form = useForm<RoleForm>({ resolver: zodResolver(schema), values: original });
@@ -98,15 +101,15 @@ export function RoleFormDialog({
         await api.PATCH("/api/v1/user/role/{id}", { params: { path: { id: role.id } }, body }),
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (_, values) => {
       await refresh();
+      notify({ message: `${values.name} 역할을 ${role ? "저장" : "등록"}했습니다` });
       close();
     },
     onError: (error) => setFieldErrors(form, error),
   });
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
-  const title = role ? `${role.name} 고치기` : "역할 만들기";
+  const title = role ? `${role.name} 고치기` : "역할 등록";
 
   function close() {
     // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
@@ -132,19 +135,22 @@ export function RoleFormDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+          onKeyDown={preventEnterSubmit}
+          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
         >
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && <WorkError error={save.error} />}
           <TextField
             label="역할 코드"
+            required={!role}
             autoComplete="off"
             disabled={!!role}
             {...form.register("code")}
             error={!!errors.code}
-            helperText={errors.code?.message ?? "예: OPERATOR_BASIC. 만든 뒤 바꿀 수 없습니다"}
+            helperText={errors.code?.message ?? "예: OPERATOR_BASIC. 등록한 뒤 바꿀 수 없습니다"}
           />
           <TextField
             label="역할 이름"
+            required
             {...form.register("name")}
             error={!!errors.name}
             helperText={errors.name?.message}
@@ -194,15 +200,9 @@ export function RoleFormDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button type="submit" form="role-form" variant="contained" disabled={save.isPending}>
-            {role ? "저장" : "만들기"}
-          </Button>
-        )}
+        <SaveButton form="role-form" busy={save.isPending} error={save.error} onReload={close}>
+          {role ? "저장" : "등록"}
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );
@@ -219,6 +219,7 @@ export function RoleDeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -229,6 +230,7 @@ export function RoleDeleteDialog({
       ),
     onSuccess: async () => {
       await afterRoleChange(queryClient, false);
+      notify({ message: `${role?.name} 역할을 삭제했습니다` });
       close();
     },
   });

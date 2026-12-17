@@ -16,6 +16,8 @@ import {
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../../api/errors";
+import { HiddenText } from "../common/HiddenText";
+import { formatQuantity } from "../common/lists";
 import {
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
@@ -73,7 +75,7 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
       </Typography>
       {groups.length > 0 && (
         <Alert severity="warning">
-          <AlertTitle>확인할 제품 {groups.length}개</AlertTitle>
+          <AlertTitle>확인할 제품 {formatQuantity(groups.length)}개</AlertTitle>
           <Box component="ul" sx={{ m: 0, pl: 2 }}>
             {groups.map(({ product, details }) => (
               <li key={product?.id}>
@@ -139,17 +141,22 @@ function SummaryTable({
     ["마진율", (s) => (s?.marginRate ? `${s.marginRate}%` : "—")],
   ];
   if (planned?.unknownCostQuantity || actual?.unknownCostQuantity) {
-    rows.push(["원가 모름", (s) => (s?.unknownCostQuantity ? `${s.unknownCostQuantity}개` : "")]);
+    rows.push([
+      "원가 모름",
+      (s) => (s?.unknownCostQuantity ? `${formatQuantity(s.unknownCostQuantity)}개` : ""),
+    ]);
   }
   if (plannedMissing || actualMissing) {
-    rows.push(["매출 단가 없음", (_, missing) => (missing ? `${missing}개` : "")]);
+    rows.push(["매출 단가 없음", (_, missing) => (missing ? `${formatQuantity(missing)}개` : "")]);
   }
   return (
     <TableContainer sx={{ maxWidth: 560 }}>
       <Table size="small" aria-label="마진 합계" sx={{ whiteSpace: "nowrap" }}>
         <TableHead>
           <TableRow>
-            <TableCell />
+            <TableCell>
+              <HiddenText>항목</HiddenText>
+            </TableCell>
             <TableCell align="right">예정</TableCell>
             <TableCell align="right">실제</TableCell>
           </TableRow>
@@ -191,11 +198,11 @@ function Amount({
     <>
       {all ? <Typography color="warning.main">{missingLabel}</Typography> : won(amount)}
       <Typography variant="body2" color="text.secondary">
-        {quantity}개
+        {formatQuantity(quantity)}개
       </Typography>
       {!!missing && !all && (
         <Typography variant="body2" color="warning.main">
-          {missingLabel} {missing}개
+          {missingLabel} {formatQuantity(missing)}개
         </Typography>
       )}
     </>
@@ -233,7 +240,9 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
             <TableCell align="right">납품</TableCell>
             <TableCell align="right">실제 원가</TableCell>
             <TableCell align="right">실제 마진</TableCell>
-            <TableCell />
+            <TableCell>
+              <HiddenText>동작</HiddenText>
+            </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -357,16 +366,16 @@ function LineTable({ product }: { product: ProductMargin }) {
         <TableBody>
           {product.sales?.lines?.map((l) => (
             <TableRow key={l.tradeLineId}>
-              <TableCell>매출</TableCell>
+              <TableCell>{tradeTypeLabel("SALES")}</TableCell>
               <TableCell>
                 <DocumentLink id={l.documentId} no={l.documentNo} lineNo={l.lineNo} />
               </TableCell>
-              <TableCell align="right">{l.quantity}</TableCell>
+              <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
               <TableCell align="right">{unitPrice(l.unitPriceKrw)}</TableCell>
               <TableCell align="right">{l.unitPriceKrw ? won(l.amountKrw) : "—"}</TableCell>
               <TableCell align="right">
                 {l.deliveredQuantity
-                  ? `${l.deliveredQuantity}개${l.unitPriceKrw ? ` · ${won(l.deliveredAmountKrw)}` : ""}`
+                  ? `${formatQuantity(l.deliveredQuantity)}개${l.unitPriceKrw ? ` · ${won(l.deliveredAmountKrw)}` : ""}`
                   : ""}
               </TableCell>
             </TableRow>
@@ -377,7 +386,7 @@ function LineTable({ product }: { product: ProductMargin }) {
               <TableCell>
                 <DocumentLink id={l.documentId} no={l.documentNo} lineNo={l.lineNo} />
               </TableCell>
-              <TableCell align="right">{l.quantity}</TableCell>
+              <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
               <TableCell align="right">{unitPrice(l.unitPriceKrw)}</TableCell>
               <TableCell align="right">{l.unitPriceKrw ? won(l.amountKrw) : "—"}</TableCell>
               <TableCell />

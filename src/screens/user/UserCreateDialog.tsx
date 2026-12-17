@@ -15,8 +15,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUserCreate } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import { useRoles } from "./users";
 import { dialogClose } from "../common/dialog";
 
@@ -49,7 +51,7 @@ const EMPTY: CreateForm = {
 };
 
 /**
- * S-91 계정 만들기. 로그인 ID는 나중에 바꿀 수 없다. 만든 계정은 처음 로그인할 때 비밀번호를
+ * S-91 계정 등록. 로그인 ID는 나중에 바꿀 수 없다. 등록한 계정은 처음 로그인할 때 비밀번호를
  * 바꿔야 한다(가이드 O2).
  */
 export function UserCreateDialog({
@@ -63,6 +65,7 @@ export function UserCreateDialog({
 }) {
   const queryClient = useQueryClient();
   const roles = useRoles();
+  const notify = useNotice();
   const form = useForm<CreateForm>({ resolver: zodResolver(schema), defaultValues: EMPTY });
   const create = useMutation({
     mutationFn: async ({ loginId, name, email, password, roleId }: CreateForm) =>
@@ -71,8 +74,9 @@ export function UserCreateDialog({
           body: { loginId, name, email: email || undefined, password, roleId },
         }),
       ),
-    onSuccess: async (user) => {
+    onSuccess: async (user, { loginId }) => {
       await afterUserCreate(queryClient);
+      notify({ message: `${loginId} 계정을 등록했습니다` });
       close();
       if (user?.id) onCreated(user.id);
     },
@@ -95,7 +99,7 @@ export function UserCreateDialog({
       fullWidth
       maxWidth="xs"
     >
-      <DialogTitle>계정 만들기</DialogTitle>
+      <DialogTitle>계정 등록</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -103,19 +107,22 @@ export function UserCreateDialog({
           noValidate
           spacing={2}
           sx={{ pt: 1 }}
-          aria-label="계정 만들기"
-          onSubmit={form.handleSubmit((values) => create.mutate(values))}
+          aria-label="계정 등록"
+          onKeyDown={preventEnterSubmit}
+          onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
         >
-          {create.isError && <WorkError error={create.error} listFields={false} />}
+          {create.isError && <WorkError error={create.error} />}
           <TextField
             label="로그인 ID"
+            required
             autoComplete="off"
             {...form.register("loginId")}
             error={!!errors.loginId}
-            helperText={errors.loginId?.message ?? "만든 뒤에는 바꿀 수 없습니다"}
+            helperText={errors.loginId?.message ?? "등록한 뒤에는 바꿀 수 없습니다"}
           />
           <TextField
             label="이름"
+            required
             {...form.register("name")}
             error={!!errors.name}
             helperText={errors.name?.message}
@@ -129,6 +136,7 @@ export function UserCreateDialog({
           />
           <TextField
             label="처음 비밀번호"
+            required
             type="password"
             autoComplete="new-password"
             {...form.register("password")}
@@ -137,6 +145,7 @@ export function UserCreateDialog({
           />
           <TextField
             label="처음 비밀번호 확인"
+            required
             type="password"
             autoComplete="new-password"
             {...form.register("confirmPassword")}
@@ -150,6 +159,7 @@ export function UserCreateDialog({
               <TextField
                 select
                 label="역할"
+                required
                 {...field}
                 error={!!errors.roleId}
                 helperText={errors.roleId?.message}
@@ -168,9 +178,9 @@ export function UserCreateDialog({
         <Button onClick={close} disabled={create.isPending}>
           취소
         </Button>
-        <Button type="submit" form="user-create" variant="contained" disabled={create.isPending}>
-          만들기
-        </Button>
+        <SubmitButton form="user-create" busy={create.isPending}>
+          등록
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );

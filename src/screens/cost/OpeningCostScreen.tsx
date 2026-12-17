@@ -14,9 +14,10 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterOpeningCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
-import { FilterBar, ListTable } from "../common/ListTable";
-import { clearedSearch, hasFilters, nextSearch, pageOf } from "../common/lists";
+import { FilterBar, ListTable, type ListColumn } from "../common/ListTable";
+import { clearedSearch, formatQuantity, hasFilters, nextSearch, pageOf } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
+import { serialLabel } from "../equipment/equipment";
 import { conditionLabel, OPENING_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
@@ -24,23 +25,24 @@ import {
   formatAmount,
   OPENING_COST_BASES,
   periodLabel,
+  plainAmount,
   useOpeningCosts,
   type OpeningCost,
   type OpeningCostBasis,
 } from "./prices";
 
-const COLUMNS = [
+const COLUMNS: ListColumn[] = [
   { label: "기준일" },
   { label: "처리 번호" },
   { label: "제품" },
   { label: "위치" },
   { label: "상태" },
   { label: "시리얼" },
-  { label: "수량", align: "right" as const },
-  { label: "단가", align: "right" as const },
+  { label: "수량", numeric: true },
+  { label: "단가", numeric: true },
   { label: "통화" },
-  { label: "원화 단가", align: "right" as const },
-  { label: "금액 (원)", align: "right" as const },
+  { label: "원화 단가", numeric: true },
+  { label: "금액 (원)", numeric: true },
   { label: "평가 근거" },
   { label: "귀속월" },
 ];
@@ -48,10 +50,9 @@ const COLUMNS = [
 function initialOf(cost: OpeningCost | undefined): PriceValues {
   const priced = !!cost?.unitCost;
   return {
-    amount: priced ? formatAmount(cost.unitCost).replaceAll(",", "") : "",
+    amount: plainAmount(cost?.unitCost),
     currency: (priced && cost.currency) || KRW,
-    exchangeRate:
-      priced && cost.currency !== KRW ? formatAmount(cost.exchangeRate).replaceAll(",", "") : "",
+    exchangeRate: priced && cost.currency !== KRW ? plainAmount(cost.exchangeRate) : "",
     exchangeRateDate: cost?.exchangeRateDate ?? "",
     taxType: "",
     note: cost?.note ?? "",
@@ -161,7 +162,7 @@ export function OpeningCostScreen() {
         {items.map((cost) => {
           const priced = !!cost.unitCost;
           // 시리얼을 모르는 장비도 장비 줄이다. 빈칸 대신 "미확인"으로 보여 수량 줄과 구분한다.
-          const serial = cost.equipment ? (cost.equipment.serialNo ?? "미확인") : "";
+          const serial = cost.equipment ? serialLabel(cost.equipment.serialNo) : "";
           const label = `${cost.product?.itemCode ?? ""}${serial ? ` ${serial}` : ""}`;
           return (
             <TableRow key={cost.ledgerEntryId}>
@@ -175,13 +176,13 @@ export function OpeningCostScreen() {
               <TableCell>{cost.location?.locationName}</TableCell>
               <TableCell>{conditionLabel(cost.stockCondition)}</TableCell>
               <TableCell>{serial}</TableCell>
-              <TableCell align="right">{cost.quantity}</TableCell>
+              <TableCell>{formatQuantity(cost.quantity)}</TableCell>
               {priced ? (
                 <>
-                  <TableCell align="right">{formatAmount(cost.unitCost)}</TableCell>
+                  <TableCell>{formatAmount(cost.unitCost)}</TableCell>
                   <TableCell>{cost.currency}</TableCell>
-                  <TableCell align="right">{formatAmount(cost.unitCostKrw)}</TableCell>
-                  <TableCell align="right">{formatAmount(cost.amountKrw)}</TableCell>
+                  <TableCell>{formatAmount(cost.unitCostKrw)}</TableCell>
+                  <TableCell>{formatAmount(cost.amountKrw)}</TableCell>
                   <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
                     {cost.note ?? ""}
                   </TableCell>
@@ -216,8 +217,8 @@ export function OpeningCostScreen() {
         open={open}
         title={`초기 단가 ${hasPrice ? "고치기" : "넣기"}`}
         summary={`${target?.product?.itemCode ?? ""} ${target?.product?.productName ?? ""}${
-          target?.equipment ? ` · 시리얼 ${target.equipment.serialNo ?? "미확인"}` : ""
-        } · ${target?.location?.locationName ?? ""} · 수량 ${target?.quantity ?? ""}`}
+          target?.equipment ? ` · 시리얼 ${serialLabel(target.equipment.serialNo)}` : ""
+        } · ${target?.location?.locationName ?? ""} · 수량 ${formatQuantity(target?.quantity)}`}
         amountLabel="평가 단가"
         initial={initial}
         hasPrice={hasPrice}

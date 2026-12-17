@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -271,14 +271,22 @@ describe("S-36 부대비용 (S-31 안)", () => {
     await user.click(within(dialog).getByLabelText("종류"));
     await user.click(await screen.findByRole("option", { name: "대여료(차입)" }));
     // 비용 발생일은 오늘로 채워져 열린다.
-    expect(within(dialog).getByLabelText("비용 발생일")).not.toHaveValue("");
-    await user.clear(within(dialog).getByLabelText("비용 발생일"));
-    await user.type(within(dialog).getByLabelText("비용 발생일"), "2026-12-08");
-    await user.type(within(dialog).getByLabelText("금액"), "200000");
+    expect(within(dialog).getByLabelText("비용 발생일 *")).not.toHaveValue("");
+    await user.clear(within(dialog).getByLabelText("비용 발생일 *"));
+    await user.type(within(dialog).getByLabelText("비용 발생일 *"), "2026-12-08");
+    // 쉼표가 든 금액을 붙여 넣어도 되고, Enter로는 보내지 않는다.
+    await user.click(within(dialog).getByLabelText("금액 *"));
+    await user.paste("200,000");
+    expect(fireEvent.keyDown(within(dialog).getByLabelText("금액 *"), { key: "Enter" })).toBe(
+      false,
+    );
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(
       await within(dialog).findByText("대여료는 빌려 온 대차 문서를 골라 주세요"),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "빌려 온 대차 문서" })).toHaveFocus(),
+    );
     expect(sent).toHaveLength(0);
 
     await user.click(within(dialog).getByRole("combobox", { name: "빌려 온 대차 문서" }));
@@ -311,13 +319,13 @@ describe("S-36 부대비용 (S-31 안)", () => {
 
     await user.click(screen.getByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }));
     const dialog = await screen.findByRole("dialog", { name: "부대비용 고치기" });
-    expect(within(dialog).getByLabelText("금액")).toHaveValue("300000");
-    const amount = within(dialog).getByLabelText("금액");
+    const amount = within(dialog).getByLabelText("금액 *");
+    expect(amount).toHaveValue("300000");
     await user.clear(amount);
     await user.type(amount, "320000");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(await within(dialog).findByText("사유를 넣어 주세요")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("사유"), "견적 정정");
+    await user.type(within(dialog).getByLabelText("사유 *"), "견적 정정");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.method).toBe("PATCH");
@@ -333,6 +341,35 @@ describe("S-36 부대비용 (S-31 안)", () => {
       version: 3,
       reason: "견적 정정",
     });
+  });
+
+  it("칸에 붙일 수 없거나 숨은 칸을 짚은 서버 오류도 보인다", async () => {
+    server.use(
+      http.post("*/api/v1/cost/extra-cost", () =>
+        HttpResponse.json(
+          {
+            status: 400,
+            code: "VALIDATION_FAILED",
+            message: "입력 내용을 확인해 주세요",
+            data: {
+              errors: [
+                { field: "projectId", code: "INVALID", message: "끝난 프로젝트입니다" },
+                { field: "exchangeRate", code: "INVALID", message: "원화는 환율이 없습니다" },
+              ],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "센터 부대비용 넣기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 넣기" }));
+    await user.type(dialog.getByLabelText("금액 *"), "300000");
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(await dialog.findByText("프로젝트: 끝난 프로젝트입니다")).toBeInTheDocument();
+    expect(dialog.getByLabelText("통화")).toHaveAccessibleDescription("원화는 환율이 없습니다");
   });
 
   it("지우려면 사유를 넣고, 지우면 마진을 다시 부른다", async () => {
@@ -363,12 +400,12 @@ describe("S-36 부대비용 (S-31 안)", () => {
     expect(await screen.findByText("넣은 부대비용이 없습니다.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "센터 부대비용 넣기" }));
     const dialog = within(await screen.findByRole("dialog", { name: "부대비용 넣기" }));
-    await user.type(dialog.getByLabelText("금액"), "300000");
+    await user.type(dialog.getByLabelText("금액 *"), "300000");
     await user.click(dialog.getByRole("button", { name: "저장" }));
     expect(
       await dialog.findByText(/처리됐는지 알 수 없습니다\. 다시 보내기 전에 결과를 확인해 주세요/),
     ).toBeInTheDocument();
-    expect(dialog.getByLabelText("금액")).toHaveValue("300000");
+    expect(dialog.getByLabelText("금액 *")).toHaveValue("300000");
     await user.click(dialog.getByRole("button", { name: "취소" }));
     expect(
       await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),
@@ -457,7 +494,7 @@ describe("S-72 대여료", () => {
     const dialog = await screen.findByRole("dialog", { name: "대여료 고치기" });
     await user.click(within(dialog).getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "기한" }));
-    await user.type(within(dialog).getByLabelText("사유"), "계약 변경");
+    await user.type(within(dialog).getByLabelText("사유 *"), "계약 변경");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({
@@ -476,8 +513,8 @@ describe("S-72 대여료", () => {
     expect(await screen.findByText("넣은 대여료가 없습니다.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "대여료 넣기" });
-    expect(within(dialog).queryByLabelText("사유")).not.toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("대여료"), "450000");
+    expect(within(dialog).queryByLabelText(/^사유/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("대여료 *"), "450000");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({
@@ -506,16 +543,16 @@ describe("S-72 대여료", () => {
     open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
     await user.click(await screen.findByRole("button", { name: "대여 LN-1 대여료 고치기" }));
     const dialog = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
-    await user.clear(dialog.getByLabelText("대여료"));
-    await user.type(dialog.getByLabelText("대여료"), "450000");
-    await user.type(dialog.getByLabelText("사유"), "계약 변경");
+    await user.clear(dialog.getByLabelText("대여료 *"));
+    await user.type(dialog.getByLabelText("대여료 *"), "450000");
+    await user.type(dialog.getByLabelText("사유 *"), "계약 변경");
 
     // 다른 사람이 고쳤고, 창으로 돌아와 다시 읽었다.
     fee = { ...FEE, amount: "600000.0000", version: 5 };
     window.dispatchEvent(new Event("visibilitychange"));
     expect(await screen.findByText("600,000 KRW")).toBeInTheDocument();
-    expect(dialog.getByLabelText("대여료")).toHaveValue("450000");
-    expect(dialog.getByLabelText("사유")).toHaveValue("계약 변경");
+    expect(dialog.getByLabelText("대여료 *")).toHaveValue("450000");
+    expect(dialog.getByLabelText("사유 *")).toHaveValue("계약 변경");
 
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await user.click(await dialog.findByRole("button", { name: "최신 내용 다시 보기" }));
@@ -524,7 +561,7 @@ describe("S-72 대여료", () => {
 
     await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 고치기" }));
     const again = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
-    expect(again.getByLabelText("대여료")).toHaveValue("600000");
+    expect(again.getByLabelText("대여료 *")).toHaveValue("600000");
   });
 
   it("기한이 없는 대여는 기한 기준을 고를 수 없다", async () => {
@@ -551,7 +588,7 @@ describe("S-72 대여료", () => {
     costs = [RENTAL];
     open(`/stock/loans/${LOAN}`, "COST_VIEW");
     const table = await screen.findByRole("table", { name: "대여료 비용" });
-    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("100 USD");
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("100.00 USD");
     expect(within(table).getByRole("link", { name: "P-1 센터" })).toHaveAttribute(
       "href",
       `/projects/${PJ}`,

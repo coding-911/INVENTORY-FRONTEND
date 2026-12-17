@@ -152,6 +152,11 @@ describe("S-45 장비 목록", () => {
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("serialNo")).toBe("SN-0"));
     expect(screen.queryByText("3자 이상 넣어 주세요")).not.toBeInTheDocument();
     expect(new URLSearchParams(router.state.location.search).get("serialNo")).toBe("SN-0");
+
+    // 조건 지우기는 시리얼 칸도 비운다.
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(serial).toHaveValue("");
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("serialNo")).toBeNull());
   });
 });
 

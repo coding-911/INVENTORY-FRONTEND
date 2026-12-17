@@ -60,11 +60,14 @@ export function toProductForm(product: Product): ProductForm {
 export function ProductFormFields({
   form,
   readOnly = false,
+  unitRequired = false,
   locks = {},
   helpers = {},
 }: {
   form: UseFormReturn<ProductForm>;
   readOnly?: boolean;
+  /** 등록할 때는 비우면 서버가 EA로 둔다. 고칠 때는 비울 수 없다. */
+  unitRequired?: boolean;
   locks?: Partial<Record<"itemCode" | "serialManaged", string>>;
   helpers?: Partial<Record<"itemCode" | "unit" | "serialManaged", string>>;
 }) {
@@ -73,10 +76,16 @@ export function ProductFormFields({
   const text = (
     name: Exclude<keyof ProductForm, "categoryId" | "serialManaged" | "reason">,
     label: string,
-    extra: { multiline?: boolean; helper?: string; disabled?: boolean } = {},
+    extra: {
+      required?: boolean;
+      multiline?: boolean;
+      helper?: string;
+      disabled?: boolean;
+    } = {},
   ) => (
     <TextField
       label={label}
+      required={extra.required && !readOnly}
       autoComplete="off"
       multiline={extra.multiline}
       minRows={extra.multiline ? 2 : undefined}
@@ -90,10 +99,11 @@ export function ProductFormFields({
   return (
     <Stack spacing={2}>
       {text("itemCode", "Item Code", {
+        required: true,
         disabled: !!locks.itemCode,
         helper: locks.itemCode ?? helpers.itemCode,
       })}
-      {text("productName", "제품명")}
+      {text("productName", "제품명", { required: true })}
       <Controller
         control={f.control}
         name="categoryId"
@@ -102,6 +112,7 @@ export function ProductFormFields({
             value={field.value || undefined}
             onChange={(id) => field.onChange(id ?? "")}
             activeOnly
+            required={!readOnly}
             disabled={readOnly}
             error={!!errors.categoryId}
             helperText={errors.categoryId?.message ?? "사용 중인 품목군만 고를 수 있습니다"}
@@ -113,7 +124,7 @@ export function ProductFormFields({
       {text("manufacturer", "제조사")}
       {text("componentRole", "구성 역할")}
       {text("specification", "사양", { multiline: true })}
-      {text("unit", "단위", { helper: helpers.unit })}
+      {text("unit", "단위", { required: unitRequired, helper: helpers.unit })}
       <Controller
         control={f.control}
         name="serialManaged"

@@ -8,21 +8,18 @@ import {
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterEquipmentChange } from "../../api/invalidation";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import type { Equipment } from "./equipment";
 import { dialogClose } from "../common/dialog";
-import { WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
 
-const FIELD_LABELS: Record<string, string> = {
-  serialNo: "시리얼",
-  note: "메모",
-  reason: "바꾸는 사유",
-  reviewerId: "승인자",
-};
+const fieldLabel = sentLineLabel(undefined, { reason: "바꾸는 사유" });
 
 /**
  * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
@@ -39,6 +36,7 @@ export function EquipmentEditDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   // 연 때의 장비. 열려 있는 동안 다시 읽어 와도 이것과 비교하고 이 version을 보낸다(다른 사람의 변경을 덮지 않게).
   // 화면이 열 때마다 새로 그리므로 마운트 때가 연 때다.
   const [equipment] = useState(latest);
@@ -74,11 +72,10 @@ export function EquipmentEditDialog({
       ),
     onSuccess: async () => {
       await afterEquipmentChange(queryClient, equipment.id!);
+      notify({ message: "시리얼·메모를 저장했습니다" });
       onClose();
     },
   });
-
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
 
   function close() {
     onClose();
@@ -86,9 +83,11 @@ export function EquipmentEditDialog({
     if (save.isError) void afterEquipmentChange(queryClient, equipment.id!);
   }
 
-  function submit() {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setChecked(true);
-    if (!serialError && !reasonError && !reviewerError) save.mutate();
+    if (serialError || reasonError || reviewerError) onInvalid(undefined, event);
+    else save.mutate();
   }
 
   return (
@@ -107,12 +106,19 @@ export function EquipmentEditDialog({
     >
       <DialogTitle id="equipment-edit-title">시리얼·메모 수정</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {save.isError && (
-            <WorkError error={save.error} fieldLabel={(field) => FIELD_LABELS[field] ?? field} />
-          )}
+        <Stack
+          component="form"
+          id="equipment-edit"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          onSubmit={submit}
+          onKeyDown={preventEnterSubmit}
+        >
+          {save.isError && <WorkError error={save.error} fieldLabel={fieldLabel} />}
           <TextField
             label="시리얼"
+            required={confirmed}
             value={serialNo}
             onChange={(e) => setSerialNo(e.target.value)}
             error={checked && !!serialError}
@@ -128,6 +134,7 @@ export function EquipmentEditDialog({
             <>
               <TextField
                 label="바꾸는 사유"
+                required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 error={checked && !!reasonError}
@@ -154,19 +161,15 @@ export function EquipmentEditDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button
-            variant="contained"
-            disabled={(!serialChanged && !noteChanged) || save.isPending}
-            onClick={submit}
-          >
-            저장
-          </Button>
-        )}
+        <SaveButton
+          form="equipment-edit"
+          error={save.error}
+          onReload={close}
+          busy={save.isPending}
+          disabled={!serialChanged && !noteChanged}
+        >
+          저장
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );

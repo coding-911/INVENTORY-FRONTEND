@@ -20,6 +20,7 @@ import {
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
 import {
   formatBizNo,
@@ -32,16 +33,16 @@ import {
   type SortField,
 } from "./partners";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
   { label: "거래처명", sort: "partnerName" },
-  { label: "사업자등록번호", sort: "businessRegNo" },
+  { label: "상태" },
   { label: "구분" },
+  { label: "사업자등록번호", sort: "businessRegNo" },
   { label: "대표 번호" },
   { label: "주 담당자" },
-  { label: "상태" },
   { label: "등록한 때", sort: "createdAt" },
 ];
 
@@ -52,7 +53,7 @@ export function PartnerListScreen() {
   const list = usePartnerList(query);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedRoles = query.role ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "partnerName,asc").split(",");
+  const sort = useListSort(COLUMNS, "partnerName,asc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -60,11 +61,6 @@ export function PartnerListScreen() {
 
   function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
-  }
-
-  function sortBy(field: SortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -139,11 +135,7 @@ export function PartnerListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 거래처가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as SortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -153,25 +145,23 @@ export function PartnerListScreen() {
       >
         {list.data?.items?.map((partner) => (
           <ListRow key={partner.id} to={`${PARTNERS_PATH}/${partner.id}`}>
-            <TableCell>
+            <LongCell text={partner.partnerName}>
               <Link to={`${PARTNERS_PATH}/${partner.id}`}>{partner.partnerName}</Link>
-            </TableCell>
-            <TableCell>{formatBizNo(partner.businessRegNo)}</TableCell>
-            <TableCell>{roleLabels(partner.roles)}</TableCell>
-            <TableCell>{partner.phone ?? ""}</TableCell>
-            <TableCell>
-              {partner.primaryContact
-                ? [partner.primaryContact.name, partner.primaryContact.phone]
-                    .filter(Boolean)
-                    .join(" · ")
-                : ""}
-            </TableCell>
+            </LongCell>
             <TableCell>
               <StatusChip
                 label={partner.isActive ? "사용" : "사용 중지"}
                 tone={partner.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <TableCell>{roleLabels(partner.roles)}</TableCell>
+            <TableCell>{formatBizNo(partner.businessRegNo)}</TableCell>
+            <TableCell>{partner.phone ?? ""}</TableCell>
+            <LongCell
+              text={[partner.primaryContact?.name, partner.primaryContact?.phone]
+                .filter(Boolean)
+                .join(" · ")}
+            />
             <TableCell>{formatDateTime(partner.createdAt)}</TableCell>
           </ListRow>
         ))}

@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -377,7 +377,7 @@ describe("S-50 배정 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: /배정 수량 바꾸기/ }));
     const dialog = await screen.findByRole("dialog");
-    const quantity = within(dialog).getByLabelText("배정 수량");
+    const quantity = within(dialog).getByRole("textbox", { name: "배정 수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "1");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -394,6 +394,7 @@ describe("S-50 배정 상세", () => {
     expect(sent[0]!.path).toBe(`/api/v1/allocation/${A1.id}`);
     expect(sent[0]!.body).toEqual({ quantity: 4, reason: "일부 취소", version: 0 });
     expect(sent[0]!.key).toBeTruthy();
+    expect(await screen.findByText("배정을 바꿨습니다")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -431,13 +432,13 @@ describe("S-50 배정 상세", () => {
     // 고친 것이 없으니 Esc로 닫힌다.
     await ui.click(screen.getByRole("button", { name: /배정 수량 바꾸기/ }));
     dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("3");
+    expect(within(dialog).getByRole("textbox", { name: "배정 수량" })).toHaveValue("3");
     await ui.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await ui.click(screen.getByRole("button", { name: /배정 수량 바꾸기/ }));
     dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("3");
+    expect(within(dialog).getByRole("textbox", { name: "배정 수량" })).toHaveValue("3");
     await ui.type(within(dialog).getByLabelText("비고"), "메모");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -454,7 +455,7 @@ describe("S-50 배정 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: /배정 수량 바꾸기/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("5");
+    expect(within(dialog).getByRole("textbox", { name: "배정 수량" })).toHaveValue("5");
 
     // 다른 사람이 수량을 3으로 줄였고, 창으로 돌아와 배정을 다시 받아 온다.
     detail = { ...A1_DETAIL, quantity: 3, remainingQuantity: 1, version: 1 };
@@ -467,7 +468,7 @@ describe("S-50 배정 상세", () => {
     );
     focusManager.setFocused(undefined);
 
-    expect(within(dialog).getByLabelText("배정 수량")).toHaveValue("5");
+    expect(within(dialog).getByRole("textbox", { name: "배정 수량" })).toHaveValue("5");
     await ui.type(within(dialog).getByLabelText("비고"), "메모");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -569,7 +570,10 @@ describe("S-50 배정 상세", () => {
         await ui.click(await screen.findByRole("option", { name: /부산 센터/ }));
       }
       await ui.click(within(dialog).getByRole("button", { name: confirm }));
-      const close = within(dialog).getByRole("button", { name: "닫기" });
+      // 값을 넣는 대화상자는 "취소", 사유만 받는 해제는 "취소"가 헷갈려 "닫기"다.
+      const close = within(dialog).getByRole("button", {
+        name: confirm === "해제" ? "닫기" : "취소",
+      });
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(close).toBeDisabled();
       reply();
@@ -665,7 +669,7 @@ describe("S-50 배정 상세", () => {
       await fillMove(ui, dialog);
       await ui.click(within(dialog).getByRole("button", { name: "옮기기" }));
       await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
-      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await ui.click(within(dialog).getByRole("button", { name: "취소" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       await waitFor(() => expect(detailValue("남은 수량")).toHaveTextContent("2"));
 
@@ -705,7 +709,7 @@ describe("S-51 배정하기", () => {
     expect(within(owners).getByLabelText("자사 고르기")).toBeChecked();
     expect(within(owners).getByLabelText("타사(한빛전자) 고르기")).toBeDisabled();
 
-    const quantity = screen.getByLabelText("수량");
+    const quantity = screen.getByRole("textbox", { name: "수량" });
     await ui.type(quantity, "4");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     expect(screen.getByText("배정 가능 수량(3)보다 많습니다")).toBeInTheDocument();
@@ -722,7 +726,53 @@ describe("S-51 배정하기", () => {
       quantity: 3,
     });
     expect(sent[0]!.key).toBeTruthy();
+    // 저장했으니 묻지 않고 옮기고, 무엇을 배정했는지 알린다.
     await waitFor(() => expect(router.state.location.pathname).toBe(`/allocations/${A2_ID}`));
+    expect(screen.getByText("01230850 5개를 배정했습니다")).toBeInTheDocument();
+  });
+
+  it("주소로 미리 채운 값만 있으면 그냥 떠나고, 넣던 값이 있으면 먼저 묻는다", async () => {
+    loginWith("STOCK_OPERATE");
+    const router = open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
+    const ui = userEvent.setup();
+    await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    await ui.click(screen.getByRole("link", { name: /배정 현황$/ }));
+    expect(router.state.location.pathname).toBe("/allocations");
+
+    await act(() => router.navigate(-1));
+    await ui.type(await screen.findByRole("textbox", { name: "수량" }), "2");
+    await ui.click(screen.getByRole("link", { name: /배정 현황$/ }));
+    expect(
+      await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/allocations/new");
+  });
+
+  it("빠진 칸이 있으면 그 칸으로 가고, 서버가 짚은 칸은 화면의 이름으로 보인다", async () => {
+    loginWith("STOCK_OPERATE");
+    capture("post", "*/api/v1/allocation", () =>
+      HttpResponse.json(
+        {
+          status: 400,
+          code: "VALIDATION_FAILED",
+          message: "입력 내용을 확인해 주세요",
+          data: {
+            errors: [{ field: "ownerPartnerId", code: "Invalid", message: "없는 업체입니다" }],
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    open(`/allocations/new?projectId=${P1.id}&productId=${UPS.id}`);
+    const ui = userEvent.setup();
+    await screen.findByRole("table", { name: "소유별 배정 가능 수량" });
+    const quantity = screen.getByRole("textbox", { name: "수량" });
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    await waitFor(() => expect(quantity).toHaveFocus());
+
+    await ui.type(quantity, "2");
+    await ui.click(screen.getByRole("button", { name: "배정" }));
+    expect(await screen.findByText("소유 업체: 없는 업체입니다")).toBeInTheDocument();
   });
 
   it("그 사이 배정 가능 수량이 줄었으면 지금 수량을 알리고 다시 불러온다", async () => {
@@ -739,7 +789,7 @@ describe("S-51 배정하기", () => {
         "P-2026-000001 서울 데이터센터",
       ),
     );
-    await ui.type(screen.getByLabelText("수량"), "3");
+    await ui.type(screen.getByRole("textbox", { name: "수량" }), "3");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     expect(
       await screen.findByText("배정 가능 수량을 넘습니다 (지금 배정 가능 1)"),
@@ -779,7 +829,7 @@ describe("S-51 배정하기", () => {
         "P-2026-000001 서울 데이터센터",
       ),
     );
-    await ui.type(screen.getByLabelText("수량"), "3");
+    await ui.type(screen.getByRole("textbox", { name: "수량" }), "3");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     await screen.findByText(/처리됐는지 알 수 없습니다/);
     focusManager.setFocused(false);
@@ -877,7 +927,7 @@ describe("S-51 차입 상환 배정 (원장 규칙 13.5)", () => {
     expect(screen.getByText(/배정 가능 수량 합계/)).toHaveTextContent(
       "배정 가능 수량 합계: 3 (자사 소유)",
     );
-    await ui.type(screen.getByLabelText("수량"), "2");
+    await ui.type(screen.getByRole("textbox", { name: "수량" }), "2");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({
@@ -955,7 +1005,7 @@ describe("S-51 발주 예정 배정 (#88)", () => {
     expect(within(lines).getByLabelText("PO-7 · 2번 고르기")).toBeDisabled();
     expect(screen.queryByRole("table", { name: "소유별 배정 가능 수량" })).not.toBeInTheDocument();
 
-    const quantity = screen.getByLabelText("수량");
+    const quantity = screen.getByRole("textbox", { name: "수량" });
     await ui.type(quantity, "7");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     expect(screen.getByText("예정 배정 가능 수량(6)보다 많습니다")).toBeInTheDocument();
@@ -986,7 +1036,7 @@ describe("S-51 발주 예정 배정 (#88)", () => {
       ),
     );
     await ui.click(await screen.findByRole("radio", { name: "발주 예정으로" }));
-    await ui.type(screen.getByLabelText("수량"), "6");
+    await ui.type(screen.getByRole("textbox", { name: "수량" }), "6");
     await ui.click(screen.getByRole("button", { name: "배정" }));
     expect(
       await screen.findByText("예정 배정이 발주 잔량을 넘습니다 (지금 예정 배정 가능 2)"),
@@ -998,7 +1048,7 @@ describe("S-51 발주 예정 배정 (#88)", () => {
 describe("S-31 프로젝트 상세의 배정", () => {
   it("그 프로젝트의 활성 배정을 보이고, STOCK_OPERATE면 배정하기로 간다", async () => {
     loginWith("STOCK_OPERATE");
-    open(`/projects/${P1.id}`);
+    const router = open(`/projects/${P1.id}`);
     const table = await screen.findByRole("table", { name: "활성 배정" });
     expect(await within(table).findByRole("link", { name: "01230850" })).toHaveAttribute(
       "href",
@@ -1011,5 +1061,8 @@ describe("S-31 프로젝트 상세의 배정", () => {
       "href",
       `/allocations/new?projectId=${P1.id}`,
     );
+    // 줄 어디를 눌러도 그 배정으로 간다.
+    await userEvent.setup().click(within(table).getAllByRole("row")[1]!.lastElementChild!);
+    expect(router.state.location.pathname).toBe(`/allocations/${A1.id}`);
   });
 });

@@ -9,13 +9,12 @@ import {
   Stack,
   TextField,
 } from "@mui/material";
-import type { ReactNode } from "react";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { ApiError, errorMessage } from "../../api/errors";
 import { emailSchema } from "../common/forms";
-import { WorkError } from "../common/work";
+import { sentLineLabel, WorkError } from "../common/work";
 import {
   formatBizNo,
   PARTNERS_PATH,
@@ -107,25 +106,36 @@ export function toContactForm(contact: Contact): ContactForm {
   };
 }
 
+const CONTACT_LABELS: Record<string, string> = {
+  name: "이름",
+  department: "부서",
+  position: "직책",
+  phone: "전화",
+  email: "이메일",
+  isPrimary: "주 담당자",
+};
+
+/** 칸에 붙이지 못한 서버 오류의 이름. 등록 화면이 함께 보낸 담당자는 몇 번째인지 보인다. */
+function fieldLabel(field: string): string {
+  const [, index, name] = /^contacts\[(\d+)](?:\.(\w+))?$/.exec(field) ?? [];
+  if (!index) return sentLineLabel([], { contacts: "담당자", roles: "구분" })(field);
+  return `${Number(index) + 1}번째 담당자 ${CONTACT_LABELS[name ?? ""] ?? ""}`.trim();
+}
+
 /**
  * 등록·수정 오류. 처리됐는지 알 수 없으면 그렇게 알린다(WorkError). 칸별 오류는 칸 옆에 보인다. 사업자등록번호가
  * 겹치면 기존 거래처로 가는 링크를 붙인다(삭제된 곳이면 없다).
  */
-export function PartnerErrorAlert({ error, action }: { error: unknown; action?: ReactNode }) {
+export function PartnerErrorAlert({ error }: { error: unknown }) {
   const existing =
     error instanceof ApiError && error.code === "PARTNER_BIZ_NO_DUPLICATE"
       ? (error.details as { id?: string; partnerName?: string } | undefined)
       : undefined;
-  if (!existing?.id && !action) return <WorkError error={error} listFields={false} />;
+  if (!existing?.id) return <WorkError error={error} fieldLabel={fieldLabel} />;
   return (
-    <Alert severity="error" action={action}>
-      {errorMessage(error)}
-      {existing?.id && (
-        <>
-          {" "}
-          <Link to={`${PARTNERS_PATH}/${existing.id}`}>{existing.partnerName}</Link>
-        </>
-      )}
+    <Alert severity="error">
+      {errorMessage(error)}{" "}
+      <Link to={`${PARTNERS_PATH}/${existing.id}`}>{existing.partnerName}</Link>
     </Alert>
   );
 }
@@ -146,6 +156,7 @@ export function PartnerFormFields({
   ) => (
     <TextField
       label={label}
+      required={name === "partnerName" && !readOnly}
       autoComplete="off"
       multiline={extra.multiline}
       minRows={extra.multiline ? 2 : undefined}

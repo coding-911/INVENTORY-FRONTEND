@@ -21,6 +21,7 @@ import {
   formatDateTime,
   hasFilters,
   nextSearch,
+  useListSort,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
@@ -30,11 +31,11 @@ import { toListQuery, USERS_PATH, useRoles, useUserList } from "./users";
 const COLUMNS: ListColumn[] = [
   { label: "로그인 ID", sort: "loginId" },
   { label: "이름", sort: "name" },
-  { label: "이메일" },
-  { label: "역할" },
   { label: "상태" },
+  { label: "역할" },
+  { label: "이메일" },
   { label: "마지막 로그인", sort: "lastLoginAt" },
-  { label: "만든 때", sort: "createdAt" },
+  { label: "등록한 때", sort: "createdAt" },
 ];
 
 /** S-91 사용자 관리 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). */
@@ -47,8 +48,7 @@ export function UserListScreen() {
   const [creating, setCreating] = useState(false);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedRoles = query.role ?? [];
-
-  const [sortField, sortDir] = (query.sort?.[0] ?? "loginId,asc").split(",");
+  const sort = useListSort(COLUMNS, "loginId,asc");
 
   /** 조건을 바꾸면 첫 페이지로 간다. 페이지만 바꿀 때는 keepPage. */
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -59,18 +59,13 @@ export function UserListScreen() {
     update({ keyword: keyword.trim() || undefined });
   }
 
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
-  }
-
   return (
     <Box>
       <PageHeader
         title="사용자"
         actions={
           <Button variant="contained" onClick={() => setCreating(true)}>
-            계정 만들기
+            계정 등록
           </Button>
         }
       />
@@ -136,7 +131,7 @@ export function UserListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 계정이 없습니다."
-        sort={{ field: sortField, dir: sortDir === "desc" ? "desc" : "asc", onSort: sortBy }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -150,8 +145,6 @@ export function UserListScreen() {
               <Link to={`${USERS_PATH}/${user.id}`}>{user.loginId}</Link>
             </TableCell>
             <TableCell>{user.name}</TableCell>
-            <TableCell>{user.email ?? ""}</TableCell>
-            <TableCell>{user.role?.name}</TableCell>
             <TableCell>
               <Stack direction="row" spacing={1}>
                 <StatusChip
@@ -163,6 +156,8 @@ export function UserListScreen() {
                 )}
               </Stack>
             </TableCell>
+            <TableCell>{user.role?.name}</TableCell>
+            <TableCell>{user.email ?? ""}</TableCell>
             <TableCell>{formatDateTime(user.lastLoginAt)}</TableCell>
             <TableCell>{formatDateTime(user.createdAt)}</TableCell>
           </ListRow>

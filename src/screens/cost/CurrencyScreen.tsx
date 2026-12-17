@@ -26,7 +26,7 @@ export function CurrencyScreen() {
         title="통화"
         actions={
           <Button variant="contained" onClick={() => setAdding(true)}>
-            통화 추가
+            통화 등록
           </Button>
         }
       />
@@ -41,25 +41,25 @@ export function CurrencyScreen() {
         columns={[
           { label: "코드" },
           { label: "이름" },
-          { label: "소수 자리" },
           { label: "상태" },
-          { label: "", key: "a4" },
+          { label: "소수 자리", numeric: true },
+          { label: "" },
         ]}
         query={list}
         rowCount={list.data?.length ?? 0}
         empty="통화가 없습니다."
       >
         {list.data?.map((currency) => (
-          <TableRow key={currency.code} hover>
+          <TableRow key={currency.code}>
             <TableCell>{currency.code}</TableCell>
             <TableCell>{currency.name}</TableCell>
-            <TableCell>{currency.minorUnit}</TableCell>
             <TableCell>
               <StatusChip
                 label={currency.isActive ? "켜짐" : "꺼짐"}
                 tone={currency.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <TableCell>{currency.minorUnit}</TableCell>
             <TableCell align="right">
               <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
                 <Button

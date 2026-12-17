@@ -1,9 +1,15 @@
-import { Alert, Box, Button, TableCell, TableRow, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, TableCell, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { STOCK_HUB } from "../common/menu";
-import { DEFAULT_PAGE_SIZE, clearedSearch, hasFilters, nextSearch } from "../common/lists";
-import { FilterBar, ListTable } from "../common/ListTable";
+import {
+  DEFAULT_PAGE_SIZE,
+  clearedSearch,
+  formatQuantity,
+  hasFilters,
+  nextSearch,
+} from "../common/lists";
+import { FilterBar, ListRow, ListTable } from "../common/ListTable";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
 import { CategoryPicker } from "../product/CategoryPicker";
@@ -111,8 +117,8 @@ export function StockValuationScreen() {
           </Typography>
           {unknown > 0 && (
             <Alert severity="warning" sx={{ mt: 1 }}>
-              단가를 모르는 재고 {unknown}개는 평가액에 넣지 않았습니다. 발주 품목 단가·초기 재고
-              단가를 넣으면 반영됩니다.
+              단가를 모르는 재고 {formatQuantity(unknown)}개는 평가액에 넣지 않았습니다. 발주 품목
+              단가·초기 재고 단가를 넣으면 반영됩니다.
             </Alert>
           )}
         </Box>
@@ -121,24 +127,31 @@ export function StockValuationScreen() {
       <ListTable
         label="재고 평가액"
         columns={COLUMNS}
-        query={valuation}
+        // 미래 기준일은 부르지 않는다. 앞 조건의 조회 상태로 "총 0건"이라 하지 않게 한다.
+        query={future ? undefined : valuation}
         rowCount={items.length}
-        empty="조건에 맞는 자사 재고가 없습니다."
-        pagination={{
-          count: data?.totalCount ?? 0,
-          page: query.page ?? 1,
-          size: query.size ?? DEFAULT_PAGE_SIZE,
-          onChange: (changes) => update(changes, !!changes.page),
-        }}
+        empty={
+          future ? "기준일을 오늘까지로 고르면 보입니다." : "조건에 맞는 자사 재고가 없습니다."
+        }
+        pagination={
+          future
+            ? undefined
+            : {
+                count: data?.totalCount ?? 0,
+                page: query.page ?? 1,
+                size: query.size ?? DEFAULT_PAGE_SIZE,
+                onChange: (changes) => update(changes, !!changes.page),
+              }
+        }
       >
         {items.map((item) => (
-          <TableRow key={item.product?.id} hover>
+          <ListRow key={item.product?.id} to={`${PRODUCTS_PATH}/${item.product?.id}`}>
             <TableCell>
               <Link to={`${PRODUCTS_PATH}/${item.product?.id}`}>{item.product?.itemCode}</Link>
             </TableCell>
             <TableCell>{item.product?.productName}</TableCell>
             <TableCell>{item.product?.categoryName}</TableCell>
-            <TableCell align="right">{item.quantity}</TableCell>
+            <TableCell align="right">{formatQuantity(item.quantity)}</TableCell>
             <TableCell align="right">
               {item.movingAverageKrw ? formatAmount(item.movingAverageKrw) : "—"}
             </TableCell>
@@ -146,8 +159,10 @@ export function StockValuationScreen() {
             <TableCell align="right">
               {item.movingAverageKrw ? formatAmount(item.amountKrw) : "—"}
             </TableCell>
-            <TableCell align="right">{item.unknownQuantity || ""}</TableCell>
-          </TableRow>
+            <TableCell align="right">
+              {item.unknownQuantity ? formatQuantity(item.unknownQuantity) : ""}
+            </TableCell>
+          </ListRow>
         ))}
       </ListTable>
     </Box>

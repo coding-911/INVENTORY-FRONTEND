@@ -13,8 +13,14 @@ import {
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
-import { DEFAULT_PAGE_SIZE, clearedSearch, hasFilters, nextSearch } from "../common/lists";
-import { FilterBar, ListRow, ListTable } from "../common/ListTable";
+import {
+  DEFAULT_PAGE_SIZE,
+  clearedSearch,
+  hasFilters,
+  nextSearch,
+  useListSort,
+} from "../common/lists";
+import { FilterBar, ListRow, ListTable, LongCell, type ListColumn } from "../common/ListTable";
 import { STOCK_HUB } from "../common/menu";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
@@ -38,7 +44,7 @@ import {
 } from "./warranties";
 
 // 보증 상태·만료일을 시리얼 바로 뒤에 둔다(좁은 화면에서도 먼저 보이게).
-const COLUMNS = [
+const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
   { label: "보증" },
   { label: "만료일", sort: "endDate" },
@@ -65,7 +71,7 @@ export function WarrantyListScreen() {
   const [serialNo, setSerialNo] = useState(search.get("serialNo") ?? "");
   const [tooShort, setTooShort] = useState(false);
   const statuses = query.equipmentStatus ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "endDate,asc").split(",");
+  const sort = useListSort(COLUMNS, "endDate,asc");
   const now = today();
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
@@ -83,8 +89,15 @@ export function WarrantyListScreen() {
   }
 
   function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
+    // 날짜 열은 최근 것부터지만, 만료일은 곧 끝나는 것부터 본다.
+    if (field === "endDate" && sort.field !== field) update({ sort: "endDate,asc" });
+    else sort.onSort(field);
+  }
+
+  function clear() {
+    setSerialNo("");
+    setTooShort(false);
+    setSearch(clearedSearch(search));
   }
 
   return (
@@ -92,10 +105,7 @@ export function WarrantyListScreen() {
       <PageHeader title="보증" />
       <HubTabs hub={STOCK_HUB} />
 
-      <FilterBar
-        onSubmit={submit}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-      >
+      <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
         <TextField
           label="시리얼"
           value={serialNo}
@@ -203,7 +213,7 @@ export function WarrantyListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 장비가 없습니다."
-        sort={{ field: sortField, dir: sortDir === "desc" ? "desc" : "asc", onSort: sortBy }}
+        sort={{ ...sort, onSort: sortBy }}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -225,7 +235,7 @@ export function WarrantyListScreen() {
               <TableCell>{w.endDate ?? ""}</TableCell>
               <TableCell>{w.startDate ?? ""}</TableCell>
               <TableCell>{e?.product?.itemCode}</TableCell>
-              <TableCell>{e?.product?.productName}</TableCell>
+              <LongCell text={e?.product?.productName} />
               <TableCell>
                 <StatusChip
                   label={equipmentStatusLabel(e?.status)}
@@ -233,7 +243,7 @@ export function WarrantyListScreen() {
                 />
               </TableCell>
               <TableCell>{e?.deliveredPartner?.partnerName ?? ""}</TableCell>
-              <TableCell>{e?.project?.projectName ?? ""}</TableCell>
+              <LongCell text={e?.project?.projectName} />
               <TableCell>{basisLabel(w.basis)}</TableCell>
               <TableCell>
                 {w.inheritedFrom && (
