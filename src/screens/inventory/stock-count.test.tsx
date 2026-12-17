@@ -365,15 +365,59 @@ describe("S-80 실사 목록", () => {
     await choose(ui, "위치", /^A-01/);
     await ui.click(within(dialog).getByRole("button", { name: "준비" }));
     await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "닫기" })).toBeDisabled(),
+      expect(within(dialog).getByRole("button", { name: "취소" })).toBeDisabled(),
     );
     reply.release();
     expect(
       await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
     ).toBeInTheDocument();
     expect(urls).toHaveLength(1);
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     await waitFor(() => expect(urls).toHaveLength(2));
+  });
+
+  it("서버가 짚은 오류는 그 칸 옆에 보이고, 붙일 칸이 없는 것만 알림에 우리말 이름으로 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    server.use(
+      http.post("*/api/v1/inventory/stock-count", () =>
+        fail("VALIDATION_FAILED", {
+          errors: [
+            { field: "scopes[0].locationId", code: "INACTIVE", message: "사용 중지된 위치입니다" },
+            { field: "scopes[0].categoryId", code: "INVALID", message: "품목군이 맞지 않습니다" },
+            { field: "assigneeId", code: "INVALID", message: "담당자가 될 수 없는 계정입니다" },
+            { field: "note", code: "SIZE", message: "메모가 너무 깁니다" },
+          ],
+        }),
+      ),
+    );
+    open("/stock/count");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "실사 준비" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 준비" });
+    const location = within(dialog).getByRole("combobox", { name: "위치" });
+    await ui.click(within(dialog).getByRole("button", { name: "준비" }));
+    await waitFor(() => expect(location).toHaveFocus());
+    await choose(ui, "위치", /^A-01/);
+    await ui.click(within(dialog).getByRole("button", { name: "준비" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("범위 1번 줄: 품목군이 맞지 않습니다");
+    expect(alert).not.toHaveTextContent("사용 중지된 위치입니다");
+    expect(location).toHaveAccessibleDescription("사용 중지된 위치입니다");
+    expect(within(dialog).getByRole("combobox", { name: "담당자" })).toHaveAccessibleDescription(
+      "담당자가 될 수 없는 계정입니다",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "메모" })).toHaveAccessibleDescription(
+      "메모가 너무 깁니다",
+    );
+  });
+
+  it("조건을 지우면 실사 번호 칸도 비운다", async () => {
+    const router = open("/stock/count?countNo=SC-1&sort=status,asc");
+    const field = await screen.findByRole("textbox", { name: "실사 번호" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(field).toHaveValue("");
+    await waitFor(() => expect(router.state.location.search).toBe("?sort=status%2Casc"));
   });
 });
 
@@ -451,9 +495,7 @@ describe("S-81 실사 상세", () => {
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText(/실물 수량/), "3");
     await ui.type(within(dialog).getByLabelText("시리얼 (한 줄에 하나)"), "SN-1\nSN-2");
-    expect(
-      within(dialog).getByText("시리얼을 모르는 장비 1대는 미확인으로 셉니다"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("시리얼 2 / 수량 3 · 1대는 미확인")).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
 
     expect(
@@ -470,6 +512,36 @@ describe("S-81 실사 상세", () => {
         },
       ],
     });
+  });
+
+  it("품목 입력에서 같은 시리얼을 두 번 넣으면 보내지 않고 시리얼 칸으로 간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [serialLine()]);
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "01230850 A-01 입력" }));
+    const dialog = await screen.findByRole("dialog");
+    const serials = within(dialog).getByLabelText("시리얼 (한 줄에 하나)");
+    await ui.type(within(dialog).getByLabelText(/실물 수량/), "2");
+    await ui.type(serials, "SN-1\nSN-1");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(serials).toHaveFocus());
+    expect(serials).toHaveAccessibleDescription("두 번 넣은 시리얼이 있습니다: SN-1");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("품목 추가에서 꼭 넣을 칸이 비었으면 첫 칸으로 간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [plainLine(5)]);
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "품목 추가" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "추가" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "제품" })).toHaveFocus(),
+    );
+    expect(sent).toHaveLength(0);
   });
 
   it("세지 않은 품목이 있으면 낼 수 없다", async () => {
@@ -581,7 +653,7 @@ describe("S-81 실사 상세", () => {
     expect(within(submit).queryByText(/저장하지 않은 수량/)).not.toBeInTheDocument();
   });
 
-  it("OP1 다른 실사로 옮기면 앞 실사의 초안을 들고 가지 않는다", async () => {
+  it("OP1 다른 실사로 옮기면 저장하지 않은 수량이 있다고 묻고, 앞 실사의 초안을 들고 가지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const ID2 = "0195f0b2-0000-7000-8000-00000000c002";
     const other = {
@@ -603,9 +675,12 @@ describe("S-81 실사 상세", () => {
     expect(screen.getByRole("button", { name: "입력한 수량 저장 (1)" })).toBeInTheDocument();
 
     await act(() => router.navigate(`/stock/count/${ID2}`));
+    await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
     expect(await screen.findByText(/SC-20261207-000002/)).toBeInTheDocument();
+    // 묻는 창이 다 닫혀야 뒤의 버튼을 찾을 수 있다.
+    const submitButton = await screen.findByRole("button", { name: "제출" });
     expect(screen.queryByRole("button", { name: /입력한 수량 저장/ })).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "제출" }));
+    await ui.click(submitButton);
     const submit = await screen.findByRole("dialog", { name: "실사 제출" });
     expect(within(submit).queryByText(/저장하지 않은 수량/)).not.toBeInTheDocument();
   });
@@ -629,6 +704,32 @@ describe("S-81 실사 상세", () => {
     expect(
       await within(dialog).findByText("02000001 A-01: 너무 큰 수량입니다"),
     ).toBeInTheDocument();
+  });
+
+  it("OP1 표 저장의 칸 오류는 그 뒤에 다른 품목을 고쳐도 보낸 품목을 가리키고, 저장한 뒤에는 묻지 않고 나간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [plainLine(5), secondLine(4)]);
+    patchReply = () =>
+      fail("VALIDATION_FAILED", {
+        errors: [{ field: "lines[0].countedQuantity", code: "MAX", message: "너무 큰 수량입니다" }],
+      });
+    const router = open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText("02000002 A-01 실물 수량"), "0");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    const error = "02000002 A-01: 너무 큰 수량입니다";
+    expect(await screen.findByText(error)).toBeInTheDocument();
+    await ui.type(screen.getByLabelText("02000001 A-01 실물 수량"), "0");
+    expect(screen.getByText(error)).toBeInTheDocument();
+
+    patchReply = () => {
+      count = countOf("IN_PROGRESS", [plainLine(50), secondLine(40)]);
+      return ok(count);
+    };
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (2)" }));
+    expect(await screen.findByText("실사 품목 2개를 저장했습니다")).toBeInTheDocument();
+    await act(() => router.navigate("/stock/count"));
+    expect(await screen.findByRole("table", { name: "실사 목록" })).toBeInTheDocument();
   });
 
   it("OP1 표를 저장하는 동안 더 넣은 수량은 저장이 끝나도 남는다", async () => {
@@ -745,6 +846,7 @@ describe("S-81 실사 상세", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^전체/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("02000001 A-01 실물 수량")).toHaveValue("1a");
+    await waitFor(() => expect(screen.getByLabelText("02000001 A-01 실물 수량")).toHaveFocus());
     expect(sent).toHaveLength(0);
 
     await ui.click(screen.getByRole("button", { name: "제출" }));
@@ -839,7 +941,7 @@ describe("S-81 실사 상세", () => {
       await ui.keyboard("{Escape}");
       await outlastExit();
       expect(screen.getByRole("dialog", { name })).toBeInTheDocument();
-      await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+      await ui.click(within(dialog).getByRole("button", { name: "취소" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     }
 
@@ -921,17 +1023,19 @@ describe("S-81 여럿이 함께 세는 실사", () => {
 
   it("품목 입력을 열고 닫은 뒤에도 제출·실사 취소·품목 추가 대화상자가 닫힌다", async () => {
     const ui = await start(plainLine(5));
-    for (const name of ["실사 취소", "품목 추가", "제출"]) {
+    for (const [name, close] of [
+      ["실사 취소", "닫기"],
+      ["품목 추가", "취소"],
+      ["제출", "제출"],
+    ]) {
       await ui.click(screen.getByRole("button", { name: "02000001 A-01 입력" }));
       await ui.click(
-        within(await screen.findByRole("dialog")).getByRole("button", { name: "닫기" }),
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "취소" }),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       await ui.click(screen.getByRole("button", { name }));
       const dialog = await screen.findByRole("dialog");
-      await ui.click(
-        within(dialog).getByRole("button", { name: name === "제출" ? "제출" : "닫기" }),
-      );
+      await ui.click(within(dialog).getByRole("button", { name: close }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     }
     expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
@@ -1163,6 +1267,22 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     expect(sent[1]!.body).toEqual({ version: 4, reviewerId: APPROVERS[1]!.id });
   });
 
+  it("제출 안내는 반려되어 실사가 바뀌면 내린다", async () => {
+    const ui = await start(plainLine(4));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    await choose(ui, "승인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    count = { ...count, status: "IN_PROGRESS", version: (count.version as number) + 1 };
+    comeBack();
+    expect(await screen.findByRole("button", { name: "제출" })).toBeInTheDocument();
+    expect(screen.queryByText(/승인 요청을 보냈습니다/)).not.toBeInTheDocument();
+  });
+
   it("실사 취소가 충돌하면 넣은 사유를 둔 채 다시 보낼 수 있고, 이미 취소됐으면 닫는다", async () => {
     const ui = await start(plainLine(5));
     checkVersions();
@@ -1205,8 +1325,15 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     },
   );
 
+  /** 값을 넣는 대화상자의 닫는 버튼은 "취소"다. 확인·사유를 받는 것은 "닫기"다. */
+  const closeName = (confirm: string) => (["저장", "추가"].includes(confirm) ? "취소" : "닫기");
+
   /** 충돌한 대화상자에서 최신 내용 다시 보기를 누르고 답이 오기 전에 닫는다. 답은 돌려주는 release로 준다. */
-  async function closeWhileReading(ui: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  async function closeWhileReading(
+    ui: ReturnType<typeof userEvent.setup>,
+    dialog: HTMLElement,
+    close = "닫기",
+  ) {
     const reload = await within(dialog).findByRole("button", RELOAD);
     const reply = gate();
     server.use(
@@ -1216,7 +1343,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
       }),
     );
     await ui.click(reload);
-    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await ui.click(within(dialog).getByRole("button", { name: close }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     return reply.release;
   }
@@ -1256,7 +1383,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     const first = await screen.findByRole("dialog", { name: "02000001 랙 · A-01" });
     saveLines([{ lineId: SECOND_LINE, countedQuantity: 9 }]);
     await ui.click(within(first).getByRole("button", { name: "저장" }));
-    const release = await closeWhileReading(ui, first);
+    const release = await closeWhileReading(ui, first, "취소");
 
     await ui.click(screen.getByRole("button", { name: "02000002 A-01 입력" }));
     const second = await screen.findByRole("dialog", { name: "02000002 랙 · A-01" });
@@ -1371,7 +1498,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
         count = { ...count, note: "반영된 실사", version: 4 };
         return HttpResponse.error();
       });
-      const close = within(dialog).getByRole("button", { name: "닫기" });
+      const close = within(dialog).getByRole("button", { name: closeName(c.confirm) });
       await waitFor(() => expect(close).toBeDisabled());
       reply.release();
       expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
@@ -1571,7 +1698,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     const enter = screen.getByRole("button", { name: "02000001 A-01 입력" });
     await ui.click(enter);
     const dialog = await screen.findByRole("dialog");
-    await ui.click(within(dialog).getByRole("button", { name: /닫기|취소/ }));
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(enter).toHaveFocus();
   });
@@ -1662,7 +1789,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     await ui.click(screen.getByRole("button", { name: c.button }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: c.confirm })).toBeDisabled();
-    expect(within(dialog).getByRole("button", { name: "닫기" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: closeName(c.confirm) })).toBeEnabled();
     reply.release();
     await waitFor(() =>
       expect(within(dialog).getByRole("button", { name: c.confirm })).toBeEnabled(),

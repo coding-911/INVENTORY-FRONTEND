@@ -228,6 +228,42 @@ describe("S-41 발주 입고", () => {
       ],
     });
     expect(ups).toBeDefined();
+    expect(await screen.findByText("발주 입고를 처리했습니다")).toBeInTheDocument();
+  });
+
+  it("서버의 줄 오류는 보낸 순서가 아니라 화면의 품목으로 알리고, 폼을 고쳐도 그대로다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/delivery/receipt", () =>
+      fail(400, "VALIDATION_FAILED", "서버 문구", {
+        errors: [{ field: "lines[0].serials", code: "USED", message: "이미 있는 시리얼입니다" }],
+      }),
+    );
+    open(`/stock/receipt?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("group", { name: "2번 품목" });
+    await ui.type(within(ups).getByLabelText("받은 수량"), "2");
+    await pick(ui, ups, "위치", /^A-01/);
+    await ui.click(screen.getByRole("button", { name: "입고" }));
+    expect(await screen.findByText("2번 품목: 이미 있는 시리얼입니다")).toBeInTheDocument();
+    const cable = screen.getByRole("group", { name: "1번 품목" });
+    await ui.type(within(cable).getByLabelText("받은 수량"), "1");
+    expect(screen.getByText("2번 품목: 이미 있는 시리얼입니다")).toBeInTheDocument();
+  });
+
+  it("시리얼이 겹치거나 수량보다 많으면 칸에 보이고 보내지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/delivery/receipt");
+    open(`/stock/receipt?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("group", { name: "2번 품목" });
+    await pick(ui, ups, "위치", /^A-01/);
+    await ui.type(within(ups).getByLabelText("받은 수량"), "1");
+    const serials = within(ups).getByLabelText("시리얼 (한 줄에 하나)");
+    await ui.type(serials, "SN-8{Enter}SN-9");
+    await ui.click(screen.getByRole("button", { name: "입고" }));
+    await waitFor(() => expect(serials).toHaveFocus());
+    expect(serials).toHaveAccessibleDescription("시리얼이 수량보다 많습니다 (시리얼 2 / 수량 1)");
+    expect(posts).toHaveLength(0);
   });
 
   it("입고할 문서를 문서번호로 찾고(주소에 남음), 고른 뒤 다른 문서 고르기로 목록에 돌아간다", async () => {
@@ -298,7 +334,7 @@ describe("S-41 발주 입고", () => {
     await ui.click(within(cable).getByLabelText("남은 2개 더 받지 않음 (잔량 마감)"));
     await ui.click(screen.getByRole("button", { name: "입고" }));
     expect(await within(cable).findByText("잔량 마감 사유를 넣어 주세요")).toBeInTheDocument();
-    await ui.type(within(cable).getByLabelText("마감 사유"), "단종");
+    await ui.type(within(cable).getByRole("textbox", { name: "마감 사유" }), "단종");
     await ui.click(screen.getByRole("button", { name: "입고" }));
 
     await waitFor(() => expect(posts).toHaveLength(1));
@@ -393,7 +429,7 @@ describe("S-44 검수 판정", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "09990001 A-01 판정" }));
     const dialog = await screen.findByRole("dialog");
-    const quantity = await within(dialog).findByLabelText("수량");
+    const quantity = await within(dialog).findByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));
@@ -446,13 +482,16 @@ describe("S-44 검수 판정", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "09990001 A-01 판정" }));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByLabelText("수량");
+    await within(dialog).findByRole("textbox", { name: "수량" });
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));
     expect(
       await within(dialog).findByText("불량으로 바꾸는 사유를 넣어 주세요"),
     ).toBeInTheDocument();
     expect(posts).toHaveLength(0);
-    await ui.type(within(dialog).getByLabelText("사유"), "보관 중 고장");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: "사유" })).toHaveFocus(),
+    );
+    await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "보관 중 고장");
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.body).toMatchObject({

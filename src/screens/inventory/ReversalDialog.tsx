@@ -19,6 +19,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterReversal } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { serialLabel } from "../equipment/equipment";
+import { useNotice } from "../common/notice";
 import { daysBefore, today, useIdempotencyKey, WorkError } from "../common/work";
 import {
   type LedgerLine,
@@ -73,6 +74,7 @@ export function ReversalDialog({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const canCorrect = useCan("RECORD_CORRECT");
   const lines = reversibleLines(transaction);
@@ -103,7 +105,8 @@ export function ReversalDialog({
   }
 
   const reverse = useMutation({
-    mutationFn: async () =>
+    /** 보낸 줄을 variables에 남긴다. 응답을 잃은 뒤 다시 읽은 줄과 견준다. */
+    mutationFn: async (sent: string[]) =>
       unwrap(
         await api.POST("/api/v1/inventory/stock-transaction/{id}/reversal", {
           params: {
@@ -113,7 +116,7 @@ export function ReversalDialog({
           // 남은 줄을 전부 고르면 비워 보낸다(서버가 아직 취소되지 않은 줄 전부를 취소한다).
           body: {
             reason: reason.trim(),
-            lineIds: whole || all ? [] : picked,
+            lineIds: whole || all ? [] : sent,
           },
         }),
       ),
@@ -121,6 +124,7 @@ export function ReversalDialog({
       idempotency.renew();
       await afterReversal(queryClient);
       onClose();
+      notify({ message: "처리를 취소했습니다" });
       navigate(`${TRANSACTIONS_PATH}/${created.id}`);
     },
     onError: idempotency.afterError,
@@ -130,9 +134,14 @@ export function ReversalDialog({
   // 취소하는 유형은 줄을 보내지 않아 같은 버튼이 처음 결과를 받는다.
   const nothingLeft = !whole && lines.length === 0 && !reverse.isPending && !reverse.isSuccess;
 
+  // 보낸 줄이 다시 읽은 목록에서 빠졌다: 그 취소가 반영됐거나 다른 사람이 취소했다. 남은 줄을 이어서 보내면
+  // 취소하려던 것이 아닌 줄까지 취소될 수 있어 막는다.
+  const sentGone =
+    !whole && reverse.isError && reverse.variables.some((id) => !lines.some((l) => l.id === id));
+
   function submit() {
     setChecked(true);
-    if (!reasonError && !selectError) reverse.mutate();
+    if (!reasonError && !selectError) reverse.mutate(picked);
   }
 
   function close() {
@@ -158,6 +167,10 @@ export function ReversalDialog({
         <Stack spacing={2} sx={{ pt: 1 }}>
           {nothingLeft ? (
             <Alert severity="info">이미 모두 취소된 처리입니다</Alert>
+          ) : sentGone ? (
+            <Alert severity="info">
+              보낸 줄 가운데 이미 취소된 줄이 있습니다. 남은 줄도 취소하려면 닫고 다시 열어 주세요.
+            </Alert>
           ) : (
             reverse.isError && <ReversalError error={reverse.error} onLeave={close} />
           )}
@@ -188,7 +201,7 @@ export function ReversalDialog({
                   나가는 줄과 들어오는 줄은 짝이라 함께 취소됩니다.
                 </Typography>
               )}
-              {checked && selectError && !nothingLeft && (
+              {checked && selectError && !nothingLeft && !sentGone && (
                 <Typography variant="body2" color="error">
                   {selectError}
                 </Typography>
@@ -212,7 +225,7 @@ export function ReversalDialog({
         <Button
           variant="contained"
           color="error"
-          disabled={tooOld || nothingLeft || reverse.isPending}
+          disabled={tooOld || nothingLeft || sentGone || reverse.isPending}
           onClick={submit}
         >
           처리 취소
@@ -290,6 +303,13 @@ function ReversalError({ error, onLeave }: { error: unknown; onLeave: () => void
         <Alert severity="error">
           그 뒤 같은 문서 품목을 다시 처리해 잔량이 모자라 되돌릴 수 없습니다. 뒤 처리를 먼저
           취소하거나 문서를 고쳐 주세요.
+        </Alert>
+      );
+    case "NOT_POSTED":
+      return (
+        <Alert severity="error">
+          확정되지 않은 처리라 취소할 것이 없습니다. 승인 대기이거나 반려된 처리는 재고가 움직이지
+          않았습니다.
         </Alert>
       );
     case "REVERSAL_LINE":

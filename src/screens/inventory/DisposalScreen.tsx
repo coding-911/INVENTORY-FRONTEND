@@ -16,11 +16,22 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterDisposalRequest } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
-import { SubmitButton, useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
+import {
+  sentLineLabel,
+  SubmitButton,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
-import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
@@ -42,8 +53,9 @@ const lineSchema = z
     if (line.product?.serialManaged) {
       if (line.equipment.length === 0)
         ctx.addIssue({ code: "custom", path: ["equipment"], message: "폐기할 장비를 골라 주세요" });
-    } else if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    } else {
+      const message = quantityProblem(line.quantity);
+      if (message) ctx.addIssue({ code: "custom", path: ["quantity"], message });
     }
   });
 
@@ -87,11 +99,13 @@ export function DisposalScreen() {
 function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: defaults(equipment) });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const errors = form.formState.errors;
   const lookingUp = useSerialLookupBusy();
+  const release = useLeaveGuard(form.formState.isDirty);
 
   const request = useMutation({
     mutationFn: async (values: Form) =>
@@ -117,6 +131,8 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
     onSuccess: async (result) => {
       idempotency.renew();
       await afterDisposalRequest(queryClient);
+      notify({ message: "폐기를 요청했습니다. 승인되면 재고에서 빠집니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -134,9 +150,16 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
         noValidate
         spacing={2}
         aria-label="폐기 요청"
-        onSubmit={form.handleSubmit((values) => request.mutate(values))}
+        onSubmit={form.handleSubmit((values) => request.mutate(values), onInvalid)}
       >
-        {request.isError && <WorkError error={request.error} />}
+        {request.isError && (
+          <WorkError
+            error={request.error}
+            fieldLabel={sentLineLabel(
+              request.variables.lines.map((l, i) => `${i + 1}번 줄 (${productLabel(l.product)})`),
+            )}
+          />
+        )}
         {lines.fields.map((item, index) => (
           <DisposalLineFields
             key={item.id}
@@ -205,6 +228,7 @@ function DisposalLineFields({
           name={`lines.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required
               value={field.value}
               onChange={(next) => {
                 if (next?.id === field.value?.id) return;
@@ -222,6 +246,7 @@ function DisposalLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
+              required
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
@@ -242,6 +267,7 @@ function DisposalLineFields({
               <Box>
                 <EquipmentPicker
                   label="폐기할 장비"
+                  required
                   productId={product.id}
                   locationId={location?.id}
                   stockCondition="DEFECTIVE"
@@ -250,16 +276,17 @@ function DisposalLineFields({
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}
                 />
-                <FormHelperText>{field.value.length}대 · 불량 장비만</FormHelperText>
+                <FormHelperText>
+                  {formatQuantity(field.value.length)}대 · 불량 장비만
+                </FormHelperText>
               </Box>
             )}
           />
         ) : (
-          <TextField
+          <NumberField
             label="불량 수량"
-            type="number"
+            required
             sx={{ width: 120 }}
-            slotProps={{ htmlInput: { min: 1 } }}
             {...form.register(`lines.${index}.quantity`)}
             error={!!form.formState.errors.lines?.[index]?.quantity}
             helperText={form.formState.errors.lines?.[index]?.quantity?.message}

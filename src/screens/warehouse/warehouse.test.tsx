@@ -123,7 +123,7 @@ function capture(method: "post" | "patch" | "delete", path: string, respond: () 
 }
 
 describe("S-25 창고 탭", () => {
-  it("권한이 없어도 메뉴와 목록을 보지만 추가·고치기 버튼은 없다", async () => {
+  it("권한이 없어도 메뉴와 목록을 보지만 등록·고치기 버튼은 없다", async () => {
     open("/");
     await userEvent.click(await screen.findByRole("link", { name: "기준 정보" }));
     await userEvent.click(await screen.findByRole("tab", { name: "창고·위치" }));
@@ -131,7 +131,7 @@ describe("S-25 창고 탭", () => {
     const table = await screen.findByRole("table", { name: "창고 목록" });
     expect(await within(table).findByText("본사 창고")).toBeInTheDocument();
     expect(within(table).getByText("사용 중지")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "창고 추가" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "창고 등록" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "W-MAIN 고치기" })).not.toBeInTheDocument();
   });
 
@@ -149,16 +149,22 @@ describe("S-25 창고 탭", () => {
     );
   });
 
-  it("창고를 추가하고, 고칠 때는 바꾼 칸과 version만 보낸다", async () => {
+  it("창고를 등록하고, 고칠 때는 바꾼 칸과 version만 보낸다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/warehouse", () => ok(MAIN, 201));
     open("/admin/warehouses");
 
-    await userEvent.click(await screen.findByRole("button", { name: "창고 추가" }));
-    const add = screen.getByRole("form", { name: "창고 추가" });
-    await userEvent.type(within(add).getByLabelText("창고 코드"), "W-NEW");
-    await userEvent.type(within(add).getByLabelText("창고 이름"), "새 창고");
-    await userEvent.click(screen.getByRole("button", { name: "추가" }));
+    await userEvent.click(await screen.findByRole("button", { name: "창고 등록" }));
+    const add = screen.getByRole("form", { name: "창고 등록" });
+    // 꼭 넣을 칸이 비었으면 Enter로도 버튼으로도 보내지 않고, 첫 빈 칸으로 간다.
+    await userEvent.type(within(add).getByRole("textbox", { name: "창고 이름" }), "새 창고{Enter}");
+    expect(within(add).queryByText("코드를 넣어 주세요")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
+    const code = within(add).getByRole("textbox", { name: "창고 코드" });
+    await waitFor(() => expect(code).toHaveFocus());
+    expect(lastBody).toBeUndefined();
+    await userEvent.type(code, "W-NEW");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
     await waitFor(() =>
       expect(lastBody).toEqual({
         warehouseCode: "W-NEW",
@@ -167,6 +173,7 @@ describe("S-25 창고 탭", () => {
         note: "",
       }),
     );
+    expect(await screen.findByText("W-NEW 창고를 등록했습니다")).toBeInTheDocument();
 
     capture("patch", "*/api/v1/warehouse/:id", () => ok(MAIN));
     await userEvent.click(await screen.findByRole("button", { name: "W-MAIN 고치기" }));
@@ -189,6 +196,27 @@ describe("S-25 창고 탭", () => {
       await within(dialog).findByText("이 창고에 위치가 있어 삭제할 수 없습니다"),
     ).toBeInTheDocument();
     expect(lastBody).toEqual({ version: 2 });
+  });
+
+  it("서버가 짚은 오류는 칸 옆에, 붙일 칸이 없으면 알림에 보인다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/warehouse/:id", () =>
+      fail(400, "VALIDATION_FAILED", {
+        errors: [
+          { field: "address", code: "SIZE", message: "주소가 너무 깁니다" },
+          { field: "isActive", code: "INVALID", message: "사용 여부를 바꿀 수 없습니다" },
+        ],
+      }),
+    );
+    open("/admin/warehouses");
+    await userEvent.click(await screen.findByRole("button", { name: "W-MAIN 고치기" }));
+    const edit = screen.getByRole("form", { name: "W-MAIN 고치기" });
+    await userEvent.type(within(edit).getByLabelText("주소"), " 1길");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    const alert = await within(edit).findByRole("alert");
+    expect(alert).toHaveTextContent("사용 여부를 바꿀 수 없습니다");
+    expect(alert).not.toHaveTextContent("주소가 너무 깁니다");
+    expect(within(edit).getByText("주소가 너무 깁니다")).toBeInTheDocument();
   });
 });
 
@@ -220,7 +248,7 @@ describe.each([
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: `${code} 고치기` }));
     const form = screen.getByRole("form", { name: `${code} 고치기` });
-    await ui.type(within(form).getByLabelText(nameLabel), " 2");
+    await ui.type(within(form).getByRole("textbox", { name: nameLabel }), " 2");
     const before = urls().length;
     await ui.click(screen.getByRole("button", { name: "저장" }));
     expect(
@@ -239,7 +267,9 @@ describe.each([
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: `${code} 고치기` }));
     await ui.type(
-      within(screen.getByRole("form", { name: `${code} 고치기` })).getByLabelText(nameLabel),
+      within(screen.getByRole("form", { name: `${code} 고치기` })).getByRole("textbox", {
+        name: nameLabel,
+      }),
       " 2",
     );
     let before = urls().length;
@@ -276,7 +306,7 @@ describe("S-25 위치 탭", () => {
     expect(within(table).getByText("한빛전자")).toBeInTheDocument();
     expect(within(table).getByText("수리처")).toBeInTheDocument();
     expect(locationUrls[0]?.searchParams.getAll("locationType")).toEqual(["REPAIR", "LOAN_OUT"]);
-    expect(screen.queryByRole("button", { name: "위치 추가" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "위치 등록" })).not.toBeInTheDocument();
   });
 
   it("자사 창고 위치는 사용 중인 창고만 고르고, 외부로 바꾸면 상대 업체를 보낸다", async () => {
@@ -284,11 +314,11 @@ describe("S-25 위치 탭", () => {
     capture("post", "*/api/v1/warehouse/location", () => ok(SHELF, 201));
     open("/admin/warehouses?tab=location");
 
-    await userEvent.click(await screen.findByRole("button", { name: "위치 추가" }));
-    const form = screen.getByRole("form", { name: "위치 추가" });
-    await userEvent.type(within(form).getByLabelText("위치 코드"), "L-NEW");
-    await userEvent.type(within(form).getByLabelText("위치 이름"), "새 위치");
-    await userEvent.click(screen.getByRole("button", { name: "추가" }));
+    await userEvent.click(await screen.findByRole("button", { name: "위치 등록" }));
+    const form = screen.getByRole("form", { name: "위치 등록" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "위치 코드" }), "L-NEW");
+    await userEvent.type(within(form).getByRole("textbox", { name: "위치 이름" }), "새 위치");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
     expect(await within(form).findByText("창고를 골라 주세요")).toBeInTheDocument();
 
     await userEvent.click(within(form).getByRole("combobox", { name: "창고" }));
@@ -296,7 +326,7 @@ describe("S-25 위치 탭", () => {
     expect(within(options).queryByText("W-OLD 옛 창고")).not.toBeInTheDocument();
     await userEvent.click(within(options).getByText("W-MAIN 본사 창고"));
     await userEvent.type(within(form).getByLabelText("구역"), "B");
-    await userEvent.click(screen.getByRole("button", { name: "추가" }));
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
     await waitFor(() =>
       expect(lastBody).toMatchObject({
         locationCode: "L-NEW",
@@ -331,22 +361,22 @@ describe("S-25 위치 탭", () => {
     open("/admin/warehouses?tab=location");
     const ui = userEvent.setup();
     // 고친 것이 없으면 Esc로 닫힌다.
-    await ui.click(await screen.findByRole("button", { name: "위치 추가" }));
-    await screen.findByRole("form", { name: "위치 추가" });
+    await ui.click(await screen.findByRole("button", { name: "위치 등록" }));
+    await screen.findByRole("form", { name: "위치 등록" });
     await ui.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.queryByRole("form", { name: "위치 추가" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("form", { name: "위치 등록" })).not.toBeInTheDocument(),
     );
 
-    await ui.click(screen.getByRole("button", { name: "위치 추가" }));
-    const form = await screen.findByRole("form", { name: "위치 추가" });
+    await ui.click(screen.getByRole("button", { name: "위치 등록" }));
+    const form = await screen.findByRole("form", { name: "위치 등록" });
     await ui.click(within(form).getByRole("combobox", { name: "유형" }));
     await ui.click(within(screen.getByRole("listbox")).getByText("수리처"));
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     await new Promise((r) => setTimeout(r, 400));
     await ui.keyboard("{Escape}");
     await new Promise((r) => setTimeout(r, 400));
-    expect(screen.getByRole("form", { name: "위치 추가" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "위치 등록" })).toBeInTheDocument();
     expect(within(form).getByRole("combobox", { name: "유형" })).toHaveTextContent("수리처");
   });
 
@@ -362,6 +392,6 @@ describe("S-25 위치 탭", () => {
       "true",
     );
     expect(within(form).getByRole("combobox", { name: "상대 업체" })).toBeDisabled();
-    expect(within(form).getByLabelText("위치 이름")).toBeEnabled();
+    expect(within(form).getByRole("textbox", { name: "위치 이름" })).toBeEnabled();
   });
 });

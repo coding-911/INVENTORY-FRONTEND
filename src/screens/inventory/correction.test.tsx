@@ -183,17 +183,23 @@ describe("S-43 위치 옮기기 정정", () => {
     );
     expect(within(first).getByRole("combobox", { name: "출발 위치" })).toHaveValue("A-01 1층 선반");
     expect(within(first).getByRole("combobox", { name: "도착 위치" })).toHaveValue("B-01 2층 선반");
-    expect(within(first).getByRole("spinbutton", { name: "수량" })).toHaveValue(3);
+    expect(within(first).getByRole("textbox", { name: "수량" })).toHaveValue("3");
     const second = within(form).getByRole("group", { name: "2번 줄" });
     expect(within(second).getByText("SN-001")).toBeInTheDocument();
 
     await ui.click(within(form).getByRole("button", { name: "정정" }));
     expect(await within(form).findByText("정정 사유를 넣어 주세요")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
+    const reason = within(form).getByRole("textbox", { name: "정정 사유" });
+    await waitFor(() => expect(reason).toHaveFocus());
 
-    await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "수량 잘못 넣음");
-    await ui.clear(within(first).getByRole("spinbutton", { name: "수량" }));
-    await ui.type(within(first).getByRole("spinbutton", { name: "수량" }), "2");
+    // 사유만 넣었어도 떠나기 전에 묻는다.
+    await ui.type(reason, "수량 잘못 넣음");
+    await ui.click(within(form).getByRole("link", { name: "취소" }));
+    await ui.click(await screen.findByRole("button", { name: "계속 입력" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.clear(within(first).getByRole("textbox", { name: "수량" }));
+    await ui.type(within(first).getByRole("textbox", { name: "수량" }), "2");
     await ui.click(within(form).getByRole("button", { name: "정정" }));
 
     await waitFor(() =>
@@ -246,7 +252,7 @@ describe("S-84 초기 재고 정정", () => {
     const router = open(`/stock/transactions/${TX}/correction`);
 
     const form = await screen.findByRole("form", { name: "초기 재고 정정" });
-    expect(within(form).getByRole("spinbutton", { name: "수량" })).toHaveValue(2);
+    expect(within(form).getByRole("textbox", { name: "수량" })).toHaveValue("2");
     expect(within(form).getByRole("textbox", { name: /시리얼/ })).toHaveValue("SN-001");
     await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "위치 잘못 넣음");
     await ui.click(within(form).getByRole("button", { name: "정정" }));
@@ -299,8 +305,8 @@ describe("S-41 발주 입고 정정", () => {
     const form = await screen.findByRole("form", { name: "발주 입고 정정" });
     const item = within(form).getByRole("group", { name: "1번 품목" });
     expect(within(item).getByText("3")).toBeInTheDocument(); // 잔량 = 되돌린 수량
-    const quantity = within(item).getByRole("spinbutton", { name: "받은 수량" });
-    expect(quantity).toHaveValue(3);
+    const quantity = within(item).getByRole("textbox", { name: "받은 수량" });
+    expect(quantity).toHaveValue("3");
     expect(within(form).getByRole("textbox", { name: "거래명세서 번호" })).toHaveValue("TS-1");
 
     await ui.type(within(form).getByRole("textbox", { name: /정정 사유/ }), "수량 잘못 넣음");
@@ -440,7 +446,7 @@ describe("S-44 검수 판정 정정", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/원래 판정: 검수 대기 → 불량 4개/)).toBeInTheDocument();
-    expect(within(dialog).getByRole("spinbutton", { name: "수량" })).toHaveValue(4);
+    expect(within(dialog).getByRole("textbox", { name: "수량" })).toHaveValue("4");
     await ui.click(within(dialog).getByRole("combobox", { name: "판정" }));
     await ui.click(await screen.findByRole("option", { name: "정상" }));
     await ui.type(within(dialog).getByRole("textbox", { name: /정정 사유/ }), "판정 잘못 넣음");
@@ -481,13 +487,13 @@ describe("S-44 검수 판정 정정", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     await ui.clear(reason);
-    const quantity = within(dialog).getByRole("spinbutton", { name: "수량" });
+    const quantity = within(dialog).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "3");
     await ui.keyboard("{Escape}");
     await new Promise((r) => setTimeout(r, 400));
     expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}/correction`);
-    expect(quantity).toHaveValue(3);
+    expect(quantity).toHaveValue("3");
   });
 
   it("원래 판정에서 고친 것이 없으면 시리얼 제품이라도 Esc로 닫는다", async () => {

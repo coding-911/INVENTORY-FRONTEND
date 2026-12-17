@@ -1,36 +1,30 @@
 import { STOCK_HUB } from "../common/menu";
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
   Chip,
   FormControl,
   InputLabel,
-  LinearProgress,
   ListItemText,
   MenuItem,
   Select,
   ToggleButton,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TableSortLabel,
   ToggleButtonGroup,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { errorMessage } from "../../api/errors";
+import { StatusChip, type Tone } from "../common/DetailList";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
+  type ListColumn,
 } from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import {
@@ -46,20 +40,20 @@ import {
   useTransactionList,
 } from "./inventory";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 
 type View = "transaction" | "line";
 
-const TRANSACTION_COLUMNS = [
+const TRANSACTION_COLUMNS: ListColumn[] = [
   { label: "처리 번호", sort: "transactionNo" },
+  { label: "상태" },
   { label: "유형" },
   { label: "처리 날짜", sort: "businessDate" },
-  { label: "상태" },
   { label: "메모" },
   { label: "처리한 사람" },
   { label: "처리한 때", sort: "createdAt" },
 ];
-const LINE_COLUMNS = [
+const LINE_COLUMNS: ListColumn[] = [
   { label: "처리 번호", sort: "transactionNo" },
   { label: "유형" },
   { label: "처리 날짜", sort: "businessDate" },
@@ -67,10 +61,15 @@ const LINE_COLUMNS = [
   { label: "제품명" },
   { label: "위치" },
   { label: "상태" },
-  { label: "수량" },
+  { label: "수량", numeric: true },
   { label: "시리얼" },
   { label: "취소" },
 ];
+
+/** 처리 묶음 상태의 뜻. 처리 상세도 쓴다. */
+export function transactionStatusTone(status: string | undefined): Tone {
+  return status === "POSTED" ? "positive" : status === "DRAFT" ? "warning" : "neutral";
+}
 
 /** 주소에서 넘어온 제품·위치·장비 조건. 이름은 모르므로 "적용 중"으로만 보이고 지울 수 있다. */
 const ID_FILTERS = [
@@ -94,7 +93,7 @@ export function TransactionListScreen() {
   const columns = view === "line" ? LINE_COLUMNS : TRANSACTION_COLUMNS;
   const [transactionNo, setTransactionNo] = useState(query.transactionNo ?? "");
   const types = query.transactionType ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "businessDate,desc").split(",");
+  const sort = useListSort(columns, "businessDate,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -102,11 +101,6 @@ export function TransactionListScreen() {
 
   function submit() {
     update({ transactionNo: transactionNo.trim() || undefined });
-  }
-
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -137,7 +131,14 @@ export function TransactionListScreen() {
 
       <FilterBar
         onSubmit={submit}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setTransactionNo("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="처리 번호"
@@ -188,88 +189,63 @@ export function TransactionListScreen() {
         ))}
       </FilterBar>
 
-      {list.isError && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.isFetching && <LinearProgress />}
-
-      {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
-      <TableContainer>
-        <Table
-          aria-label={view === "line" ? "처리 줄 목록" : "처리 묶음 목록"}
-          sx={{ whiteSpace: "nowrap" }}
-        >
-          <TableHead>
-            <TableRow>
-              {columns.map((col) => (
-                <TableCell key={col.label}>
-                  {col.sort ? (
-                    <TableSortLabel
-                      active={sortField === col.sort}
-                      direction={sortField === col.sort && sortDir === "desc" ? "desc" : "asc"}
-                      onClick={() => sortBy(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label
-                  )}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {view === "transaction" &&
-              transactions.data?.items?.map((t) => (
-                <TableRow key={t.id} hover>
-                  <TableCell>
-                    <Link to={`${TRANSACTIONS_PATH}/${t.id}`}>{t.transactionNo}</Link>
-                  </TableCell>
-                  <TableCell>{transactionTypeLabel(t.transactionType)}</TableCell>
-                  <TableCell>{t.businessDate}</TableCell>
-                  <TableCell>{transactionStatusLabel(t.status)}</TableCell>
-                  <TableCell>{t.note ?? ""}</TableCell>
-                  <TableCell>{t.createdBy?.name}</TableCell>
-                  <TableCell>{formatDateTime(t.createdAt)}</TableCell>
-                </TableRow>
-              ))}
-            {view === "line" &&
-              lines.data?.items?.map(({ transaction, line, reversedByTransactionId }) => (
-                <TableRow key={line?.id} hover>
-                  <TableCell>
-                    <Link to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
-                      {transaction?.transactionNo}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{transactionTypeLabel(transaction?.transactionType)}</TableCell>
-                  <TableCell>{transaction?.businessDate}</TableCell>
-                  <TableCell>{line?.itemCodeSnapshot}</TableCell>
-                  <TableCell>{line?.productNameSnapshot}</TableCell>
-                  <TableCell>{line?.location?.locationCode}</TableCell>
-                  <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
-                  <TableCell>{signed(line?.quantityDelta)}</TableCell>
-                  <TableCell>
-                    {line?.equipment ? serialLabel(line.equipment.serialNo) : ""}
-                  </TableCell>
-                  <TableCell>
-                    {reversedByTransactionId && (
-                      <Link to={`${TRANSACTIONS_PATH}/${reversedByTransactionId}`}>취소됨</Link>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            {list.data?.items?.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={columns.length}>조건에 맞는 처리가 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <ListPager
-        count={list.data?.totalCount ?? 0}
-        page={query.page ?? 1}
-        size={query.size ?? DEFAULT_PAGE_SIZE}
-        onChange={(changes) => update(changes, !!changes.page)}
-      />
+      <ListTable
+        label={view === "line" ? "처리 줄 목록" : "처리 묶음 목록"}
+        columns={columns}
+        query={list}
+        rowCount={list.data?.items?.length ?? 0}
+        empty="조건에 맞는 처리가 없습니다."
+        sort={sort}
+        pagination={{
+          count: list.data?.totalCount ?? 0,
+          page: query.page ?? 1,
+          size: query.size ?? DEFAULT_PAGE_SIZE,
+          onChange: (changes) => update(changes, !!changes.page),
+        }}
+      >
+        {view === "transaction" &&
+          transactions.data?.items?.map((t) => (
+            <ListRow key={t.id} to={`${TRANSACTIONS_PATH}/${t.id}`}>
+              <TableCell>
+                <Link to={`${TRANSACTIONS_PATH}/${t.id}`}>{t.transactionNo}</Link>
+              </TableCell>
+              <TableCell>
+                <StatusChip
+                  label={transactionStatusLabel(t.status)}
+                  tone={transactionStatusTone(t.status)}
+                />
+              </TableCell>
+              <TableCell>{transactionTypeLabel(t.transactionType)}</TableCell>
+              <TableCell>{t.businessDate}</TableCell>
+              <LongCell text={t.note} />
+              <TableCell>{t.createdBy?.name}</TableCell>
+              <TableCell>{formatDateTime(t.createdAt)}</TableCell>
+            </ListRow>
+          ))}
+        {view === "line" &&
+          lines.data?.items?.map(({ transaction, line, reversedByTransactionId }) => (
+            <ListRow key={line?.id} to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
+              <TableCell>
+                <Link to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
+                  {transaction?.transactionNo}
+                </Link>
+              </TableCell>
+              <TableCell>{transactionTypeLabel(transaction?.transactionType)}</TableCell>
+              <TableCell>{transaction?.businessDate}</TableCell>
+              <TableCell>{line?.itemCodeSnapshot}</TableCell>
+              <TableCell>{line?.productNameSnapshot}</TableCell>
+              <TableCell>{line?.location?.locationCode}</TableCell>
+              <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
+              <TableCell>{signed(line?.quantityDelta)}</TableCell>
+              <TableCell>{line?.equipment ? serialLabel(line.equipment.serialNo) : ""}</TableCell>
+              <TableCell>
+                {reversedByTransactionId && (
+                  <Link to={`${TRANSACTIONS_PATH}/${reversedByTransactionId}`}>취소됨</Link>
+                )}
+              </TableCell>
+            </ListRow>
+          ))}
+      </ListTable>
     </Box>
   );
 }

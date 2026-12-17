@@ -151,6 +151,7 @@ describe("S-42 발주 없이 입고", () => {
     expect(screen.getByText("사유를 넣어 주세요")).toBeInTheDocument();
     expect(screen.getByText("제품을 골라 주세요")).toBeInTheDocument();
     expect(screen.getByText("승인자를 골라 주세요")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "거래처" })).toHaveFocus());
     expect(posts).toHaveLength(0);
   });
 
@@ -169,7 +170,7 @@ describe("S-42 발주 없이 입고", () => {
     const line = screen.getByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     await pick(ui, line, "위치", /^A-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.type(within(line).getByLabelText("시리얼 (한 줄에 하나)"), "SN-9");

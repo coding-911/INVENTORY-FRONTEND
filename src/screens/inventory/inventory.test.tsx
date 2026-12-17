@@ -280,6 +280,30 @@ describe("S-40 재고 목록", () => {
     expect(params.get("groupBy")).toBe("PRODUCT");
     expect(params.getAll("stockCondition")).toEqual(["DEFECTIVE"]);
   });
+
+  it("수량은 쉼표를 넣고, 줄을 누르면 제품으로 간다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/stock", () => page([{ ...BALANCE, quantity: 12345 }])),
+      http.get("*/api/v1/product/:id", () => ok({ ...UPS, version: 1 })),
+    );
+    const router = open("/stock");
+    const cell = await screen.findByRole("cell", { name: "12,345" });
+    await userEvent.setup().click(cell);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/products/${UPS.id}`));
+  });
+
+  it("위치별로 정렬해 보다가 조건을 지워도 보기와 정렬은 남는다", async () => {
+    const router = open("/stock?groupBy=LOCATION&sort=locationName,desc&keyword=UPS");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "조건 지우기" }));
+    await waitFor(() => expect(router.state.location.search).not.toContain("keyword"));
+    const params = new URLSearchParams(router.state.location.search);
+    expect(params.get("groupBy")).toBe("LOCATION");
+    expect(params.get("sort")).toBe("locationName,desc");
+    expect(screen.getByRole("columnheader", { name: "위치 이름" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+  });
 });
 
 describe("S-43 위치 옮기기", () => {
@@ -297,7 +321,7 @@ describe("S-43 위치 옮기기", () => {
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "출발 위치", /^A-01/);
     await pick(ui, line, "도착 위치", /^B-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "3");
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
@@ -326,7 +350,7 @@ describe("S-43 위치 옮기기", () => {
     const ui = userEvent.setup();
     const line = await screen.findByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
-    expect(within(line).queryByLabelText("수량")).not.toBeInTheDocument();
+    expect(within(line).queryByRole("textbox", { name: "수량" })).not.toBeInTheDocument();
     await pick(ui, line, "출발 위치", /^A-01/);
     await pick(ui, line, "도착 위치", /^B-01/);
     await pick(ui, line, "옮길 장비", /SN-001/);
@@ -373,7 +397,9 @@ describe("S-43 위치 옮기기", () => {
     await pick(ui, line, "도착 위치", /^B-01/);
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
     expect(await screen.findByText("재고가 부족합니다")).toBeInTheDocument();
-    expect(screen.getByText(/1번 줄: 수량이 부족합니다/)).toBeInTheDocument();
+    expect(
+      screen.getByText("1번 줄 (09990001 전원 케이블): 수량이 부족합니다"),
+    ).toBeInTheDocument();
 
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
     await waitFor(() => expect(posts).toHaveLength(2));
@@ -611,7 +637,7 @@ describe("S-84 초기 재고 넣기", () => {
     const line = await screen.findByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
@@ -668,8 +694,9 @@ describe("S-84 초기 재고 넣기", () => {
       broken ? /겹치는지 확인하지 못했습니다/ : /이미 4개 넣었습니다\(ST-20261130-000009\)/,
     );
     await act(() => router.navigate(`/stock/transactions/${opened.transaction.id}/correction`));
+    await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
     const form = await screen.findByRole("form", { name: "초기 재고 정정" });
-    expect(within(form).getByRole("spinbutton", { name: "수량" })).toHaveValue(4);
+    expect(within(form).getByRole("textbox", { name: "수량" })).toHaveValue("4");
     return within(form);
   }
 
@@ -707,9 +734,10 @@ describe("S-84 초기 재고 넣기", () => {
     const ui = userEvent.setup();
     await ui.click(screen.getByRole("button", { name: "기준일 정하기" }));
     const dialog = await screen.findByRole("dialog", { name: "기준일 정하기" });
-    await ui.type(within(dialog).getByLabelText("기준일"), "2026-11-30");
+    await ui.type(within(dialog).getByLabelText(/^기준일/), "2026-11-30");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(patched).toEqual({ cutoverDate: "2026-11-30", version: 0 }));
+    expect(await screen.findByText("기준일(2026-11-30)을 저장했습니다")).toBeInTheDocument();
     expect(await screen.findByRole("form", { name: "초기 재고 넣기" })).toBeInTheDocument();
   });
 
@@ -731,7 +759,7 @@ describe("S-84 초기 재고 넣기", () => {
     const line = await screen.findByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     await pick(ui, line, "위치", /^A-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "3");
     await ui.type(within(line).getByLabelText("시리얼 (한 줄에 하나)"), "SN-A{Enter}SN-B");
@@ -769,6 +797,9 @@ describe("S-84 초기 재고 넣기", () => {
         },
       ],
     });
+    // 넣고 비운 폼은 떠날 때 묻지 않는다.
+    await act(() => router.navigate("/me/password"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/me/password"));
   });
 
   it("수리처 위치는 수리 중 상태로만 넣는다", async () => {
@@ -813,7 +844,7 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.click(within(line).getByRole("combobox", { name: "대차 품목" }));
     await ui.click(await screen.findByRole("option", { name: /전원 케이블 · 남은 4/ }));
     await pick(ui, line, "위치", /^A-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
@@ -888,6 +919,22 @@ describe("S-48 처리 이력", () => {
 
     await ui.click(within(lines).getByRole("link", { name: "ST-20261201-000001" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+  });
+
+  it("상태를 칩으로 보이고, 줄을 누르면 그 처리로 간다", async () => {
+    const router = open("/stock/transactions");
+    const chip = await screen.findByText("확정", { selector: ".MuiChip-label" });
+    await userEvent.setup().click(chip);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+  });
+
+  it("조건을 지우면 처리 번호 칸도 비고 보기는 남는다", async () => {
+    const router = open("/stock/transactions?view=line&transactionNo=ST-1");
+    const field = await screen.findByRole("textbox", { name: "처리 번호" });
+    expect(field).toHaveValue("ST-1");
+    await userEvent.setup().click(screen.getByRole("button", { name: "조건 지우기" }));
+    expect(field).toHaveValue("");
+    await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 
   it("장비 조건으로 들어오면 적용 중으로 보이고 지울 수 있다", async () => {

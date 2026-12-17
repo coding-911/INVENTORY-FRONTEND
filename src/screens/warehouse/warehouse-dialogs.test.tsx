@@ -3,11 +3,11 @@ import { lostResponseDialogs, page } from "../../test-dialogs";
 lostResponseDialogs(
   [
     {
-      name: "S-25 창고 추가",
+      name: "S-25 창고 등록",
       path: "/admin/warehouses",
-      opener: "창고 추가",
+      opener: "창고 등록",
       type: { "창고 코드": "W1", "창고 이름": "본사" },
-      submit: "추가",
+      submit: "등록",
       cancel: "취소",
     },
     {

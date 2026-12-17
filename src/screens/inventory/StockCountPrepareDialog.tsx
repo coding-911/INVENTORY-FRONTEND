@@ -17,14 +17,17 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, type Path, type UseFormReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterStockCountPrepare } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
-import { today, WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { setFieldErrors } from "../common/forms";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, sentLineLabel, today, WorkError } from "../common/work";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { StockOperatorPicker, type StockOperator } from "../user/StockOperatorPicker";
@@ -91,10 +94,22 @@ const EMPTY_SCOPE: ScopeForm = {
 /** 서버 칸 이름 → 사람이 읽는 이름. scopes[1].locationId → "범위 2번 줄". */
 function fieldLabel(field: string): string {
   const scope = /^scopes\[(\d+)]/.exec(field);
-  if (scope) return `범위 ${Number(scope[1]) + 1}번 줄`;
-  if (field === "baseDate") return "기준일";
-  if (field === "assigneeId") return "담당자";
-  return field;
+  return scope ? `범위 ${Number(scope[1]) + 1}번 줄` : sentLineLabel()(field);
+}
+
+/** 서버 칸 이름 → 폼의 칸. 지금 보이지 않는 칸(위치 쪽이 "창고"인 줄의 위치)이면 없다. */
+function toField(form: UseFormReturn<Form>, field: string): Path<Form> | undefined {
+  if (field === "assigneeId") return "assignee";
+  const match = /^scopes\[(\d+)]\.(\w+)$/.exec(field);
+  if (!match) return undefined;
+  const index = Number(match[1]);
+  const scope = form.getValues(`scopes.${index}`) as ScopeForm | undefined;
+  if (match[2] === "warehouseId" && scope?.place === "WAREHOUSE")
+    return `scopes.${index}.warehouseId`;
+  if (match[2] === "locationId" && scope?.place === "LOCATION") return `scopes.${index}.location`;
+  if (match[2] === "categoryId" && scope?.item === "CATEGORY") return `scopes.${index}.categoryId`;
+  if (match[2] === "productId" && scope?.item === "PRODUCT") return `scopes.${index}.product`;
+  return undefined;
 }
 
 /**
@@ -105,6 +120,7 @@ function fieldLabel(field: string): string {
 export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const me = useMe();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
@@ -140,14 +156,9 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
       await afterStockCountPrepare(queryClient);
       onClose();
       void navigate(`${STOCK_COUNTS_PATH}/${count.id}`);
+      notify({ message: `${count.countNo} 실사를 준비했습니다` });
     },
-    onError: (error) => {
-      if (!(error instanceof ApiError)) return;
-      for (const f of error.fieldErrors) {
-        if (f.field === "baseDate") form.setError("baseDate", { message: f.message });
-        if (f.field === "assigneeId") form.setError("assignee", { message: f.message });
-      }
-    },
+    onError: (error) => setFieldErrors(form, error, (field) => toField(form, field)),
   });
 
   function close() {
@@ -172,7 +183,8 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
           component="form"
           id="prepare-form"
           noValidate
-          onSubmit={form.handleSubmit((values) => prepare.mutate(values))}
+          onSubmit={form.handleSubmit((values) => prepare.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
           {prepare.isError && <WorkError error={prepare.error} fieldLabel={fieldLabel} />}
           <Typography variant="subtitle2">범위 (줄마다 위치 쪽 × 제품 쪽, 비우면 전체)</Typography>
@@ -212,12 +224,19 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
               )}
             />
           </Stack>
-          <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+          <TextField
+            label="메모"
+            multiline
+            minRows={2}
+            {...form.register("note")}
+            error={!!errors.note}
+            helperText={errors.note?.message}
+          />
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={close} disabled={prepare.isPending}>
-          닫기
+          취소
         </Button>
         <Button type="submit" form="prepare-form" variant="contained" disabled={prepare.isPending}>
           준비
@@ -268,6 +287,7 @@ function ScopeRow({
                 value={field.value || undefined}
                 onChange={(id) => field.onChange(id ?? "")}
                 activeOnly
+                required
                 error={!!errors?.warehouseId}
                 helperText={errors?.warehouseId?.message}
               />
@@ -282,6 +302,7 @@ function ScopeRow({
               <LocationPicker
                 label="위치"
                 types={["INTERNAL"]}
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!errors?.location}
@@ -313,6 +334,7 @@ function ScopeRow({
                 value={field.value || undefined}
                 onChange={(id) => field.onChange(id ?? "")}
                 activeOnly
+                required
                 error={!!errors?.categoryId}
                 helperText={errors?.categoryId?.message}
                 sx={{ minWidth: 220 }}
@@ -326,6 +348,7 @@ function ScopeRow({
             name={`scopes.${index}.product`}
             render={({ field }) => (
               <ProductPicker
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!errors?.product}

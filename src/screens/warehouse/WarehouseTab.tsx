@@ -12,13 +12,14 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Can, useCan } from "../../auth/can";
+import { useCan } from "../../auth/can";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
 import {
   WarehouseConfirmDialog,
@@ -32,14 +33,14 @@ import {
   type Warehouse,
   type WarehouseSortField,
 } from "./warehouses";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: WarehouseSortField }[] = [
   { label: "코드", sort: "warehouseCode" },
   { label: "이름", sort: "warehouseName" },
-  { label: "주소" },
   { label: "상태" },
+  { label: "주소" },
   { label: "등록한 때", sort: "createdAt" },
   { label: "" },
 ];
@@ -53,7 +54,7 @@ export function WarehouseTab() {
   const list = useWarehouseList(query);
   const canManage = useCan("MASTER_MANAGE");
   const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const [sortField, sortDir] = (query.sort?.[0] ?? "warehouseCode,asc").split(",");
+  const sort = useListSort(COLUMNS, "warehouseCode,asc");
   // 대상은 닫힌 뒤에도 남겨 둔다. 닫히는 동안 대화상자 내용이 비지 않게.
   const [target, setTarget] = useState<Warehouse>();
   const [action, setAction] = useState<Action>();
@@ -67,12 +68,7 @@ export function WarehouseTab() {
     update({ keyword: keyword.trim() || undefined });
   }
 
-  function sortBy(field: WarehouseSortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
-  }
-
-  function start(next: Action, warehouse?: Warehouse) {
+  function start(next: Action, warehouse: Warehouse) {
     setTarget(warehouse);
     setAction(next);
     if (next !== "form") setConfirmAction(next);
@@ -82,13 +78,7 @@ export function WarehouseTab() {
     <Box>
       <FilterBar
         onSubmit={submitKeyword}
-        actions={
-          <Can need="MASTER_MANAGE">
-            <Button variant="contained" onClick={() => start("form")}>
-              창고 추가
-            </Button>
-          </Can>
-        }
+
         onClear={
           hasFilters(search)
             ? () => {
@@ -124,11 +114,7 @@ export function WarehouseTab() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 창고가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as WarehouseSortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -137,16 +123,16 @@ export function WarehouseTab() {
         }}
       >
         {list.data?.items?.map((warehouse) => (
-          <TableRow key={warehouse.id} hover>
+          <TableRow key={warehouse.id}>
             <TableCell>{warehouse.warehouseCode}</TableCell>
             <TableCell>{warehouse.warehouseName}</TableCell>
-            <TableCell>{warehouse.address ?? ""}</TableCell>
             <TableCell>
               <StatusChip
                 label={warehouse.isActive ? "사용" : "사용 중지"}
                 tone={warehouse.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <LongCell text={warehouse.address} />
             <TableCell>{formatDateTime(warehouse.createdAt)}</TableCell>
             <TableCell align="right">
               <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>

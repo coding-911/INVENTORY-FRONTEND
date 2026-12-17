@@ -15,8 +15,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterWarehouseChange } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Warehouse } from "./warehouses";
 import { dialogClose } from "../common/dialog";
@@ -48,7 +50,7 @@ function toForm(warehouse: Warehouse | undefined): WarehouseForm {
 }
 
 /**
- * S-25 창고 추가·고치기. warehouse가 있으면 고치기이고, 바꾼 칸만 보낸다. 비운 선택 칸은 빈
+ * S-25 창고 등록·고치기. warehouse가 있으면 고치기이고, 바꾼 칸만 보낸다. 비운 선택 칸은 빈
  * 문자열로 보내 서버가 비운다(API 명세서 1.9).
  */
 export function WarehouseFormDialog({
@@ -61,6 +63,7 @@ export function WarehouseFormDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const original = toForm(warehouse);
   const form = useForm<WarehouseForm>({ resolver: zodResolver(schema), values: original });
   const save = useMutation({
@@ -79,15 +82,18 @@ export function WarehouseFormDialog({
         }),
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (_, values) => {
       await afterWarehouseChange(queryClient);
       close();
+      notify({
+        message: `${values.warehouseCode} 창고를 ${warehouse ? "저장" : "등록"}했습니다`,
+      });
     },
     onError: (error) => setFieldErrors(form, error),
   });
   const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
-  const title = warehouse ? `${warehouse.warehouseCode} 고치기` : "창고 추가";
+  const title = warehouse ? `${warehouse.warehouseCode} 고치기` : "창고 등록";
 
   function close() {
     // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
@@ -113,11 +119,13 @@ export function WarehouseFormDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
+          onKeyDown={preventEnterSubmit}
         >
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && <WorkError error={save.error} />}
           <TextField
             label="창고 코드"
+            required
             autoComplete="off"
             {...form.register("warehouseCode")}
             error={!!errors.warehouseCode}
@@ -125,6 +133,7 @@ export function WarehouseFormDialog({
           />
           <TextField
             label="창고 이름"
+            required
             {...form.register("warehouseName")}
             error={!!errors.warehouseName}
             helperText={errors.warehouseName?.message}
@@ -155,7 +164,7 @@ export function WarehouseFormDialog({
           </Button>
         ) : (
           <Button type="submit" form="warehouse-form" variant="contained" disabled={save.isPending}>
-            {warehouse ? "저장" : "추가"}
+            {warehouse ? "저장" : "등록"}
           </Button>
         )}
       </DialogActions>
@@ -178,6 +187,7 @@ export function WarehouseConfirmDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const id = warehouse?.id ?? "";
   const version = warehouse?.version ?? 0;
   const run = useMutation({
@@ -196,6 +206,7 @@ export function WarehouseConfirmDialog({
     onSuccess: async () => {
       await afterWarehouseChange(queryClient);
       close();
+      notify({ message: `${warehouse?.warehouseCode} 창고를 ${done}했습니다` });
     },
   });
 
@@ -207,6 +218,7 @@ export function WarehouseConfirmDialog({
 
   const label = `${warehouse?.warehouseCode}(${warehouse?.warehouseName})`;
   const verb = action === "delete" ? "삭제" : warehouse?.isActive ? "사용 중지" : "다시 사용";
+  const done = action === "delete" || warehouse?.isActive ? verb : "다시 사용하게 ";
   const text =
     action === "delete"
       ? "삭제하면 되돌릴 수 없고 코드도 다시 쓸 수 없습니다. 위치가 있는 창고는 지울 수 없으니 사용 중지해 주세요."
