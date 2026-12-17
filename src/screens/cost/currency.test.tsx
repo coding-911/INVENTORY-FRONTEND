@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -26,7 +26,7 @@ const INITIAL = [
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string) =>
-  HttpResponse.json({ status, code, message: "서버 문구", data: null }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data: null }, { status });
 
 let me: Record<string, unknown> = ADMIN_ME;
 let listCalls = 0;

@@ -1,13 +1,28 @@
-// 목록 화면이 같이 쓰는 것: 페이지 크기(API 명세서 1.7), 주소의 검색 조건 바꾸기(컨벤션 2절), 시각 표시.
+import type { ReactNode } from "react";
+import { useSearchParams } from "react-router";
+
+// 목록 화면이 같이 쓰는 것: 페이지 크기(API 명세서 1.7), 주소의 검색 조건 바꾸기(컨벤션 2절), 정렬, 시각·수량 표시.
+
+export interface ListColumn {
+  /** 버튼만 있는 열은 ""로 둔다. 화면 읽기 프로그램에는 "동작"으로 읽힌다. */
+  label: ReactNode;
+  /** 정렬할 수 있으면 API의 정렬 항목 이름. */
+  sort?: string;
+  /** 숫자 열. 머리와 본문 칸을 오른쪽으로 맞춘다. */
+  numeric?: boolean;
+  /** 같은 이름의 열이 있으면 key. */
+  key?: string;
+}
 
 export const DEFAULT_PAGE_SIZE = 50;
-export const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 100, 200];
+export const PAGE_SIZES = [20, DEFAULT_PAGE_SIZE, 100, 200];
 
 /** 주소의 page·size → API 쿼리 값. 잘못된 값은 기본값. */
 export function pageOf(search: URLSearchParams): { page: number; size: number } {
   const size = Number(search.get("size"));
+  const page = Number(search.get("page"));
   return {
-    page: Math.max(1, Number(search.get("page")) || 1),
+    page: Number.isInteger(page) ? Math.max(1, page) : 1,
     size: PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE,
   };
 }
@@ -29,20 +44,50 @@ export function nextSearch(
   return next;
 }
 
-/** 정렬·페이지 크기가 아닌 조건(필터·검색어)이 주소에 있는지. "조건 지우기"를 보일지 정한다. */
+/**
+ * 필터가 아니라 같은 목록을 보는 방법인 주소 값: 정렬·페이지 크기·묶어 보기·보기 전환·탭·들어온 곳. 조건을 지워도 남긴다
+ * (보기가 바뀌면 남은 정렬과 어긋난다).
+ */
+const KEEP_ON_CLEAR = ["sort", "size", "groupBy", "view", "tab", "from"];
+
+/** 조건(필터·검색어)이 주소에 있는지. "조건 지우기"를 보일지 정한다. */
 export function hasFilters(search: URLSearchParams): boolean {
-  return [...search.keys()].some((key) => !KEEP_ON_CLEAR.includes(key));
+  return [...search.keys()].some((key) => key !== "page" && !KEEP_ON_CLEAR.includes(key));
 }
 
-const KEEP_ON_CLEAR = ["sort", "size", "page"];
-
-/** 조건을 모두 지운 주소 쿼리. 정렬·페이지 크기는 남기고 첫 페이지로 간다. */
+/** 조건을 모두 지운 주소 쿼리. 보는 방법은 남기고 첫 페이지로 간다. */
 export function clearedSearch(search: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams();
-  for (const key of ["sort", "size"]) {
+  for (const key of KEEP_ON_CLEAR) {
     for (const v of search.getAll(key)) next.append(key, v);
   }
   return next;
+}
+
+export interface ListSort {
+  field?: string;
+  dir: "asc" | "desc";
+  onSort: (field: string) => void;
+}
+
+/**
+ * 주소의 sort("항목,방향")로 목록을 정렬한다. ListTable의 sort에 그대로 넘긴다. 지금 열을 누르면 방향을 뒤집고, 다른 열은
+ * 날짜·시각·숫자면 큰 것(최근)부터, 나머지는 가나다순으로 시작한다. defaultSort는 주소에 없을 때 서버가 쓰는 정렬이다.
+ */
+export function useListSort(columns: readonly ListColumn[], defaultSort: string): ListSort {
+  const [search, setSearch] = useSearchParams();
+  const [field, direction] = (search.get("sort") ?? defaultSort).split(",");
+  const dir = direction?.toLowerCase() === "desc" ? "desc" : "asc";
+  return {
+    field,
+    dir,
+    onSort: (next) => {
+      const numeric = columns.find((c) => c.sort === next)?.numeric;
+      const first = numeric || /(At|Date)$/.test(next) ? "desc" : "asc";
+      const to = next !== field ? first : dir === "asc" ? "desc" : "asc";
+      setSearch(nextSearch(search, { sort: `${next},${to}` }));
+    },
+  };
 }
 
 /** 주소의 "true"/"false" → boolean. 없거나 다른 값이면 undefined(전체). */
@@ -50,8 +95,19 @@ export function booleanOf(value: string | null): boolean | undefined {
   return value === "true" ? true : value === "false" ? false : undefined;
 }
 
-const dateTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" });
+// sv-SE의 short는 "2026-12-01 15:04"다(24시간, 0을 채움). 업무 날짜와 같은 모양이라 한 줄에 섞여도 같다.
+const dateTime = new Intl.DateTimeFormat("sv-SE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Asia/Seoul",
+});
 
+/** 시각 → "2026-12-01 15:04"(서울). 없으면 "—". */
 export function formatDateTime(value: string | undefined): string {
   return value ? dateTime.format(new Date(value)) : "—";
+}
+
+/** 수량 → 천 단위 쉼표. 없으면 "—"(0은 "0"). */
+export function formatQuantity(value: number | undefined | null): string {
+  return value === undefined || value === null ? "—" : value.toLocaleString("ko-KR");
 }

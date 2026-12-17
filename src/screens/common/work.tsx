@@ -1,7 +1,9 @@
 import { Alert, Button, TextField, type ButtonProps } from "@mui/material";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
+import { showFailure } from "./focus";
+import { unplacedErrors } from "./forms";
 
 // 업무 동작 화면이 같이 쓰는 것: 중복 요청 키(API 명세서 1.5), 업무 날짜(컨벤션 5절), 줄별 서버 오류.
 
@@ -109,6 +111,7 @@ export function BusinessDateField({
   value,
   onChange,
   noDayLimit = false,
+  required,
   error,
   helperText,
 }: {
@@ -116,6 +119,7 @@ export function BusinessDateField({
   value: string;
   onChange: (value: string) => void;
   noDayLimit?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -126,6 +130,7 @@ export function BusinessDateField({
     <TextField
       type="date"
       label={label}
+      required={required}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       error={error}
@@ -139,7 +144,51 @@ export function BusinessDateField({
 /** lines[2].quantity → "3번 줄"처럼 사람이 읽는 줄 번호. */
 function lineLabel(field: string): string {
   const match = /^lines\[(\d+)]/.exec(field);
-  return match ? `${Number(match[1]) + 1}번 줄` : field;
+  return match ? `${Number(match[1]) + 1}번 줄` : (FIELD_NAMES[field] ?? "입력 칸");
+}
+
+/** 여러 요청이 함께 쓰는 칸의 이름. 화면에서 달리 부르는 칸은 sentLineLabel의 fields로 준다. */
+const FIELD_NAMES: Record<string, string> = {
+  assigneeId: "담당자",
+  baseDate: "기준일",
+  businessDate: "처리 날짜",
+  deliveredDate: "납품일",
+  documentDate: "문서 일자",
+  documentNo: "문서번호",
+  dueDate: "기한",
+  equipmentId: "장비",
+  fromLocationId: "보내는 위치",
+  loanDocumentId: "대차 문서",
+  locationId: "위치",
+  note: "메모",
+  partnerId: "거래처",
+  productId: "제품",
+  projectId: "프로젝트",
+  quantity: "수량",
+  reason: "사유",
+  reasonCode: "사유 구분",
+  referenceNo: "거래명세서 번호",
+  reviewerId: "승인자",
+  serialNo: "시리얼",
+  serials: "시리얼",
+  siteLocationId: "고객사 현장",
+  toLocationId: "받는 위치",
+  tradeDocumentId: "거래 문서",
+};
+
+/**
+ * WorkError의 fieldLabel. 보낸 줄(lines[i])을 화면의 품목 이름으로 바꾼다. 채운 줄만 보내는 폼은 줄 번호가 화면의 줄과
+ * 달라 이것을 쓴다. sent는 보낸 때의 이름들이다(mutate 인자로 넘겨 둔다). 오류 뒤 폼을 고쳐도 다른 품목을 가리키지 않게
+ * 한다. 줄이 아닌 칸의 이름은 fields로 더한다.
+ */
+export function sentLineLabel(
+  sent: (string | undefined)[] = [],
+  fields: Record<string, string> = {},
+) {
+  return (field: string): string => {
+    const match = /^lines\[(\d+)]/.exec(field);
+    return (match ? sent[Number(match[1])] : fields[field]) || lineLabel(field);
+  };
 }
 
 /**
@@ -159,10 +208,36 @@ export function SubmitButton({ busy, onClick, ...props }: ButtonProps & { busy: 
   );
 }
 
+/** 다른 사람이 먼저 고쳐 저장이 막혔다. 같은 내용을 다시 보내도 되지 않는다. */
+export function isVersionConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "VERSION_CONFLICT";
+}
+
+/**
+ * 고치는 폼의 저장 버튼 (컨벤션 "대화상자"). 다른 사람이 먼저 고쳤으면(error) 같은 자리에 "최신 내용 다시 보기"를 둔다.
+ * 알림에는 같은 버튼을 또 두지 않는다.
+ */
+export function SaveButton({
+  error,
+  onReload,
+  ...props
+}: ButtonProps & { busy: boolean; error: unknown; onReload: () => void }) {
+  if (isVersionConflict(error)) {
+    return (
+      <Button variant="contained" onClick={onReload} disabled={props.busy}>
+        최신 내용 다시 보기
+      </Button>
+    );
+  }
+  return <SubmitButton {...props} />;
+}
+
 /**
  * 업무 동작이 실패했을 때의 안내. 서버가 칸별 오류를 주면 줄 번호와 함께 나열한다. 보낸 줄이 화면의 줄과
- * 다르거나(실사처럼 고친 줄만 보냄) 줄이 아닌 칸이 있으면 fieldLabel로 칸 이름을 준다. 폼이 칸별 오류를 칸
- * 옆에 보이면(setFieldErrors) listFields를 꺼 두 번 보이지 않게 한다.
+ * 다르거나(실사처럼 고친 줄만 보냄) 화면에서 달리 부르는 칸이 있으면 fieldLabel로 이름을 준다(sentLineLabel). 폼이
+ * 칸별 오류를 칸 옆에 보이면(setFieldErrors) 붙이지 못한 것만 나열한다. 화면이 스스로 다 보이면 listFields를 끈다.
+ *
+ * 나타나면 서버가 짚은 칸이나 이 알림이 보이게 스크롤한다.
  */
 export function WorkError({
   error,
@@ -174,7 +249,14 @@ export function WorkError({
   listFields?: boolean;
 }) {
   const [renewedFor, setRenewedFor] = useState<unknown>(null);
-  const fields = listFields && error instanceof ApiError ? error.fieldErrors : [];
+  const alert = useRef<HTMLDivElement>(null);
+  // 긴 폼의 아래에서 보내면 위쪽 오류가 화면 밖이라 아무 일도 없는 것처럼 보인다.
+  useEffect(
+    () => showFailure(alert.current, error instanceof ApiError && error.fieldErrors.length > 0),
+    [error],
+  );
+  const fields =
+    unplacedErrors(error) ?? (listFields && error instanceof ApiError ? error.fieldErrors : []);
   const lost = isLost(error);
   const renew =
     typeof error === "object" && error !== null ? renewAfterCheck.get(error) : undefined;
@@ -188,7 +270,9 @@ export function WorkError({
     : errorMessage(error);
   return (
     <Alert
+      ref={alert}
       severity="error"
+      sx={{ scrollMarginTop: 64 }}
       action={
         renew && (
           <Button

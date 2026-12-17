@@ -16,7 +16,7 @@ import { useTradeDocument } from "../project/projects";
 import { BUNDLE_ISSUE_PATH, ISSUE_TABS } from "./deliveries";
 
 /**
- * S-63 구성 묶음 납품(세트 출고). 확정된 매출 문서를 고르고(주소 ?documentId=), 구성 묶음과 세트 수를 고르면 문서의 구성품 품목에
+ * S-63 구성 묶음 납품(세트 출고). 확정된 매출서를 고르고(주소 ?documentId=), 구성 묶음과 세트 수를 고르면 문서의 구성품 품목에
  * 세트당 수량 × 세트 수를 채운다(세트 수를 바꾸면 직접 고치지 않은 수량만 다시 채운다). 위치·장비를 넣어 창고 출고(API "창고 출고"의 bundle)로 한 번에 내보낸다. 덜 보내면 "구성품
  * 부족" 납품이 되고 덜 보낸 수량은 잔량으로 남는다(#90).
  */
@@ -42,7 +42,7 @@ export function BundleIssueScreen() {
           label="출고할 문서"
           tradeType={["SALES"]}
           route="WAREHOUSE"
-          empty="창고 경유 품목에 잔량이 남은 확정 매출 문서가 없습니다."
+          empty="창고 경유 품목에 잔량이 남은 확정 매출서가 없습니다."
         />
       )}
     </Box>

@@ -121,7 +121,7 @@ const KINDS: Record<SettlementKind, KindConfig> = {
     fromOptional: false,
     equipmentHint: "이 대차로 내보낸 장비만 됩니다",
     intro:
-      "빌려준 것을 팝니다. 대여처의 재고가 그 업체 것이 되고 매출 문서 품목의 처리 수량이 오릅니다.",
+      "빌려준 것을 팝니다. 대여처의 재고가 그 업체 것이 되고 매출서 품목의 처리 수량이 오릅니다.",
   },
   RETURN_LENT: {
     fromTypes: ["LOAN_OUT"],
@@ -274,7 +274,7 @@ function SettleForm({
   const toError = config.receive && !to ? "받을 위치를 골라 주세요" : undefined;
   const documentError =
     convert && !documentId
-      ? `${kind === "CONVERT_BORROWED" ? "매입" : "매출"} 문서를 골라 주세요`
+      ? `${kind === "CONVERT_BORROWED" ? "매입 문서" : "매출서"}를 골라 주세요`
       : undefined;
   const linesError = chosen.length ? undefined : "정산할 품목을 하나 이상 넣어 주세요";
   const reviewerError = equivalent && !reviewer ? "승인자를 골라 주세요" : undefined;
@@ -360,7 +360,7 @@ function SettleForm({
           (linked ? (
             <Box>
               <Typography variant="body2" color="text.secondary">
-                {kind === "CONVERT_BORROWED" ? "매입" : "매출"} 문서
+                {kind === "CONVERT_BORROWED" ? "매입 문서" : "매출서"}
               </Typography>
               <Link to={`${TRADE_DOCUMENTS_PATH}/${linked.id}`}>{linked.documentNo}</Link>
               <FormHelperText>이 대차는 이 문서로 전환합니다</FormHelperText>
@@ -641,7 +641,7 @@ function TradeDocumentPicker({
     size: 20,
     sort: ["documentDate,desc"],
   });
-  const name = purchase ? "매입 문서" : "매출 문서";
+  const name = purchase ? "매입 문서" : "매출서";
   return (
     <Autocomplete<DocumentChoice>
       value={value}

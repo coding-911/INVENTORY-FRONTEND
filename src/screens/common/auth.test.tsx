@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -21,7 +21,7 @@ const ME = {
 const ok = (data: unknown) => HttpResponse.json({ status: 200, code: "OK", message: "", data });
 const fail = (status: number, code: string, errors?: unknown[]) =>
   HttpResponse.json(
-    { status, code, message: "서버 문구", data: errors ? { errors } : null },
+    { status, code, message: serverMessage(code), data: errors ? { errors } : null },
     { status },
   );
 
@@ -137,9 +137,9 @@ describe("S-01 로그인", () => {
 describe("S-02 비밀번호 변경", () => {
   async function fillChange(current: string, next: string, confirm = next) {
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("지금 비밀번호"), current);
-    await user.type(screen.getByLabelText("새 비밀번호"), next);
-    await user.type(screen.getByLabelText("새 비밀번호 확인"), confirm);
+    await user.type(await screen.findByLabelText(/^지금 비밀번호/), current);
+    await user.type(screen.getByLabelText(/^새 비밀번호(?! 확인)/), next);
+    await user.type(screen.getByLabelText(/^새 비밀번호 확인/), confirm);
     await user.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
   }
 
@@ -230,7 +230,7 @@ describe("S-02 비밀번호 변경", () => {
     const router = open("/me/password");
     const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
 
-    await user.type(within(withdraw).getByLabelText("비밀번호"), "1234");
+    await user.type(within(withdraw).getByLabelText(/^비밀번호/), "1234");
     await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
     expect(await screen.findByText(/되돌릴 수 없고/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "탈퇴" }));
@@ -252,7 +252,7 @@ describe("S-02 비밀번호 변경", () => {
     const user = userEvent.setup();
     open("/me/password");
     const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
-    await user.type(within(withdraw).getByLabelText("비밀번호"), "x");
+    await user.type(within(withdraw).getByLabelText(/^비밀번호/), "x");
     await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
     const dialog = await screen.findByRole("dialog", { name: "회원 탈퇴" });
     await user.click(within(dialog).getByRole("button", { name: "탈퇴" }));
@@ -272,7 +272,7 @@ describe("S-02 비밀번호 변경", () => {
     open("/me/password");
     const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
 
-    await user.type(within(withdraw).getByLabelText("비밀번호"), "x");
+    await user.type(within(withdraw).getByLabelText(/^비밀번호/), "x");
     await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
     await user.click(await screen.findByRole("button", { name: "탈퇴" }));
 
@@ -290,9 +290,9 @@ describe("세션이 끊기면", () => {
     server.use(http.post("*/api/v1/user/me/password", () => fail(401, "UNAUTHENTICATED")));
     const router = open("/me/password");
 
-    await userEvent.type(await screen.findByLabelText("지금 비밀번호"), "a");
-    await userEvent.type(screen.getByLabelText("새 비밀번호"), "b");
-    await userEvent.type(screen.getByLabelText("새 비밀번호 확인"), "b");
+    await userEvent.type(await screen.findByLabelText(/^지금 비밀번호/), "a");
+    await userEvent.type(screen.getByLabelText(/^새 비밀번호(?! 확인)/), "b");
+    await userEvent.type(screen.getByLabelText(/^새 비밀번호 확인/), "b");
     await userEvent.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));

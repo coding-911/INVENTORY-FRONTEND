@@ -24,3 +24,9 @@ export function useCurrencies(isActive?: boolean) {
     staleTime: 5 * 60_000,
   });
 }
+
+/** 통화 코드 → 소수 자릿수(formatAmount의 minorUnit). 통화 목록을 아직 못 읽었으면 undefined라 있는 자릿수대로 보인다. */
+export function useMinorUnits(): (code: string | undefined) => number | undefined {
+  const currencies = useCurrencies().data;
+  return (code) => currencies?.find((c) => c.code === code)?.minorUnit;
+}

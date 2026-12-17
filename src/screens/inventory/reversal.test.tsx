@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -55,10 +55,28 @@ const TRANSFER = {
   lines: [line(1, -1, { pairId: PAIR }), line(2, 1, { pairId: PAIR }), line(3, -2), line(4, 2)],
 };
 
+const SUPPLIER = { id: "0195f0b2-0000-7000-8000-0000000000d3", partnerName: "버티브" };
+/** 발주 없이 입고한 케이블 4개. */
+const UNPLANNED = {
+  ...TRANSFER,
+  transactionType: "UNPLANNED_RECEIPT",
+  counterpartyPartner: SUPPLIER,
+  lines: [line(1, 4, { stockCondition: "INSPECTION" })],
+};
+const PROJECT_ID = "0195f0b2-0000-7000-8000-0000000000d1";
+const CUSTOMER_RETURN = {
+  ...UNPLANNED,
+  transactionType: "CUSTOMER_RETURN",
+  counterpartyPartner: { id: "0195f0b2-0000-7000-8000-0000000000d2", partnerName: "고객사" },
+  source: { type: "PROJECT", id: PROJECT_ID },
+  reason: "고장",
+  lines: [line(1, 2, { stockCondition: "INSPECTION" })],
+};
+
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, data: unknown = null) =>
-  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data }, { status });
 
 let me: Record<string, unknown> = ME;
 let detail: Record<string, unknown> = TRANSFER;
@@ -394,5 +412,61 @@ describe("S-49 처리 취소", () => {
     await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]!.key).not.toBe(posts[0]!.key);
+  });
+});
+
+describe("S-49 반품 처리", () => {
+  it("발주 없이 입고한 처리에서 공급사 반품으로 간다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = UNPLANNED;
+    open();
+    expect(await screen.findByRole("link", { name: "공급사 반품" })).toHaveAttribute(
+      "href",
+      `/stock/supplier-return?unplanned=${TX}`,
+    );
+  });
+
+  it("고객 반품은 묶음 전체만 취소하고 프로젝트로 이어진다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = CUSTOMER_RETURN;
+    open();
+    const ui = userEvent.setup();
+    expect(await screen.findByRole("link", { name: "프로젝트 보기" })).toHaveAttribute(
+      "href",
+      `/projects/${PROJECT_ID}`,
+    );
+    const dialog = await openDialog(ui);
+    expect(within(dialog).getByText(/고객 반품은 묶음 전체만 취소합니다/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("group", { name: "취소할 줄" })).not.toBeInTheDocument();
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toEqual({ reason: "잘못 받음", lineIds: [] });
+  });
+
+  it("반품을 받은 출고 취소는 반품을 먼저 취소하라고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = { ...CUSTOMER_RETURN, transactionType: "ISSUE", source: undefined };
+    respond = () => fail(400, "REVERSAL_NOT_ALLOWED", { details: { reason: "RETURNED" } });
+    open();
+    const ui = userEvent.setup();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 냄");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(
+      await within(dialog).findByText(/그 반품 처리를 먼저 취소해 주세요/),
+    ).toBeInTheDocument();
+  });
+
+  it("공급사에 반품한 입고 취소는 공급사 반품을 먼저 취소하라고 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    detail = UNPLANNED;
+    respond = () => fail(400, "REVERSAL_NOT_ALLOWED", { details: { reason: "SUPPLIER_RETURNED" } });
+    open();
+    const ui = userEvent.setup();
+    const dialog = await openDialog(ui);
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
+    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
+    expect(await within(dialog).findByText(/공급사 반품을 먼저 취소해 주세요/)).toBeInTheDocument();
   });
 });

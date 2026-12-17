@@ -1,0 +1,287 @@
+import { TableCell } from "@mui/material";
+import {
+  keepPreviousData,
+  onlineManager,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider, useSearchParams } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "../../queryClient";
+import { ListRow, ListTable } from "./ListTable";
+import { nextSearch, pageOf, useListSort } from "./lists";
+
+// 목록 표가 조회 결과를 어떻게 보이는지. 쪽 번호 자체는 pager.test.tsx에서 본다.
+
+const COLUMNS = [
+  { label: "이름", sort: "name" },
+  { label: "수량", sort: "quantity", numeric: true },
+  { label: "" },
+];
+const EMPTY = "품목이 없습니다.";
+const STALE = /^최신 내용을 불러오지 못했습니다/;
+const OFFLINE = /^인터넷이 끊겨 목록을 새로 불러오지 못했습니다/;
+
+/** 목록 전체의 줄 수. undefined면 읽기가 실패한다. */
+let total: number | undefined;
+let reads: { page: number; size: number }[];
+beforeEach(() => {
+  total = 120;
+  reads = [];
+});
+afterEach(() => onlineManager.setOnline(true));
+
+function List() {
+  const [search, setSearch] = useSearchParams();
+  const { page, size } = pageOf(search);
+  const sort = useListSort(COLUMNS, "name,asc");
+  const query = useQuery({
+    queryKey: ["목록", page, size, sort.field, sort.dir],
+    retry: false,
+    placeholderData: keepPreviousData,
+    queryFn: () => {
+      reads.push({ page, size });
+      if (total === undefined) return Promise.reject(new Error("연결 실패"));
+      const first = (page - 1) * size;
+      const length = Math.max(0, Math.min(size, total - first));
+      return Promise.resolve({
+        totalCount: total,
+        items: Array.from({ length }, (_, i) => `품목 ${first + i + 1}`),
+      });
+    },
+  });
+  const items = query.data?.items ?? [];
+  return (
+    <ListTable
+      label="품목 목록"
+      columns={COLUMNS}
+      query={query}
+      rowCount={items.length}
+      empty={EMPTY}
+      sort={sort}
+      pagination={{
+        count: query.data?.totalCount ?? 0,
+        page,
+        size,
+        onChange: (changes) => setSearch(nextSearch(search, changes, "page" in changes)),
+      }}
+    >
+      {items.map((name) => (
+        <ListRow key={name} to="/item">
+          <TableCell>{name}</TableCell>
+          <TableCell>1</TableCell>
+          <TableCell>
+            <button>지우기</button>
+          </TableCell>
+        </ListRow>
+      ))}
+    </ListTable>
+  );
+}
+
+function open(path = "/list") {
+  const queryClient = createQueryClient();
+  const router = createMemoryRouter(
+    [
+      { path: "/", element: "앞 화면" },
+      { path: "/item", element: "품목 상세" },
+      { path: "/list", element: <List /> },
+    ],
+    { initialEntries: ["/", path] },
+  );
+  const { unmount } = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { queryClient, router, unmount, ui: userEvent.setup() };
+}
+
+describe("목록 표의 조회 상태", () => {
+  it("처음부터 못 읽었으면 오류만 보이고 건수·빈 목록 문구는 보이지 않는다. 다시 시도하면 읽는다", async () => {
+    total = undefined;
+    const { ui } = open();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^요청을 처리하지 못했습니다/);
+    expect(screen.queryByText(STALE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^총 /)).not.toBeInTheDocument();
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "한 페이지" })).not.toBeInTheDocument();
+
+    total = 2;
+    await ui.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByText("품목 2")).toBeInTheDocument();
+    expect(screen.getByText("총 2건")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("다시 읽다 실패하면 앞서 읽은 줄과 건수를 두고 한 줄로 알린다", async () => {
+    const { queryClient } = open();
+    await screen.findByText("품목 1");
+    total = undefined;
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText(STALE)).toBeInTheDocument();
+    expect(screen.getByText("품목 1")).toBeInTheDocument();
+    expect(screen.getByText("총 120건")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("읽었는데 줄이 없으면 빈 목록 문구와 0건을 보인다", async () => {
+    total = 0;
+    open();
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument();
+    expect(screen.getByText("총 0건")).toBeInTheDocument();
+  });
+
+  it("인터넷이 끊겨 읽지 못하면 까닭을 알리고, 다시 연결되면 저절로 읽는다", async () => {
+    onlineManager.setOnline(false);
+    open();
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    expect(reads).toEqual([]);
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText("품목 1")).toBeInTheDocument();
+    expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument();
+  });
+});
+
+describe("목록 표의 쪽", () => {
+  it("보던 쪽이 없어졌으면 조건을 두고 마지막 쪽으로 옮기며, 뒤로 가면 앞 화면으로 간다", async () => {
+    const { router } = open("/list?type=A&page=9");
+    expect(await screen.findByText("품목 101")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?type=A&page=3");
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    expect(screen.getByText("앞 화면")).toBeInTheDocument();
+  });
+
+  it("쪽을 주소에 두지 않는 목록은 onChange로 옮긴다", () => {
+    const onChange = vi.fn();
+    const list = (
+      <ListTable
+        label="작은 목록"
+        columns={COLUMNS}
+        rowCount={0}
+        empty={EMPTY}
+        pagination={{ count: 12, page: 4, size: 5, sizes: [], onChange }}
+      >
+        {null}
+      </ListTable>
+    );
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: list }])} />);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ page: "3" });
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+  });
+
+  it("한 페이지 건수는 20·50·100·200이고(기본 50), 고르면 그만큼 첫 쪽부터 읽는다", async () => {
+    const { router, ui } = open("/list?page=2");
+    await screen.findByText("품목 51");
+    await ui.click(screen.getByRole("combobox", { name: "한 페이지" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["20건", "50건", "100건", "200건"]);
+    await ui.click(options[2]!);
+    expect(await screen.findByText("품목 100")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?size=100");
+    expect(reads.at(-1)).toEqual({ page: 1, size: 100 });
+  });
+});
+
+describe("목록 표의 스크롤", () => {
+  /** 표의 위 끝이 화면 위에서 얼마나 내려와 있는지. 음수면 스크롤해 지나갔다. */
+  let top: number;
+  const toStart = vi.fn();
+  beforeEach(() => {
+    top = -700;
+    // jsdom에는 scrollIntoView가 없다.
+    Element.prototype.scrollIntoView = toStart;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top }) as DOMRect,
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    toStart.mockReset();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("아래에서 쪽·정렬을 바꾸면 처음 줄부터 보이고, 다시 읽기만 하면 자리를 둔다", async () => {
+    const { queryClient, router } = open();
+    await screen.findByText("품목 1");
+    await act(() => queryClient.invalidateQueries());
+    expect(toStart).not.toHaveBeenCalled();
+    await act(() => router.navigate("/list?page=2"));
+    await screen.findByText("품목 51");
+    expect(toStart).toHaveBeenCalledTimes(1);
+    await act(() => router.navigate("/list?sort=name%2Cdesc"));
+    expect(toStart).toHaveBeenCalledTimes(2);
+  });
+
+  it("뒤로 가면 브라우저가 돌려놓은 자리를 옮기지 않는다", async () => {
+    const { router } = open();
+    await screen.findByText("품목 1");
+    await act(() => router.navigate("/list?page=2"));
+    await screen.findByText("품목 51");
+    toStart.mockClear();
+    await act(() => router.navigate(-1));
+    await screen.findByText("품목 1");
+    expect(toStart).not.toHaveBeenCalled();
+  });
+
+  it("표의 처음이 이미 보이면 화면을 움직이지 않는다", async () => {
+    top = 269;
+    const { router } = open();
+    await screen.findByText("품목 1");
+    await act(() => router.navigate("/list?keyword=UPS"));
+    expect(toStart).not.toHaveBeenCalled();
+  });
+
+  it("폭에 다 들어가면 표 안에서 스크롤하지 않고, 넘치면 가로로만 스크롤한다", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(0);
+    const first = open();
+    const box = () => screen.getByRole("table", { name: "품목 목록" }).parentElement!;
+    await screen.findByText("품목 1");
+    expect(box()).toHaveStyle({ overflowX: "visible" });
+    first.unmount();
+    width.mockReturnValue(1600);
+    open();
+    await screen.findByText("품목 1");
+    expect(box()).toHaveStyle({ overflowX: "auto" });
+    expect(box()).toHaveStyle({ maxHeight: "none" });
+  });
+});
+
+describe("목록 표의 머리와 줄", () => {
+  it("버튼만 있는 열의 머리는 '동작'으로 읽히고, 숫자 열은 머리와 본문이 오른쪽이다", async () => {
+    total = 1;
+    open();
+    const row = (await screen.findByText("품목 1")).closest("tr")!;
+    const heads = screen.getAllByRole("columnheader");
+    expect(heads.map((h) => h.textContent)).toEqual(["이름", "수량", "동작"]);
+    const [name, quantity] = within(row).getAllByRole("cell");
+    const right = { textAlign: "right" };
+    expect(heads[1]).toHaveStyle(right);
+    expect(quantity).toHaveStyle(right);
+    expect(heads[0]).not.toHaveStyle(right);
+    expect(name).not.toHaveStyle(right);
+  });
+
+  it("머리를 누르면 방향이 뒤집히고 첫 쪽으로 간다", async () => {
+    const { router, ui } = open("/list?page=3");
+    await screen.findByText("품목 101");
+    const head = screen.getByRole("columnheader", { name: "이름" });
+    expect(head).toHaveAttribute("aria-sort", "ascending");
+    await ui.click(within(head).getByRole("button", { name: "이름" }));
+    await waitFor(() => expect(head).toHaveAttribute("aria-sort", "descending"));
+    expect(router.state.location.search).toBe("?sort=name%2Cdesc");
+  });
+
+  it("줄을 누르면 상세로 가고, 줄 안의 버튼을 누르면 가지 않는다", async () => {
+    const { ui } = open();
+    const row = (await screen.findByText("품목 1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "지우기" }));
+    expect(screen.queryByText("품목 상세")).not.toBeInTheDocument();
+    await ui.click(screen.getByText("품목 1"));
+    expect(await screen.findByText("품목 상세")).toBeInTheDocument();
+  });
+});

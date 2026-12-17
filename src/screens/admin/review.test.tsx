@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 
 // S-90 승인·확인 대기함, S-03 알림.
 
@@ -48,7 +48,7 @@ const APPROVAL_REQUEST = {
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구") =>
+const fail = (status: number, code: string, message = serverMessage(code)) =>
   HttpResponse.json({ status, code, message, data: null }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 

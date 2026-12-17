@@ -108,7 +108,7 @@ const EMPTY_LINE: LineForm = {
 };
 
 /**
- * S-33 거래 문서 등록. ?projectId=로 프로젝트를, ?tradeType=으로 구분을 미리 고를 수 있다. 프로젝트에서
+ * S-33 거래 문서 만들기. ?projectId=로 프로젝트를, ?tradeType=으로 구분을 미리 고를 수 있다. 프로젝트에서
  * 왔으면 뒤로 가기는 그 프로젝트 상세(S-31)다.
  */
 export function TradeDocumentCreateScreen() {
@@ -225,7 +225,7 @@ function DocumentFormBody(props: {
   const tradeType = useWatch({ control: form.control, name: "tradeType" });
   const status = document?.status;
   const editing = !!document;
-  // 등록할 때 매출 문서의 거래처는 거의 늘 프로젝트 고객사라, 비어 있으면 미리 넣는다. 바꿀 수 있다.
+  // 등록할 때 매출서의 거래처는 거의 늘 프로젝트 고객사라, 비어 있으면 미리 넣는다. 바꿀 수 있다.
   const chosenProject = useWatch({ control: form.control, name: "project" });
   const customer = useProject(editing ? "" : (chosenProject?.id ?? "")).data?.customer;
   useEffect(() => {
@@ -256,15 +256,7 @@ function DocumentFormBody(props: {
       await afterTradeDocumentChange(queryClient, saved?.id);
       void navigate(`${TRADE_DOCUMENTS_PATH}/${saved?.id}`, { replace: editing });
     },
-    onError: (error) => {
-      setFieldErrors(form, error);
-      if (error instanceof ApiError) {
-        for (const e of error.fieldErrors) {
-          const field = SERVER_FIELDS[e.field];
-          if (field) form.setError(field, { message: e.message });
-        }
-      }
-    },
+    onError: (error) => setFieldErrors(form, error, SERVER_FIELDS),
   });
 
   async function reload() {
@@ -282,7 +274,7 @@ function DocumentFormBody(props: {
 
   const title = editing
     ? `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? ""} 수정`.replace(/\s+/g, " ")
-    : "거래 문서 등록";
+    : "거래 문서 만들기";
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -299,7 +291,7 @@ function DocumentFormBody(props: {
         onKeyDown={preventEnterSubmit}
         noValidate
         spacing={2}
-        aria-label={editing ? "거래 문서 수정" : "거래 문서 등록"}
+        aria-label={editing ? "거래 문서 수정" : "거래 문서 만들기"}
         onSubmit={form.handleSubmit((values) => save.mutate(values))}
       >
         {editing && <EditHelp status={status!} headLocked={headLocked} canCorrect={canCorrect} />}

@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { bundleKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { booleanOf, pageOf } from "../common/lists";
+import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 
 export type Bundle = components["schemas"]["BundleResponse"];
 export type BundleComponent = components["schemas"]["Component"];
@@ -59,6 +59,9 @@ export function bundleLabel(
 /** "UPS ×1 · 배터리 ×4"처럼 구성품을 펼쳐 보인다. */
 export function componentsLabel(components: BundleComponent[] | undefined): string {
   return (components ?? [])
-    .map((c) => `${c.product?.productName ?? c.product?.itemCode ?? ""} ×${c.quantityPerSet}`)
+    .map(
+      (c) =>
+        `${c.product?.productName ?? c.product?.itemCode ?? ""} ×${formatQuantity(c.quantityPerSet)}`,
+    )
     .join(" · ");
 }

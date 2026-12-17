@@ -43,7 +43,7 @@ export const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
 
 export const TRADE_TYPES: { value: TradeType; label: string }[] = [
   { value: "PURCHASE", label: "발주서" },
-  { value: "SALES", label: "매출" },
+  { value: "SALES", label: "매출서" },
   { value: "PRE_ORDER", label: "선발주" },
 ];
 

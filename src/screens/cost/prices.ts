@@ -38,14 +38,22 @@ export function taxTypeLabel(value: TaxType | undefined): string {
 /**
  * 금액 문자열(서버가 준 그대로, 예: "1500.5000")을 천 단위 쉼표로 보인다. 소수 끝의 0은 지운다. 숫자로 바꾸지
  * 않아 큰 금액도 자리가 틀리지 않는다.
+ *
+ * minorUnit(통화의 소수 자릿수, useMinorUnits)을 주면 그 자리까지 0으로 채운다. 같은 통화의 금액이 "12.5"와 "12.25"로
+ * 들쭉날쭉하지 않게 한다. 더 자세한 소수는 자르지 않는다. 단가·환율에는 주지 않는다.
  */
-export function formatAmount(value: string | undefined): string {
+export function formatAmount(value: string | undefined, minorUnit = 0): string {
   if (value === undefined || value === null || value === "") return "";
   const negative = value.startsWith("-");
   const [whole = "", fraction = ""] = (negative ? value.slice(1) : value).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const trimmed = fraction.replace(/0+$/, "");
+  const trimmed = fraction.replace(/0+$/, "").padEnd(minorUnit, "0");
   return `${negative ? "-" : ""}${grouped}${trimmed ? `.${trimmed}` : ""}`;
+}
+
+/** 금액 문자열 → 입력 칸에 넣을 값: 쉼표가 없고 소수 끝의 0을 지운다. */
+export function plainAmount(value: string | undefined): string {
+  return formatAmount(value).replaceAll(",", "");
 }
 
 /** 귀속월과 잠김. 귀속월이 없으면(마지막 처리일인데 처리 전) "처리 전". */

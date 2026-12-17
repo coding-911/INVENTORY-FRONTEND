@@ -282,9 +282,9 @@ function DocumentsSection({ project }: { project: Project }) {
             <Button
               component={Link}
               to={`${TRADE_DOCUMENT_NEW_PATH}?projectId=${project.id}`}
-              aria-label={`${project.projectName} 거래 문서 등록`}
+              aria-label={`${project.projectName} 거래 문서 만들기`}
             >
-              거래 문서 등록
+              거래 문서 만들기
             </Button>
           )}
         </Can>

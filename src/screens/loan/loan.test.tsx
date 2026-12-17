@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
+import { approverHandler, APPROVERS, layoutHandlers, serverMessage } from "../../test-handlers";
 
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
 const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
@@ -81,7 +81,7 @@ function loan(extra: Record<string, unknown> = {}) {
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+const fail = (status: number, code: string, message = serverMessage(code), data: unknown = null) =>
   HttpResponse.json({ status, code, message, data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
@@ -102,6 +102,11 @@ const server = setupServer(
   http.get("*/api/v1/partner", () => page([PARTNER, OTHER])),
   http.get("*/api/v1/product", () => page([UPS, PDU])),
   http.get("*/api/v1/project", () => page([])),
+  // S-72의 대여료 칸(금액 테스트는 cost 폴더).
+  http.get("*/api/v1/cost/*", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ loanDocumentId: LOAN, locked: false });
+  }),
 );
 
 /** 바꾸는 요청을 받아 둔다. respond가 없으면 지금 문서로 답한다. */
@@ -328,6 +333,14 @@ describe("S-72 대차 문서 상세", () => {
     expect(history).toHaveTextContent("승인 다시 요청");
     expect(screen.queryByRole("link", { name: /수정/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /기한 바꾸기/ })).not.toBeInTheDocument();
+  });
+
+  it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
+    me = OPERATOR;
+    open(`/stock/loans/${LOAN}`);
+    expect(await screen.findByRole("table", { name: "품목" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "대여료" })).not.toBeInTheDocument();
+    expect(urls.filter((u) => u.pathname.includes("loan-fee"))).toHaveLength(0);
   });
 
   it("기한을 사유·확인자와 함께 바꾸고, 같은 기한이면 날짜 칸에 오류를 보인다", async () => {

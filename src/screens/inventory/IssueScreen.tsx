@@ -162,7 +162,7 @@ const issueSchema = z
 type IssueForm = z.infer<typeof issueSchema>;
 
 /**
- * S-60 창고 출고. 확정된 매출 문서를 고르고(주소 ?documentId=), 내보낼 품목마다 자사 창고 위치와 수량을
+ * S-60 창고 출고. 확정된 매출서를 고르고(주소 ?documentId=), 내보낼 품목마다 자사 창고 위치와 수량을
  * 넣는다. 그 위치의 정상 재고에서 나가고, 시리얼 제품은 장비를 고른다(고른 장비가 납품 완료가 된다).
  * 부분 출고가 된다. 끝나면 만든 납품 번호와 처리 묶음(S-49)을 보여 준다.
  */
@@ -203,7 +203,7 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
               label="출고할 문서"
               tradeType={["SALES"]}
               route="WAREHOUSE"
-              empty="창고 경유 품목에 잔량이 남은 확정 매출 문서가 없습니다."
+              empty="창고 경유 품목에 잔량이 남은 확정 매출서가 없습니다."
             />
           )}
         </>
@@ -225,7 +225,7 @@ export function IssueDone({ result, onNext }: { result: IssueResult; onNext: () 
           처리 보기
         </Button>
         <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${delivery?.salesDocument?.id}`}>
-          매출 문서 보기
+          매출서 보기
         </Button>
         <Button variant="contained" onClick={onNext}>
           이 문서에서 더 출고
@@ -320,7 +320,7 @@ export function IssueForDocument({
               <Alert severity="info" sx={{ mb: 2 }}>
                 {open && bundle
                   ? `${title}에는 ${bundleLabel(bundle.bundle)}의 구성품 중 출고할 품목이 없습니다. 창고 경유 품목 중 잔량이 남은 구성품만 세트로 출고합니다.`
-                  : `${title}은(는) 출고할 품목이 없습니다. 확정된 매출 문서의 창고 경유 품목 중 잔량이 남은 것만 출고합니다.`}
+                  : `${title}은(는) 출고할 품목이 없습니다. 확정된 매출서의 창고 경유 품목 중 잔량이 남은 것만 출고합니다.`}
               </Alert>
             )}
             {entry && (

@@ -116,7 +116,7 @@ export function DeliveryDetailScreen() {
             <DetailItem label="프로젝트">
               <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
             </DetailItem>
-            <DetailItem label="매출 문서">
+            <DetailItem label="매출서">
               {d.salesDocument && (
                 <Link to={`${TRADE_DOCUMENTS_PATH}/${d.salesDocument.id}`}>
                   {d.salesDocument.documentNo ?? "(번호 없음)"}

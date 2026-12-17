@@ -11,6 +11,7 @@ import {
   FormControlLabel,
   FormGroup,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   ListSubheader,
@@ -92,19 +93,20 @@ export function SideMenu({
   }
 
   const item = (id: string, label: string, to: string, badge?: ReactNode, name?: string) => (
-    <ListItemButton
-      key={id}
-      component={Link}
-      to={to}
-      aria-label={name}
-      selected={active === id}
-      aria-current={active === id ? "page" : undefined}
-      onClick={onNavigate}
-      sx={{ py: 0.5 }}
-    >
-      <ListItemText primary={label} />
-      {badge}
-    </ListItemButton>
+    <ListItem key={id} disablePadding>
+      <ListItemButton
+        component={Link}
+        to={to}
+        aria-label={name}
+        selected={active === id}
+        aria-current={active === id ? "page" : undefined}
+        onClick={onNavigate}
+        sx={{ py: 0.5 }}
+      >
+        <ListItemText primary={label} />
+        {badge}
+      </ListItemButton>
+    </ListItem>
   );
 
   return (
@@ -146,7 +148,12 @@ export function SideMenu({
         >
           {shortcuts.map((s) => item(`s:${s.key}`, s.label, s.to))}
           {shortcuts.length === 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 0.5 }}>
+            <Typography
+              component="li"
+              variant="body2"
+              color="text.secondary"
+              sx={{ px: 2, py: 0.5 }}
+            >
               자주 하는 일을 편집으로 넣어 두세요.
             </Typography>
           )}
@@ -216,7 +223,7 @@ function ShortcutDialog({
         </FormGroup>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={onClose}>취소</Button>
         <Button variant="contained" onClick={() => onSave(checked)}>
           저장
         </Button>

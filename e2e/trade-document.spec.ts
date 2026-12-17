@@ -51,7 +51,7 @@ test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리�
   const po = await confirmedPurchase(`PO-${tag}`, 5);
   const po2 = await confirmedPurchase(`PO2-${tag}`, 3);
 
-  // 발주서 → 매출로 복사: 고객사가 먼저 들어가 있고, 새 매출 문서로 간다.
+  // 발주서 → 매출로 복사: 고객사가 먼저 들어가 있고, 새 매출서로 간다.
   await page.goto(`/trade-documents/${po.id}`);
   const poTitle = `발주서 PO-${tag}`;
   await page.getByRole("button", { name: `${poTitle} 매출로 복사` }).click();
@@ -59,7 +59,7 @@ test("S-34 취소·잔량 마감·매출로 복사, S-35 비교, S-96 되살리�
   await expect(copy.getByRole("combobox", { name: "거래처" })).toHaveValue(customerName);
   await copy.getByLabel("문서번호").fill(`SO-${tag}`);
   await copy.getByRole("button", { name: "복사" }).click();
-  const soTitle = `매출 SO-${tag}`;
+  const soTitle = `매출서 SO-${tag}`;
   await expect(page.getByRole("heading", { name: soTitle })).toBeVisible();
   await expect(page.getByRole("link", { name: poTitle })).toBeVisible();
   const soUrl = page.url();

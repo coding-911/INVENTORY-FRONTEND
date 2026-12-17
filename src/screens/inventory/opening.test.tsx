@@ -63,6 +63,7 @@ const opened = (transactionNo: string, quantityDelta: number) => ({
   },
 });
 
+let me = ME;
 let openedLines: ReturnType<typeof opened>[] = [];
 /** 처리 이력 줄 조회를 붙잡거나 실패시킨다. 값을 돌려주면 그것으로 답한다. */
 let beforeLines: (recent: boolean) => Promise<Response | undefined> | Response | undefined;
@@ -71,7 +72,7 @@ let posts: { lines: unknown[] }[] = [];
 const server = setupServer(
   ...layoutHandlers,
   periodClosingHandler,
-  http.get("*/api/v1/user/me", () => ok(ME)),
+  http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/category", () => page([])),
   http.get("*/api/v1/product", () => page([CABLE])),
   http.get("*/api/v1/product/:id", () => ok(CABLE)),
@@ -88,6 +89,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
+  me = ME;
   openedLines = [];
   beforeLines = () => undefined;
   posts = [];
@@ -438,5 +440,23 @@ describe("S-84 성공 안내", () => {
     const form = screen.getByRole("form", { name: "초기 재고 넣기" });
     expect(within(form).getByRole("alert")).toHaveTextContent("이미 등록된 시리얼입니다");
     expect(screen.queryByText(/초기 재고를 넣었습니다/)).not.toBeInTheDocument();
+  });
+});
+
+describe("S-84 초기 단가 버튼", () => {
+  it("COST_VIEW에게만 초기 단가 버튼을 보인다", async () => {
+    me = { ...ME, permissions: ["STOCK_ADJUST", "COST_VIEW"] };
+    open();
+    expect(await screen.findByRole("link", { name: "초기 단가" })).toHaveAttribute(
+      "href",
+      "/admin/opening/costs",
+    );
+  });
+
+  it("COST_VIEW가 없으면 초기 단가 버튼이 없다", async () => {
+    server.use(http.get("*/api/v1/inventory/cutover", () => ok({ locked: false })));
+    open();
+    expect(await screen.findByText("기준일을 먼저 정해 주세요.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "초기 단가" })).not.toBeInTheDocument();
   });
 });

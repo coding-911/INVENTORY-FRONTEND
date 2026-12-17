@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { call, detail, headerStatus } from "./helpers";
 import { login } from "./login";
 
-// ⑫ 스모크: S-80 실사 준비(위치 × 전체) → S-81 시작·수량 입력·제출(승인자 = 나) → S-90 승인 → S-81 끝남·실사
+// ⑫ 스모크: S-80 실사 준비(위치 × 전체) → S-81 시작·수량 입력·제출(승인자 = 나) → S-90 승인 → S-81 완료·실사
 // 조정. 재고 원장은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다).
 test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
@@ -82,7 +82,7 @@ test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "승인" }).click();
   await expect(headerStatus(page)).toHaveText("승인");
   await page.getByRole("link", { name: "대상 보기" }).click();
-  await expect(headerStatus(page)).toHaveText("끝남");
+  await expect(headerStatus(page)).toHaveText("완료");
   await page.getByRole("link", { name: "처리 보기" }).click();
   await expect(detail(page, "유형")).toHaveText("재고 조정");
 });

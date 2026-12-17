@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { formatQuantity } from "../common/lists";
 import { productLabel } from "../product/ProductPicker";
 import {
   loanTitle,
@@ -43,6 +44,7 @@ export function LoanPicker({
   value,
   onChange,
   disabled,
+  required,
   error,
   helperText,
 }: {
@@ -54,6 +56,7 @@ export function LoanPicker({
   value: LoanChoice | null;
   onChange: (value: LoanChoice | null) => void;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -100,7 +103,13 @@ export function LoanPicker({
       loadingText="찾는 중…"
       sx={{ minWidth: 320 }}
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );
@@ -124,12 +133,14 @@ export function LoanLinePicker({
   productId,
   value,
   onChange,
+  required,
   error,
   helperText,
 }: {
   productId: string;
   value: LoanLineChoice | null;
   onChange: (value: LoanLineChoice | null) => void;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -164,6 +175,7 @@ export function LoanLinePicker({
     <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
       <LoanPicker
         label="차입 문서"
+        required={required}
         direction="IN"
         productId={productId}
         methods={["IN_KIND", "CONVERT"]}
@@ -177,7 +189,7 @@ export function LoanLinePicker({
         helperText={!loan ? (helperText ?? "원물 반환 차입은 납품할 수 없습니다") : undefined}
       />
       {loan && (
-        <FormControl sx={{ minWidth: 200 }} error={error}>
+        <FormControl sx={{ minWidth: 200 }} required={required} error={error}>
           <InputLabel id={`loan-line-${productId}`}>대차 품목</InputLabel>
           <Select
             labelId={`loan-line-${productId}`}
@@ -187,7 +199,8 @@ export function LoanLinePicker({
           >
             {lines.map((line) => (
               <MenuItem key={line.id} value={line.id}>
-                {line.lineNo}. {productLabel(line.product)} · 남은 {movableQuantity(line)}
+                {line.lineNo}. {productLabel(line.product)} · 남은{" "}
+                {formatQuantity(movableQuantity(line))}
               </MenuItem>
             ))}
           </Select>

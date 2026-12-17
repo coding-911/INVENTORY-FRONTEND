@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { booleanOf, pageOf } from "../common/lists";
+import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 import type { PageTab } from "../common/menu";
 import { SUPPLIER_RETURN_REASONS } from "../delivery/returns";
 
@@ -132,7 +132,7 @@ export function ownerLabel(ownerType: string | undefined, partnerName?: string):
 export function signed(quantity: number | undefined): string {
   if (quantity === undefined) return "";
   if (quantity === 0) return "0";
-  return quantity > 0 ? `+${quantity}` : `−${Math.abs(quantity)}`;
+  return `${quantity > 0 ? "+" : "−"}${formatQuantity(Math.abs(quantity))}`;
 }
 
 function sortOf(search: URLSearchParams) {

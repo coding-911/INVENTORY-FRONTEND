@@ -20,6 +20,7 @@ export function PartnerPicker({
   value,
   onChange,
   disabled,
+  required,
   error,
   helperText,
   preferRole,
@@ -28,6 +29,7 @@ export function PartnerPicker({
   value: PartnerChoice | null;
   onChange: (value: PartnerChoice | null) => void;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
   preferRole?: PartnerRole;
@@ -74,7 +76,13 @@ export function PartnerPicker({
       noOptionsText="맞는 거래처가 없습니다"
       loadingText="찾는 중…"
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

@@ -71,7 +71,7 @@ interface QuantityValue {
 /**
  * S-72-method 정산 방식 바꾸기 (STOCK_OPERATE 그리고 RECORD_CORRECT, 원장 규칙 13.9). 진행 중이고 정산 전인 문서만 바꾸고
  * 사유는 변경 이력에 남는다. 차입을 원물 반환(③)에서 현물·거래 전환으로 바꾸면 이 대차로 고객사 현장에 임시 설치된 장비가
- * 모두 납품으로 바뀐다: 장비는 서버에서 읽어 채우고, 수량 제품은 현장과 수량을 넣고, 매출 문서와 품목을 고른다. 끝나면
+ * 모두 납품으로 바뀐다: 장비는 서버에서 읽어 채우고, 수량 제품은 현장과 수량을 넣고, 매출서와 품목을 고른다. 끝나면
  * 대차 상세로 돌아간다.
  */
 export function LoanMethodScreen() {
@@ -151,7 +151,7 @@ function MethodForm({
     documentId && !tradeLineOf(row.key, row.productId) ? "매출 품목을 골라 주세요" : undefined;
   const methodError = method ? undefined : "새 정산 방식을 골라 주세요";
   const reasonError = reason.trim() ? undefined : "사유를 넣어 주세요";
-  const documentError = hasDelivery && !documentId ? "매출 문서를 골라 주세요" : undefined;
+  const documentError = hasDelivery && !documentId ? "매출서를 골라 주세요" : undefined;
   const invalid =
     methodError ??
     reasonError ??
@@ -481,7 +481,7 @@ function TradeLineSelect({
 const documentLabel = (d: DocumentChoice) =>
   `${d.documentNo ?? "(번호 없음)"} · ${d.documentDate ?? ""}`;
 
-/** 확정 매출 문서를 문서번호로 찾는다(프로젝트가 있으면 그 프로젝트, 최근 20개). */
+/** 확정 매출서를 문서번호로 찾는다(프로젝트가 있으면 그 프로젝트, 최근 20개). */
 function SalesDocumentPicker({
   projectId,
   value,
@@ -520,16 +520,16 @@ function SalesDocumentPicker({
         getOptionLabel={documentLabel}
         isOptionEqualToValue={(option, selected) => option.id === selected.id}
         loading={list.isFetching}
-        noOptionsText="확정 매출 문서가 없습니다"
+        noOptionsText="확정 매출서가 없습니다"
         loadingText="찾는 중…"
         sx={{ minWidth: 300 }}
         renderInput={(params) => (
           <TextField
             {...params}
-            label="매출 문서"
+            label="매출서"
             required
             error={!!error}
-            helperText={error ?? (projectId ? "이 프로젝트의 확정 매출 문서" : undefined)}
+            helperText={error ?? (projectId ? "이 프로젝트의 확정 매출서" : undefined)}
           />
         )}
       />
@@ -571,7 +571,7 @@ function methodFieldLabel(rows: string[]) {
         settlementMethod: "새 정산 방식",
         reason: "사유",
         businessDate: "납품일",
-        tradeDocumentId: "매출 문서",
+        tradeDocumentId: "매출서",
         lines: "임시 설치 장비",
       }[field] ?? field
     );

@@ -24,6 +24,7 @@ export function ConfirmDialog({
   title,
   confirmLabel,
   confirmAriaLabel,
+  closeLabel = "닫기",
   destructive = false,
   reason,
   pending = false,
@@ -39,6 +40,7 @@ export function ConfirmDialog({
   title: string;
   confirmLabel: string;
   confirmAriaLabel?: string;
+  closeLabel?: string;
   destructive?: boolean;
   reason?: { label: string; required?: boolean };
   pending?: boolean;
@@ -101,7 +103,7 @@ export function ConfirmDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={pending}>
-          닫기
+          {closeLabel}
         </Button>
         {conflict ? (
           <Button variant="contained" onClick={onClose}>

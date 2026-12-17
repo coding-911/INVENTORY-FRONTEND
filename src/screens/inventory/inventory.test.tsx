@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -58,7 +58,7 @@ const TX = "0195f0b2-0000-7000-8000-0000000000aa";
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+const fail = (status: number, code: string, message = serverMessage(code), data: unknown = null) =>
   HttpResponse.json({ status, code, message, data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
@@ -361,7 +361,7 @@ describe("S-43 위치 옮기기", () => {
   it("업무 오류를 줄 번호와 함께 보여 주고, 고쳐 보낼 때는 새 중복 요청 키를 쓴다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/inventory/transfer", () =>
-      fail(400, "STOCK_INSUFFICIENT", "서버 문구", {
+      fail(400, "STOCK_INSUFFICIENT", serverMessage("STOCK_INSUFFICIENT"), {
         errors: [{ field: "lines[0].quantity", code: "MIN", message: "수량이 부족합니다" }],
       }),
     );
@@ -383,7 +383,7 @@ describe("S-43 위치 옮기기", () => {
   it("재고 부족은 어느 재고가 얼마나 모자란지 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/inventory/transfer", () =>
-      fail(400, "STOCK_INSUFFICIENT", "서버 문구", {
+      fail(400, "STOCK_INSUFFICIENT", serverMessage("STOCK_INSUFFICIENT"), {
         details: {
           itemCode: "PC-01",
           productName: "전원 케이블",
@@ -901,6 +901,17 @@ describe("S-48 처리 이력", () => {
     const chip = screen.getByRole("button", { name: "장비 조건 적용 중" });
     await userEvent.setup().click(within(chip).getByTestId("CancelIcon"));
     await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
+  });
+
+  it("출처 문서(sourceId)를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+    open(`/stock/transactions?sourceId=${LOAN}`);
+    expect(await screen.findByText("출처 문서 조건 적용 중")).toBeVisible();
+    await waitFor(() =>
+      expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("sourceId")).toBe(
+        LOAN,
+      ),
+    );
   });
 });
 

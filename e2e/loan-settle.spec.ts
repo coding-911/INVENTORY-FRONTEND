@@ -84,10 +84,10 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
     await expect(page).toHaveURL(new RegExp(`/stock/loans/${loan.id}$`));
   };
 
-  // 창고의 2개는 소유 전환(처리 묶음), 남은 1개는 재고 없이 수량만 전환하면 정산 끝.
+  // 창고의 2개는 소유 전환(처리 묶음), 남은 1개는 재고 없이 수량만 전환하면 완료.
   await settle("2", shelfCode, documentNo);
   await settle("1");
-  await expect(headerStatus(page)).toHaveText("정산 끝");
+  await expect(headerStatus(page)).toHaveText("완료");
   const records = page.getByRole("table", { name: "정산 기록" });
   await expect(records.getByRole("row")).toHaveCount(3);
   await expect(page.getByRole("link", { name: documentNo }).first()).toBeVisible();

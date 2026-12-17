@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 
-// S-46 장비 시리얼·메모 수정, S-85 기준일 전 납품 장비 등록.
+// S-46 장비 시리얼·메모 수정과 반품·교체 링크, S-85 기준일 전 납품 장비 등록.
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -108,6 +108,7 @@ const server = setupServer(
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),
+  http.get("*/api/v1/allocation", () => page([])),
   http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
   http.get("*/api/v1/product", ({ request }) => {
     urls.push(new URL(request.url));
@@ -337,6 +338,22 @@ describe("S-46 장비 시리얼·메모 수정", () => {
   });
 });
 
+describe("S-46 납품된 장비의 반품·교체", () => {
+  it("고객 반품·교체해 주기로 그 장비를 넘긴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    equipment = { ...EQUIPMENT, status: "DELIVERED", project: PROJECT, deliveredPartner: CUSTOMER };
+    open(`/equipment/${EQUIPMENT.id}`);
+    expect(await screen.findByRole("link", { name: "교체해 주기" })).toHaveAttribute(
+      "href",
+      `/stock/exchange?equipment=${EQUIPMENT.id}`,
+    );
+    expect(screen.getByRole("link", { name: "고객 반품" })).toHaveAttribute(
+      "href",
+      `/stock/customer-return?equipment=${EQUIPMENT.id}`,
+    );
+  });
+});
+
 describe("S-85 기준일 전 납품 장비 등록", () => {
   it("STOCK_ADJUST가 없으면 화면을 보여 주지 않는다", async () => {
     open("/admin/pre-cutover-delivery");
@@ -350,7 +367,7 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     expect(await screen.findByText(/기준일을 먼저 정해 주세요/)).toBeInTheDocument();
   });
 
-  it("시리얼 제품·기준일 전 납품일만 받고, 끝난 프로젝트의 매출 문서도 연결해 등록한다", async () => {
+  it("시리얼 제품·기준일 전 납품일만 받고, 끝난 프로젝트의 매출서도 연결해 등록한다", async () => {
     me = withPermissions("STOCK_ADJUST");
     capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
       ok([{ id: "0195f0b2-0000-7000-8000-00000000e009", serialNo: "OLD-1" }], 201),
@@ -378,7 +395,7 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     expect(urls.find((u) => u.pathname === "/api/v1/project")!.searchParams.has("status")).toBe(
       false,
     );
-    await pick(ui, line, "매출 문서 (선택)", /SO-7/);
+    await pick(ui, line, "매출서 (선택)", /SO-7/);
     await ui.clear(date);
     await ui.type(date, "2025-10-02");
     await ui.click(screen.getByRole("button", { name: "등록" }));

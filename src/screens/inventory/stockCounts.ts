@@ -20,7 +20,7 @@ const STATUS_LABELS: Record<StockCountStatus, string> = {
   PREPARED: "준비",
   IN_PROGRESS: "진행 중",
   REVIEW: "승인 대기",
-  APPROVED: "끝남",
+  APPROVED: "완료",
   CANCELLED: "취소",
 };
 export const STOCK_COUNT_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]) => ({

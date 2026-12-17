@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -59,7 +59,7 @@ const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다�
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, data: unknown = null) =>
-  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data }, { status });
 
 let me: Record<string, unknown> = ME;
 let partners = [

@@ -8,11 +8,13 @@ const SEARCH_DELAY_MS = 300;
 export function BundlePicker({
   value,
   onChange,
+  required,
   error,
   helperText,
 }: {
   value: Bundle | null;
   onChange: (value: Bundle | null) => void;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -52,7 +54,13 @@ export function BundlePicker({
       loadingText="찾는 중…"
       sx={{ minWidth: 320 }}
       renderInput={(params) => (
-        <TextField {...params} label="구성 묶음" error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label="구성 묶음"
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

@@ -161,6 +161,7 @@ export function EquipmentPicker({
   stockCondition,
   value,
   onChange,
+  required,
   error,
   helperText,
   original = [],
@@ -175,6 +176,7 @@ export function EquipmentPicker({
   stockCondition: string;
   value: Equipment[];
   onChange: (value: Equipment[]) => void;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
   original?: Equipment[];
@@ -391,6 +393,7 @@ export function EquipmentPicker({
           <TextField
             {...params}
             label={label}
+            required={required}
             inputRef={inputRef}
             error={error || missed.length > 0 || taken.length > 0 || notice !== null}
             helperText={

@@ -139,7 +139,7 @@ describe("S-10 홈 작업대", () => {
     );
 
     const issue = await card("출고 대기");
-    expect(await within(issue).findByRole("link", { name: /매출 SO-1/ })).toHaveAttribute(
+    expect(await within(issue).findByRole("link", { name: /매출서 SO-1/ })).toHaveAttribute(
       "href",
       "/stock/issue?documentId=d-so",
     );
@@ -221,7 +221,7 @@ describe("S-10 홈 작업대", () => {
     server.use(
       http.get("*/api/v1/dashboard/home", () =>
         HttpResponse.json(
-          { status: 500, code: "INTERNAL_ERROR", message: "", data: null },
+          { status: 500, code: "INTERNAL_ERROR", message: "서버 오류가 발생했습니다", data: null },
           { status: 500 },
         ),
       ),

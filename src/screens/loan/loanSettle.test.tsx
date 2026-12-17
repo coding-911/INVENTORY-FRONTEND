@@ -563,18 +563,3 @@ describe("S-72-settle 대차 정산", () => {
     });
   });
 });
-
-describe("S-48 처리 이력의 출처 문서 조건", () => {
-  it("sourceId를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
-    open(`/stock/transactions?sourceId=${LOAN}`);
-    expect(await screen.findByText("출처 문서 조건 적용 중")).toBeVisible();
-    await waitFor(() =>
-      expect(
-        urls.some(
-          (u) =>
-            u.pathname.endsWith("/stock-transaction") && u.searchParams.get("sourceId") === LOAN,
-        ),
-      ).toBe(true),
-    );
-  });
-});

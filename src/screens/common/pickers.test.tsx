@@ -11,8 +11,8 @@ import { BundlePicker } from "../product/BundlePicker";
 import type { Bundle } from "../product/bundles";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
-import { LocationPicker } from "./LocationPicker";
-import type { Location } from "./warehouses";
+import { LocationPicker } from "../warehouse/LocationPicker";
+import type { Location } from "../warehouse/warehouses";
 
 // 고른 값의 이름은 검색어가 아니다: 고른 칸을 다시 열면 다른 항목도 보인다(위치·제품·프로젝트·구성 묶음·거래처 고르기).
 
