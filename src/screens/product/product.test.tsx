@@ -484,6 +484,37 @@ describe("S-22 제품 상세", () => {
     );
   });
 
+  it("연 사이 처리 기록이 생겨 서버가 사유를 요구하면 사유 칸과 그 오류를 보여 준다", async () => {
+    me = withPermissions("PRODUCT_MANAGE", "RECORD_CORRECT");
+    server.use(
+      http.patch("*/api/v1/product/:id", async ({ request }) => {
+        lastBody = await request.json();
+        products = [product(P1, "01230850", { hasHistory: true })];
+        if ((lastBody as { reason?: string }).reason) return ok(products[0]);
+        return HttpResponse.json(
+          {
+            status: 400,
+            code: "VALIDATION_FAILED",
+            message: "입력 내용을 확인해 주세요",
+            data: { errors: [{ field: "reason", code: "REQUIRED", message: "사유가 필요합니다" }] },
+          },
+          { status: 400 },
+        );
+      }),
+    );
+    open(`/products/${P1}`);
+    const form = await screen.findByRole("form", { name: "제품 정보" });
+    const ui = userEvent.setup();
+    await ui.type(within(form).getByLabelText("Item Code *"), "9");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("사유가 필요합니다")).toBeInTheDocument();
+    await ui.type(within(form).getByLabelText("Item Code 변경 사유 *"), "코드 오타");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(lastBody).toEqual({ itemCode: "012308509", reason: "코드 오타", version: 2 }),
+    );
+  });
+
   it("확인을 받고 지운 뒤 목록으로 돌아간다", async () => {
     me = withPermissions("PRODUCT_MANAGE");
     server.use(

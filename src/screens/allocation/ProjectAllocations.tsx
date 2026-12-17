@@ -14,6 +14,7 @@ import { Link } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { Can } from "../../auth/can";
 import { formatQuantity } from "../common/lists";
+import { ListRow } from "../common/ListTable";
 import { serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { AllocationSourceText } from "./AllocationParts";
@@ -86,7 +87,7 @@ export function ProjectAllocations({
           </TableHead>
           <TableBody>
             {items.map((a) => (
-              <TableRow key={a.id} hover>
+              <ListRow key={a.id} to={allocationPath(a.id!)}>
                 <TableCell>
                   <Link to={allocationPath(a.id!)}>{a.product?.itemCode}</Link>
                 </TableCell>
@@ -99,7 +100,7 @@ export function ProjectAllocations({
                 <TableCell align="right">{formatQuantity(a.quantity)}</TableCell>
                 <TableCell align="right">{formatQuantity(a.consumedQuantity)}</TableCell>
                 <TableCell align="right">{formatQuantity(a.remainingQuantity)}</TableCell>
-              </TableRow>
+              </ListRow>
             ))}
             {list.isSuccess && items.length === 0 && (
               <TableRow>

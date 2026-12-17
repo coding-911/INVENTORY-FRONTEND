@@ -11,6 +11,7 @@ import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
 import { useNotice } from "../common/notice";
+import { useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SubmitButton } from "../common/work";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import {
@@ -70,6 +71,7 @@ export function PartnerCreateScreen() {
     },
     onError: (error) => setFieldErrors(form, error),
   });
+  useKeepFocus(create.isPending);
 
   function edit(index: number | null) {
     setTarget(index);
@@ -95,6 +97,8 @@ export function PartnerCreateScreen() {
         noValidate
         spacing={2}
         aria-label="거래처 등록"
+        // 보내는 사이 담당자를 빼면 서버가 짚은 번호가 다른 담당자를 가리킨다.
+        inert={create.isPending}
         onKeyDown={preventEnterSubmit}
         onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
       >

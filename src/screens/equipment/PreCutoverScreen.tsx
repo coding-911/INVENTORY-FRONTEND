@@ -27,6 +27,7 @@ import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
+import { useKeepFocus } from "../common/useEditForm";
 import {
   useIdempotencyKey,
   WorkError,
@@ -194,6 +195,7 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
       setFieldErrors(form, error, fieldOf);
     },
   });
+  useKeepFocus(register.isPending);
 
   return (
     <Stack
@@ -202,6 +204,8 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
       noValidate
       spacing={2}
       aria-label="기준일 전 납품 장비 등록"
+      // 보내는 사이 줄을 빼면 서버가 짚은 줄 번호가 어긋나고, 이어 넣은 값은 등록 뒤 비울 때 사라진다.
+      inert={register.isPending}
       onSubmit={form.handleSubmit((values) => register.mutate(values), onInvalid)}
     >
       <Typography>

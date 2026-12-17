@@ -10,6 +10,7 @@ import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
+import { useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import {
   bundleFieldLabel,
@@ -52,6 +53,7 @@ export function BundleCreateScreen() {
     },
     onError: (error) => setBundleErrors(form, error),
   });
+  useKeepFocus(create.isPending);
 
   return (
     <Box sx={{ maxWidth: 720 }}>
@@ -61,6 +63,8 @@ export function BundleCreateScreen() {
         noValidate
         spacing={2}
         aria-label="구성 묶음 등록"
+        // 보내는 사이 줄을 빼면 서버가 짚은 줄 번호가 다른 줄을 가리킨다.
+        inert={create.isPending}
         onKeyDown={preventEnterSubmit}
         onSubmit={form.handleSubmit((values) => create.mutate(values), onInvalid)}
       >

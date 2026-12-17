@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -223,6 +223,28 @@ describe("S-24 구성 묶음 등록", () => {
     expect(await screen.findByText("이미 있는 묶음 코드입니다")).toBeInTheDocument();
     expect(sent).toHaveLength(1);
   });
+
+  it("보내는 동안 폼을 막아, 서버가 짚은 줄 번호가 다른 줄을 가리키지 않게 한다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    let answer = () => undefined as void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post("*/api/v1/product/bundle", async () => {
+        await answered;
+        return fail(409, "BUNDLE_CODE_DUPLICATE", "이미 있는 묶음 코드입니다");
+      }),
+    );
+    open("/bundles/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "구성 묶음 등록" });
+    await ui.type(screen.getByLabelText(/묶음 코드/), "GXE3");
+    await ui.type(screen.getByLabelText(/묶음명/), "세트");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
+    await waitFor(() => expect(form).toHaveAttribute("inert"));
+    answer();
+    expect(await screen.findByText("이미 있는 묶음 코드입니다")).toBeInTheDocument();
+    expect(form).not.toHaveAttribute("inert");
+  });
 });
 
 describe("S-24 구성 묶음의 구성품 오류", () => {
@@ -333,6 +355,44 @@ describe("S-24 구성 묶음 상세", () => {
         { productId: BATTERY.id, quantityPerSet: 8 },
       ],
     });
+  });
+
+  it("앞 구성품을 빼면 다음 줄의 제품과 수량이 그대로 올라온다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    capture("patch", () => ok(bundle(B1, "GXE3")));
+    open(`/bundles/${B1}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "구성품 1 빼기" }));
+    const first = within(screen.getByRole("group", { name: "구성품 1" }));
+    expect(screen.queryByRole("group", { name: "구성품 2" })).not.toBeInTheDocument();
+    expect(first.getByLabelText("세트당 수량 *")).toHaveValue("4");
+    await waitFor(() =>
+      expect(first.getByRole("combobox", { name: "제품" })).toHaveValue(
+        `${BATTERY.itemCode} ${BATTERY.productName}`,
+      ),
+    );
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      version: 3,
+      components: [{ productId: BATTERY.id, quantityPerSet: 4 }],
+    });
+  });
+
+  it("저장해도 구성품 칸이 새로 만들어지지 않아 포커스가 남는다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    capture("patch", () => ok(bundle(B1, "GXE3", { note: "메모", version: 4 })));
+    open(`/bundles/${B1}`);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText("비고"), "메모");
+    const quantity = within(screen.getByRole("group", { name: "구성품 2" })).getByLabelText(
+      "세트당 수량 *",
+    );
+    await ui.click(quantity);
+    fireEvent.submit(screen.getByRole("form", { name: "구성 묶음 정보" }));
+    await screen.findByText("저장했습니다.");
+    expect(quantity).toBeInTheDocument();
+    expect(quantity).toHaveFocus();
   });
 
   it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {

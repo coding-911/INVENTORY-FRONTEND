@@ -175,7 +175,13 @@ function EditForm({ product }: { product: Product }) {
       edit.refill(saved);
       void afterProductChange(queryClient, product.id!);
     },
-    onError: (error) => setFieldErrors(form, error),
+    onError: (error) => {
+      setFieldErrors(form, error);
+      // 연 사이 처리 기록이 생겨 서버가 사유를 요구했다. 다시 읽어야 사유 칸이 나타난다.
+      if (error instanceof ApiError && error.fieldErrors.some((e) => e.field === "reason")) {
+        void queryClient.invalidateQueries({ queryKey: productKeys.detail(product.id!) });
+      }
+    },
   });
   useKeepFocus(update.isPending);
   const itemCode = useWatch({ control: form.control, name: "itemCode" });

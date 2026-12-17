@@ -174,6 +174,9 @@ export function PriceDialog({
   const notify = useNotice();
   // 닫을 때마다 바뀐다. 보내기 직전 확인을 기다리는 사이 닫았으면 보내지 않는다.
   const turn = useRef(0);
+  // 연 뒤에 문서가 확정되면 서버가 사유를 요구한다. 그때 칸을 보여 주고 닫을 때까지 둔다.
+  const [asked, setAsked] = useState(false);
+  const askReason = reasonRequired || asked;
   const save = useMutation({
     mutationFn: ({ values, clear }: { values: PriceValues; clear: boolean }) =>
       onSave(values, clear),
@@ -181,12 +184,13 @@ export function PriceDialog({
       notify({ message: `${amountLabel}를 ${sent.clear ? "비웠습니다" : "저장했습니다"}` });
       close();
     },
-    onError: (error) => setFieldErrors(form, error, (field) => fieldOf(field, form.getValues())),
+    onError: (error) => {
+      setFieldErrors(form, error, (field) => fieldOf(field, form.getValues()));
+      if (error instanceof ApiError && error.fieldErrors.some((e) => e.field === "reason")) {
+        setAsked(true);
+      }
+    },
   });
-  // 연 뒤에 문서가 확정되면 서버가 사유를 요구한다. 그때 칸을 보여 준다.
-  const askReason =
-    reasonRequired ||
-    (save.error instanceof ApiError && save.error.fieldErrors.some((e) => e.field === "reason"));
   const { errors, isDirty } = form.formState;
   const amount = useWatch({ control: form.control, name: "amount" });
   const currency = useWatch({ control: form.control, name: "currency" });
@@ -218,6 +222,7 @@ export function PriceDialog({
     if (save.isError) void onReload();
     save.reset();
     setAckedKey(null);
+    setAsked(false);
     // 같은 줄을 다시 열면 values가 같아 폼이 다시 채워지지 않으므로 넣던 값(사유 등)을 지운다.
     form.reset();
     onClose();

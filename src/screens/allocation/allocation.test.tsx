@@ -1048,7 +1048,7 @@ describe("S-51 발주 예정 배정 (#88)", () => {
 describe("S-31 프로젝트 상세의 배정", () => {
   it("그 프로젝트의 활성 배정을 보이고, STOCK_OPERATE면 배정하기로 간다", async () => {
     loginWith("STOCK_OPERATE");
-    open(`/projects/${P1.id}`);
+    const router = open(`/projects/${P1.id}`);
     const table = await screen.findByRole("table", { name: "활성 배정" });
     expect(await within(table).findByRole("link", { name: "01230850" })).toHaveAttribute(
       "href",
@@ -1061,5 +1061,8 @@ describe("S-31 프로젝트 상세의 배정", () => {
       "href",
       `/allocations/new?projectId=${P1.id}`,
     );
+    // 줄 어디를 눌러도 그 배정으로 간다.
+    await userEvent.setup().click(within(table).getAllByRole("row")[1]!.lastElementChild!);
+    expect(router.state.location.pathname).toBe(`/allocations/${A1.id}`);
   });
 });

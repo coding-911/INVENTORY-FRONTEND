@@ -637,15 +637,16 @@ describe("S-34 품목 단가", () => {
       http.patch("*/api/v1/cost/trade-document/:id/line-price", async ({ request }) => {
         const body = (await request.json()) as { reason?: string };
         sent.push(body);
-        if (body.reason) return ok(currentPrices);
+        if (sent.length > 2) return ok(currentPrices);
+        const error = body.reason
+          ? { field: "lines[0].unitPrice", code: "INVALID", message: "쓸 수 없는 단가입니다" }
+          : { field: "reason", code: "REQUIRED", message: "사유를 넣어 주세요" };
         return HttpResponse.json(
           {
             status: 400,
             code: "VALIDATION_FAILED",
             message: "입력 오류",
-            data: {
-              errors: [{ field: "reason", code: "REQUIRED", message: "사유를 넣어 주세요" }],
-            },
+            data: { errors: [error] },
           },
           { status: 400 },
         );
@@ -661,8 +662,11 @@ describe("S-34 품목 단가", () => {
     await waitFor(() => expect(reason).toHaveFocus());
     await user.type(reason, "정정");
     await user.click(dialog.getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(sent).toHaveLength(2));
+    // 다음에 다른 칸의 오류가 와도 넣은 사유는 보인다.
+    expect(await dialog.findByText("쓸 수 없는 단가입니다")).toBeInTheDocument();
+    expect(dialog.getByLabelText("사유 *")).toHaveValue("정정");
     expect(sent[1]).toMatchObject({ reason: "정정" });
+    await user.click(dialog.getByRole("button", { name: "저장" }));
     expect(await screen.findByText("단가를 저장했습니다")).toBeInTheDocument();
   });
 

@@ -139,11 +139,11 @@ export function BundleFormFields({
           구성품이 없습니다. 구성비가 정해지기 전이면 비워 둘 수 있고, 납품에는 쓸 수 없습니다.
         </Alert>
       )}
-      {components.fields.map((item, index) => {
+      {components.fields.map((_, index) => {
         const name = `구성품 ${index + 1}`;
-        const lineErrors = errors.components?.[index];
         return (
-          <Paper key={item.id} variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
+          // 저장하면 item.id가 모두 바뀐다. 그것을 key로 쓰면 칸이 새로 만들어져 포커스와 이어 친 글자를 잃는다.
+          <Paper key={index} variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
             <Stack
               direction="row"
               spacing={2}
@@ -172,14 +172,21 @@ export function BundleFormFields({
                   />
                 </Box>
               )}
-              <NumberField
-                label="세트당 수량"
-                required={!readOnly}
-                sx={{ width: 180 }}
-                disabled={readOnly}
-                {...form.register(`components.${index}.quantityPerSet`)}
-                error={!!lineErrors?.quantityPerSet}
-                helperText={lineErrors?.quantityPerSet?.message}
+              <Controller
+                control={form.control}
+                name={`components.${index}.quantityPerSet`}
+                render={({ field: { ref, ...field }, fieldState }) => (
+                  <NumberField
+                    label="세트당 수량"
+                    required={!readOnly}
+                    sx={{ width: 180 }}
+                    {...field}
+                    inputRef={ref}
+                    disabled={readOnly}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                  />
+                )}
               />
               {!readOnly && (
                 <IconButton
