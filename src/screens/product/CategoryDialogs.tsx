@@ -23,8 +23,8 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Category } from "./categories";
 import { dialogClose } from "../common/dialog";
 
-/** 서버가 받는 가장 큰 순서(32비트 정수). */
-const MAX_SORT_ORDER = 2_147_483_647;
+/** 서버가 받는 가장 큰 순서. */
+const MAX_SORT_ORDER = 9999;
 
 const schema = z.object({
   code: z.string().trim().min(1, "코드를 넣어 주세요").max(30, "30자까지 넣을 수 있습니다"),
@@ -32,7 +32,7 @@ const schema = z.object({
   sortOrder: z
     .string()
     .regex(/^\d*$/, "0 이상의 정수를 넣어 주세요")
-    .refine((v) => Number(v) <= MAX_SORT_ORDER, "순서가 너무 큽니다. 다시 확인해 주세요"),
+    .refine((v) => Number(v) <= MAX_SORT_ORDER, `${MAX_SORT_ORDER}까지 넣을 수 있습니다`),
 });
 type CategoryForm = z.infer<typeof schema>;
 
