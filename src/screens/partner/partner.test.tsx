@@ -207,7 +207,7 @@ describe("S-27 거래처 등록", () => {
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "거래처 등록" });
 
-    await ui.type(within(form).getByLabelText("거래처명"), "한빛전자");
+    await ui.type(within(form).getByLabelText("거래처명 *"), "한빛전자");
     await ui.type(within(form).getByLabelText("사업자등록번호"), "123-45-6789");
     await ui.click(within(form).getByRole("checkbox", { name: "고객사" }));
     await ui.click(within(form).getByRole("button", { name: "등록" }));
@@ -217,7 +217,7 @@ describe("S-27 거래처 등록", () => {
     // 담당자 둘. 두 번째를 주 담당자로 저장하면 첫 번째의 표시가 떨어진다.
     await ui.click(within(form).getByRole("button", { name: "담당자 추가" }));
     let dialog = await screen.findByRole("form", { name: "담당자 추가" });
-    await ui.type(within(dialog).getByLabelText("이름"), "김담당");
+    await ui.type(within(dialog).getByLabelText("이름 *"), "김담당");
     await ui.type(within(dialog).getByLabelText("이메일"), "kim@vertiv");
     await ui.click(within(dialog).getByRole("switch", { name: "주 담당자" }));
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -230,8 +230,8 @@ describe("S-27 거래처 등록", () => {
 
     await ui.click(within(form).getByRole("button", { name: "담당자 추가" }));
     dialog = await screen.findByRole("form", { name: "담당자 추가" });
-    expect(within(dialog).getByLabelText("이름")).toHaveValue("");
-    await ui.type(within(dialog).getByLabelText("이름"), "이담당");
+    expect(within(dialog).getByLabelText("이름 *")).toHaveValue("");
+    await ui.type(within(dialog).getByLabelText("이름 *"), "이담당");
     await ui.click(within(dialog).getByRole("switch", { name: "주 담당자" }));
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() =>
@@ -243,6 +243,7 @@ describe("S-27 거래처 등록", () => {
 
     await ui.click(within(form).getByRole("button", { name: "등록" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/partners/${P1}`));
+    expect(await screen.findByText("한빛전자 거래처를 등록했습니다")).toBeInTheDocument();
     expect(lastBody).toEqual({
       partnerName: "한빛전자",
       businessRegNo: "123-45-67890",
@@ -262,7 +263,7 @@ describe("S-27 거래처 등록", () => {
     open("/partners/new");
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "거래처 등록" });
-    await ui.type(within(form).getByLabelText("거래처명"), "한빛");
+    await ui.type(within(form).getByLabelText("거래처명 *"), "한빛");
     await ui.type(within(form).getByLabelText("사업자등록번호"), "1234567890");
     await ui.click(within(form).getByRole("button", { name: "등록" }));
     expect(await screen.findByText(/이미 등록된 사업자등록번호입니다/)).toBeInTheDocument();
@@ -278,25 +279,31 @@ describe("S-27 거래처 등록", () => {
     open("/partners/new");
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "거래처 등록" });
-    await ui.type(within(form).getByLabelText("거래처명"), "한빛");
+    await ui.type(within(form).getByLabelText("거래처명 *"), "한빛");
     await ui.click(within(form).getByRole("button", { name: "등록" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent(LOST);
   });
 
-  it("서버가 준 칸별 오류는 칸 옆에만 보인다", async () => {
+  it("서버가 준 칸별 오류는 칸 옆에 보이고, 붙일 칸이 없는 담당자 오류는 안내에 보인다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/partner", () =>
       fail(400, "VALIDATION_FAILED", {
-        errors: [{ field: "phone", message: "쓸 수 없는 번호입니다" }],
+        errors: [
+          { field: "phone", message: "쓸 수 없는 번호입니다" },
+          { field: "contacts[1].email", message: "쓸 수 없는 이메일입니다" },
+        ],
       }),
     );
     open("/partners/new");
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "거래처 등록" });
-    await ui.type(within(form).getByLabelText("거래처명"), "한빛");
+    await ui.type(within(form).getByLabelText("거래처명 *"), "한빛");
     await ui.click(within(form).getByRole("button", { name: "등록" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("입력 내용을 확인해 주세요");
     expect(within(form).getAllByText(/쓸 수 없는 번호입니다/)).toHaveLength(1);
+    expect(
+      within(form).getByText("2번째 담당자 이메일: 쓸 수 없는 이메일입니다"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -326,7 +333,7 @@ describe("S-27 거래처 상세", () => {
     open(`/partners/${P1}`);
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "거래처 정보" });
-    await ui.type(within(form).getByLabelText("거래처명"), "(주)");
+    await ui.type(within(form).getByLabelText("거래처명 *"), "(주)");
     await ui.clear(within(form).getByLabelText("주소"));
     await ui.click(within(form).getByRole("checkbox", { name: "공급사" }));
     await ui.click(within(form).getByRole("button", { name: "저장" }));
@@ -348,7 +355,10 @@ describe("S-27 거래처 상세", () => {
     const form = await screen.findByRole("form", { name: "거래처 정보" });
     await ui.type(within(form).getByLabelText("비고"), "메모");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
-    expect(await screen.findByRole("button", { name: "최신 내용 다시 보기" })).toBeInTheDocument();
+    expect(
+      await within(form).findByRole("button", { name: "최신 내용 다시 보기" }),
+    ).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
   });
 
   it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
@@ -364,13 +374,13 @@ describe("S-27 거래처 상세", () => {
     comeBack();
     expect(await screen.findByRole("heading", { name: "한빛전자(주)" })).toBeInTheDocument();
     expect(within(form).getByLabelText("비고")).toHaveValue("메모");
-    expect(within(form).getByLabelText("거래처명")).toHaveValue("한빛전자");
+    expect(within(form).getByLabelText("거래처명 *")).toHaveValue("한빛전자");
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
     expect(lastBody).toEqual({ version: 3, note: "메모" });
     await waitFor(() =>
-      expect(within(form).getByLabelText("거래처명")).toHaveValue("한빛전자(주)"),
+      expect(within(form).getByLabelText("거래처명 *")).toHaveValue("한빛전자(주)"),
     );
     expect(within(form).getByLabelText("비고")).toHaveValue("");
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
@@ -564,7 +574,7 @@ describe("S-27 거래처 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "담당자 추가" }));
     const dialog = await screen.findByRole("form", { name: "담당자 추가" });
-    await ui.type(within(dialog).getByLabelText("이름"), "박담당");
+    await ui.type(within(dialog).getByLabelText("이름 *"), "박담당");
     await ui.type(within(dialog).getByLabelText("부서"), "영업팀");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() =>
@@ -573,6 +583,7 @@ describe("S-27 거래처 상세", () => {
     await waitFor(() =>
       expect(screen.queryByRole("form", { name: "담당자 추가" })).not.toBeInTheDocument(),
     );
+    expect(screen.getByText("박담당 담당자를 추가했습니다")).toBeInTheDocument();
   });
 
   it("담당자 추가의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
@@ -582,7 +593,7 @@ describe("S-27 거래처 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "담당자 추가" }));
     const dialog = await screen.findByRole("form", { name: "담당자 추가" });
-    await ui.type(within(dialog).getByLabelText("이름"), "박담당");
+    await ui.type(within(dialog).getByLabelText("이름 *"), "박담당");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(LOST);
   });
@@ -601,11 +612,11 @@ describe("S-27 거래처 상세", () => {
 
     await ui.click(screen.getByRole("button", { name: "담당자 추가" }));
     const dialog = await screen.findByRole("form", { name: "담당자 추가" });
-    await ui.type(within(dialog).getByLabelText("이름"), "박담당");
+    await ui.type(within(dialog).getByLabelText("이름 *"), "박담당");
     await ui.keyboard("{Escape}");
     await new Promise((r) => setTimeout(r, 400));
     expect(screen.getByRole("form", { name: "담당자 추가" })).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("이름")).toHaveValue("박담당");
+    expect(within(dialog).getByLabelText("이름 *")).toHaveValue("박담당");
   });
 
   it("담당자를 고치면 바꾼 칸만 보내고, 주 담당자로 바꿀 수 있다", async () => {
@@ -630,5 +641,54 @@ describe("S-27 거래처 상세", () => {
     await ui.click(await screen.findByRole("button", { name: "김담당 삭제" }));
     await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(lastBody).toEqual({ version: 0 }));
+  });
+});
+
+describe("S-27 넣던 값을 두고 떠나기", () => {
+  const leaveDialog = () => screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" });
+
+  it("등록: 담당자만 넣었어도 떠나기 전에 묻는다", async () => {
+    me = MANAGER;
+    const router = open("/partners/new");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "담당자 추가" }));
+    const contact = await screen.findByRole("form", { name: "담당자 추가" });
+    // Enter로는 보내지 않는다.
+    await ui.type(within(contact).getByLabelText("이름 *"), "김담당{Enter}");
+    expect(screen.queryByRole("cell", { name: "김담당" })).not.toBeInTheDocument();
+    await ui.click(within(contact).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(contact).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("link", { name: "취소" }));
+    const dialog = await leaveDialog();
+    expect(router.state.location.pathname).toBe("/partners/new");
+    await ui.click(within(dialog).getByRole("button", { name: "저장하지 않고 나가기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/partners"));
+  });
+
+  it("상세: 고치던 값이 있으면 묻고, 저장한 뒤와 삭제한 뒤에는 묻지 않는다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/partner/:id", () => {
+      partners = [partner(P1, "한빛전자", { note: "메모", version: 4 })];
+      return ok(partners[0]);
+    });
+    capture("delete", "*/api/v1/partner/:id", () => ok(null));
+    const router = open(`/partners/${P1}`);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText("비고"), "메모");
+    await ui.click(screen.getByRole("link", { name: "← 거래처 목록" }));
+    await ui.click(within(await leaveDialog()).getByRole("button", { name: "계속 입력" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await screen.findByText("저장했습니다.");
+    await ui.click(screen.getByRole("link", { name: "← 거래처 목록" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/partners"));
+
+    await ui.click(await screen.findByRole("link", { name: "한빛전자" }));
+    await ui.type(await screen.findByLabelText("비고"), " 더");
+    await ui.click(screen.getByRole("button", { name: "한빛전자 삭제" }));
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/partners"));
+    expect(await screen.findByText("한빛전자 거래처를 삭제했습니다")).toBeInTheDocument();
   });
 });

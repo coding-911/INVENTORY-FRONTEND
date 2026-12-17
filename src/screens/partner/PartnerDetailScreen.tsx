@@ -4,17 +4,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterPartnerChange, afterPartnerDelete, partnerKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
 import { formatDateTime } from "../common/lists";
+import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
+import { preventEnterSubmit, SaveButton } from "../common/work";
 import { ContactDialog, ContactTable } from "./PartnerContacts";
 import { PartnerLinks } from "../project/PartnerLinks";
 import {
@@ -72,7 +76,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
             tone={partner.isActive ? "positive" : "neutral"}
           />
         }
-        meta={`등록 ${formatDateTime(partner.createdAt)} · 마지막 수정 ${formatDateTime(partner.updatedAt)}`}
+        meta={`등록한 때 ${formatDateTime(partner.createdAt)} · 마지막 수정 ${formatDateTime(partner.updatedAt)}`}
         actions={
           <Can need="PARTNER_MANAGE">
             <Button
@@ -142,8 +146,8 @@ function EditForm({ partner }: { partner: Partner }) {
     onError: (error) => setFieldErrors(form, error),
   });
   useKeepFocus(update.isPending);
-  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
   const { isDirty } = form.formState;
+  useLeaveGuard(isDirty);
 
   async function reload() {
     if (await edit.reload()) update.reset();
@@ -156,26 +160,21 @@ function EditForm({ partner }: { partner: Partner }) {
       spacing={2}
       aria-label="거래처 정보"
       inert={update.isPending}
-      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {update.isError && (
-        <PartnerErrorAlert
-          error={update.error}
-          action={
-            conflict && (
-              <Button color="inherit" size="small" onClick={() => void reload()}>
-                최신 내용 다시 보기
-              </Button>
-            )
-          }
-        />
-      )}
+      {update.isError && <PartnerErrorAlert error={update.error} />}
       <PartnerFormFields form={form} readOnly={!canManage} />
       {canManage && (
-        <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+        <SaveButton
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
           저장
-        </Button>
+        </SaveButton>
       )}
     </Stack>
   );
@@ -211,6 +210,7 @@ function ContactsSection({ partner }: { partner: Partner }) {
   const [removeTarget, setRemoveTarget] = useState<Contact | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
 
+  const notify = useNotice();
   const refresh = () => void afterPartnerChange(queryClient, id);
 
   async function save(values: ContactForm) {
@@ -226,6 +226,9 @@ function ContactsSection({ partner }: { partner: Partner }) {
           }),
     );
     await afterPartnerChange(queryClient, id);
+    notify({
+      message: `${values.name} 담당자를 ${target === null ? "추가" : "저장"}했습니다`,
+    });
   }
 
   // 연 때의 담당자(removeTarget)를 받아 그 version을 보낸다.
@@ -237,8 +240,9 @@ function ContactsSection({ partner }: { partner: Partner }) {
           body: { version: contact.version! },
         }),
       ),
-    onSuccess: async () => {
+    onSuccess: async (_, contact) => {
       await afterPartnerChange(queryClient, id);
+      notify({ message: `${contact.name} 담당자를 삭제했습니다` });
       setRemoveOpen(false);
     },
   });
@@ -352,6 +356,7 @@ function ActivationDialog({
   const [partner] = useState(latest);
   const id = partner.id!;
   const activate = !partner.isActive;
+  const notify = useNotice();
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -362,6 +367,11 @@ function ActivationDialog({
       ),
     onSuccess: async () => {
       await afterPartnerChange(queryClient, id);
+      notify({
+        message: activate
+          ? `${partner.partnerName} 거래처를 다시 사용합니다`
+          : `${partner.partnerName} 거래처를 사용 중지했습니다`,
+      });
       onClose();
     },
   });
@@ -406,6 +416,8 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [partner] = useState(latest);
+  const release = useLeaveGuard(false);
+  const notify = useNotice();
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -416,6 +428,8 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterPartnerDelete(queryClient, partner.id!);
+      notify({ message: `${partner.partnerName} 거래처를 삭제했습니다` });
+      release();
       void navigate(PARTNERS_PATH, { replace: true });
     },
   });

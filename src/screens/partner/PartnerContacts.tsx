@@ -20,9 +20,10 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { ApiError } from "../../api/errors";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { HiddenText } from "../common/HiddenText";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { contactSchema, type ContactForm } from "./PartnerFormFields";
 import { dialogClose } from "../common/dialog";
 
@@ -44,7 +45,11 @@ export function ContactTable({
             <TableCell>직책</TableCell>
             <TableCell>전화</TableCell>
             <TableCell>이메일</TableCell>
-            {actions && <TableCell />}
+            {actions && (
+              <TableCell>
+                <HiddenText>동작</HiddenText>
+              </TableCell>
+            )}
           </TableRow>
         </TableHead>
         <TableBody>
@@ -127,12 +132,12 @@ function ContactDialogForm({
     onSuccess: () => onClose(false),
     onError: (error) => setFieldErrors(form, error),
   });
-  const conflict = run.error instanceof ApiError && run.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const close = () => onClose(run.isError);
   const text = (name: Exclude<keyof ContactForm, "isPrimary">, label: string) => (
     <TextField
       label={label}
+      required={name === "name"}
       autoComplete="off"
       {...form.register(name)}
       error={!!errors[name]}
@@ -150,12 +155,13 @@ function ContactDialogForm({
       <form
         noValidate
         aria-label={title}
-        onSubmit={(e) => void form.handleSubmit((values) => run.mutate(values))(e)}
+        onKeyDown={preventEnterSubmit}
+        onSubmit={(e) => void form.handleSubmit((values) => run.mutate(values), onInvalid)(e)}
       >
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {run.isError && <WorkError error={run.error} listFields={false} />}
+            {run.isError && <WorkError error={run.error} />}
             {text("name", "이름")}
             {text("department", "부서")}
             {text("position", "직책")}
@@ -183,15 +189,9 @@ function ContactDialogForm({
           <Button onClick={close} disabled={run.isPending}>
             취소
           </Button>
-          {conflict ? (
-            <Button variant="contained" onClick={close}>
-              최신 내용 다시 보기
-            </Button>
-          ) : (
-            <Button type="submit" variant="contained" disabled={run.isPending}>
-              저장
-            </Button>
-          )}
+          <SaveButton busy={run.isPending} error={run.error} onReload={close}>
+            저장
+          </SaveButton>
         </DialogActions>
       </form>
     </Dialog>
