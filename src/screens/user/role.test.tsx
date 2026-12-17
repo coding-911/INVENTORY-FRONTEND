@@ -126,23 +126,23 @@ describe("S-97 역할 관리", () => {
     expect(screen.queryByRole("button", { name: "관리자 고치기" })).not.toBeInTheDocument();
   });
 
-  it("역할을 만든다. 금액 수정만 고르면 금액 보기를 함께 고르라고 한다", async () => {
+  it("역할을 등록한다. 금액 수정만 고르면 금액 보기를 함께 고르라고 한다", async () => {
     capture("post", "*/api/v1/user/role", () => ok(ROLES[1], 201));
     open("/admin/roles");
 
-    await userEvent.click(await screen.findByRole("button", { name: "역할 만들기" }));
-    const form = screen.getByRole("form", { name: "역할 만들기" });
-    await userEvent.type(within(form).getByLabelText("역할 코드"), "TEAM_LEAD");
-    await userEvent.type(within(form).getByLabelText("역할 이름"), "팀장");
+    await userEvent.click(await screen.findByRole("button", { name: "역할 등록" }));
+    const form = screen.getByRole("form", { name: "역할 등록" });
+    await userEvent.type(within(form).getByLabelText("역할 코드 *"), "TEAM_LEAD");
+    await userEvent.type(within(form).getByLabelText("역할 이름 *"), "팀장");
     await userEvent.click(await within(form).findByRole("checkbox", { name: /^금액 수정/ }));
-    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
     expect(
       await within(form).findByText("금액 수정에는 금액 보기가 함께 있어야 합니다"),
     ).toBeInTheDocument();
     expect(lastBody).toBeUndefined();
 
     await userEvent.click(within(form).getByRole("checkbox", { name: /^금액 보기/ }));
-    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
     await waitFor(() =>
       expect(lastBody).toEqual({
         code: "TEAM_LEAD",
@@ -151,6 +151,7 @@ describe("S-97 역할 관리", () => {
         permissions: ["COST_EDIT", "COST_VIEW"],
       }),
     );
+    expect(await screen.findByText("팀장 역할을 등록했습니다")).toBeInTheDocument();
   });
 
   it("고칠 때는 코드를 바꿀 수 없고 바꾼 칸만 보낸다. 내 역할이면 내 권한을 다시 읽는다", async () => {
@@ -170,16 +171,16 @@ describe("S-97 역할 관리", () => {
     await waitFor(() => expect(meCalls).toBeGreaterThan(before));
   });
 
-  it("만들기의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+  it("등록의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
     capture("post", "*/api/v1/user/role", () => HttpResponse.error());
     open("/admin/roles");
     const ui = userEvent.setup();
     await screen.findByText("OPERATOR_BASIC");
-    await ui.click(screen.getByRole("button", { name: "역할 만들기" }));
-    const form = screen.getByRole("form", { name: "역할 만들기" });
-    await ui.type(within(form).getByLabelText("역할 코드"), "TEAM_LEAD");
-    await ui.type(within(form).getByLabelText("역할 이름"), "팀장");
-    await ui.click(screen.getByRole("button", { name: "만들기" }));
+    await ui.click(screen.getByRole("button", { name: "역할 등록" }));
+    const form = screen.getByRole("form", { name: "역할 등록" });
+    await ui.type(within(form).getByLabelText("역할 코드 *"), "TEAM_LEAD");
+    await ui.type(within(form).getByLabelText("역할 이름 *"), "팀장");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
     expect(
       await within(form).findByText(/처리됐는지 알 수 없습니다. 다시 보내기 전에/),
     ).toBeInTheDocument();
@@ -195,7 +196,7 @@ describe("S-97 역할 관리", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: "일반 운영자 고치기" }));
     const form = screen.getByRole("form", { name: "일반 운영자 고치기" });
-    await ui.type(within(form).getByLabelText("역할 이름"), "2");
+    await ui.type(within(form).getByLabelText("역할 이름 *"), "2");
     await ui.click(screen.getByRole("button", { name: "저장" }));
     await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

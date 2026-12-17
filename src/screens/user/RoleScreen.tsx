@@ -32,7 +32,7 @@ export function RoleScreen() {
         title="역할"
         actions={
           <Button variant="contained" onClick={() => start("form")}>
-            역할 만들기
+            역할 등록
           </Button>
         }
       />
@@ -49,17 +49,19 @@ export function RoleScreen() {
           { label: "이름" },
           { label: "설명" },
           { label: "권한" },
-          { label: "", key: "actions" },
+          { label: "" },
         ]}
         query={roles}
         rowCount={roles.data?.length ?? 0}
         empty="역할이 없습니다."
       >
         {roles.data?.map((role) => (
-          <TableRow key={role.id} hover>
+          <TableRow key={role.id}>
             <TableCell sx={{ whiteSpace: "nowrap" }}>{role.code}</TableCell>
             <TableCell sx={{ whiteSpace: "nowrap" }}>{role.name}</TableCell>
-            <TableCell>{role.description ?? ""}</TableCell>
+            <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
+              {role.description ?? ""}
+            </TableCell>
             <TableCell>
               {role.permissions?.length ? (
                 <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>

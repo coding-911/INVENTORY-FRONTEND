@@ -17,17 +17,20 @@ import { Controller, useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
 import { useMe } from "../../auth/me";
+import { onInvalid } from "../common/focus";
 import { emailSchema, passwordSchema, setFieldErrors } from "../common/forms";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
-import { WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, SubmitButton, WorkError } from "../common/work";
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
 /**
@@ -67,7 +70,7 @@ function UserDetail({ user }: { user: User }) {
             {user.mustChangePassword && <StatusChip label="비밀번호 변경 필요" tone="warning" />}
           </>
         }
-        meta={`마지막 로그인 ${formatDateTime(user.lastLoginAt)} · 만든 때 ${formatDateTime(user.createdAt)}`}
+        meta={`마지막 로그인 ${formatDateTime(user.lastLoginAt)} · 등록한 때 ${formatDateTime(user.createdAt)}`}
         actions={
           !isMe && (
             <Button
@@ -127,6 +130,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
   });
   const { form } = edit;
   const { errors, isDirty } = form.formState;
+  useLeaveGuard(isDirty);
   const update = useMutation({
     // email은 빈 문자열이면 서버가 비운다.
     mutationFn: async (values: EditForm) =>
@@ -143,7 +147,6 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
     onError: (error) => setFieldErrors(form, error),
   });
   useKeepFocus(update.isPending);
-  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
 
   async function reload() {
     if (await edit.reload()) update.reset();
@@ -156,26 +159,15 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
       spacing={2}
       aria-label="계정 수정"
       inert={update.isPending}
-      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {conflict ? (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={() => void reload()}>
-              최신 내용 다시 보기
-            </Button>
-          }
-        >
-          {errorMessage(update.error)}
-        </Alert>
-      ) : (
-        update.isError && <WorkError error={update.error} listFields={false} />
-      )}
+      {update.isError && <WorkError error={update.error} />}
       <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
       <TextField
         label="이름"
+        required
         {...form.register("name")}
         error={!!errors.name}
         helperText={errors.name?.message}
@@ -194,6 +186,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
           <TextField
             select
             label="역할"
+            required
             {...field}
             disabled={isMe}
             error={!!errors.roleId}
@@ -229,9 +222,14 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
           />
         )}
       />
-      <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+      <SaveButton
+        busy={update.isPending}
+        disabled={!isDirty}
+        error={update.error}
+        onReload={() => void reload()}
+      >
         저장
-      </Button>
+      </SaveButton>
     </Stack>
   );
 }
@@ -266,7 +264,8 @@ function ResetPasswordForm({ user }: { user: User }) {
     },
     onError: (error) => setFieldErrors(form, error),
   });
-  const { errors } = form.formState;
+  const { errors, isDirty } = form.formState;
+  useLeaveGuard(isDirty);
 
   return (
     <Stack
@@ -274,7 +273,8 @@ function ResetPasswordForm({ user }: { user: User }) {
       noValidate
       spacing={2}
       aria-label="비밀번호 초기화"
-      onSubmit={form.handleSubmit((values) => reset.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => reset.mutate(values), onInvalid)}
     >
       <Typography variant="h6" component="h2">
         비밀번호 초기화
@@ -285,9 +285,10 @@ function ResetPasswordForm({ user }: { user: User }) {
           합니다.
         </Alert>
       )}
-      {reset.isError && <WorkError error={reset.error} listFields={false} />}
+      {reset.isError && <WorkError error={reset.error} />}
       <TextField
         label="새 비밀번호"
+        required
         type="password"
         autoComplete="new-password"
         {...form.register("newPassword")}
@@ -296,15 +297,16 @@ function ResetPasswordForm({ user }: { user: User }) {
       />
       <TextField
         label="새 비밀번호 확인"
+        required
         type="password"
         autoComplete="new-password"
         {...form.register("confirmPassword")}
         error={!!errors.confirmPassword}
         helperText={errors.confirmPassword?.message}
       />
-      <Button type="submit" variant="outlined" disabled={reset.isPending}>
+      <SubmitButton variant="outlined" busy={reset.isPending}>
         비밀번호 초기화
-      </Button>
+      </SubmitButton>
     </Stack>
   );
 }
@@ -322,6 +324,8 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [user] = useState(latest);
+  const release = useLeaveGuard(false);
+  const notify = useNotice();
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -332,6 +336,8 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterUserDelete(queryClient, user.id!);
+      notify({ message: `${user.loginId} 계정을 삭제했습니다` });
+      release();
       void navigate(USERS_PATH, { replace: true });
     },
   });

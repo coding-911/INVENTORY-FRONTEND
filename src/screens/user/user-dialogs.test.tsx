@@ -11,9 +11,9 @@ lostResponseDialogs(
       cancel: "취소",
     },
     {
-      name: "S-91 계정 만들기",
+      name: "S-91 계정 등록",
       path: "/admin/users",
-      opener: "계정 만들기",
+      opener: "계정 등록",
       type: {
         "로그인 ID": "lee",
         이름: "이조회",
@@ -21,7 +21,7 @@ lostResponseDialogs(
         "처음 비밀번호 확인": "1234",
       },
       pick: ["역할", "조회"],
-      submit: "만들기",
+      submit: "등록",
       cancel: "취소",
     },
   ],
