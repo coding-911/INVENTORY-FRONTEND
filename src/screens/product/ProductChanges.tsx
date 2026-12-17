@@ -2,7 +2,7 @@ import { Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { formatDateTime } from "../common/lists";
 import { useProductChanges, type ProductChange } from "./products";
-import { ListPager, ListTable } from "../common/ListTable";
+import { ListTable } from "../common/ListTable";
 
 const PAGE_SIZE = 20;
 
@@ -40,6 +40,13 @@ export function ProductChanges({ productId }: { productId: string }) {
         query={changes}
         rowCount={changes.data?.items?.length ?? 0}
         empty="변경 이력이 없습니다."
+        pagination={{
+          count: changes.data?.totalCount ?? 0,
+          page,
+          size: PAGE_SIZE,
+          sizes: [],
+          onChange: (c) => setPage(Number(c.page ?? 1)),
+        }}
       >
         {changes.data?.items?.map((change) => (
           <TableRow key={change.id}>
@@ -52,15 +59,6 @@ export function ProductChanges({ productId }: { productId: string }) {
           </TableRow>
         ))}
       </ListTable>
-      {(changes.data?.totalCount ?? 0) > PAGE_SIZE && (
-        <ListPager
-          count={changes.data?.totalCount ?? 0}
-          page={page}
-          size={PAGE_SIZE}
-          sizes={[]}
-          onChange={(c) => setPage(Number(c.page))}
-        />
-      )}
     </Stack>
   );
 }

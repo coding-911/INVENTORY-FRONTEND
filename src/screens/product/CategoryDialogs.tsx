@@ -15,8 +15,10 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterCategoryChange } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
-import { WorkError } from "../common/work";
+import { useNotice } from "../common/notice";
+import { preventEnterSubmit, SubmitButton, WorkError } from "../common/work";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import type { Category } from "./categories";
 import { dialogClose } from "../common/dialog";
@@ -37,7 +39,7 @@ function toForm(category: Category | undefined): CategoryForm {
 }
 
 /**
- * S-92 품목군 추가·고치기. category가 있으면 고치기다. 순서를 비우면 추가할 때 맨 뒤에 넣고,
+ * S-92 품목군 등록·고치기. category가 있으면 고치기다. 순서를 비우면 등록할 때 맨 뒤에 넣고,
  * 고칠 때는 순서를 바꾸지 않는다.
  */
 export function CategoryFormDialog({
@@ -50,6 +52,7 @@ export function CategoryFormDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const editing = !!category;
   const form = useForm<CategoryForm>({ resolver: zodResolver(schema), values: toForm(category) });
   const save = useMutation({
@@ -64,14 +67,15 @@ export function CategoryFormDialog({
           : await api.POST("/api/v1/product/category", { body }),
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (_, { code }) => {
       await afterCategoryChange(queryClient);
+      notify({ message: `${code} 품목군을 ${editing ? "저장" : "등록"}했습니다` });
       close();
     },
     onError: (error) => setFieldErrors(form, error),
   });
   const { errors } = form.formState;
-  const title = editing ? `${category.code} 고치기` : "품목군 추가";
+  const title = editing ? `${category.code} 고치기` : "품목군 등록";
 
   function close() {
     // 오류로 끝났어도 반영됐을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
@@ -97,11 +101,13 @@ export function CategoryFormDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values))}
+          onKeyDown={preventEnterSubmit}
+          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
         >
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && <WorkError error={save.error} />}
           <TextField
             label="코드"
+            required
             autoComplete="off"
             {...form.register("code")}
             error={!!errors.code}
@@ -109,6 +115,7 @@ export function CategoryFormDialog({
           />
           <TextField
             label="이름"
+            required
             {...form.register("name")}
             error={!!errors.name}
             helperText={errors.name?.message}
@@ -128,9 +135,9 @@ export function CategoryFormDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        <Button type="submit" form="category-form" variant="contained" disabled={save.isPending}>
-          {editing ? "저장" : "추가"}
-        </Button>
+        <SubmitButton form="category-form" busy={save.isPending}>
+          {editing ? "저장" : "등록"}
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );
@@ -154,6 +161,7 @@ export function CategoryConfirmDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const id = category?.id ?? "";
   const run = useMutation({
     mutationFn: async () =>
@@ -167,6 +175,13 @@ export function CategoryConfirmDialog({
       ),
     onSuccess: async () => {
       await afterCategoryChange(queryClient);
+      const done =
+        action === "delete"
+          ? "삭제했습니다"
+          : category?.isActive
+            ? "사용 중지했습니다"
+            : "다시 사용합니다";
+      notify({ message: `${category?.code} 품목군을 ${done}` });
       close();
     },
   });

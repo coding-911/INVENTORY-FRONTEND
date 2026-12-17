@@ -18,6 +18,7 @@ import {
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
 import { CategoryMultiPicker } from "./CategoryPicker";
 import {
@@ -28,18 +29,18 @@ import {
   type SortField,
 } from "./products";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명", sort: "productName" },
+  { label: "상태" },
   { label: "모델명", sort: "modelName" },
   { label: "제조사", sort: "manufacturer" },
   { label: "품목군" },
   { label: "단위" },
   { label: "시리얼 관리" },
-  { label: "상태" },
   { label: "등록한 때", sort: "createdAt" },
 ];
 
@@ -51,7 +52,7 @@ export function ProductListScreen() {
   // 필터에는 사용 중지된 품목군도 둔다. 그 품목군의 제품도 찾을 수 있어야 한다.
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const selectedCategories = query.categoryId ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "itemCode,asc").split(",");
+  const sort = useListSort(COLUMNS, "itemCode,asc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -59,11 +60,6 @@ export function ProductListScreen() {
 
   function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
-  }
-
-  function sortBy(field: SortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -135,11 +131,7 @@ export function ProductListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 제품이 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as SortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -152,18 +144,18 @@ export function ProductListScreen() {
             <TableCell>
               <Link to={`${PRODUCTS_PATH}/${product.id}`}>{product.itemCode}</Link>
             </TableCell>
-            <TableCell>{product.productName}</TableCell>
-            <TableCell>{product.modelName ?? ""}</TableCell>
-            <TableCell>{product.manufacturer ?? ""}</TableCell>
-            <TableCell>{product.category?.name}</TableCell>
-            <TableCell>{product.unit}</TableCell>
-            <TableCell>{product.serialManaged ? "시리얼" : "수량"}</TableCell>
+            <LongCell text={product.productName} />
             <TableCell>
               <StatusChip
                 label={product.isActive ? "사용" : "사용 중지"}
                 tone={product.isActive ? "positive" : "neutral"}
               />
             </TableCell>
+            <TableCell>{product.modelName ?? ""}</TableCell>
+            <TableCell>{product.manufacturer ?? ""}</TableCell>
+            <TableCell>{product.category?.name}</TableCell>
+            <TableCell>{product.unit}</TableCell>
+            <TableCell>{product.serialManaged ? "시리얼" : "수량"}</TableCell>
             <TableCell>{formatDateTime(product.createdAt)}</TableCell>
           </ListRow>
         ))}

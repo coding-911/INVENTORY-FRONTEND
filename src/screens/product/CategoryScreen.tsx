@@ -23,10 +23,24 @@ import {
 } from "./categories";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable } from "../common/ListTable";
-import { clearedSearch, DEFAULT_PAGE_SIZE, hasFilters, nextSearch } from "../common/lists";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  hasFilters,
+  nextSearch,
+  useListSort,
+} from "../common/lists";
 import { StatusChip } from "../common/DetailList";
 
 type Action = "form" | CategoryAction;
+
+const COLUMNS: { label: string; sort?: CategorySortField }[] = [
+  { label: "순서", sort: "sortOrder" },
+  { label: "코드", sort: "code" },
+  { label: "이름", sort: "name" },
+  { label: "상태" },
+  { label: "" },
+];
 
 /** S-92 품목군 관리. 검색 조건·페이지·정렬은 주소에 담는다(컨벤션 2절). 기본은 표시 순서 순. */
 export function CategoryScreen() {
@@ -34,16 +48,12 @@ export function CategoryScreen() {
   const query = toCategoryQuery(search);
   const list = useCategoryList(query);
   const [keyword, setKeyword] = useState(query.keyword ?? "");
-  const [sortField, sortDir] = (query.sort?.[0] ?? "sortOrder,asc").split(",");
+  const sort = useListSort(COLUMNS, "sortOrder,asc");
 
   function update(changes: Record<string, string | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  function sortBy(field: CategorySortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
-  }
   // 대상은 닫힌 뒤에도 남겨 둔다. 닫히는 동안 대화상자 내용이 비지 않게.
   const [target, setTarget] = useState<Category>();
   const [action, setAction] = useState<Action>();
@@ -61,7 +71,7 @@ export function CategoryScreen() {
         title="제품"
         actions={
           <Button variant="contained" onClick={() => start("form")}>
-            품목군 추가
+            품목군 등록
           </Button>
         }
       />
@@ -100,21 +110,11 @@ export function CategoryScreen() {
 
       <ListTable
         label="품목군 목록"
-        columns={[
-          { label: "순서", sort: "sortOrder" },
-          { label: "코드", sort: "code" },
-          { label: "이름", sort: "name" },
-          { label: "상태" },
-          { label: "", key: "a4" },
-        ]}
+        columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 품목군이 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as CategorySortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -123,7 +123,7 @@ export function CategoryScreen() {
         }}
       >
         {list.data?.items?.map((category) => (
-          <TableRow key={category.id} hover>
+          <TableRow key={category.id}>
             <TableCell>{category.sortOrder}</TableCell>
             <TableCell>{category.code}</TableCell>
             <TableCell>{category.name}</TableCell>

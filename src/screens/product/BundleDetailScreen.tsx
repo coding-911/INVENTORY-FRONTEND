@@ -4,17 +4,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
-import { ApiError, errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterBundleChange, afterBundleDelete, bundleKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { StatusChip } from "../common/DetailList";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
-import { WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import {
+  bundleFieldLabel,
   BundleFormFields,
   bundleSchema,
   setBundleErrors,
@@ -127,6 +131,7 @@ function EditForm({ bundle }: { bundle: Bundle }) {
   });
   const { form, original } = edit;
   const { isDirty } = form.formState;
+  useLeaveGuard(isDirty);
   const update = useMutation({
     mutationFn: async (values: BundleForm) => {
       const body: UpdateBody = { version: edit.version };
@@ -152,7 +157,6 @@ function EditForm({ bundle }: { bundle: Bundle }) {
     onError: (error) => setBundleErrors(form, error),
   });
   useKeepFocus(update.isPending);
-  const conflict = update.error instanceof ApiError && update.error.code === "VERSION_CONFLICT";
 
   async function reload() {
     if (await edit.reload()) update.reset();
@@ -165,29 +169,22 @@ function EditForm({ bundle }: { bundle: Bundle }) {
       spacing={2}
       aria-label="구성 묶음 정보"
       inert={update.isPending}
-      onSubmit={form.handleSubmit((values) => update.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
-      {conflict ? (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={() => void reload()}>
-              최신 내용 다시 보기
-            </Button>
-          }
-        >
-          {errorMessage(update.error)}
-        </Alert>
-      ) : (
-        update.isError && <WorkError error={update.error} listFields={false} />
-      )}
+      {update.isError && <WorkError error={update.error} fieldLabel={bundleFieldLabel} />}
       <BundleFormFields form={form} readOnly={!canManage} />
       {canManage && (
         <Box>
-          <Button type="submit" variant="contained" disabled={update.isPending || !isDirty}>
+          <SaveButton
+            busy={update.isPending}
+            disabled={!isDirty}
+            error={update.error}
+            onReload={() => void reload()}
+          >
             저장
-          </Button>
+          </SaveButton>
         </Box>
       )}
     </Stack>
@@ -210,6 +207,7 @@ function ActivationDialog({
   const queryClient = useQueryClient();
   const [bundle] = useState(latest);
   const active = !bundle.isActive;
+  const notify = useNotice();
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -220,6 +218,11 @@ function ActivationDialog({
       ),
     onSuccess: async () => {
       await afterBundleChange(queryClient, bundle.id!);
+      notify({
+        message: active
+          ? `${bundle.bundleCode} 구성 묶음을 다시 사용합니다`
+          : `${bundle.bundleCode} 구성 묶음을 사용 중지했습니다`,
+      });
       onClose();
     },
   });
@@ -263,6 +266,8 @@ function DeleteDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [bundle] = useState(latest);
+  const release = useLeaveGuard(false);
+  const notify = useNotice();
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -273,6 +278,8 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterBundleDelete(queryClient, bundle.id!);
+      notify({ message: `${bundle.bundleCode} 구성 묶음을 삭제했습니다` });
+      release();
       void navigate(BUNDLES_PATH, { replace: true });
     },
   });

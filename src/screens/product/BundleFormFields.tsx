@@ -2,6 +2,8 @@ import { Alert, Box, Button, IconButton, Paper, Stack, TextField, Typography } f
 import { Controller, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { setFieldErrors } from "../common/forms";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { sentLineLabel } from "../common/work";
 import type { Bundle } from "./bundles";
 import { ProductPicker, productLabel, type ProductChoice } from "./ProductPicker";
 
@@ -11,7 +13,7 @@ const componentSchema = z.object({
 });
 
 /**
- * 구성 묶음 만들기·수정 폼 (API "구성 묶음 만들기·수정"). 구성품은 비워 둘 수 있다(구성비 확정 전, ISS-6). 같은
+ * 구성 묶음 등록·수정 폼 (API "구성 묶음 만들기·수정"). 구성품은 비워 둘 수 있다(구성비 확정 전, ISS-6). 같은
  * 제품은 한 줄만(BUNDLE_COMPONENT_DUPLICATE), 세트당 수량은 1 이상.
  */
 export const bundleSchema = z
@@ -47,11 +49,12 @@ export const bundleSchema = z
       } else {
         seen.add(c.product.id);
       }
-      if (!/^[1-9]\d*$/.test(c.quantityPerSet)) {
+      const problem = quantityProblem(c.quantityPerSet);
+      if (problem) {
         ctx.addIssue({
           code: "custom",
           path: ["components", i, "quantityPerSet"],
-          message: "1 이상",
+          message: problem,
         });
       }
     });
@@ -93,6 +96,9 @@ export function setBundleErrors(form: UseFormReturn<BundleForm>, error: unknown)
   });
 }
 
+/** 칸에 붙이지 못한 서버 오류의 이름. */
+export const bundleFieldLabel = sentLineLabel([], { components: "구성품" });
+
 /** 묶음 코드·이름·비고와 구성품 줄. readOnly면 보기만 한다(MASTER_MANAGE 없음). */
 export function BundleFormFields({
   form,
@@ -107,7 +113,7 @@ export function BundleFormFields({
     <Stack spacing={2}>
       <TextField
         label="묶음 코드"
-        required
+        required={!readOnly}
         disabled={readOnly}
         {...form.register("bundleCode")}
         error={!!errors.bundleCode}
@@ -115,7 +121,7 @@ export function BundleFormFields({
       />
       <TextField
         label="묶음명"
-        required
+        required={!readOnly}
         disabled={readOnly}
         {...form.register("bundleName")}
         error={!!errors.bundleName}
@@ -156,6 +162,7 @@ export function BundleFormFields({
                     render={({ field, fieldState }) => (
                       <ProductPicker
                         label="제품"
+                        required
                         value={field.value}
                         onChange={field.onChange}
                         error={!!fieldState.error}
@@ -165,12 +172,11 @@ export function BundleFormFields({
                   />
                 </Box>
               )}
-              <TextField
+              <NumberField
                 label="세트당 수량"
-                type="number"
-                sx={{ width: 140 }}
+                required={!readOnly}
+                sx={{ width: 180 }}
                 disabled={readOnly}
-                slotProps={{ htmlInput: { min: 1 } }}
                 {...form.register(`components.${index}.quantityPerSet`)}
                 error={!!lineErrors?.quantityPerSet}
                 helperText={lineErrors?.quantityPerSet?.message}
@@ -191,7 +197,7 @@ export function BundleFormFields({
       {!readOnly && (
         <Box>
           <Button onClick={() => components.append({ product: null, quantityPerSet: "1" })}>
-            구성품 더하기
+            구성품 추가
           </Button>
         </Box>
       )}

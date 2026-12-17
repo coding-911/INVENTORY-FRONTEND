@@ -195,6 +195,9 @@ describe("S-20 제품 목록", () => {
     await ui.click(screen.getByRole("button", { name: "제품명" }));
     await waitFor(() => expect(lastListUrl().searchParams.get("sort")).toBe("productName,asc"));
 
+    await ui.click(screen.getByRole("button", { name: "등록한 때" }));
+    await waitFor(() => expect(lastListUrl().searchParams.get("sort")).toBe("createdAt,desc"));
+
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("keyword")).toBe("GXT");
     expect(params.getAll("categoryId")).toEqual([UPS.id, OLD.id]);
@@ -224,8 +227,8 @@ describe("S-21 제품 등록", () => {
   async function fill(itemCode = "00123") {
     const form = await screen.findByRole("form", { name: "제품 등록" });
     const ui = userEvent.setup();
-    await ui.type(within(form).getByLabelText("Item Code"), itemCode);
-    await ui.type(within(form).getByLabelText("제품명"), "Liebert GXT5 3kVA");
+    await ui.type(within(form).getByLabelText("Item Code *"), itemCode);
+    await ui.type(within(form).getByLabelText("제품명 *"), "Liebert GXT5 3kVA");
     await ui.click(within(form).getByRole("combobox", { name: "품목군" }));
     const options = await screen.findAllByRole("option");
     // 사용 중지된 품목군은 고를 수 없다.
@@ -256,6 +259,7 @@ describe("S-21 제품 등록", () => {
       serialManaged: true,
     });
     expect(await screen.findByRole("heading", { name: "00123" })).toBeInTheDocument();
+    expect(screen.getByText("00123 제품을 등록했습니다")).toBeInTheDocument();
   });
 
   it("필수 칸이 비면 보내지 않는다", async () => {
@@ -309,8 +313,8 @@ describe("S-22 제품 상세", () => {
     open(`/products/${P1}`);
     const form = await screen.findByRole("form", { name: "제품 정보" });
     const ui = userEvent.setup();
-    await ui.clear(within(form).getByLabelText("제품명"));
-    await ui.type(within(form).getByLabelText("제품명"), "새 이름");
+    await ui.clear(within(form).getByLabelText("제품명 *"));
+    await ui.type(within(form).getByLabelText("제품명 *"), "새 이름");
     await ui.clear(within(form).getByLabelText("모델명"));
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() =>
@@ -353,12 +357,12 @@ describe("S-22 제품 상세", () => {
     comeBack();
     expect(await screen.findByRole("heading", { name: "0777" })).toBeInTheDocument();
     expect(within(form).getByLabelText("제조사")).toHaveValue("Vertiv Korea");
-    expect(within(form).getByLabelText("Item Code")).toHaveValue("01230850");
+    expect(within(form).getByLabelText("Item Code *")).toHaveValue("01230850");
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
     expect(lastBody).toEqual({ manufacturer: "Vertiv Korea", version: 2 });
-    await waitFor(() => expect(within(form).getByLabelText("Item Code")).toHaveValue("0777"));
+    await waitFor(() => expect(within(form).getByLabelText("Item Code *")).toHaveValue("0777"));
     expect(within(form).getByLabelText("제조사")).toHaveValue("Vertiv");
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
   });
@@ -447,8 +451,8 @@ describe("S-22 제품 상세", () => {
     open(`/products/${P2}`);
     const form = await screen.findByRole("form", { name: "제품 정보" });
     expect(within(form).getByRole("switch", { name: "시리얼 관리" })).toBeDisabled();
-    expect(within(form).getByLabelText("Item Code")).toBeDisabled();
-    expect(within(form).getByLabelText("제품명")).toBeEnabled();
+    expect(within(form).getByLabelText("Item Code *")).toBeDisabled();
+    expect(within(form).getByLabelText("제품명 *")).toBeEnabled();
     expect(screen.queryByRole("button", { name: "01230851 삭제" })).not.toBeInTheDocument();
     expect(screen.getByText(/처리 기록이 있는 제품은 지울 수 없습니다/)).toBeInTheDocument();
   });
@@ -464,16 +468,16 @@ describe("S-22 제품 상세", () => {
     open(`/products/${P2}`);
     const form = await screen.findByRole("form", { name: "제품 정보" });
     const ui = userEvent.setup();
-    const itemCode = within(form).getByLabelText("Item Code");
+    const itemCode = within(form).getByLabelText("Item Code *");
     expect(itemCode).toBeEnabled();
-    expect(within(form).queryByLabelText("Item Code 변경 사유")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText(/^Item Code 변경 사유/)).not.toBeInTheDocument();
     await ui.clear(itemCode);
     await ui.type(itemCode, "01230852");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     expect(await within(form).findByText("사유를 넣어 주세요")).toBeInTheDocument();
     expect(lastBody).toBeUndefined();
 
-    await ui.type(within(form).getByLabelText("Item Code 변경 사유"), "코드 오타");
+    await ui.type(within(form).getByLabelText("Item Code 변경 사유 *"), "코드 오타");
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() =>
       expect(lastBody).toEqual({ itemCode: "01230852", reason: "코드 오타", version: 2 }),
@@ -559,8 +563,78 @@ describe("S-22 제품 상세", () => {
     expect(rows[2]).toHaveTextContent("Item Code012301230851코드 오타");
   });
 
+  it("변경 이력이 한 쪽을 넘으면 쪽을 넘긴다", async () => {
+    me = withPermissions("AUDIT_VIEW");
+    const pages: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/product/:id/change", ({ request }) => {
+        const page = new URL(request.url).searchParams.get("page");
+        pages.push(page);
+        const change = { fieldName: "itemCode", changedAt: "2026-12-01T01:00:00Z" };
+        return ok({
+          items: [{ ...change, id: `change-${page}`, reason: `${page}쪽 사유` }],
+          page: Number(page),
+          size: 20,
+          totalCount: 21,
+        });
+      }),
+    );
+    open(`/products/${P2}`);
+    expect(await screen.findByText("1쪽 사유")).toBeInTheDocument();
+    expect(screen.getByText("총 21건")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "2쪽" }));
+    expect(await screen.findByText("2쪽 사유")).toBeInTheDocument();
+    expect(pages).toEqual(["1", "2"]);
+  });
+
   it("없는 제품이면 안내한다", async () => {
     open("/products/0195f0b2-0000-7000-8000-00000000ffff");
     expect(await screen.findByText("없거나 삭제된 제품입니다.")).toBeInTheDocument();
+  });
+});
+
+describe("S-21·S-22 넣던 값을 두고 떠나기", () => {
+  it.each([
+    { name: "등록", path: "/products/new" },
+    { name: "수정", path: `/products/${P1}` },
+  ])("$name: Enter로는 보내지 않고, 넣던 값이 있으면 떠나기 전에 묻는다", async (c) => {
+    me = withPermissions("PRODUCT_MANAGE");
+    const router = open(c.path);
+    const ui = userEvent.setup();
+    const field = await screen.findByLabelText("제조사");
+    await ui.type(field, "{Enter}");
+    expect(screen.queryByText("품목군을 골라 주세요")).not.toBeInTheDocument();
+    await ui.type(field, " Korea");
+    await ui.click(screen.getByRole("link", { name: "← 제품 목록" }));
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" });
+    expect(router.state.location.pathname).toBe(c.path);
+    await ui.click(within(dialog).getByRole("button", { name: "저장하지 않고 나가기" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/products"));
+  });
+
+  it("저장한 뒤에는 묻지 않고, 넣던 값이 있어도 삭제하면 바로 목록으로 간다", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    server.use(
+      http.patch("*/api/v1/product/:id", () => {
+        products = [product(P1, "01230850", { manufacturer: "Vertiv Korea", version: 3 })];
+        return ok(products[0]);
+      }),
+      http.delete("*/api/v1/product/:id", () => ok(null)),
+    );
+    const router = open(`/products/${P1}`);
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText("제조사"), " Korea");
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await screen.findByText("저장했습니다.");
+    await ui.click(screen.getByRole("link", { name: "← 제품 목록" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/products"));
+
+    await ui.click(await screen.findByRole("link", { name: "01230850" }));
+    await ui.type(await screen.findByLabelText("제조사"), " 2");
+    await ui.click(screen.getByRole("button", { name: "01230850 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "01230850 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/products"));
+    expect(await screen.findByText("01230850 제품을 삭제했습니다")).toBeInTheDocument();
   });
 });
