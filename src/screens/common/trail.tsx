@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useLocation, useNavigationType, type Location } from "react-router";
+import { useLocation, useNavigate, useNavigationType, type Location } from "react-router";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
@@ -19,6 +19,7 @@ import { PARTNERS_PATH } from "../partner/partners";
 import { BUNDLES_PATH } from "../product/bundles";
 import { PRODUCTS_PATH } from "../product/products";
 import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { listTitle } from "./menu";
 
 // 다닌 길: 화면마다 어디서 열었는지(보던 조건의 목록이나 다른 상세)와 최근 본 것. 화면 머리의 "← " 링크와 홈이 쓴다.
 
@@ -65,18 +66,47 @@ function detailType(pathname: string): DetailType | undefined {
   return detail?.path === pathname ? detail.type : undefined;
 }
 
+/** 만들기·처리 화면이 무엇을 다루는지 정하는 주소 값. */
+const SUBJECTS = [
+  "documentId",
+  "salesDocumentId",
+  "equipment",
+  "purchase",
+  "unplanned",
+  "delivery",
+  "source",
+  "projectId",
+  "loanDocumentId",
+  "loanId",
+];
+
 /**
- * 화면 주소 → 그 화면을 연 주소. 상세나 상세 안의 화면에서 열었으면 그 상세, 아니면 검색 조건까지("/projects?status=ACTIVE").
+ * 다닌 길에서 화면 하나의 이름. 만들기·처리 화면은 주소 하나로 여러 대상을 다루어, 대상까지 넣는다. 아니면 장비 B의 수리 화면을 연
+ * 뒤 브라우저 뒤로 장비 A의 수리 화면에 가서 취소하면 B로 간다.
+ */
+function screenOf({ pathname, search }: Pick<Location, "pathname" | "search">): string {
+  if (pathname === "/" || detailOf(pathname) || listTitle(pathname)) return pathname;
+  const params = new URLSearchParams(search);
+  const subject = new URLSearchParams(SUBJECTS.flatMap((k) => params.getAll(k).map((v) => [k, v])));
+  return subject.size > 0 ? `${pathname}?${subject}` : pathname;
+}
+
+/**
+ * 화면(screenOf) → 그 화면을 연 주소. 상세나 상세에서 시작한 입력 화면에서 열었으면 그 상세, 아니면 검색 조건까지("/projects?status=ACTIVE").
  * 상세를 따라가면 언제나 끝이 있다(돌고 돌지 않는다).
  */
 type Trail = Record<string, string>;
 
 const EMPTY: Trail = {};
 
-/** "← " 링크의 state. 돌아가는 것이라 온 곳을 새로 적지 않는다. */
+/** "← "·"취소" 링크의 state. 돌아가는 것이라 온 곳을 새로 적지 않는다. */
 export const GOING_BACK = { goingBack: true };
-const isGoingBack = (state: unknown) =>
-  !!state && typeof state === "object" && "goingBack" in state;
+/**
+ * 보던 것과 상관없이 새로 시작하는 이동의 state: 메뉴·바로가기·어디서든 검색·알림, 그리고 다른 문서를 다시 고르는 것. 온 곳을
+ * 잊어, 보던 상세로 돌아가지 않게 한다.
+ */
+export const FRESH_START = { freshStart: true };
+const has = (state: unknown, key: string) => !!state && typeof state === "object" && key in state;
 
 /** path를 거쳐 at까지 왔는지(at을 연 상세, 또 그 상세를 연 상세…). */
 function cameThrough(trail: Trail, at: string, path: string): boolean {
@@ -86,18 +116,32 @@ function cameThrough(trail: Trail, at: string, path: string): boolean {
   return false;
 }
 
+/**
+ * 떠나는 화면이 속한 상세. 상세 안의 화면(수정·정정)은 그 상세, 상세에서 연 만들기·처리 화면은 그것을 연 상세다. 끝난 입력
+ * 화면으로 돌아가지 않고, 하던 일의 상세로 돌아가게 한다.
+ */
+function sourceOf(trail: Trail, from: Location): string | undefined {
+  const detail = detailOf(from.pathname);
+  if (detail) return detail.path;
+  if (from.pathname === "/" || listTitle(from.pathname)) return undefined;
+  const origin = trail[screenOf(from)];
+  return origin && detailType(origin) ? origin : undefined;
+}
+
 /** 화면을 옮길 때마다 다닌 길을 고쳐 적는다. */
 function nextTrail(trail: Trail, from: Location, to: Location, isPop: boolean): Trail {
-  if (isPop || isGoingBack(to.state) || from.pathname === to.pathname) return trail;
-  // 상세 안의 화면에서 연 것은 그 상세에서 연 것으로 본다(끝난 입력 화면으로 돌아가지 않게).
-  const source = detailOf(from.pathname)?.path;
+  if (isPop || has(to.state, "goingBack")) return trail;
+  const same = from.pathname === to.pathname;
+  if (has(to.state, "freshStart") && !(same && detailType(to.pathname))) {
+    return Object.fromEntries(Object.entries(trail).filter(([screen]) => screen !== screenOf(to)));
+  }
+  if (same) return trail;
+  const source = sourceOf(trail, from);
   // 그 상세의 수정·처리 화면이나, 그 상세에서 연 만들기 화면에서 돌아온 것은 새로 온 것이 아니다.
-  const isList = DETAILS.some((d) => d.path === from.pathname);
   if (source === to.pathname) return trail;
-  if (!source && !isList && trail[from.pathname] === to.pathname) return trail;
   // A에서 연 B에서 다시 A를 누르면 돌아간 것으로 본다. 아니면 "← A"와 "← B"가 서로를 가리킨다.
   if (source && cameThrough(trail, source, to.pathname)) return trail;
-  return { ...trail, [to.pathname]: source ?? `${from.pathname}${from.search}` };
+  return { ...trail, [screenOf(to)]: source ?? `${from.pathname}${from.search}` };
 }
 
 /** 사람마다 따로 둔다. 같은 탭에서 다음 사람이 로그인해도 앞사람의 검색 조건이 나오지 않는다. */
@@ -199,24 +243,50 @@ export interface Back {
   label: string;
 }
 
-/**
- * 화면 머리의 "← " 링크가 갈 곳. 다른 상세에서 열었으면 그 상세로, back의 목록에서 열었으면 보던 조건 그대로 간다. 바로가기·홈·검색에서
- * 열었으면 조건 없는 목록이다(전에 보던 조건에는 이 대상이 없을 수 있다).
- */
-export function useBack(back: Back | undefined): Back | undefined {
+/** 이 화면을 연 상세나 목록. 홈·바로가기·검색·알림·처리 화면에서 열었으면 없다. */
+function useOrigin(): Back | undefined {
   const { trail, userId } = useContext(TrailContext);
-  const { pathname } = useLocation();
-  if (!back) return undefined;
-  const origin = trail[pathname];
-  const type = origin && detailType(pathname) && detailType(origin);
-  if (origin && type) {
+  const origin = trail[screenOf(useLocation())];
+  if (!origin) return undefined;
+  const type = detailType(origin);
+  if (type) {
     const title = readRecent(userId).find((r) => r.path === origin)?.title;
     return {
       to: origin,
       label: !title ? type.kind : type.selfNamed ? title : `${type.kind} ${title}`,
     };
   }
-  return origin?.split("?")[0] === back.to ? { to: origin, label: back.label } : back;
+  const label = listTitle(origin.split("?")[0]!);
+  return label ? { to: origin, label } : undefined;
+}
+
+/**
+ * 화면 머리의 "← " 링크가 갈 곳. 상세는 그것을 연 상세나 목록(보던 조건 그대로)으로 간다. 홈·바로가기·검색·알림에서 열었으면 back의
+ * 조건 없는 목록이다(전에 보던 조건에는 이 대상이 없을 수 있다).
+ */
+export function useBack(back: Back | undefined): Back | undefined {
+  const origin = useOrigin();
+  const inDetail = !!detailType(useLocation().pathname);
+  if (!back) return undefined;
+  if (origin?.to.split("?")[0] === back.to) return { to: origin.to, label: back.label };
+  return (inDetail && origin) || back;
+}
+
+/** 처리 화면의 "취소"가 갈 곳: 이 화면을 연 상세나 목록, 없으면 fallback. 링크에 state={GOING_BACK}을 함께 준다. */
+export function useCancelTo(fallback: string): string {
+  return useOrigin()?.to ?? fallback;
+}
+
+/** 상세에서 그 대상을 지운 뒤 떠난다. 최근 본 것에서 빼고, 머리의 "← " 링크와 같은 곳(없으면 list)으로 간다. */
+export function useLeaveDeleted(list: string): () => void {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const forget = useForgetRecent();
+  const to = useBack({ to: list, label: "" })?.to ?? list;
+  return () => {
+    forget(pathname);
+    void navigate(to, { replace: true, state: GOING_BACK });
+  };
 }
 
 /** 지운 것을 최근 본 것에서 뺀다. */

@@ -92,7 +92,7 @@ const server = setupServer(
       {
         id: "r1",
         requestType: "UNPLANNED_RECEIPT",
-        summary: "발주 없이 입고 3개",
+        summary: "발주 외 입고 · 한빛 · 3개",
         requestedBy: { id: "u2", name: "최재고" },
         requestedAt: ago(10),
         status: "PENDING",
@@ -235,6 +235,10 @@ describe("내 할 일", () => {
     expect(
       await within(await card("검수 대기")).findByText("UPS-10 UPS 10kVA"),
     ).toBeInTheDocument();
+    // 누른 재고만 보이게 제품과 창고로 찾은 검수 판정 목록으로 간다.
+    expect(
+      within(await card("검수 대기")).getByRole("link", { name: /UPS-10 UPS 10kVA/ }),
+    ).toHaveAttribute("href", "/stock/inspection?keyword=UPS-10&warehouseId=w1");
     const stock = urls.find((u) => u.pathname.endsWith("inventory/stock"))!;
     expect(stock.searchParams.getAll("stockCondition")).toEqual(["INSPECTION"]);
 
@@ -247,8 +251,13 @@ describe("내 할 일", () => {
     expect(counts.searchParams.getAll("status")).toEqual(["PREPARED", "IN_PROGRESS"]);
 
     expect(
-      await within(await card("승인·확인 대기")).findByRole("link", { name: /발주 없이 입고 3개/ }),
+      await within(await card("승인·확인 대기")).findByRole("link", {
+        name: /^발주 없이 입고 · 한빛 · 3개/,
+      }),
     ).toHaveAttribute("href", "/admin/review/r1");
+    expect(
+      within(await card("승인·확인 대기")).getByRole("link", { name: "승인·확인 대기 모두 보기" }),
+    ).toHaveAttribute("href", "/admin/review?sort=requestedAt,asc");
     // 입고·출고 문서의 날짜는 기한이 아니라 며칠 지났는지 보이지 않는다.
     expect(within(receipt).queryByText(/일 지남/)).not.toBeInTheDocument();
     expect(within(issue).queryByText(/일 지남/)).not.toBeInTheDocument();
@@ -265,7 +274,7 @@ describe("내 할 일", () => {
     expect(within(drafts).getByLabelText("12건")).toBeInTheDocument();
     expect(within(drafts).getByRole("link", { name: "확정할 문서 모두 보기" })).toHaveAttribute(
       "href",
-      "/trade-documents?status=DRAFT",
+      "/trade-documents?status=DRAFT&sort=createdAt,asc",
     );
     const [query] = sent("trade-document");
     expect(query!.searchParams.getAll("status")).toEqual(["DRAFT"]);
@@ -305,7 +314,7 @@ describe("내 할 일", () => {
     server.resetHandlers();
     await ui.click(retry);
     expect(
-      await within(reviews).findByRole("link", { name: /발주 없이 입고 3개/ }),
+      await within(reviews).findByRole("link", { name: /^발주 없이 입고 · 한빛 · 3개/ }),
     ).toBeInTheDocument();
     expect(within(reviews).queryByRole("alert")).not.toBeInTheDocument();
   });

@@ -691,7 +691,7 @@ describe("S-87 금액 변경 이력", () => {
     await waitFor(() =>
       expect(called("cost/change").at(-1)!.searchParams.get("targetType")).toBe("EXTRA_COST"),
     );
-    await user.type(screen.getByLabelText("바꾼 날부터"), "2026-12-01");
+    await user.type(screen.getByLabelText("바꾼 날부터"), "2026-12-01{Enter}");
     await waitFor(() =>
       expect(called("cost/change").at(-1)!.searchParams.get("changedFrom")).toBe("2026-12-01"),
     );

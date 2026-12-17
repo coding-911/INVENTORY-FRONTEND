@@ -17,6 +17,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterDisposalRequest } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
@@ -99,6 +100,7 @@ export function DisposalScreen() {
 function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const cancelTo = useCancelTo(STOCK_PATH);
   const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: defaults(equipment) });
@@ -193,7 +195,7 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
         />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={request.isPending || lookingUp}>폐기 요청</SubmitButton>
-          <Button component={Link} to={STOCK_PATH}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

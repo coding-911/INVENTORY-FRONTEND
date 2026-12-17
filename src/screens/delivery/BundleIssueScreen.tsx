@@ -1,6 +1,6 @@
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useLeaveGuard } from "../common/leave";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -11,11 +11,11 @@ import {
   IssueForDocument,
   type IssueResult,
 } from "../inventory/IssueScreen";
-import { PendingDocumentList } from "../inventory/PendingDocumentList";
+import { OtherDocumentButton, PendingDocumentList } from "../inventory/PendingDocumentList";
 import { BundlePicker } from "../product/BundlePicker";
 import { componentsLabel, type Bundle } from "../product/bundles";
 import { useTradeDocument } from "../project/projects";
-import { BUNDLE_ISSUE_PATH, ISSUE_TABS } from "./deliveries";
+import { ISSUE_TABS } from "./deliveries";
 
 /**
  * S-63 구성 묶음 납품(세트 출고). 확정된 매출서를 고르고(주소 ?documentId=), 구성 묶음과 세트 수를 고르면 문서의 구성품 품목에
@@ -34,9 +34,7 @@ export function BundleIssueScreen() {
         <IssueDone result={result} onNext={() => setResult(null)} />
       ) : documentId ? (
         <>
-          <Button component={Link} to={BUNDLE_ISSUE_PATH} sx={{ mb: 2 }}>
-            다른 문서 고르기
-          </Button>
+          <OtherDocumentButton />
           <BundleChoice key={documentId} documentId={documentId} onDone={setResult} />
         </>
       ) : (

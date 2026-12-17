@@ -1,7 +1,6 @@
 import { Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterLoanChange, afterLoanSettle } from "../../api/invalidation";
@@ -10,7 +9,7 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { useIdempotencyKey } from "../common/work";
-import { useForgetRecent } from "../common/trail";
+import { useLeaveDeleted } from "../common/trail";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
 
@@ -182,9 +181,8 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
 export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
   const notify = useNotice();
-  const navigate = useNavigate();
-  // 상세에 열려 있는 다른 폼(대여료)의 넣던 값은 문서와 함께 지운다. 묻지 않고 목록으로 간다.
-  const forget = useForgetRecent();
+  // 상세에 열려 있는 다른 폼(대여료)의 넣던 값은 문서와 함께 지운다. 묻지 않고 온 곳으로 간다.
+  const leave = useLeaveDeleted(LOANS_PATH);
   const release = useLeaveGuard(false);
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(loan.version!);
@@ -200,9 +198,8 @@ export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string })
       await afterLoanChange(queryClient, loan.id);
       setOpen(false);
       notify({ message: `${title} 문서를 삭제했습니다` });
-      forget(`${LOANS_PATH}/${loan.id}`);
       release();
-      void navigate(LOANS_PATH, { replace: true });
+      leave();
     },
   });
 

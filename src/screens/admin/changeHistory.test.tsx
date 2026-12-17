@@ -204,7 +204,7 @@ describe("S-94 변경 이력", () => {
     await ui.click(screen.getByRole("button", { name: "검색" }));
     await waitFor(() => expect(lastUrl().searchParams.get("keyword")).toBe("LN-2026"));
 
-    await ui.type(screen.getByLabelText("바꾼 날부터"), "2026-12-01");
+    await ui.type(screen.getByLabelText("바꾼 날부터"), "2026-12-01{Enter}");
     await waitFor(() => expect(lastUrl().searchParams.get("changedFrom")).toBe("2026-12-01"));
     expect(router.state.location.search).toContain("keyword=LN-2026");
   });

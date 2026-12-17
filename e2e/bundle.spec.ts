@@ -40,5 +40,6 @@ test("S-23·S-24 구성 묶음 등록·수정·삭제", async ({ page }) => {
   await page.getByRole("link", { name: `E2E-B${tag}` }).click();
   await page.getByRole("button", { name: `E2E-B${tag} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
-  await expect(page).toHaveURL(/\/bundles$/);
+  // 지우면 보던 조건의 목록으로 돌아간다.
+  await expect(page).toHaveURL(new RegExp(`/bundles\\?productId=${cable.id}$`));
 });

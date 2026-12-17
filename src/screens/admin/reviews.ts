@@ -69,6 +69,14 @@ export const REQUEST_TYPES = Object.entries(TYPE_LABELS).map(([value, label]) =>
 }));
 export const requestTypeLabel = (v: string | undefined) => TYPE_LABELS[v ?? ""] ?? v ?? "";
 
+/** 요청 한 줄: "폐기 · ST-… · 1개". 서버의 요약에 유형 이름이 또 있으면 그 말은 한 번만 쓴다(좁은 칸에서 뒤가 잘리지 않게). */
+export function requestLine(r: ReviewRequest): string {
+  const rest = (r.summary ?? "")
+    .replace(/^(?:폐기|실사 차이|발주 외 입고) · |^대여 (?=LN-)/, "")
+    .replace(/^(LN-\S+) 동급 모델 정산:/, "$1");
+  return `${requestTypeLabel(r.requestType)} · ${rest || "요청"}`;
+}
+
 /**
  * 알림을 눌렀을 때 갈 화면. 대상이 없는 점검 알림은 S-95(해결 안 된 결과)로, 여러 대를 알린 보증 만료 알림은
  * S-47의 만료 30일 안 목록으로 간다(한 대면 그 장비).
@@ -116,15 +124,19 @@ export function useReviewList(query: ReviewQuery) {
 }
 
 /**
- * 왼쪽 메뉴 승인·확인 옆 대기 건수. 대기함을 열면 처음 보이는 목록(대기 중, APPROVE가 없으면 내가 낸 요청)과
- * 같은 수다. 캐시 키가 목록 아래라 승인·반려·확인하면 같이 다시 센다.
+ * 기다리는 요청(APPROVE가 없으면 내가 낸 것) 중 오래된 5건과 전체 수. 왼쪽 메뉴 승인·확인 옆 건수와 홈의 칸이 같은 조회를 함께 써서
+ * 두 수가 늘 같다. 캐시 키가 목록 아래라 승인·반려·확인하면 다시 세고, 열어 둔 화면에서도 1분마다 다시 센다.
  */
-export function usePendingReviewCount() {
-  const query: ReviewQuery = { status: ["PENDING"], page: 1, size: 1 };
+export function usePendingReviews() {
+  const query: ReviewQuery = {
+    status: ["PENDING"],
+    page: 1,
+    size: 5,
+    sort: ["requestedAt,asc"],
+  };
   return useQuery({
     queryKey: reviewKeys.list(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
-    select: (data) => data.totalCount ?? 0,
     refetchInterval: NOTIFICATION_REFRESH_MS,
   });
 }

@@ -13,7 +13,7 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Can, useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
-import { REVIEWS_PATH, requestTypeLabel, useReviewList } from "../admin/reviews";
+import { requestLine, REVIEWS_PATH, usePendingReviews } from "../admin/reviews";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { INSPECTION_PATH, ISSUE_PATH, RECEIPT_PATH, useStockList } from "../inventory/inventory";
@@ -131,7 +131,10 @@ function IssueTask() {
   );
 }
 
-/** 검수 대기: 상태가 검수 대기인 재고 줄(S-44 첫 탭과 같다). */
+/**
+ * 검수 대기: 상태가 검수 대기인 재고 줄(S-44 첫 탭과 같다). 재고 줄에는 들어온 날이 없어 Item Code 순이고, 줄을 누르면 그
+ * 제품·창고로 찾은 목록이 열린다.
+ */
 function InspectionTask() {
   const stock = useStockList({ stockCondition: ["INSPECTION"], page: 1, size: ROWS });
   return (
@@ -143,7 +146,10 @@ function InspectionTask() {
         key: `${s.product?.id}-${s.location?.id}-${s.ownerType}-${s.ownerPartner?.id ?? ""}`,
         primary: `${s.product?.itemCode ?? ""} ${s.product?.productName ?? ""}`.trim(),
         secondary: `${s.warehouse?.warehouseName ?? ""} ${s.location?.locationCode ?? ""} · ${formatQuantity(s.quantity ?? 0)}개`,
-        to: INSPECTION_PATH,
+        to: `${INSPECTION_PATH}?${new URLSearchParams({
+          keyword: s.product?.itemCode ?? "",
+          warehouseId: s.warehouse?.id ?? "",
+        })}`,
       }))}
       empty="검수를 기다리는 재고가 없습니다"
       allTo={INSPECTION_PATH}
@@ -174,7 +180,7 @@ function DraftTask() {
         late: lateDays(d.createdAt),
       }))}
       empty="작성 중인 문서가 없습니다"
-      allTo={`${TRADE_DOCUMENTS_PATH}?status=DRAFT`}
+      allTo={`${TRADE_DOCUMENTS_PATH}?status=DRAFT&sort=createdAt,asc`}
     />
   );
 }
@@ -214,12 +220,7 @@ function MyStockCountTask() {
  */
 function ReviewTask() {
   const canApprove = useCan("APPROVE");
-  const reviews = useReviewList({
-    status: ["PENDING"],
-    page: 1,
-    size: ROWS,
-    sort: ["requestedAt,asc"],
-  });
+  const reviews = usePendingReviews();
   return (
     <TaskCard
       title={canApprove ? "승인·확인 대기" : "승인 기다리는 내 요청"}
@@ -227,13 +228,13 @@ function ReviewTask() {
       query={reviews}
       rows={(reviews.data?.items ?? []).map((r) => ({
         key: r.id ?? "",
-        primary: `${requestTypeLabel(r.requestType)} · ${r.summary || "요청"}`,
+        primary: requestLine(r),
         secondary: `${r.requestedBy?.name ?? ""} · ${formatDateTime(r.requestedAt)}`,
         to: `${REVIEWS_PATH}/${r.id}`,
         late: lateDays(r.requestedAt),
       }))}
       empty={canApprove ? "기다리는 요청이 없습니다" : "승인을 기다리는 내 요청이 없습니다"}
-      allTo={REVIEWS_PATH}
+      allTo={`${REVIEWS_PATH}?sort=requestedAt,asc`}
     />
   );
 }

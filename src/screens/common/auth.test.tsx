@@ -132,6 +132,39 @@ describe("S-01 로그인", () => {
     expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });
+
+  it("로그아웃하면서 지워진 CSRF 쿠키를 새로 받아 첫 로그인부터 된다", async () => {
+    const expired = "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    let token: string | null = null;
+    server.use(
+      http.get("*/api/v1/user/me", () => {
+        document.cookie = "XSRF-TOKEN=new-token";
+        return session ? ok(session) : fail(401, "UNAUTHENTICATED");
+      }),
+      http.post("*/api/v1/user/logout", () => {
+        session = null;
+        document.cookie = `XSRF-TOKEN=${expired}`;
+        return ok(null);
+      }),
+      http.post("*/api/v1/user/login", ({ request }) => {
+        token = request.headers.get("X-XSRF-TOKEN");
+        if (!token) return fail(403, "FORBIDDEN");
+        session = ME;
+        return ok(ME);
+      }),
+    );
+    try {
+      session = ME;
+      open("/");
+      await userEvent.click(await screen.findByRole("button", { name: "내 계정 김입력" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+      await fillLogin("kim", "1234");
+      expect(await screen.findByRole("button", { name: "내 계정 김입력" })).toBeInTheDocument();
+      expect(token).toBe("new-token");
+    } finally {
+      document.cookie = `XSRF-TOKEN=${expired}`;
+    }
+  });
 });
 
 describe("S-02 비밀번호 변경", () => {

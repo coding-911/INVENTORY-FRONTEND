@@ -31,13 +31,16 @@ import {
 } from "../project/projects";
 import { formatQuantity } from "./lists";
 
-// 어디서든 검색(GlobalSearch)이 묻는 목록과 결과 정리. 따로 검색 API를 두지 않고 목록 API를 종류마다 3건씩 부른다.
+// 어디서든 검색(GlobalSearch)이 묻는 목록과 결과 정리. 따로 검색 API를 두지 않고 목록 API를 종류마다 한 번씩 부른다.
 
 type Schemas = components["schemas"];
 
 /** 이보다 짧으면 찾지 않는다. */
 export const MIN_SEARCH = 2;
+/** 종류마다 보이는 줄 수. */
 const ROWS = 3;
+/** 종류마다 받는 줄 수. 똑같은 것이 이름에 그 글자가 든 다른 것에 밀려 빠지지 않게 보이는 것보다 많이 받아 앞으로 옮긴다. */
+const FETCHED = 50;
 
 export interface SearchRow {
   /** 같은 이름의 다른 줄과 겹치지 않는 값. */
@@ -56,7 +59,9 @@ export interface SearchGroup {
   kind: string;
   rows: SearchRow[];
   total: number;
-  /** 보인 것 말고 똑같은 것이 더 있을 수 없다. */
+  /** 받은 것 중 똑같은 것의 수. 보이는 줄보다 많을 수 있다. */
+  exactCount: number;
+  /** 받은 것 말고 똑같은 것이 더 있을 수 없다. */
   sure: boolean;
   /** 보인 것 말고도 더 있으면 같은 조건의 목록으로 가는 줄. */
   more?: SearchRow;
@@ -83,7 +88,7 @@ const same = (value: string | undefined, text: string) =>
   !!value && value.trim().toLowerCase() === text.toLowerCase();
 const join = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 /** 목록마다 정해진 묶음 크기의 첫 쪽. */
-const firstPage = { page: 1, size: ROWS };
+const firstPage = { page: 1, size: FETCHED };
 
 /**
  * 서버가 매기는 번호("ST-20261031-000001")에 들어 있을 수 있는 글자인지. 매긴 번호로만 찾는 목록은 다른 글자로 묻지 않는다.
@@ -118,7 +123,7 @@ function kindOf<T extends { id?: string }>(kind: {
     canMatch: kind.canMatch ?? (() => true),
     query: kind.query,
     group: (text, found) => {
-      const rows = ((found.items ?? []) as T[]).map((item) => ({
+      const all = ((found.items ?? []) as T[]).map((item) => ({
         key: `${path}/${item.id}`,
         kind: label,
         to: `${path}/${item.id}`,
@@ -126,15 +131,17 @@ function kindOf<T extends { id?: string }>(kind: {
         note: kind.note(item),
         exact: kind.exact(item, text),
       }));
-      const total = found.totalCount ?? rows.length;
-      const passed = !!kind.ordered && rows.some((r) => r.exact) && !rows.at(-1)!.exact;
+      const total = found.totalCount ?? all.length;
+      const exactCount = all.filter((r) => r.exact).length;
+      const passed = !!kind.ordered && exactCount > 0 && !all.at(-1)!.exact;
       const unique = ((found.items ?? []) as T[]).some((item) => kind.unique?.(item, text));
-      const sure = total <= rows.length || passed || unique;
-      rows.sort((a, b) => Number(b.exact) - Number(a.exact));
+      const sure = total <= all.length || passed || unique;
+      const rows = all.sort((a, b) => Number(b.exact) - Number(a.exact)).slice(0, ROWS);
       return {
         kind: label,
         rows,
         total,
+        exactCount,
         sure,
         more:
           total > rows.length
@@ -365,14 +372,12 @@ export function searchGroups(
 }
 
 /**
- * 결과가 오기 전에 누른 Enter가 열 것: 똑같은 것이 하나뿐이거나, 찾은 것이 통틀어 하나뿐일 때만. 여럿이면(같은 시리얼의 다른
- * 제품, 거래처가 다른 같은 문서번호) 보고 고르게 둔다. 받은 줄 밖에 똑같은 것이 더 있을 수 있을 때도 그렇다. 못 읽은 목록이 있으면 하나뿐인지 알 수 없다.
+ * 결과가 오기 전에 누른 Enter가 열 것: 번호·이름이 똑같은 것이 하나뿐일 때만. 없으면(등록되지 않은 시리얼) 찾은 것이 하나여도 열지
+ * 않는다. 스캔한 것으로 알고 다른 장비를 처리하게 된다. 여럿이거나(같은 시리얼의 다른 제품, 거래처가 다른 같은 문서번호) 받은 줄 밖에
+ * 더 있을 수 있으면 보고 고르게 둔다.
  */
-export function onlyMatch(groups: SearchGroup[], allRead: boolean): SearchRow | undefined {
-  const rows = groups.flatMap((g) => g.rows);
-  const exact = rows.filter((r) => r.exact);
-  if (exact.length > 0) {
-    return exact.length === 1 && groups.every((g) => g.sure) ? exact[0] : undefined;
-  }
-  return allRead && groups.reduce((sum, g) => sum + g.total, 0) === 1 ? rows[0] : undefined;
+export function onlyMatch(groups: SearchGroup[]): SearchRow | undefined {
+  const count = groups.reduce((sum, g) => sum + g.exactCount, 0);
+  if (count !== 1 || !groups.every((g) => g.sure)) return undefined;
+  return groups.flatMap((g) => g.rows).find((r) => r.exact);
 }

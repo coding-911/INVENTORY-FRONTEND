@@ -18,6 +18,7 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterNotificationRead } from "../../api/invalidation";
 import { formatDateTime } from "../common/lists";
+import { FRESH_START } from "../common/trail";
 import { notificationPath, useNotifications, type Notification } from "./reviews";
 
 /**
@@ -41,7 +42,7 @@ export function NotificationMenu() {
   function openItem(n: Notification, path: string) {
     if (!n.readAt && n.id) markRead.mutate({ ids: [n.id] });
     setAnchor(null);
-    void navigate(path);
+    void navigate(path, { state: FRESH_START });
   }
 
   return (
@@ -70,7 +71,7 @@ export function NotificationMenu() {
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        <Box sx={{ width: 380 }} role="region" aria-label="알림 목록">
+        <Box sx={{ width: 380, maxWidth: "100%" }} role="region" aria-label="알림 목록">
           <Stack direction="row" sx={{ px: 2, pt: 1.5, pb: 1, alignItems: "center" }}>
             <Typography sx={{ flexGrow: 1, fontWeight: "bold" }}>알림</Typography>
             <Button

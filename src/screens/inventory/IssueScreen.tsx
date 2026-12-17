@@ -54,8 +54,8 @@ import {
   useCorrectionReason,
   type TradeLinePrefill,
 } from "./correction";
-import { ISSUE_PATH, TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
-import { PendingDocumentList } from "./PendingDocumentList";
+import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { ISSUE_TABS, useDeliveryList } from "../delivery/deliveries";
 
@@ -196,9 +196,7 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         <>
           {documentId ? (
             <>
-              <Button component={Link} to={ISSUE_PATH} sx={{ mb: 2 }}>
-                다른 문서 고르기
-              </Button>
+              <OtherDocumentButton />
               <IssueForDocument key={documentId} documentId={documentId} onDone={setResult} />
             </>
           ) : (

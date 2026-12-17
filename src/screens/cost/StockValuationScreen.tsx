@@ -8,6 +8,7 @@ import {
   nextSearch,
   useSearchText,
 } from "../common/lists";
+import { DateFilter } from "../common/DateFilter";
 import { FilterBar, ListRow, ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
@@ -43,6 +44,7 @@ export function StockValuationScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
 
@@ -56,18 +58,14 @@ export function StockValuationScreen() {
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <TextField
+        <DateFilter
           label="기준일"
-          type="date"
           value={query.asOfDate ?? today()}
-          onChange={(e) =>
-            update({
-              asOfDate: e.target.value && e.target.value !== today() ? e.target.value : undefined,
-            })
-          }
+          onChange={(date) => update({ asOfDate: date === today() ? undefined : date })}
+          whenEmpty={today()}
+          max={today()}
           error={future}
           helperText={future ? "기준일은 오늘까지 고릅니다" : undefined}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }}
         />
         <TextField
           label="Item Code·제품명"

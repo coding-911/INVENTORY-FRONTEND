@@ -20,6 +20,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
@@ -163,7 +164,7 @@ export function TransferScreen({
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
-  const back = correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH;
+  const cancelTo = useCancelTo(correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH);
 
   const transfer = useMutation({
     mutationFn: async (values: TransferForm) => {
@@ -251,7 +252,7 @@ export function TransferScreen({
           <SubmitButton busy={transfer.isPending || lookingUp}>
             {correcting ? "정정" : "옮기기"}
           </SubmitButton>
-          <Button component={Link} to={back}>
+          <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
         </Stack>

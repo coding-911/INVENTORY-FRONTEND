@@ -3,7 +3,7 @@ import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography } from 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useWatch } from "react-hook-form";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, errorMessage, unwrap } from "../../api/errors";
 import { afterProductChange, afterProductDelete, productKeys } from "../../api/invalidation";
@@ -20,7 +20,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
-import { useForgetRecent } from "../common/trail";
+import { useLeaveDeleted } from "../common/trail";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
@@ -386,9 +386,8 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [product] = useState(latest);
-  const forget = useForgetRecent();
+  const leave = useLeaveDeleted(PRODUCTS_PATH);
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -401,10 +400,9 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProductDelete(queryClient, product.id!);
-      forget(`${PRODUCTS_PATH}/${product.id}`);
       notify({ message: `${product.itemCode} 제품을 삭제했습니다` });
       release();
-      void navigate(PRODUCTS_PATH, { replace: true });
+      leave();
     },
   });
 

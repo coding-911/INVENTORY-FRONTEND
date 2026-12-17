@@ -27,6 +27,9 @@ export const api = createClient<paths>({
 });
 api.use(xsrfMiddleware);
 
+/** 바꾸는 요청을 보낼 수 있는지. 쿠키는 서버가 로그아웃 때 지우고, 다음 응답에 새로 준다. */
+export const hasCsrfToken = () => !!readCookie("XSRF-TOKEN");
+
 function readCookie(name: string): string | undefined {
   const prefix = `${name}=`;
   const found = document.cookie.split("; ").find((part) => part.startsWith(prefix));

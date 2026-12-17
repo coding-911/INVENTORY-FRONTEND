@@ -2,13 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterBundleChange, afterBundleDelete, bundleKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { useLeaveDeleted } from "../common/trail";
 import { StatusChip } from "../common/DetailList";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
@@ -265,8 +266,8 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [bundle] = useState(latest);
+  const leave = useLeaveDeleted(BUNDLES_PATH);
   const release = useLeaveGuard(false);
   const notify = useNotice();
   const remove = useMutation({
@@ -281,7 +282,7 @@ function DeleteDialog({
       await afterBundleDelete(queryClient, bundle.id!);
       notify({ message: `${bundle.bundleCode} 구성 묶음을 삭제했습니다` });
       release();
-      void navigate(BUNDLES_PATH, { replace: true });
+      leave();
     },
   });
   return (

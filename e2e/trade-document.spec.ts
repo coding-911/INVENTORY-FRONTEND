@@ -79,7 +79,9 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
   await page.goto(soUrl);
   await page.getByRole("button", { name: `${soTitle} 삭제` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
-  // 지우면 S-32 목록으로 가고, 목록에서 삭제된 문서로 들어간다(B9).
+  // 발주서에서 복사한 문서라 지우면 그 발주서로 돌아간다. 삭제된 문서는 목록에서 들어간다(B9).
+  await expect(page.getByRole("heading", { name: poTitle })).toBeVisible();
+  await page.goto("/trade-documents");
   await page.getByRole("main").getByRole("link", { name: "삭제된 문서" }).click();
   await page.getByRole("button", { name: `${soTitle} 되살리기` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "되살리기" }).click();

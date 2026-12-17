@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
+import { DateFilter } from "../common/DateFilter";
 import {
   DEFAULT_PAGE_SIZE,
   clearedSearch,
@@ -76,6 +77,7 @@ export function WarrantyListScreen() {
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
       nextSearch(search, keepPage ? changes : { ...serialNo.changes, ...changes }, keepPage),
+      { flushSync: true },
     );
   }
 
@@ -125,19 +127,15 @@ export function WarrantyListScreen() {
               ))}
           </Select>
         </FormControl>
-        <TextField
+        <DateFilter
           label="만료일부터"
-          type="date"
-          value={query.endDateFrom ?? ""}
-          onChange={(e) => update({ endDateFrom: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.endDateFrom}
+          onChange={(date) => update({ endDateFrom: date || undefined })}
         />
-        <TextField
+        <DateFilter
           label="만료일까지"
-          type="date"
-          value={query.endDateTo ?? ""}
-          onChange={(e) => update({ endDateTo: e.target.value || undefined })}
-          slotProps={{ inputLabel: { shrink: true } }}
+          value={query.endDateTo}
+          onChange={(date) => update({ endDateTo: date || undefined })}
         />
         <FormControl sx={{ minWidth: 160, maxWidth: 320 }}>
           <InputLabel id="equipment-status-filter">장비 상태</InputLabel>

@@ -81,9 +81,9 @@ const server = setupServer(
           .map((key) => params.get(key))
           .find((value) => value !== null) ?? "";
       asked.push(`${kind} ${text}`);
-      expect(params.get("size")).toBe("3");
+      expect(params.get("size")).toBe("50");
       const items = (await answers[kind]?.(text)) ?? [];
-      return ok({ items, page: 1, size: 3, totalCount: totals[kind] ?? items.length });
+      return ok({ items, page: 1, size: 50, totalCount: totals[kind] ?? items.length });
     }),
   ),
 );
@@ -96,6 +96,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 afterAll(() => server.close());
 
@@ -138,6 +139,15 @@ async function open() {
 }
 
 const box = () => screen.getByRole("combobox", { name: "어디서든 검색" });
+/** 글쇠 사이의 시간을 정한다. 스캐너는 촘촘하고 사람은 띄엄띄엄하다. */
+function typeEvery(ms: number) {
+  let now = 1;
+  const times = new WeakMap<Event, number>();
+  vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(function (this: Event) {
+    if (!times.has(this)) times.set(this, (now += ms));
+    return times.get(this)!;
+  });
+}
 const options = async () =>
   within(await screen.findByRole("listbox", { name: "검색 결과" }))
     .getAllByRole("option")
@@ -172,6 +182,46 @@ describe("어디서든 검색", () => {
     await waitFor(() => expect(at()).toBe("/trade-documents/document-10"));
     expect(box()).toHaveValue("");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("똑같은 것이 다른 것들 뒤에 있어도 맨 앞에 보이고 Enter로 열린다", async () => {
+    const { ui, at } = await open();
+    const serials = ["1SN-100", "2SN-100", "3SN-100", "SN-100"];
+    answers = {
+      equipment: () => serials.map((serialNo) => ({ ...EQUIPMENT, id: serialNo, serialNo })),
+    };
+    await ui.type(box(), "SN-100");
+    const shown = await options();
+    // 세 줄과 "모두 보기"만 보인다.
+    expect(shown).toHaveLength(4);
+    expect(shown[0]).toMatch(/^SN-100/);
+    expect(shown[3]).toBe("장비에서 4건 모두 보기");
+    await ui.keyboard("{Enter}");
+    await waitFor(() => expect(at()).toBe("/equipment/SN-100"));
+  });
+
+  it("없는 시리얼을 스캔하면 비슷한 것을 열지 않고, 이어서 스캔한 것이 앞 글자를 대신한다", async () => {
+    const { ui, at } = await open();
+    typeEvery(1);
+    const other = { ...EQUIPMENT, id: "equipment-2", serialNo: "SN-1001" };
+    answers = {
+      equipment: (text) => (text === "SN-200" ? [] : text === "SN-100" ? [EQUIPMENT] : [other]),
+    };
+    await ui.type(box(), "N-1001{Enter}");
+    expect(await options()).toEqual([expect.stringMatching(/^SN-1001/)]);
+    await settle();
+    expect(at()).toBe("/form");
+    // 열리지 않아 같은 것을 다시 스캔해도 비슷한 것을 열지 않는다.
+    await ui.keyboard("N-1001{Enter}");
+    await settle();
+    expect(box()).toHaveValue("N-1001");
+    expect(at()).toBe("/form");
+
+    await ui.keyboard("SN-200{Enter}");
+    expect(box()).toHaveValue("SN-200");
+    expect(await screen.findByText("맞는 것이 없습니다")).toBeInTheDocument();
+    await ui.keyboard("SN-100{Enter}");
+    await waitFor(() => expect(at()).toBe("/equipment/equipment-1"));
   });
 
   it("더 있으면 같은 조건의 목록으로 간다", async () => {
@@ -241,7 +291,10 @@ describe("어디서든 검색", () => {
         return text === "SN-100" ? [EQUIPMENT] : [];
       },
     };
+    // 사람이 친 글자는 Enter 뒤에도 이어서 친다.
+    typeEvery(150);
     await ui.type(box(), "SN-100{Enter}9");
+    expect(box()).toHaveValue("SN-1009");
     expect(await screen.findByText("맞는 것이 없습니다")).toBeInTheDocument();
     expect(at()).toBe("/form");
   });
@@ -260,23 +313,22 @@ describe("어디서든 검색", () => {
     await waitFor(() => expect(at()).toBe("/equipment/equipment-1"));
   });
 
-  it("똑같지 않아도 통틀어 하나뿐이면 열고, 못 읽은 목록이 있으면 열지 않는다", () => {
+  it("똑같은 것이 하나뿐일 때만 열고, 똑같지 않으면 하나뿐이어도 열지 않는다", () => {
     const row: SearchRow = { key: "a", kind: "장비", to: "/a", title: "a", exact: false };
     const group = (rows: SearchRow[], total = rows.length) => ({
       kind: "장비",
       rows,
       total,
+      exactCount: rows.filter((r) => r.exact).length,
       sure: total <= rows.length,
     });
-    expect(onlyMatch([group([row])], true)).toBe(row);
-    expect(onlyMatch([group([row])], false)).toBeUndefined();
-    expect(onlyMatch([group([row], 2)], true)).toBeUndefined();
+    expect(onlyMatch([group([row])])).toBeUndefined();
     const exact = { ...row, exact: true };
-    expect(onlyMatch([group([exact, row])], false)).toBe(exact);
+    expect(onlyMatch([group([exact, row])])).toBe(exact);
     // 받은 줄 밖에 똑같은 것이 더 있을 수 있다.
-    expect(onlyMatch([group([exact, row], 9)], false)).toBeUndefined();
-    expect(onlyMatch([{ ...group([exact, row], 9), sure: true }], false)).toBe(exact);
-    expect(onlyMatch([group([exact]), group([exact])], true)).toBeUndefined();
+    expect(onlyMatch([group([exact, row], 9)])).toBeUndefined();
+    expect(onlyMatch([{ ...group([exact, row], 9), sure: true }])).toBe(exact);
+    expect(onlyMatch([group([exact]), group([exact])])).toBeUndefined();
   });
 
   it("한 목록이 실패해도 나머지를 보이고, 모두 실패하면 Enter로 다시 찾는다", async () => {
@@ -302,8 +354,7 @@ describe("어디서든 검색", () => {
     ).toBeInTheDocument();
     server.resetHandlers();
     await ui.keyboard("{Enter}");
-    // 하나뿐이라 바로 연다.
-    expect(await screen.findByRole("heading", { name: "다른 화면" })).toBeInTheDocument();
+    expect(await options()).toHaveLength(1);
   });
 
   it("한글을 조합하는 Enter로는 열지 않는다", async () => {

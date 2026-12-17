@@ -17,7 +17,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
@@ -60,7 +60,7 @@ import {
   projectStatusTone,
 } from "./projects";
 import { StatusChip } from "../common/DetailList";
-import { useForgetRecent } from "../common/trail";
+import { useLeaveDeleted } from "../common/trail";
 
 type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
@@ -422,10 +422,9 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const notify = useNotice();
-  // 고치던 이름·메모는 프로젝트와 함께 지운다. 묻지 않고 목록으로 간다.
-  const forget = useForgetRecent();
+  // 고치던 이름·메모는 프로젝트와 함께 지운다. 묻지 않고 온 곳으로 간다.
+  const leave = useLeaveDeleted(PROJECTS_PATH);
   const release = useLeaveGuard(false);
   const [project] = useState(latest);
   const remove = useMutation({
@@ -438,10 +437,9 @@ function DeleteDialog({
       ),
     onSuccess: async () => {
       await afterProjectDelete(queryClient, project.id!);
-      forget(`${PROJECTS_PATH}/${project.id}`);
       notify({ message: `${project.projectName} 프로젝트를 삭제했습니다` });
       release();
-      void navigate(PROJECTS_PATH, { replace: true });
+      leave();
     },
   });
 

@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
   Box,
-  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
@@ -57,7 +56,6 @@ import {
   type TradeLinePrefill,
 } from "./correction";
 import {
-  RECEIPT_PATH,
   STOCK_CONDITIONS,
   TRANSACTIONS_PATH,
   type StockCondition,
@@ -66,7 +64,7 @@ import {
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { RECEIPT_TABS } from "../inventory/inventory";
-import { PendingDocumentList } from "./PendingDocumentList";
+import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -162,9 +160,7 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
       <PageTabs label="입고" tabs={RECEIPT_TABS} />
       {documentId ? (
         <>
-          <Button component={Link} to={RECEIPT_PATH} sx={{ mb: 2 }}>
-            다른 문서 고르기
-          </Button>
+          <OtherDocumentButton />
           <ReceiptForDocument key={documentId} documentId={documentId} />
         </>
       ) : (
