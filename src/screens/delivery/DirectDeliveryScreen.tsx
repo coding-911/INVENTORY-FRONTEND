@@ -19,15 +19,22 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterDirectDelivery, productKeys } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import {
   BusinessDateField,
   today,
+  sentLineLabel,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
+import { serialProblem, SerialListField, serialsOf } from "../common/serials";
 import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -41,16 +48,6 @@ import {
 import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
 import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
 import { LoanLinePicker, type LoanLineChoice } from "../loan/LoanPicker";
-
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-const POSITIVE = /^[1-9]\d*$/;
 
 const lineSchema = z
   .object({
@@ -70,8 +67,9 @@ const lineSchema = z
   })
   .superRefine((line, ctx) => {
     if (line.quantity.trim() === "") return; // 이번에 기록하지 않는 품목
-    if (!POSITIVE.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    const problem = quantityProblem(line.quantity);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
     }
     const quantity = Number(line.quantity);
@@ -79,7 +77,7 @@ const lineSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["quantity"],
-        message: `매출 잔량(${line.remaining})보다 많습니다`,
+        message: `매출 잔량(${formatQuantity(line.remaining)})보다 많습니다`,
       });
     }
     if (line.source === "LOAN") {
@@ -89,7 +87,7 @@ const lineSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["quantity"],
-          message: `대차 남은 수량(${line.loan.movable})보다 많습니다`,
+          message: `대차 남은 수량(${formatQuantity(line.loan.movable)})보다 많습니다`,
         });
       }
     } else if (!line.purchase) {
@@ -98,20 +96,12 @@ const lineSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["quantity"],
-        message: `발주 잔량(${line.purchase.remaining})보다 많습니다`,
+        message: `발주 잔량(${formatQuantity(line.purchase.remaining)})보다 많습니다`,
       });
     }
     if (line.serialManaged) {
-      const serials = serialsOf(line.serials);
-      if (serials.length > quantity) {
-        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
-      } else if (new Set(serials).size !== serials.length) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["serials"],
-          message: "같은 시리얼이 두 번 있습니다",
-        });
-      }
+      const message = serialProblem(serialsOf(line.serials), quantity);
+      if (message) ctx.addIssue({ code: "custom", path: ["serials"], message });
     }
   });
 
@@ -304,6 +294,7 @@ function DirectEntry({
     },
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
+  useLeaveGuard(form.formState.isDirty);
 
   const direct = useMutation({
     mutationFn: async (values: DirectForm) =>
@@ -360,13 +351,13 @@ function DirectEntry({
       noValidate
       spacing={2}
       aria-label="현장 직납"
-      onSubmit={form.handleSubmit((values) => direct.mutate(values))}
+      onSubmit={form.handleSubmit((values) => direct.mutate(values), onInvalid)}
     >
       <Typography>
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
-      {direct.isError && <DirectError error={direct.error} values={form.getValues()} />}
+      {direct.isError && <DirectError error={direct.error} sent={direct.variables} />}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
           control={form.control}
@@ -374,6 +365,7 @@ function DirectEntry({
           render={({ field, fieldState }) => (
             <BusinessDateField
               label="납품일"
+              required
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -398,11 +390,16 @@ function DirectEntry({
       {fields.fields.map((item, index) => (
         <DirectLineFields key={item.id} form={form} index={index} />
       ))}
-      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        {...form.register("note")}
+        error={!!form.formState.errors.note}
+        helperText={form.formState.errors.note?.message}
+      />
       <Box>
-        <Button type="submit" variant="contained" disabled={direct.isPending}>
-          직납 기록
-        </Button>
+        <SubmitButton busy={direct.isPending}>직납 기록</SubmitButton>
       </Box>
     </Stack>
   );
@@ -411,11 +408,13 @@ function DirectEntry({
 function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; index: number }) {
   const values = form.watch(`lines.${index}`);
   const errors = form.formState.errors.lines?.[index];
+  const quantity = quantityProblem(values.quantity) ? undefined : Number(values.quantity);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${values.lineNo}번 품목`}>
       <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {values.ordered} · 잔량 <b>{values.remaining}</b>
+        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
+        <b>{formatQuantity(values.remaining)}</b>
         {values.serialManaged && " · 시리얼 관리"}
       </Typography>
       <Stack
@@ -445,6 +444,8 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
             render={({ field, fieldState }) => (
               <LoanLinePicker
                 productId={values.productId}
+                // 비워 둔 품목은 기록하지 않으니 수량을 넣은 품목만 꼭 고른다.
+                required={isDelivered(values)}
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -477,14 +478,17 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
           helperText={errors?.quantity?.message}
         />
         {values.serialManaged && (
-          <TextField
-            label="시리얼 (한 줄에 하나)"
-            multiline
-            minRows={2}
-            sx={{ minWidth: 240 }}
-            {...form.register(`lines.${index}.serials`)}
-            error={!!errors?.serials}
-            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          <Controller
+            control={form.control}
+            name={`lines.${index}.serials`}
+            render={({ field: { ref, ...field }, fieldState }) => (
+              <SerialListField
+                {...field}
+                inputRef={ref}
+                quantity={quantity}
+                error={fieldState.error?.message}
+              />
+            )}
           />
         )}
       </Stack>
@@ -501,20 +505,22 @@ interface ExceedsDetails {
 }
 
 /** 잔량 초과는 매출·발주 중 어느 품목인지 함께 알린다(API "현장 직납 기록"). */
-function DirectError({ error, values }: { error: unknown; values: DirectForm }) {
+function DirectError({ error, sent }: { error: unknown; sent: DirectForm | undefined }) {
   if (error instanceof ApiError && error.code === "DELIVERY_EXCEEDS_REMAINING") {
     const d = (error.details ?? {}) as ExceedsDetails;
-    const purchase = values.lines.find((l) => l.purchase?.lineId === d.tradeLineId)?.purchase;
+    const purchase = sent?.lines.find((l) => l.purchase?.lineId === d.tradeLineId)?.purchase;
     const where =
       d.tradeType === "SALES"
         ? `매출 ${d.lineNo}번 품목`
         : `발주 ${purchase?.documentNo ?? ""} ${d.lineNo}번 품목`;
     return (
       <Alert severity="error">
-        {where}: 잔량 {d.remaining}개인데 {d.requested}개를 기록하려 했습니다. 다른 사람이 먼저
-        처리했을 수 있으니 수량을 줄여 주세요.
+        {where}: 잔량 {formatQuantity(d.remaining)}개인데 {formatQuantity(d.requested)}개를 기록하려
+        했습니다. 다른 사람이 먼저 처리했을 수 있으니 수량을 줄여 주세요.
       </Alert>
     );
   }
-  return <WorkError error={error} />;
+  // 수량을 넣은 줄만 보내 서버의 줄 번호가 화면의 품목 번호와 다르다.
+  const names = sent?.lines.filter(isDelivered).map((l) => `${l.lineNo}번 품목`);
+  return <WorkError error={error} fieldLabel={sentLineLabel(names)} />;
 }

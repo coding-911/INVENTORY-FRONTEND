@@ -21,8 +21,15 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { StatusChip } from "../common/DetailList";
-import { clearedSearch, DEFAULT_PAGE_SIZE, hasFilters, nextSearch } from "../common/lists";
-import { FilterBar, ListRow, ListTable } from "../common/ListTable";
+import {
+  clearedSearch,
+  DEFAULT_PAGE_SIZE,
+  formatQuantity,
+  hasFilters,
+  nextSearch,
+  useListSort,
+} from "../common/lists";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { PROJECT_HUB } from "../common/menu";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { ProjectPicker } from "../project/ProjectPicker";
@@ -49,16 +56,16 @@ import {
 } from "./deliveries";
 
 const COLUMNS = [
-  { label: "납품일", sort: "deliveryDate" },
   { label: "납품 번호", sort: "deliveryNo" },
+  { label: "상태" },
+  { label: "납품일", sort: "deliveryDate" },
   { label: "경로" },
   { label: "프로젝트" },
   { label: "매출서" },
   { label: "고객사" },
   { label: "장소" },
   { label: "품목" },
-  { label: "수량" },
-  { label: "상태" },
+  { label: "수량", numeric: true },
 ];
 
 /**
@@ -71,15 +78,10 @@ export function DeliveryListScreen() {
   const list = useDeliveryList(query);
   const project = useProject(query.projectId ?? "");
   const statuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "deliveryDate,desc").split(",");
+  const sort = useListSort(COLUMNS, "deliveryDate,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
-  }
-
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -161,7 +163,7 @@ export function DeliveryListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 납품이 없습니다."
-        sort={{ field: sortField, dir: sortDir === "desc" ? "desc" : "asc", onSort: sortBy }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -171,28 +173,9 @@ export function DeliveryListScreen() {
       >
         {list.data?.items?.map((d) => (
           <ListRow key={d.id} to={deliveryPath(d.id!)}>
-            <TableCell>{d.deliveryDate}</TableCell>
             <TableCell>
               <Link to={deliveryPath(d.id!)}>{d.deliveryNo}</Link>
             </TableCell>
-            <TableCell>
-              {deliveryRouteLabel(d.route)}
-              {d.bundle && ` · 묶음 ${deliveryBundleLabel(d)}`}
-            </TableCell>
-            <TableCell>
-              <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
-            </TableCell>
-            <TableCell>
-              {d.salesDocument && (
-                <Link to={`${TRADE_DOCUMENTS_PATH}/${d.salesDocument.id}`}>
-                  {d.salesDocument.documentNo ?? "(번호 없음)"}
-                </Link>
-              )}
-            </TableCell>
-            <TableCell>{d.customer?.partnerName}</TableCell>
-            <TableCell>{d.place}</TableCell>
-            <TableCell>{deliveryItemsLabel(d.lines)}</TableCell>
-            <TableCell>{deliveryQuantity(d.lines)}</TableCell>
             <TableCell>
               <Stack direction="row" spacing={0.5}>
                 <StatusChip
@@ -202,6 +185,25 @@ export function DeliveryListScreen() {
                 {d.componentShortage && <StatusChip label="구성품 부족" tone="warning" />}
               </Stack>
             </TableCell>
+            <TableCell>{d.deliveryDate}</TableCell>
+            <TableCell>
+              {deliveryRouteLabel(d.route)}
+              {d.bundle && ` · 묶음 ${deliveryBundleLabel(d)}`}
+            </TableCell>
+            <LongCell text={projectLabel(d.project)} maxWidth={240}>
+              <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>
+            </LongCell>
+            <TableCell>
+              {d.salesDocument && (
+                <Link to={`${TRADE_DOCUMENTS_PATH}/${d.salesDocument.id}`}>
+                  {d.salesDocument.documentNo ?? "(번호 없음)"}
+                </Link>
+              )}
+            </TableCell>
+            <TableCell>{d.customer?.partnerName}</TableCell>
+            <LongCell text={d.place} maxWidth={240} />
+            <LongCell text={deliveryItemsLabel(d.lines)} maxWidth={240} />
+            <TableCell>{formatQuantity(deliveryQuantity(d.lines))}</TableCell>
           </ListRow>
         ))}
       </ListTable>
@@ -229,9 +231,9 @@ function SalesDocumentSummary({
           모든 문서 보기
         </Button>
       </Typography>
-      {lines && lines.length === 0 ? (
-        <Alert severity="info">품목이 없습니다.</Alert>
-      ) : (
+      {lines?.length === 0 && <Alert severity="info">품목이 없습니다.</Alert>}
+      {/* 아직 못 읽었으면 그리지 않는다. 오류는 아래 목록이 알린다. */}
+      {!!lines?.length && (
         <TableContainer>
           <Table size="small" aria-label="품목별 납품 진행" sx={{ whiteSpace: "nowrap" }}>
             <TableHead>
@@ -246,16 +248,16 @@ function SalesDocumentSummary({
               </TableRow>
             </TableHead>
             <TableBody>
-              {lines?.map((l) => (
+              {lines.map((l) => (
                 <TableRow key={l.salesLine?.id}>
                   <TableCell>{l.salesLine?.lineNo}</TableCell>
                   <TableCell>{l.product?.itemCode}</TableCell>
                   <TableCell>{l.product?.productName}</TableCell>
-                  <TableCell align="right">{l.quantity}</TableCell>
-                  <TableCell align="right">{l.deliveredQuantity}</TableCell>
-                  <TableCell align="right">{l.closedQuantity}</TableCell>
+                  <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
+                  <TableCell align="right">{formatQuantity(l.deliveredQuantity)}</TableCell>
+                  <TableCell align="right">{formatQuantity(l.closedQuantity)}</TableCell>
                   <TableCell align="right">
-                    <b>{l.remainingQuantity}</b>
+                    <b>{formatQuantity(l.remainingQuantity)}</b>
                   </TableCell>
                 </TableRow>
               ))}

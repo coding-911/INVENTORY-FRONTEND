@@ -20,16 +20,20 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   BusinessDateField,
   today,
+  sentLineLabel,
   SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
-import type { Equipment } from "../equipment/equipment";
+import { serialLabel, type Equipment } from "../equipment/equipment";
 import { useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import { equipmentSummary, EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -108,6 +112,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
+  const notify = useNotice();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -119,6 +124,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
   });
   const items = useFieldArray({ control: form.control, name: "items" });
   const lookingUp = useSerialLookupBusy();
+  const release = useLeaveGuard(form.formState.isDirty);
 
   const exchange = useMutation({
     mutationFn: async (values: Form) =>
@@ -144,10 +150,17 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
+      notify({ message: "장비를 교체했습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
   });
+  const sentName = sentLineLabel(
+    exchange.variables?.items.map(
+      (item, i) => `${i + 1}번 교체(${serialLabel(item.returned?.serialNo)})`,
+    ),
+  );
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
@@ -159,15 +172,13 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
         noValidate
         spacing={2}
         aria-label="교체해 주기"
-        onSubmit={form.handleSubmit((values) => exchange.mutate(values))}
+        onSubmit={form.handleSubmit((values) => exchange.mutate(values), onInvalid)}
       >
         {exchange.isError && (
           <WorkError
             error={exchange.error}
-            fieldLabel={(field) => {
-              const match = /^items\[(\d+)]/.exec(field);
-              return match ? `${Number(match[1]) + 1}번 교체` : field;
-            }}
+            // 이 API의 줄 이름은 lines가 아니라 items다.
+            fieldLabel={(field) => sentName(field.replace(/^items/, "lines"))}
           />
         )}
         <Stack
@@ -180,6 +191,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
             name="businessDate"
             render={({ field, fieldState }) => (
               <BusinessDateField
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -210,7 +222,14 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
         <Typography variant="body2" color="text.secondary">
           한 번에 한 프로젝트·납품처의 장비만 교체합니다. 매출서와 납품 회차는 바뀌지 않습니다.
         </Typography>
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          {...form.register("note")}
+          error={!!form.formState.errors.note}
+          helperText={form.formState.errors.note?.message}
+        />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={exchange.isPending || lookingUp}>교체하기</SubmitButton>
           <Button component={Link} to={STOCK_PATH}>
@@ -259,6 +278,7 @@ function ExchangeItemFields({
               <Box>
                 <EquipmentSearchPicker
                   label="회수 장비 (시리얼)"
+                  required
                   query={{ status: ["DELIVERED"], projectId }}
                   value={field.value}
                   onChange={(next) => {
@@ -281,6 +301,7 @@ function ExchangeItemFields({
             render={({ field, fieldState }) => (
               <LocationPicker
                 label="받을 위치"
+                required
                 types={["INTERNAL"]}
                 value={field.value}
                 onChange={field.onChange}
@@ -296,6 +317,7 @@ function ExchangeItemFields({
               <Box>
                 <EquipmentSearchPicker
                   label="대체 장비 (시리얼)"
+                  required
                   query={{ status: ["IN_STOCK"], productId: returned?.product?.id }}
                   value={field.value}
                   onChange={field.onChange}
@@ -340,6 +362,7 @@ function ExchangeItemFields({
           <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
             <TextField
               label="보증 시작일"
+              required
               type="date"
               slotProps={{ inputLabel: { shrink: true } }}
               {...form.register(`items.${index}.warrantyStart`)}
@@ -348,6 +371,7 @@ function ExchangeItemFields({
             />
             <TextField
               label="보증 종료일"
+              required
               type="date"
               slotProps={{ inputLabel: { shrink: true } }}
               {...form.register(`items.${index}.warrantyEnd`)}

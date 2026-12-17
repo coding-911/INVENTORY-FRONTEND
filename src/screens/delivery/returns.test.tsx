@@ -163,7 +163,12 @@ const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: it
 let me: Record<string, unknown> = ME;
 let posts: { path: string; body: unknown; key: string | null }[] = [];
 let urls: URL[] = [];
-let failWith: { code: string; message: string; details?: unknown } | null = null;
+let failWith: {
+  code: string;
+  message: string;
+  details?: unknown;
+  errors?: { field: string; code: string; message: string }[];
+} | null = null;
 
 const record = (path: string) =>
   http.post(`*${path}`, async ({ request }) => {
@@ -174,7 +179,7 @@ const record = (path: string) =>
           status: 400,
           code: failWith.code,
           message: failWith.message,
-          data: { details: failWith.details },
+          data: { details: failWith.details, errors: failWith.errors },
         },
         { status: 400 },
       );
@@ -256,11 +261,30 @@ describe("S-64 고객 반품 받기", () => {
     await ui.type(within(form).getByLabelText(/반품 사유/), "고장");
     await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
     expect(await screen.findByText("반품 받을 품목을 골라 주세요")).toBeInTheDocument();
+
+    // 1번을 고르지 않고 보내면 서버의 첫 줄은 화면의 2번 품목이다. 보낸 뒤 고쳐도 보낸 때의 이름을 쓴다.
+    failWith = {
+      code: "VALIDATION_FAILED",
+      message: "입력 내용을 확인해 주세요",
+      errors: [
+        { field: "lines[0].equipmentId", code: "INVALID", message: "이미 반품한 장비입니다" },
+        { field: "locationId", code: "INVALID", message: "쓸 수 없는 위치입니다" },
+      ],
+    };
+    await ui.click(within(table).getByLabelText("2번 품목 SN-001 반품"));
+    await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
+    expect(await screen.findByText("2번 품목: 이미 반품한 장비입니다")).toBeInTheDocument();
+    expect(screen.getByText("받을 위치: 쓸 수 없는 위치입니다")).toBeInTheDocument();
+    await ui.click(within(table).getByLabelText("2번 품목 SN-001 반품"));
+    expect(screen.getByText("2번 품목: 이미 반품한 장비입니다")).toBeInTheDocument();
+    failWith = null;
+    posts = [];
     expect(posts).toHaveLength(0);
 
     await ui.type(within(table).getByLabelText("1번 품목 반품 수량"), "4");
     await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
     expect(await screen.findByText("1번 품목은 3개까지 반품 받을 수 있습니다")).toBeInTheDocument();
+    await waitFor(() => expect(within(table).getByLabelText("1번 품목 반품 수량")).toHaveFocus());
     expect(posts).toHaveLength(0);
 
     await ui.clear(within(table).getByLabelText("1번 품목 반품 수량"));
@@ -269,6 +293,7 @@ describe("S-64 고객 반품 받기", () => {
     await ui.click(within(form).getByRole("button", { name: "반품 받기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(screen.getByText("고객 반품을 받았습니다")).toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
@@ -394,14 +419,29 @@ describe("S-67 교체해 주기", () => {
 
     await ui.type(within(form).getByLabelText(/교체 사유/), "초기 불량");
     await ui.click(within(item).getByLabelText("보증 기간 직접 넣기"));
-    await ui.type(within(item).getByLabelText("보증 시작일"), "2026-12-01");
-    await ui.type(within(item).getByLabelText("보증 종료일"), "2026-11-01");
+    await ui.type(within(item).getByLabelText(/^보증 시작일/), "2026-12-01");
+    await ui.type(within(item).getByLabelText(/^보증 종료일/), "2026-11-01");
     await ui.click(within(form).getByRole("button", { name: "교체하기" }));
     expect(await screen.findByText("종료일은 시작일과 같거나 뒤여야 합니다")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
 
-    await ui.clear(within(item).getByLabelText("보증 종료일"));
-    await ui.type(within(item).getByLabelText("보증 종료일"), "2028-11-30");
+    await ui.clear(within(item).getByLabelText(/^보증 종료일/));
+    await ui.type(within(item).getByLabelText(/^보증 종료일/), "2028-11-30");
+    failWith = {
+      code: "VALIDATION_FAILED",
+      message: "입력 내용을 확인해 주세요",
+      errors: [
+        {
+          field: "items[0].replacementEquipmentId",
+          code: "INVALID",
+          message: "배정된 장비입니다",
+        },
+      ],
+    };
+    await ui.click(within(form).getByRole("button", { name: "교체하기" }));
+    expect(await screen.findByText("1번 교체(SN-001): 배정된 장비입니다")).toBeInTheDocument();
+    failWith = null;
+    posts = [];
     await ui.click(within(form).getByRole("button", { name: "교체하기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
@@ -450,15 +490,34 @@ describe("S-65 공급사 반품", () => {
     const form = await screen.findByRole("form", { name: "공급사 반품" });
     expect(await within(form).findByText(/공급사 버티브에 돌려보냅니다/)).toBeInTheDocument();
     const line = within(form).getByRole("group", { name: "1번 줄" });
+    // 빠진 칸을 한 번에 모두 알리고 첫 칸으로 옮긴다.
+    await ui.type(within(form).getByLabelText(/반품 사유/), "단가 협의");
+    await ui.click(within(form).getByRole("button", { name: "공급사에 반품" }));
+    expect(await within(line).findByText("품목을 골라 주세요")).toBeInTheDocument();
+    expect(within(line).getByText("보낼 위치를 골라 주세요")).toBeInTheDocument();
+    await waitFor(() => expect(within(line).getByRole("combobox", { name: "품목" })).toHaveFocus());
+
     await ui.click(within(line).getByRole("combobox", { name: "품목" }));
     expect(screen.getAllByRole("option")).toHaveLength(1);
     await ui.click(screen.getByRole("option", { name: /1번 · C-100/ }));
     await pick(ui, line, "보낼 위치", /^A-01/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByLabelText(/^수량/);
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await pick(ui, form, "반품 종류", /반품 환불/);
-    await ui.type(within(form).getByLabelText(/반품 사유/), "단가 협의");
+    failWith = {
+      code: "VALIDATION_FAILED",
+      message: "입력 내용을 확인해 주세요",
+      errors: [
+        { field: "reasonCode", code: "INVALID", message: "고를 수 없습니다" },
+        { field: "lines[0].quantity", code: "MAX", message: "너무 큰 수량입니다" },
+      ],
+    };
+    await ui.click(within(form).getByRole("button", { name: "공급사에 반품" }));
+    expect(await screen.findByText("반품 종류: 고를 수 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("1번 줄(C-100 케이블): 너무 큰 수량입니다")).toBeInTheDocument();
+    failWith = null;
+    posts = [];
     await ui.click(within(form).getByRole("button", { name: "공급사에 반품" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
