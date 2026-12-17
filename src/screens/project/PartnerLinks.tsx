@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Link } from "react-router";
+import { formatQuantity } from "../common/lists";
 import {
   documentStatusLabel,
   projectLabel,
@@ -42,7 +43,7 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
           </Typography>
           {projectCount > PREVIEW_SIZE && (
             <Button component={Link} to={`${PROJECTS_PATH}?partnerId=${partnerId}`}>
-              모두 보기 ({projectCount})
+              모두 보기 ({formatQuantity(projectCount)})
             </Button>
           )}
         </Stack>
@@ -80,7 +81,7 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
           </Typography>
           {documentCount > PREVIEW_SIZE && (
             <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}?partnerId=${partnerId}`}>
-              모두 보기 ({documentCount})
+              모두 보기 ({formatQuantity(documentCount)})
             </Button>
           )}
         </Stack>

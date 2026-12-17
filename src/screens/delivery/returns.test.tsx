@@ -288,6 +288,7 @@ describe("S-64 고객 반품 받기", () => {
     expect(posts).toHaveLength(0);
 
     await ui.clear(within(table).getByLabelText("1번 품목 반품 수량"));
+    expect(screen.queryByText("1번 품목은 3개까지 반품 받을 수 있습니다")).not.toBeInTheDocument();
     await ui.type(within(table).getByLabelText("1번 품목 반품 수량"), "3");
     await ui.click(within(table).getByLabelText("2번 품목 SN-001 반품"));
     await ui.click(within(form).getByRole("button", { name: "반품 받기" }));

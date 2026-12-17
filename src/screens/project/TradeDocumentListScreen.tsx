@@ -10,13 +10,18 @@ import {
   MenuItem,
   Select,
   TableCell,
-  TableRow,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
-import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+  useListSort,
+} from "../common/lists";
 import {
   DELETED_DOCUMENTS_PATH,
   DOCUMENT_STATUSES,
@@ -35,16 +40,16 @@ import {
   documentStatusTone,
 } from "./projects";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: DocumentSortField }[] = [
-  { label: "문서일", sort: "documentDate" },
-  { label: "구분" },
   { label: "문서번호", sort: "documentNo" },
+  { label: "상태" },
+  { label: "구분" },
+  { label: "문서일", sort: "documentDate" },
   { label: "거래처" },
   { label: "프로젝트" },
-  { label: "상태" },
 ];
 
 /**
@@ -58,7 +63,7 @@ export function TradeDocumentListScreen() {
   const [documentNo, setDocumentNo] = useState(query.documentNo ?? "");
   const selectedStatuses = query.status ?? [];
   const selectedTypes = query.tradeType ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "documentDate,desc").split(",");
+  const sort = useListSort(COLUMNS, "documentDate,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -66,11 +71,6 @@ export function TradeDocumentListScreen() {
 
   function submitKeyword() {
     update({ documentNo: documentNo.trim() || undefined });
-  }
-
-  function sortBy(field: DocumentSortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -111,7 +111,14 @@ export function TradeDocumentListScreen() {
 
       <FilterBar
         onSubmit={submitKeyword}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        onClear={
+          hasFilters(search)
+            ? () => {
+                setDocumentNo("");
+                setSearch(clearedSearch(search));
+              }
+            : undefined
+        }
       >
         <TextField
           label="문서번호"
@@ -199,11 +206,7 @@ export function TradeDocumentListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 거래 문서가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as DocumentSortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -212,17 +215,11 @@ export function TradeDocumentListScreen() {
         }}
       >
         {list.data?.items?.map((doc) => (
-          <TableRow key={doc.id} hover>
-            <TableCell>{doc.documentDate}</TableCell>
-            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
+          <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
             <TableCell>
               <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
                 {doc.documentNo || "(번호 없음)"}
               </Link>
-            </TableCell>
-            <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
-            <TableCell>
-              <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>{projectLabel(doc.project)}</Link>
             </TableCell>
             <TableCell>
               <StatusChip
@@ -230,7 +227,13 @@ export function TradeDocumentListScreen() {
                 tone={documentStatusTone(doc.status)}
               />
             </TableCell>
-          </TableRow>
+            <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
+            <TableCell>{doc.documentDate}</TableCell>
+            <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
+            <LongCell text={projectLabel(doc.project)}>
+              <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>{projectLabel(doc.project)}</Link>
+            </LongCell>
+          </ListRow>
         ))}
       </ListTable>
     </Box>

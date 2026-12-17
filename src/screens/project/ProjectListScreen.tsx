@@ -13,7 +13,6 @@ import {
   Select,
   Switch,
   TableCell,
-  TableRow,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
@@ -25,6 +24,7 @@ import {
   nextSearch,
   hasFilters,
   clearedSearch,
+  useListSort,
 } from "../common/lists";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import {
@@ -39,14 +39,14 @@ import {
   projectStatusTone,
 } from "./projects";
 import { HubTabs, PageHeader } from "../common/PageHeader";
-import { FilterBar, ListTable } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: ProjectSortField }[] = [
   { label: "코드", sort: "projectCode" },
   { label: "프로젝트명", sort: "projectName" },
-  { label: "고객사" },
   { label: "상태" },
+  { label: "고객사" },
   { label: "만든 때", sort: "createdAt" },
 ];
 
@@ -59,7 +59,7 @@ export function ProjectListScreen() {
   const [keyword, setKeyword] = useState(query.keyword ?? "");
   const [createOpen, setCreateOpen] = useState(false);
   const selectedStatuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "createdAt,desc").split(",");
+  const sort = useListSort(COLUMNS, "createdAt,desc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -67,11 +67,6 @@ export function ProjectListScreen() {
 
   function submitKeyword() {
     update({ keyword: keyword.trim() || undefined });
-  }
-
-  function sortBy(field: ProjectSortField) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
   }
 
   return (
@@ -187,11 +182,7 @@ export function ProjectListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 프로젝트가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: (f) => sortBy(f as ProjectSortField),
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -200,21 +191,21 @@ export function ProjectListScreen() {
         }}
       >
         {list.data?.items?.map((project) => (
-          <TableRow key={project.id} hover>
+          <ListRow key={project.id} to={`${PROJECTS_PATH}/${project.id}`}>
             <TableCell>{project.projectCode}</TableCell>
-            <TableCell>
+            <LongCell text={project.projectName}>
               <Link to={`${PROJECTS_PATH}/${project.id}`}>{project.projectName}</Link>
               {project.isStock && <Chip label="스탁" sx={{ ml: 1 }} />}
-            </TableCell>
-            <TableCell>{project.customer?.partnerName ?? ""}</TableCell>
+            </LongCell>
             <TableCell>
               <StatusChip
                 label={projectStatusLabel(project.status)}
                 tone={projectStatusTone(project.status)}
               />
             </TableCell>
+            <TableCell>{project.customer?.partnerName ?? ""}</TableCell>
             <TableCell>{formatDateTime(project.createdAt)}</TableCell>
-          </TableRow>
+          </ListRow>
         ))}
       </ListTable>
       <ProjectCreateDialog

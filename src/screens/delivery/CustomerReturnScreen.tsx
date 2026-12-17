@@ -368,6 +368,7 @@ function DeliveryLines({
 }) {
   const quantities = useWatch({ control: form.control, name: "quantities" });
   function set(id: string, value: string) {
+    form.clearErrors("root");
     const next = { ...form.getValues("quantities"), [id]: value };
     // 도로 지운 줄은 넣은 값이 아니다(떠날 때 묻지 않는다).
     if (!value) delete next[id];
