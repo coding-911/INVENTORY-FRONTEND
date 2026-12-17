@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   CardActionArea,
@@ -11,15 +10,15 @@ import {
   Skeleton,
   Typography,
 } from "@mui/material";
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
-import { errorMessage } from "../../api/errors";
 import { Can, useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { REVIEWS_PATH, requestTypeLabel, useReviewList } from "../admin/reviews";
 import { INTEGRITY_PATH, useIntegrityResults } from "../admin/integrity";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
+import { QueryNotice } from "../common/QueryState";
 import {
   INSPECTION_PATH,
   ISSUE_PATH,
@@ -108,17 +107,17 @@ function StockSummary() {
   const home = useHome();
   const projectsId = useId();
   const categoriesId = useId();
-  if (home.error) {
-    return (
-      <Alert severity="error" sx={{ mt: 3 }}>
-        {errorMessage(home.error)}
-      </Alert>
-    );
-  }
   const data = home.data;
+  const notice = home.isError && (
+    <Box sx={{ mt: 3 }}>
+      <QueryNotice query={home} />
+    </Box>
+  );
+  if (notice && !data) return notice;
   const categories = data?.categories ?? [];
   return (
     <>
+      {notice}
       <Box component="section" aria-labelledby={projectsId} sx={{ mt: 4 }}>
         <SummaryHeading id={projectsId}>진행 중 프로젝트</SummaryHeading>
         <Box sx={tileGrid(160)}>
@@ -244,8 +243,7 @@ function ReceiptTask() {
     <TaskCard
       title="입고 대기"
       count={documents.data?.totalCount}
-      loading={documents.isFetching}
-      error={documents.error}
+      query={documents}
       rows={(documents.data?.items ?? []).map((d) => documentRow(d, RECEIPT_PATH))}
       empty="잔량이 남은 확정 발주서·선발주가 없습니다"
       allTo={RECEIPT_PATH}
@@ -260,8 +258,7 @@ function IssueTask() {
     <TaskCard
       title="출고 대기"
       count={sales.data?.totalCount}
-      loading={sales.isFetching}
-      error={sales.error}
+      query={sales}
       rows={(sales.data?.items ?? []).map((d) => documentRow(d, ISSUE_PATH))}
       empty="잔량이 남은 확정 매출서가 없습니다"
       allTo={ISSUE_PATH}
@@ -276,8 +273,7 @@ function InspectionTask() {
     <TaskCard
       title="검수 대기"
       count={stock.data?.totalCount}
-      loading={stock.isFetching}
-      error={stock.error}
+      query={stock}
       rows={(stock.data?.items ?? []).map((s) => ({
         key: `${s.product?.id}-${s.location?.id}-${s.ownerType}-${s.ownerPartner?.id ?? ""}`,
         primary: `${s.product?.itemCode ?? ""} ${s.product?.productName ?? ""}`.trim(),
@@ -305,8 +301,7 @@ function MyStockCountTask() {
     <TaskCard
       title="내 실사"
       count={counts.data?.totalCount}
-      loading={counts.isFetching}
-      error={counts.error}
+      query={counts}
       rows={(counts.data?.items ?? []).map((c) => ({
         key: c.id ?? "",
         primary: c.countNo ?? "",
@@ -335,8 +330,7 @@ function ReviewTask() {
     <TaskCard
       title={canApprove ? "승인·확인 대기" : "승인 기다리는 내 요청"}
       count={reviews.data?.totalCount}
-      loading={reviews.isFetching}
-      error={reviews.error}
+      query={reviews}
       rows={(reviews.data?.items ?? []).map((r) => ({
         key: r.id ?? "",
         primary: `${requestTypeLabel(r.requestType)} · ${r.summary || "요청"}`,
@@ -356,8 +350,7 @@ function IntegrityTask() {
     <TaskCard
       title="정합성 문제"
       count={results.data?.totalCount}
-      loading={results.isFetching}
-      error={results.error}
+      query={results}
       rows={(results.data?.items ?? []).map((r, i) => ({
         key: `${r.checkCode}-${r.targetKey ?? i}`,
         primary: `${r.checkCode ?? ""} ${r.checkName ?? ""}`.trim(),
@@ -373,16 +366,14 @@ function IntegrityTask() {
 function TaskCard({
   title,
   count,
-  loading,
-  error,
+  query,
   rows,
   empty,
   allTo,
 }: {
   title: string;
   count: number | undefined;
-  loading: boolean;
-  error: unknown;
+  query: ComponentProps<typeof QueryNotice>["query"];
   rows: Row[];
   empty: ReactNode;
   allTo: string;
@@ -409,13 +400,14 @@ function TaskCard({
         </Typography>
       </Box>
       <Box sx={{ height: 4 }}>
-        {loading && <LinearProgress aria-label={`${title} 불러오는 중`} />}
+        {query.isFetching && <LinearProgress aria-label={`${title} 불러오는 중`} />}
       </Box>
-      {error ? (
-        <Alert severity="error" sx={{ m: 2 }}>
-          {errorMessage(error)}
-        </Alert>
-      ) : rows.length === 0 ? (
+      {query.isError && (
+        <Box sx={{ m: 2 }}>
+          <QueryNotice query={query} />
+        </Box>
+      )}
+      {rows.length === 0 ? (
         count !== undefined && (
           <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
             {empty}

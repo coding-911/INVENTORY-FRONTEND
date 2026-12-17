@@ -11,6 +11,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   InputLabel,
   LinearProgress,
   MenuItem,
@@ -25,7 +26,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -56,6 +57,7 @@ import { PageHeader } from "../common/PageHeader";
 import { QueryNotice, QueryState } from "../common/QueryState";
 import { StatusChip } from "../common/DetailList";
 import { dialogClose } from "../common/dialog";
+import { focusInvalidSoon } from "../common/focus";
 
 type Side = "PURCHASE" | "SALES";
 
@@ -440,6 +442,9 @@ function CopyLineDialog({
   const notify = useNotice();
   const [targetId, setTargetId] = useState("");
   const target = useTradeDocument(targetId, open && !!targetId);
+  const box = useRef<HTMLDivElement>(null);
+  const [checked, setChecked] = useState(false);
+  const missing = checked && !targetId;
   // 오류로 끝난 요청이 있다. 문서를 다시 골라 오류를 지워도 닫을 때 다시 읽게 따로 둔다.
   const [failed, setFailed] = useState(false);
   const copy = useMutation({
@@ -470,6 +475,12 @@ function CopyLineDialog({
   });
   const conflict = isVersionConflict(copy.error);
 
+  function send() {
+    setChecked(true);
+    if (targetId) copy.mutate(picked.lines);
+    else focusInvalidSoon(box);
+  }
+
   function close() {
     onClose(failed);
     if (failed) void afterTradeDocumentChange(queryClient, targetId);
@@ -491,7 +502,7 @@ function CopyLineDialog({
       maxWidth="sm"
     >
       <DialogTitle>{`고른 품목을 ${sideLabel}로 복사`}</DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         {copy.isError && (
           <Box sx={{ mb: 2 }}>
             <WorkError error={copy.error} fieldLabel={lineLabel} />
@@ -504,11 +515,12 @@ function CopyLineDialog({
         {targets.length === 0 ? (
           <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel}가 없습니다.</Alert>
         ) : (
-          <FormControl fullWidth sx={{ mt: 1 }} disabled={copy.isPending}>
+          <FormControl fullWidth required error={missing} sx={{ mt: 1 }} disabled={copy.isPending}>
             <InputLabel id="copy-line-target">복사할 문서</InputLabel>
             <Select
               labelId="copy-line-target"
               label="복사할 문서"
+              aria-describedby={missing ? "copy-line-target-help" : undefined}
               value={targetId}
               onChange={(e) => {
                 copy.reset();
@@ -522,6 +534,9 @@ function CopyLineDialog({
                 </MenuItem>
               ))}
             </Select>
+            {missing && (
+              <FormHelperText id="copy-line-target-help">복사할 문서를 골라 주세요</FormHelperText>
+            )}
           </FormControl>
         )}
         {target.isFetching && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
@@ -542,8 +557,13 @@ function CopyLineDialog({
         ) : (
           <Button
             variant="contained"
-            disabled={!target.data || target.isFetching || copy.isPending}
-            onClick={() => copy.mutate(picked.lines)}
+            disabled={
+              targets.length === 0 ||
+              (!!targetId && !target.data) ||
+              target.isFetching ||
+              copy.isPending
+            }
+            onClick={send}
           >
             복사
           </Button>

@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -164,6 +163,7 @@ function toForm(project: Project): ProjectForm {
 /** 이름·고객사·메모 수정. 바꾼 칸만 보낸다. DOCUMENT_MANAGE가 없으면 보기만 한다. */
 function EditForm({ project }: { project: Project }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const canManage = useCan("DOCUMENT_MANAGE");
   const edit = useEditForm({
     latest: project,
@@ -182,6 +182,7 @@ function EditForm({ project }: { project: Project }) {
       ),
     onSuccess: (saved) => {
       edit.refill(saved);
+      notify({ message: `${saved?.projectName ?? project.projectName} 프로젝트를 저장했습니다` });
       void afterProjectChange(queryClient, project.id!);
     },
     onError: (error) => setProjectFieldErrors(form, error),
@@ -204,7 +205,6 @@ function EditForm({ project }: { project: Project }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
-      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
       {update.isError && <WorkError error={update.error} />}
       <ProjectFields form={form} readOnly={!canManage} />
       {canManage && (
@@ -283,9 +283,9 @@ function DocumentsSection({ project }: { project: Project }) {
         <Table size="small" aria-label="거래 문서" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
             <TableRow>
-              <TableCell>구분</TableCell>
               <TableCell>문서번호</TableCell>
               <TableCell>상태</TableCell>
+              <TableCell>구분</TableCell>
               <TableCell>거래처</TableCell>
               <TableCell>문서일</TableCell>
             </TableRow>
@@ -293,7 +293,6 @@ function DocumentsSection({ project }: { project: Project }) {
           <TableBody>
             {documents.map((doc) => (
               <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-                <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
                 <TableCell>
                   <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
                     {doc.documentNo || "(번호 없음)"}
@@ -305,6 +304,7 @@ function DocumentsSection({ project }: { project: Project }) {
                     tone={documentStatusTone(doc.status)}
                   />
                 </TableCell>
+                <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
                 <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
                 <TableCell>{doc.documentDate}</TableCell>
               </ListRow>

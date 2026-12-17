@@ -14,12 +14,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterLocationChange } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useNotice } from "../common/notice";
-import { preventEnterSubmit, WorkError } from "../common/work";
+import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { PartnerPicker } from "../partner/PartnerPicker";
 import type { ConfirmAction } from "./WarehouseDialogs";
 import { WarehousePicker } from "./WarehousePicker";
@@ -136,7 +136,6 @@ export function LocationFormDialog({
     // 서버는 상대 업체 칸을 partnerId로 부른다.
     onError: (error) => setFieldErrors(form, error, { partnerId: "partner" }),
   });
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;
   const type = useWatch({ control: form.control, name: "locationType" });
   const locked = !!location?.hasHistory;
@@ -266,15 +265,9 @@ export function LocationFormDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button type="submit" form="location-form" variant="contained" disabled={save.isPending}>
-            {location ? "저장" : "등록"}
-          </Button>
-        )}
+        <SaveButton form="location-form" error={save.error} onReload={close} busy={save.isPending}>
+          {location ? "저장" : "등록"}
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );

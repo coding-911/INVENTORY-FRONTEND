@@ -194,6 +194,21 @@ describe("S-34 품목 단가", () => {
     expect(screen.queryByRole("button", { name: /단가 (넣기|고치기)/ })).not.toBeInTheDocument();
   });
 
+  it("단가를 못 읽으면 그 칸에서 다시 시도한다", async () => {
+    server.use(
+      http.get("*/api/v1/cost/trade-document/:id/line-price", () => failure(500, "INTERNAL_ERROR")),
+    );
+    const client = createQueryClient();
+    client.setDefaultOptions({ queries: { retry: false } });
+    openWith(client, `/trade-documents/${DOC}`, "COST_VIEW");
+    const section = await screen.findByRole("region", { name: "단가" });
+    const alert = await within(section).findByRole("alert");
+    server.resetHandlers();
+    await userEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+    expect(await within(section).findByRole("table", { name: "품목 단가" })).toBeInTheDocument();
+    expect(within(section).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("외화 단가를 넣으면 환율·기준일·귀속 기준을 보내고 사유는 묻지 않는다", async () => {
     const user = userEvent.setup();
     open(`/trade-documents/${DOC}`, ...EDITOR);
@@ -785,6 +800,27 @@ describe("S-84-cost 초기 단가", () => {
     ).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("단가 없는 줄만"));
     await waitFor(() => expect(urls.at(-1)?.searchParams.get("missing")).toBe("true"));
+  });
+
+  it("처리 번호가 첫 열, 기준일이 끝 열이고 단가가 없는 줄도 기준일이 보인다", async () => {
+    openings = [OPENING];
+    open("/admin/opening/costs", "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
+    const table = await screen.findByRole("table", { name: "초기 단가" });
+    const row = (await within(table).findByRole("link", { name: "ST-20261031-000001" })).closest(
+      "tr",
+    )!;
+    const heads = within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent);
+    expect(heads[0]).toBe("처리 번호");
+    expect(heads.slice(-2)).toEqual(["기준일", "동작"]);
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent("ST-20261031-000001");
+    expect(cells.slice(-3).map((cell) => cell.textContent)).toEqual([
+      "단가 없음",
+      "2026-10-31",
+      "넣기",
+    ]);
   });
 
   it("시리얼을 모르는 장비 줄은 시리얼 칸에 미확인으로 보인다", async () => {

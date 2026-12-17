@@ -28,6 +28,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const [opened, setOpened] = useState(loan);
   const [dueDate, setDueDate] = useState("");
   const [reviewer, setReviewer] = useState<Approver | null>(null);
+  const [checked, setChecked] = useState(false);
   const change = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -42,16 +43,19 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       notify({ message: `${title} 기한을 바꿨습니다` });
     },
   });
-  const dateError =
+  const serverDateError =
     change.error instanceof ApiError
       ? change.error.fieldErrors.find((e) => e.field === "dueDate")?.message
       : undefined;
+  const dateError = checked && !dueDate ? "새 기한을 넣어 주세요" : serverDateError;
+  const reviewerMissing = checked && !reviewer;
 
   function start() {
     change.reset();
     setOpened(loan);
     setDueDate(loan.dueDate ?? "");
     setReviewer(null);
+    setChecked(false);
     setOpen(true);
   }
 
@@ -67,9 +71,10 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         closeLabel="취소"
         reason={{ label: "사유", required: true }}
         pending={change.isPending}
-        error={dateError ? undefined : change.error}
+        error={serverDateError ? undefined : change.error}
         dirty={reviewer !== null || dueDate !== (opened.dueDate ?? "")}
-        confirmDisabled={!dueDate || !reviewer}
+        invalid={!dueDate || !reviewer}
+        onInvalid={() => setChecked(true)}
         onConfirm={(reason) => change.mutate(reason)}
         onClose={() => {
           setOpen(false);
@@ -94,7 +99,10 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
             label="확인자"
             value={reviewer}
             onChange={setReviewer}
-            helperText="고른 사람에게 확인 요청 알림이 갑니다"
+            error={reviewerMissing}
+            helperText={
+              reviewerMissing ? "확인자를 골라 주세요" : "고른 사람에게 확인 요청 알림이 갑니다"
+            }
           />
         </Stack>
       </ConfirmDialog>
@@ -109,6 +117,8 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
   const [open, setOpen] = useState(false);
   const [openedVersion, setOpenedVersion] = useState(loan.version!);
   const [reviewer, setReviewer] = useState<Approver | null>(null);
+  const [checked, setChecked] = useState(false);
+  const reviewerMissing = checked && !reviewer;
   const request = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -128,6 +138,7 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
     request.reset();
     setOpenedVersion(loan.version!);
     setReviewer(null);
+    setChecked(false);
     setOpen(true);
   }
 
@@ -144,7 +155,8 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
         pending={request.isPending}
         error={request.error}
         dirty={reviewer !== null}
-        confirmDisabled={!reviewer}
+        invalid={!reviewer}
+        onInvalid={() => setChecked(true)}
         onConfirm={() => request.mutate()}
         onClose={() => {
           setOpen(false);
@@ -153,7 +165,12 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>대여는 승인을 받아야 내보낼 수 있습니다.</Typography>
-          <ApproverPicker value={reviewer} onChange={setReviewer} />
+          <ApproverPicker
+            value={reviewer}
+            onChange={setReviewer}
+            error={reviewerMissing}
+            helperText={reviewerMissing ? "승인자를 골라 주세요" : undefined}
+          />
         </Stack>
       </ConfirmDialog>
     </>

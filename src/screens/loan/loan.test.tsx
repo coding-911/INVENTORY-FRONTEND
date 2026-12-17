@@ -460,6 +460,35 @@ describe("S-72 대차 문서 상세", () => {
     });
   });
 
+  it("기한 바꾸기에서 빈 새 기한·확인자는 누른 뒤 칸에 까닭을 보이고 첫 칸으로 간다", async () => {
+    me = OPERATOR;
+    capture("post", "*/api/v1/loan/:id/due-date");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const send = within(dialog).getByRole("button", { name: "기한 바꾸기" });
+    const date = within(dialog).getByLabelText(/새 기한/);
+    await ui.clear(date);
+    await ui.type(within(dialog).getByLabelText(/사유/), "업체 요청");
+    await ui.click(send);
+    expect(within(dialog).getByText("새 기한을 넣어 주세요")).toBeVisible();
+    expect(within(dialog).getByText("확인자를 골라 주세요")).toBeVisible();
+    await waitFor(() => expect(date).toHaveFocus());
+
+    await ui.type(date, "2027-01-10");
+    await ui.click(send);
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "확인자" })).toHaveFocus(),
+    );
+    expect(sent).toHaveLength(0);
+    await pick(ui, dialog, "확인자", /박승인/);
+    await ui.click(send);
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
   it("반려된 대여는 승인을 다시 요청하고, 처리된 문서는 삭제 버튼이 없다", async () => {
     me = OPERATOR;
     current = loan({
@@ -473,6 +502,12 @@ describe("S-72 대차 문서 상세", () => {
     expect(screen.queryByRole("button", { name: /삭제/ })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "대여 LN-20261209-000001 승인 요청" }));
     const dialog = screen.getByRole("dialog");
+    // 승인자를 고르지 않고 누르면 보내지 않고 그 칸으로 간다.
+    await ui.click(within(dialog).getByRole("button", { name: "승인 요청" }));
+    expect(within(dialog).getByText("승인자를 골라 주세요")).toBeVisible();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "승인자" })).toHaveFocus(),
+    );
     await pick(ui, dialog, "승인자", /박승인/);
     await ui.click(within(dialog).getByRole("button", { name: "승인 요청" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -653,7 +688,15 @@ describe("S-96 삭제된 대차 문서", () => {
     expect(await within(table).findByText("김재고")).toBeVisible();
     expect(urls.at(-1)!.searchParams.get("deleted")).toBe("true");
     expect(screen.queryByRole("button", { name: /되살리기/ })).not.toBeInTheDocument();
-    expect(within(table).getByRole("columnheader", { name: "삭제한 때" })).toBeVisible();
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["대차 번호", "구분", "상대 업체", "삭제한 사람", "삭제한 때"]);
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
+      /^LN-20261209-000001대여.*김재고2026-12-09/,
+    );
+    expect(urls.at(-1)!.searchParams.get("sort")).toBe("deletedAt,desc");
     await ui.click(within(table).getByText("김재고"));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
   });

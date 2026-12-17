@@ -107,6 +107,8 @@ describe("S-92 품목군 관리", () => {
     expect(await within(table).findByRole("button", { name: "UPS 사용 중지" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "KVM 다시 사용" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "품목군" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { level: 1, name: "품목군" })).toBeInTheDocument();
+    expect(document.title).toBe("품목군 - 재고관리");
   });
 
   it("등록한다. 순서를 비우면 보내지 않는다", async () => {
@@ -189,6 +191,25 @@ describe("S-92 품목군 관리", () => {
     await ui.click(screen.getByRole("button", { name: "저장" }));
     expect(await within(form).findByText("0 이상의 정수를 넣어 주세요")).toBeInTheDocument();
     expect(lastBody).toBeUndefined();
+  });
+
+  it("순서가 서버가 받는 수보다 크면 보내지 않고, 그 칸에 까닭을 보이고 초점을 옮긴다", async () => {
+    capturePatch();
+    open();
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "UPS 고치기" }));
+    const order = screen.getByLabelText("표시 순서");
+    await ui.clear(order);
+    await ui.type(order, "2147483648");
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(order).toHaveFocus());
+    expect(order).toHaveAccessibleDescription("순서가 너무 큽니다. 다시 확인해 주세요");
+    expect(lastBody).toBeUndefined();
+
+    await ui.clear(order);
+    await ui.type(order, "2147483647");
+    await ui.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(lastBody).toMatchObject({ sortOrder: 2147483647 }));
   });
 
   it("사용 중지는 한 번 더 묻고 사용 여부만 보낸다", async () => {

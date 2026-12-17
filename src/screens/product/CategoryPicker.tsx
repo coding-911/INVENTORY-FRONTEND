@@ -1,5 +1,6 @@
 import { Autocomplete, TextField, type SxProps, type Theme } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import {
   categoryLabel,
   useCategoriesById,
@@ -67,10 +68,8 @@ export function CategoryPicker({
       getOptionLabel={categoryLabel}
       getOptionKey={(o) => o.id ?? ""}
       isOptionEqualToValue={(o, v) => o.id === v.id}
-      loading={list.isFetching}
+      {...pickerList(list, "맞는 품목군이 없습니다")}
       disabled={disabled}
-      noOptionsText="맞는 품목군이 없습니다"
-      loadingText="찾는 중…"
       sx={sx ?? { minWidth: 200 }}
       renderInput={(params) => (
         <TextField
@@ -120,10 +119,8 @@ export function CategoryMultiPicker({
       getOptionLabel={categoryLabel}
       getOptionKey={(o) => o.id ?? ""}
       isOptionEqualToValue={(o, v) => o.id === v.id}
-      loading={list.isFetching}
+      {...pickerList(list, "맞는 품목군이 없습니다")}
       disableCloseOnSelect
-      noOptionsText="맞는 품목군이 없습니다"
-      loadingText="찾는 중…"
       sx={sx ?? { minWidth: 240 }}
       renderInput={(params) => <TextField {...params} label={label} />}
     />

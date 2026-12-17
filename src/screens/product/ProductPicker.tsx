@@ -1,5 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { useProductList } from "./products";
 
 export interface ProductChoice {
@@ -70,10 +71,8 @@ export function ProductPicker({
       filterOptions={(options) => options}
       getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
+      {...pickerList(list, "맞는 제품이 없습니다")}
       disabled={disabled}
-      noOptionsText="맞는 제품이 없습니다"
-      loadingText="찾는 중…"
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
         <TextField

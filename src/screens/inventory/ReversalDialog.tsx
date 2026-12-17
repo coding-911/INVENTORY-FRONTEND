@@ -12,13 +12,14 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterReversal } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { serialLabel } from "../equipment/equipment";
+import { focusInvalidSoon } from "../common/focus";
 import { useNotice } from "../common/notice";
 import { daysBefore, today, useIdempotencyKey, WorkError } from "../common/work";
 import {
@@ -83,6 +84,7 @@ export function ReversalDialog({
   const [selected, setSelected] = useState(() => new Set(lines.map((l) => l.id!)));
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   // 고른 줄 중 아직 남은 줄만. 연 채 다시 읽어 와 다른 사람이 취소한 줄이 빠져도 맞게 센다.
   const picked = lines.filter((l) => selected.has(l.id!)).map((l) => l.id!);
   const all = picked.length === lines.length;
@@ -142,6 +144,7 @@ export function ReversalDialog({
   function submit() {
     setChecked(true);
     if (!reasonError && !selectError) reverse.mutate(picked);
+    else focusInvalidSoon(box);
   }
 
   function close() {
@@ -163,7 +166,7 @@ export function ReversalDialog({
       fullWidth
     >
       <DialogTitle id="reversal-title">처리 취소</DialogTitle>
-      <DialogContent>
+      <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {nothingLeft ? (
             <Alert severity="info">이미 모두 취소된 처리입니다</Alert>

@@ -186,6 +186,7 @@ describe("S-49 처리 취소", () => {
     // 사유 없이 보내면 막는다.
     await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
     expect(within(dialog).getByText("취소 사유를 넣어 주세요")).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText(/취소 사유/)).toHaveFocus());
 
     // 1번(짝)을 빼면 2번도 빠진다. 3·4번만 남는다.
     await ui.click(within(lines).getByRole("checkbox", { name: /^1번 줄/ }));

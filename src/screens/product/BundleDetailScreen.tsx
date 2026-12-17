@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -123,6 +123,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
 function EditForm({ bundle }: { bundle: Bundle }) {
   const queryClient = useQueryClient();
   const canManage = useCan("MASTER_MANAGE");
+  const notify = useNotice();
   const edit = useEditForm({
     latest: bundle,
     toForm: toBundleForm,
@@ -152,6 +153,7 @@ function EditForm({ bundle }: { bundle: Bundle }) {
     },
     onSuccess: (saved) => {
       edit.refill(saved);
+      notify({ message: `${saved.bundleCode} 구성 묶음을 저장했습니다` });
       void afterBundleChange(queryClient, bundle.id!);
     },
     onError: (error) => setBundleErrors(form, error),
@@ -172,7 +174,6 @@ function EditForm({ bundle }: { bundle: Bundle }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
-      {update.isSuccess && !isDirty && <Alert severity="success">저장했습니다.</Alert>}
       {update.isError && <WorkError error={update.error} fieldLabel={bundleFieldLabel} />}
       <BundleFormFields form={form} readOnly={!canManage} />
       {canManage && (

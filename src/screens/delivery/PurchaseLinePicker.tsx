@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { formatQuantity } from "../common/lists";
 import {
   PURCHASE_SIDE,
@@ -116,9 +117,7 @@ export function PurchaseLinePicker({
             </li>
           )}
           isOptionEqualToValue={(option, selected) => option.id === selected.id}
-          loading={list.isFetching}
-          noOptionsText="이 제품의 잔량이 남은 확정 발주가 없습니다"
-          loadingText="찾는 중…"
+          {...pickerList(list, "이 제품의 잔량이 남은 확정 발주가 없습니다")}
           sx={{ minWidth: 280 }}
           renderInput={(params) => (
             <TextField

@@ -1,5 +1,6 @@
 import {
   Button,
+  LinearProgress,
   Stack,
   Table,
   TableBody,
@@ -11,6 +12,7 @@ import {
 } from "@mui/material";
 import { Link } from "react-router";
 import { formatQuantity } from "../common/lists";
+import { QueryNotice } from "../common/QueryState";
 import {
   documentStatusLabel,
   projectLabel,
@@ -47,31 +49,35 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
             </Button>
           )}
         </Stack>
-        <TableContainer>
-          <Table size="small" aria-label="연결된 프로젝트" sx={{ whiteSpace: "nowrap" }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>프로젝트</TableCell>
-                <TableCell>상태</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {projects.data?.items?.map((project) => (
-                <TableRow key={project.id}>
-                  <TableCell>
-                    <Link to={`${PROJECTS_PATH}/${project.id}`}>{projectLabel(project)}</Link>
-                  </TableCell>
-                  <TableCell>{projectStatusLabel(project.status)}</TableCell>
-                </TableRow>
-              ))}
-              {projects.data?.items?.length === 0 && (
+        <QueryNotice query={projects} />
+        {projects.isPending && <LinearProgress aria-label="연결된 프로젝트 불러오는 중" />}
+        {projects.data && (
+          <TableContainer>
+            <Table size="small" aria-label="연결된 프로젝트" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={2}>이 거래처와 연결된 프로젝트가 없습니다.</TableCell>
+                  <TableCell>프로젝트</TableCell>
+                  <TableCell>상태</TableCell>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {projects.data.items?.map((project) => (
+                  <TableRow key={project.id}>
+                    <TableCell>
+                      <Link to={`${PROJECTS_PATH}/${project.id}`}>{projectLabel(project)}</Link>
+                    </TableCell>
+                    <TableCell>{projectStatusLabel(project.status)}</TableCell>
+                  </TableRow>
+                ))}
+                {projects.data.items?.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={2}>이 거래처와 연결된 프로젝트가 없습니다.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </Stack>
 
       <Stack spacing={1}>
@@ -85,39 +91,43 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
             </Button>
           )}
         </Stack>
-        <TableContainer>
-          <Table size="small" aria-label="이 거래처의 거래 문서" sx={{ whiteSpace: "nowrap" }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>문서일</TableCell>
-                <TableCell>구분</TableCell>
-                <TableCell>문서번호</TableCell>
-                <TableCell>프로젝트</TableCell>
-                <TableCell>상태</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {documents.data?.items?.map((doc) => (
-                <TableRow key={doc.id}>
-                  <TableCell>{doc.documentDate}</TableCell>
-                  <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
-                  <TableCell>
-                    <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-                      {doc.documentNo || "(번호 없음)"}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{projectLabel(doc.project)}</TableCell>
-                  <TableCell>{documentStatusLabel(doc.status)}</TableCell>
-                </TableRow>
-              ))}
-              {documents.data?.items?.length === 0 && (
+        <QueryNotice query={documents} />
+        {documents.isPending && <LinearProgress aria-label="거래 문서 불러오는 중" />}
+        {documents.data && (
+          <TableContainer>
+            <Table size="small" aria-label="이 거래처의 거래 문서" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={5}>이 거래처의 거래 문서가 없습니다.</TableCell>
+                  <TableCell>문서번호</TableCell>
+                  <TableCell>상태</TableCell>
+                  <TableCell>구분</TableCell>
+                  <TableCell>프로젝트</TableCell>
+                  <TableCell>문서일</TableCell>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {documents.data.items?.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <TableCell>
+                      <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+                        {doc.documentNo || "(번호 없음)"}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{documentStatusLabel(doc.status)}</TableCell>
+                    <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
+                    <TableCell>{projectLabel(doc.project)}</TableCell>
+                    <TableCell>{doc.documentDate}</TableCell>
+                  </TableRow>
+                ))}
+                {documents.data.items?.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5}>이 거래처의 거래 문서가 없습니다.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </Stack>
     </Stack>
   );

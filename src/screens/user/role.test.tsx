@@ -140,8 +140,13 @@ describe("S-97 역할 관리", () => {
       await within(form).findByText("금액 수정에는 금액 보기가 함께 있어야 합니다"),
     ).toBeInTheDocument();
     expect(lastBody).toBeUndefined();
+    const view = within(form).getByRole("checkbox", { name: /^금액 보기/ });
+    await waitFor(() => expect(view).toHaveFocus());
+    expect(view).toBeInvalid();
+    expect(view).toHaveAccessibleDescription("금액 수정에는 금액 보기가 함께 있어야 합니다");
 
-    await userEvent.click(within(form).getByRole("checkbox", { name: /^금액 보기/ }));
+    await userEvent.click(view);
+    expect(view).toBeValid();
     await userEvent.click(screen.getByRole("button", { name: "등록" }));
     await waitFor(() =>
       expect(lastBody).toEqual({

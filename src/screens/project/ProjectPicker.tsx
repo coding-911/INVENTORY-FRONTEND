@@ -1,5 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { projectLabel, useProjectList } from "./projects";
 
 export interface ProjectChoice {
@@ -66,10 +67,11 @@ export function ProjectPicker({
       filterOptions={(options) => options}
       getOptionLabel={projectLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
+      {...pickerList(
+        list,
+        anyStatus ? "맞는 프로젝트가 없습니다" : "맞는 진행 중 프로젝트가 없습니다",
+      )}
       disabled={disabled}
-      noOptionsText={anyStatus ? "맞는 프로젝트가 없습니다" : "맞는 진행 중 프로젝트가 없습니다"}
-      loadingText="찾는 중…"
       sx={{ minWidth: 300 }}
       renderInput={(params) => (
         <TextField

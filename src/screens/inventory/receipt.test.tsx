@@ -200,7 +200,16 @@ describe("S-41 발주 입고", () => {
     const router = open("/stock/receipt");
     const ui = userEvent.setup();
     const pending = await screen.findByRole("table", { name: "입고할 문서" });
-    await ui.click(await within(pending).findByRole("link", { name: "PO-001" }));
+    const link = await within(pending).findByRole("link", { name: "PO-001" });
+    expect(
+      within(pending)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["문서번호", "구분", "거래처", "프로젝트", "문서일"]);
+    const cells = within(link.closest("tr")!).getAllByRole("cell");
+    expect(cells[0]).toContainElement(link);
+    expect(cells[4]).toHaveTextContent(/^\d{4}-\d{2}-\d{2}$/);
+    await ui.click(link);
     const sent = urls.find((u) => u.pathname.endsWith("/trade-document"))!.searchParams;
     expect(sent.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]);
     expect(sent.getAll("status")).toEqual(["CONFIRMED"]);
@@ -449,7 +458,7 @@ describe("S-44 검수 판정", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("검수 대기 재고를 정상으로 판정하고 처리 링크를 보인다", async () => {
+  it("검수 대기 재고를 정상으로 판정하고 아래쪽에 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/inventory/inspection-result");
     open("/stock/inspection");
@@ -461,10 +470,7 @@ describe("S-44 검수 판정", () => {
     await ui.type(quantity, "2");
     await ui.click(within(dialog).getByRole("button", { name: "판정" }));
 
-    expect(await screen.findByRole("link", { name: "처리 보기" })).toHaveAttribute(
-      "href",
-      `/stock/transactions/${TX}`,
-    );
+    expect(await screen.findByText("09990001 2개를 정상으로 판정했습니다")).toBeInTheDocument();
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
       lines: [

@@ -129,7 +129,8 @@ describe("S-25 창고 탭", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "창고·위치" }));
 
     const table = await screen.findByRole("table", { name: "창고 목록" });
-    expect(await within(table).findByText("본사 창고")).toBeInTheDocument();
+    // 긴 이름은 줄이고 전체를 title로 보인다.
+    expect(await within(table).findByText("본사 창고")).toHaveAttribute("title", "본사 창고");
     expect(within(table).getByText("사용 중지")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "창고 등록" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "W-MAIN 고치기" })).not.toBeInTheDocument();
@@ -295,6 +296,53 @@ describe.each([
       within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }),
     ).toBeInTheDocument();
   });
+
+  it.each(["마우스", "Enter"])(
+    "최신 내용 다시 보기를 %s로 눌러도 저장을 또 보내지 않고, 다시 열면 최신 값과 저장 버튼이 보인다",
+    async (how) => {
+      me = MANAGER;
+      const row = nameLabel === "창고 이름" ? MAIN : SHELF;
+      const nameKey = row === MAIN ? "warehouseName" : "locationName";
+      let latest: Record<string, unknown> = row;
+      const patches: unknown[] = [];
+      server.use(
+        http.get(item.replace("/:id", ""), () => page([latest])),
+        http.patch(item, async ({ request }) => {
+          patches.push(await request.json());
+          latest = { ...row, [nameKey]: "남이 고친 이름", version: version + 1 };
+          return patches.length === 1 ? fail(409, "VERSION_CONFLICT") : ok(latest);
+        }),
+      );
+      open(path);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: `${code} 고치기` }));
+      await ui.type(screen.getByRole("textbox", { name: nameLabel }), " 2");
+      await ui.click(screen.getByRole("button", { name: "저장" }));
+      const reload = await screen.findByRole("button", { name: "최신 내용 다시 보기" });
+      if (how === "Enter") {
+        reload.focus();
+        await ui.keyboard("{Enter}");
+      } else {
+        await ui.click(reload);
+      }
+      // 같은 버튼이 저장 버튼(submit)으로 바뀌면 브라우저가 이어서 폼을 보낸다.
+      expect(reload).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await screen.findByRole("cell", { name: "남이 고친 이름" });
+      expect(patches).toHaveLength(1);
+
+      await ui.click(screen.getByRole("button", { name: `${code} 고치기` }));
+      const name = screen.getByRole("textbox", { name: nameLabel });
+      expect(name).toHaveValue("남이 고친 이름");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await ui.clear(name);
+      await ui.type(name, "세 번째");
+      await ui.click(screen.getByRole("button", { name: "저장" }));
+      await waitFor(() =>
+        expect(patches[1]).toEqual({ version: version + 1, [nameKey]: "세 번째" }),
+      );
+    },
+  );
 });
 
 describe("S-25 위치 탭", () => {
@@ -303,7 +351,8 @@ describe("S-25 위치 탭", () => {
 
     const table = await screen.findByRole("table", { name: "위치 목록" });
     expect(await within(table).findByText("A-01-2")).toBeInTheDocument();
-    expect(within(table).getByText("한빛전자")).toBeInTheDocument();
+    expect(within(table).getByText("한빛전자")).toHaveAttribute("title", "한빛전자");
+    expect(within(table).getByText("A구역 1번")).toHaveAttribute("title", "A구역 1번");
     expect(within(table).getByText("수리처")).toBeInTheDocument();
     expect(locationUrls[0]?.searchParams.getAll("locationType")).toEqual(["REPAIR", "LOAN_OUT"]);
     expect(screen.queryByRole("button", { name: "위치 등록" })).not.toBeInTheDocument();

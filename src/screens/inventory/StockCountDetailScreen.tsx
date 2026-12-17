@@ -19,6 +19,7 @@ import { Link, useParams } from "react-router";
 import { Can, useCan } from "../../auth/can";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { focusInvalidSoon } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
 import { useLeaveGuard } from "../common/leave";
 import { formatDateTime, formatQuantity } from "../common/lists";
@@ -35,9 +36,9 @@ import {
   ChangedByOthersAlert,
   changedDrafts,
   draftInputs,
+  draftProblems,
   type Drafts,
   draftsAfterSave,
-  focusInvalidSoon,
   lineAfterSave,
   LineDialog,
   type OwnSave,
@@ -366,17 +367,17 @@ function Lines({
       (l.countedQuantity == null && changedIds.has(l.id!)) ||
       kept.includes(l.id!),
   );
-  const invalidIds = new Set(changed.filter(([, v]) => !/^\d+$/.test(v)).map(([id]) => id));
+  const problems = draftProblems(lines, drafts);
 
   const blockedNames = lines
-    .filter((l) => blocked.includes(l.id!) && invalidIds.has(l.id!))
+    .filter((l) => blocked.includes(l.id!) && problems.has(l.id!))
     .map(lineName);
 
   function save() {
     const payload = draftInputs(lines, drafts);
     if (!payload) {
-      // 숫자가 아닌 칸이 지금 보기에 숨어 있을 수 있어 전체로 바꿔 보여 준다.
-      setBlocked([...invalidIds]);
+      // 잘못 넣은 칸이 지금 보기에 숨어 있을 수 있어 전체로 바꿔 보여 준다.
+      setBlocked([...problems.keys()]);
       setView("all");
       focusInvalidSoon(box);
       return;
@@ -420,7 +421,7 @@ function Lines({
       </Stack>
       {blockedNames.length > 0 && (
         <Alert severity="error">
-          숫자가 아닌 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
+          수량을 잘못 넣은 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
         </Alert>
       )}
       {enter.isError && <WorkError error={enter.error} fieldLabel={sentLineName(lines, enter)} />}
@@ -450,6 +451,11 @@ function Lines({
             {shown.map((l) => {
               const name = lineName(l);
               const serialDiff = serialDifferences(l);
+              // 지우고 다시 넣는 동안 빈 칸의 까닭이 깜박이지 않게, 빈 칸은 저장을 막은 뒤에만 까닭을 보인다.
+              const problem =
+                drafts.lines[l.id!]?.value || blocked.includes(l.id!)
+                  ? problems.get(l.id!)
+                  : undefined;
               return (
                 <Fragment key={l.id}>
                   <TableRow
@@ -459,7 +465,7 @@ function Lines({
                     onClick={() => setKept([l.id!])}
                   >
                     <TableCell>{l.product?.itemCode}</TableCell>
-                    <TableCell>{l.product?.productName}</TableCell>
+                    <LongCell text={l.product?.productName} maxWidth={240} />
                     <TableCell>{l.location?.locationCode}</TableCell>
                     <TableCell>{conditionLabel(l.stockCondition)}</TableCell>
                     <TableCell>{ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}</TableCell>
@@ -471,12 +477,13 @@ function Lines({
                           value={drafts.lines[l.id!]?.value ?? quantityText(l.countedQuantity)}
                           onChange={(e) => onDraft(l, e.target.value, enter.saving)}
                           helperText={
-                            others.includes(l) &&
-                            (l.countedQuantity == null
-                              ? RECOUNT
-                              : `저장된 값 ${formatQuantity(l.countedQuantity)} · 다른 사람이 저장`)
+                            problem ??
+                            (others.includes(l) &&
+                              (l.countedQuantity == null
+                                ? RECOUNT
+                                : `저장된 값 ${formatQuantity(l.countedQuantity)} · 다른 사람이 저장`))
                           }
-                          error={invalidIds.has(l.id!)}
+                          error={problems.has(l.id!)}
                           // 저장하지 않은 칸은 노랗게 보인다.
                           color={changedIds.has(l.id!) ? "warning" : undefined}
                           focused={changedIds.has(l.id!) || undefined}
@@ -485,7 +492,7 @@ function Lines({
                             formHelperText: {
                               sx: {
                                 mx: 0,
-                                color: "warning.main",
+                                color: problem ? "error.main" : "warning.main",
                                 // 안내 때문에 표가 넓어져 오른쪽 버튼이 잘리지 않게 이 글만 줄바꿈한다.
                                 whiteSpace: "normal",
                                 wordBreak: "keep-all",

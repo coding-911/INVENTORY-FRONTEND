@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -24,7 +23,7 @@ import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterExtraCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -34,6 +33,7 @@ import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField } from "../common/numbers";
+import { QueryNotice } from "../common/QueryState";
 import { preventEnterSubmit, SaveButton, today, WorkError } from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
@@ -103,7 +103,7 @@ export function ExtraCostSection({ project }: { project: Project }) {
           </Button>
         )}
       </Stack>
-      {costs.isError && <Alert severity="error">{errorMessage(costs.error)}</Alert>}
+      <QueryNotice query={costs} />
       {costs.data && (
         <TableContainer>
           <Table size="small" aria-label="부대비용" sx={{ whiteSpace: "nowrap" }}>

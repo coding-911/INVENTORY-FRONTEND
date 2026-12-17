@@ -206,6 +206,37 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     return { ui, dialog };
   }
 
+  it("문서를 고르지 않고 복사를 누르면 보내지 않고, 칸에 까닭을 보이며 그 칸으로 간다", async () => {
+    let sent = 0;
+    server.use(http.post(COPY_LINE, () => ok({ items: [(sent++, item)] })));
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: [`/projects/${PROJECT}/comparison`],
+          })}
+        />
+      </QueryClientProvider>,
+    );
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("checkbox", LINE));
+    await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
+    const dialog = await screen.findByRole("dialog");
+    const field = within(dialog).getByRole("combobox", { name: "복사할 문서" });
+    expect(field).toBeRequired();
+    await ui.click(within(dialog).getByRole("button", { name: "복사" }));
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAccessibleDescription("복사할 문서를 골라 주세요");
+    expect(sent).toBe(0);
+
+    await choose(ui, dialog, /매출서 SO-1/);
+    expect(within(dialog).queryByText("복사할 문서를 골라 주세요")).not.toBeInTheDocument();
+    const button = within(dialog).getByRole("button", { name: "복사" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await ui.click(button);
+    await waitFor(() => expect(sent).toBe(1));
+  });
+
   it("보내는 중에는 닫거나 문서를 바꿀 수 없고, 응답을 못 받으면 닫을 때 비교를 다시 읽어 복사된 품목이 고른 것에서 빠진다", async () => {
     let reply = () => {};
     const held = new Promise<void>((resolve) => (reply = resolve));

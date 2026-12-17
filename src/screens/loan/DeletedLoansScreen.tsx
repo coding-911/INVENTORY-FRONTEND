@@ -17,11 +17,11 @@ import { RestoreLoanButton } from "./LoanActions";
 import { directionLabel, loanTitle, LOANS_PATH, useLoanList } from "./loans";
 
 const COLUMNS: ListColumn[] = [
-  { label: "삭제한 때" },
-  { label: "삭제한 사람" },
-  { label: "구분" },
   { label: "대차 번호" },
+  { label: "구분" },
   { label: "상대 업체" },
+  { label: "삭제한 사람" },
+  { label: "삭제한 때" },
 ];
 
 /**
@@ -68,16 +68,16 @@ export function DeletedLoansScreen() {
       >
         {list.data?.items?.map((loan) => (
           <ListRow key={loan.id} to={`${LOANS_PATH}/${loan.id}`}>
-            <TableCell>{formatDateTime(loan.deletedAt)}</TableCell>
-            <TableCell>{loan.deletedBy?.name ?? ""}</TableCell>
+            <TableCell>
+              <Link to={`${LOANS_PATH}/${loan.id}`}>{loan.loanNo}</Link>
+            </TableCell>
             <TableCell>
               {directionLabel(loan.direction)}
               {loan.preCutover ? " (기준일 전)" : ""}
             </TableCell>
-            <TableCell>
-              <Link to={`${LOANS_PATH}/${loan.id}`}>{loan.loanNo}</Link>
-            </TableCell>
             <TableCell>{loan.partner?.partnerName ?? ""}</TableCell>
+            <TableCell>{loan.deletedBy?.name ?? ""}</TableCell>
+            <TableCell>{formatDateTime(loan.deletedAt)}</TableCell>
             {canRestore && (
               <TableCell>
                 <RestoreLoanButton id={loan.id!} version={loan.version!} title={loanTitle(loan)} />

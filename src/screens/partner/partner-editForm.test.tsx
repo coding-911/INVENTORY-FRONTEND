@@ -10,7 +10,7 @@ editFormScreens([
     key: "note",
     other: { address: "다른 사람" },
     save: "저장",
-    saved: "저장했습니다.",
+    saved: "버티브 거래처를 저장했습니다",
     remove: /삭제$/,
     confirmRemove: "삭제",
   },

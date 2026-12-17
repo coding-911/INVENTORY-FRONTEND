@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { formatQuantity } from "../common/lists";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -93,14 +94,13 @@ export function LoanPicker({
       getOptionLabel={loanLabel}
       getOptionDisabled={(loan) => !allowed(loan)}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      disabled={disabled}
-      noOptionsText={
+      {...pickerList(
+        list,
         statuses.length === 1 && statuses[0] === "OPEN"
           ? "진행 중인 대차 문서가 없습니다"
-          : "고를 대차 문서가 없습니다"
-      }
-      loadingText="찾는 중…"
+          : "고를 대차 문서가 없습니다",
+      )}
+      disabled={disabled}
       sx={{ minWidth: 320 }}
       renderInput={(params) => (
         <TextField

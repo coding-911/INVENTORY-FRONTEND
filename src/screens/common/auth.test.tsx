@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -215,6 +215,55 @@ describe("S-02 비밀번호 변경", () => {
 
     expect(await screen.findByText(/비밀번호가 너무 깁니다/)).toBeInTheDocument();
     expect(screen.getByText("새 비밀번호가 서로 다릅니다")).toBeInTheDocument();
+  });
+
+  it("비밀번호를 넣던 중에 떠나면 먼저 묻는다", async () => {
+    session = ME;
+    const router = open("/me/password");
+    const user = userEvent.setup();
+    const current = await screen.findByLabelText(/^지금 비밀번호/);
+    await user.type(current, "old");
+    await user.click(screen.getByRole("link", { name: "재고" }));
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" });
+    await user.click(within(dialog).getByRole("button", { name: "계속 입력" }));
+    expect(router.state.location.pathname).toBe("/me/password");
+    expect(current).toHaveValue("old");
+  });
+
+  it("바꾸기나 탈퇴가 끝나면 다른 폼에 넣던 값이 있어도 묻지 않고 로그인 화면으로 간다", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post("*/api/v1/user/me/password", () => {
+        session = null;
+        return ok(null);
+      }),
+      http.delete("*/api/v1/user/me", () => {
+        session = null;
+        return ok(null);
+      }),
+    );
+    const typeBoth = async () => {
+      session = ME;
+      const router = open("/me/password");
+      const withdraw = await screen.findByRole("form", { name: "회원 탈퇴" });
+      await user.type(within(withdraw).getByLabelText(/^비밀번호/), "old");
+      return router;
+    };
+
+    let router = await typeBoth();
+    await fillChange("old", "새비번-1");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+
+    router = await typeBoth();
+    await user.type(screen.getByLabelText(/^지금 비밀번호/), "old");
+    await user.click(screen.getByRole("button", { name: "탈퇴하기" }));
+    await user.click(await screen.findByRole("button", { name: "탈퇴" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(
+      screen.queryByRole("dialog", { name: "저장하지 않은 내용이 있습니다" }),
+    ).not.toBeInTheDocument();
   });
 
   it("탈퇴는 확인을 거쳐 비밀번호와 함께 보내고 로그인 화면으로 간다", async () => {

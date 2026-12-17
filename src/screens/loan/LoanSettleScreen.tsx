@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -714,9 +715,7 @@ function TradeDocumentPicker({
       filterOptions={(options) => options}
       getOptionLabel={documentLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      noOptionsText={`${loan.partner?.partnerName ?? ""}의 확정 ${name}가 없습니다`}
-      loadingText="찾는 중…"
+      {...pickerList(list, `${loan.partner?.partnerName ?? ""}의 확정 ${name}가 없습니다`)}
       sx={{ minWidth: 300 }}
       renderInput={(params) => (
         <TextField {...params} label={name} required error={!!error} helperText={error} />

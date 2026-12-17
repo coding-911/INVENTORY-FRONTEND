@@ -1,3 +1,4 @@
+import { pickerList } from "../common/picker";
 import { Autocomplete, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -45,9 +46,7 @@ export function ApproverPicker({
       options={approvers.data ?? []}
       getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={approvers.isFetching}
-      noOptionsText="승인 권한이 있는 계정이 없습니다"
-      loadingText="불러오는 중…"
+      {...pickerList(approvers, "승인 권한이 있는 계정이 없습니다")}
       sx={{ minWidth: 240 }}
       renderInput={(params) => (
         <TextField

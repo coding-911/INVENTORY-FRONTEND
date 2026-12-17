@@ -1,10 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/errors";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-function show(props: { pending?: boolean; error?: unknown; dirty?: boolean }) {
+function show(props: Partial<ComponentProps<typeof ConfirmDialog>>) {
   const onClose = vi.fn();
   const onConfirm = vi.fn();
   render(
@@ -47,6 +48,54 @@ describe("확인 대화상자 (ConfirmDialog)", () => {
     await ui.click(screen.getByRole("button", { name: "최신 내용 다시 보기" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("꼭 넣을 사유가 비면 보내지 않고 사유 칸으로 간다", async () => {
+    const { onConfirm, ui } = show({ reason: { label: "사유", required: true } });
+    const reason = screen.getByRole("textbox", { name: /사유/ });
+    await ui.click(screen.getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(reason).toHaveFocus());
+    expect(reason).toBeInvalid();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await ui.type(reason, "잘못 만듦");
+    await ui.click(screen.getByRole("button", { name: "삭제" }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith("잘못 만듦");
+  });
+
+  it("안의 칸이 잘못됐으면(invalid) 보내지 않고 onInvalid를 부른 뒤 그 칸으로 간다", async () => {
+    const onConfirm = vi.fn();
+    function Dialog() {
+      const [text, setText] = useState("");
+      const [checked, setChecked] = useState(false);
+      return (
+        <ConfirmDialog
+          open
+          title="배정 옮기기"
+          confirmLabel="옮기기"
+          invalid={!text}
+          onInvalid={() => setChecked(true)}
+          onClose={() => undefined}
+          onConfirm={onConfirm}
+        >
+          <input
+            aria-label="수량"
+            aria-invalid={checked && !text}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </ConfirmDialog>
+      );
+    }
+    render(<Dialog />);
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("button", { name: "옮기기" }));
+    await waitFor(() => expect(screen.getByLabelText("수량")).toHaveFocus());
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await ui.keyboard("3");
+    await ui.click(screen.getByRole("button", { name: "옮기기" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("다른 오류면 다시 보낼 수 있게 확인 버튼을 그대로 둔다", () => {

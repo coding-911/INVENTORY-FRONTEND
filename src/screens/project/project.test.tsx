@@ -4,11 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { layoutHandlers, serverMessage } from "../../test-handlers";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { today } from "../common/work";
+import { PartnerLinks } from "./PartnerLinks";
 
 const PJ = "0195f0b2-0000-7000-8000-0000000000b1";
 const STOCK = "0195f0b2-0000-7000-8000-0000000000b2";
@@ -201,6 +202,11 @@ function comeBack() {
   focusManager.setFocused(true);
 }
 
+const headers = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole("columnheader")
+    .map((cell) => cell.textContent);
+
 async function pick(
   ui: ReturnType<typeof userEvent.setup>,
   box: HTMLElement,
@@ -311,13 +317,59 @@ describe("S-27 거래처로 프로젝트 찾기", () => {
     await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBeNull());
   });
+
+  it("연결된 프로젝트·거래 문서를 못 읽으면 빈 표 대신 오류와 다시 시도를 보이고, 읽은 뒤에만 없다고 한다", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let down = true;
+    const respond = async () => {
+      await held;
+      return down ? fail(500, "INTERNAL_ERROR") : page([]);
+    };
+    server.use(
+      http.get("*/api/v1/project", respond),
+      http.get("*/api/v1/project/trade-document", respond),
+    );
+    const queryClient = createQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const ui = userEvent.setup();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <PartnerLinks partnerId={SUPPLIER.id} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.getByRole("progressbar", { name: "연결된 프로젝트 불러오는 중" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "거래 문서 불러오는 중" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    answer();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "다시 시도" })).toHaveLength(2),
+    );
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/없습니다/)).not.toBeInTheDocument();
+
+    down = false;
+    for (const retry of screen.getAllByRole("button", { name: "다시 시도" })) await ui.click(retry);
+    expect(await screen.findByText("이 거래처와 연결된 프로젝트가 없습니다.")).toBeInTheDocument();
+    expect(await screen.findByText("이 거래처의 거래 문서가 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
 
 describe("S-31 프로젝트 상세", () => {
   it("권한이 없으면 보기만 하고 문서 목록을 본다", async () => {
     open(`/projects/${PJ}`);
     expect(await screen.findByRole("heading", { name: "서울 데이터센터" })).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "거래 문서" })).toHaveTextContent("PO-1");
+    const documents = screen.getByRole("table", { name: "거래 문서" });
+    expect(headers(documents)).toEqual(["문서번호", "상태", "구분", "거래처", "문서일"]);
+    expect(within(documents).getAllByRole("row")[1]).toHaveTextContent(
+      "PO-1확정발주서버티브코리아2026-12-01",
+    );
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "서울 데이터센터 삭제" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /거래 문서 만들기/ })).not.toBeInTheDocument();
@@ -1322,6 +1374,18 @@ describe("S-96 삭제된 문서", () => {
     open("/deleted-documents");
     const table = await screen.findByRole("table", { name: "삭제된 거래 문서" });
     expect(await within(table).findByText("김관리")).toBeInTheDocument();
+    expect(headers(table)).toEqual([
+      "문서번호",
+      "구분",
+      "거래처",
+      "프로젝트",
+      "문서일",
+      "삭제한 사람",
+      "삭제한 때",
+    ]);
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
+      /^PO-1발주서버티브코리아.*서울 데이터센터2026-12-01김관리2026-12-02/,
+    );
     const url = urls.at(-1)!;
     expect(url.searchParams.get("deleted")).toBe("true");
     expect(url.searchParams.get("sort")).toBe("deletedAt,desc");

@@ -391,6 +391,9 @@ describe("S-83 재고 조정", () => {
     me = withPermissions("STOCK_ADJUST");
     open(`/stock/transactions/${TX}/adjustment`);
     expect(await screen.findByText(/마감된 달의 확정된 처리만/)).toBeInTheDocument();
+    const title = `재고 조정 · ${RECEIPT.transactionNo}`;
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(document.title).toBe(`${title} - 재고관리`);
   });
 
   it("원래 처리의 줄로 채우고, 바꾼 줄만 보낸다. 발주 품목은 처리 수량도 고친다", async () => {

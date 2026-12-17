@@ -68,7 +68,7 @@ export function CategoryScreen() {
   return (
     <Box>
       <PageHeader
-        title="제품"
+        title="품목군"
         actions={
           <Button variant="contained" onClick={() => start("form")}>
             품목군 등록

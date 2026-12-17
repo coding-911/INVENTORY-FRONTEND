@@ -53,6 +53,8 @@ export const theme = createTheme(
       MuiFormControl: { defaultProps: { size: "small" } },
       MuiAutocomplete: { defaultProps: { size: "small" } },
       MuiTable: { defaultProps: { size: "small" } },
+      // 숨긴 글자(HiddenText)의 자리를 표 상자 안에 묶는다. 묶지 않으면 좁은 폭에서 화면 전체가 옆으로 밀린다.
+      MuiTableContainer: { styleOverrides: { root: { position: "relative" } } },
       MuiTableCell: {
         styleOverrides: {
           root: { fontVariantNumeric: "tabular-nums" },

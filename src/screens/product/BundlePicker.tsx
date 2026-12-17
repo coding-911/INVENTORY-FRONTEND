@@ -1,5 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { bundleLabel, componentsLabel, useBundleList, type Bundle } from "./bundles";
 
 const SEARCH_DELAY_MS = 300;
@@ -49,9 +50,7 @@ export function BundlePicker({
       // 구성품이 없는 묶음은 납품할 수 없다(서버 NO_COMPONENTS).
       getOptionDisabled={(option) => !option.components?.length}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      noOptionsText="맞는 묶음이 없습니다"
-      loadingText="찾는 중…"
+      {...pickerList(list, "맞는 묶음이 없습니다")}
       sx={{ minWidth: 320 }}
       renderInput={(params) => (
         <TextField

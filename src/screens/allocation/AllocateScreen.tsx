@@ -35,6 +35,7 @@ import {
   useIdempotencyKey,
   WorkError,
 } from "../common/work";
+import { useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import { ownerLabel } from "../inventory/inventory";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
@@ -79,6 +80,7 @@ export function AllocateScreen() {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const notify = useNotice();
+  const lookingUp = useSerialLookupBusy();
   const presetProject = useProject(search.get("projectId") ?? "");
   const presetLoan = useLoan(search.get("loanDocumentId") ?? "");
   const [repay, setRepay] = useState(!!search.get("loanDocumentId"));
@@ -364,9 +366,7 @@ export function AllocateScreen() {
                       </TableBody>
                     </Table>
                   </TableContainer>
-                  {checked && candidateError && candidates.length > 0 && (
-                    <Alert severity="error">{candidateError}</Alert>
-                  )}
+                  {checked && candidateError && <Alert severity="error">{candidateError}</Alert>}
                   <Typography variant="body2" color="text.secondary">
                     입고하면 보유 재고 배정(검수 대기로 받으면 검수 대기 배정)으로 바뀝니다.
                   </Typography>
@@ -459,9 +459,7 @@ export function AllocateScreen() {
                           </TableBody>
                         </Table>
                       </TableContainer>
-                      {checked && ownerError && owners.length > 0 && (
-                        <Alert severity="error">{ownerError}</Alert>
-                      )}
+                      {checked && ownerError && <Alert severity="error">{ownerError}</Alert>}
                     </>
                   )}
                   <NumberField
@@ -485,7 +483,7 @@ export function AllocateScreen() {
             onChange={(e) => setNote(e.target.value)}
           />
           <Box>
-            <SubmitButton busy={allocate.isPending}>배정</SubmitButton>
+            <SubmitButton busy={allocate.isPending || lookingUp}>배정</SubmitButton>
           </Box>
         </Stack>
       </Paper>

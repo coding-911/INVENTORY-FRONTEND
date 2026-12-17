@@ -36,7 +36,7 @@ test("S-27 거래처 등록부터 삭제까지", async ({ page }) => {
 
   await info.getByLabel("대표 번호").fill("02-123-4567");
   await info.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByText("저장했습니다.")).toBeVisible();
+  await expect(page.getByText(`${name} 거래처를 저장했습니다`)).toBeVisible();
 
   await page.getByRole("button", { name: "담당자 추가" }).click();
   dialog = page.getByRole("form", { name: "담당자 추가" });

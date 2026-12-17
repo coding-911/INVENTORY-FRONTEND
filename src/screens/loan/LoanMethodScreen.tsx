@@ -18,6 +18,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -567,9 +568,7 @@ function SalesDocumentPicker({
         filterOptions={(options) => options}
         getOptionLabel={documentLabel}
         isOptionEqualToValue={(option, selected) => option.id === selected.id}
-        loading={list.isFetching}
-        noOptionsText="확정 매출서가 없습니다"
-        loadingText="찾는 중…"
+        {...pickerList(list, "확정 매출서가 없습니다")}
         sx={{ minWidth: 300 }}
         renderInput={(params) => (
           <TextField

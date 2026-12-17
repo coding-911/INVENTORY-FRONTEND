@@ -1,5 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { placeOf, useLocationList, type Location, type LocationType } from "./warehouses";
 
 const SEARCH_DELAY_MS = 300;
@@ -60,9 +61,7 @@ export function LocationPicker({
       filterOptions={(options) => options}
       getOptionLabel={locationLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      noOptionsText="맞는 위치가 없습니다"
-      loadingText="찾는 중…"
+      {...pickerList(list, "맞는 위치가 없습니다")}
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
         <TextField

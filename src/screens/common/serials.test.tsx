@@ -22,6 +22,11 @@ describe("시리얼 목록", () => {
   it("수량보다 많으면 그것을 먼저 알리고, 모자라거나 수량을 모르면 막지 않는다", () => {
     expect(serialProblem(["A", "A"], 1)).toBe("시리얼이 수량보다 많습니다 (시리얼 2 / 수량 1)");
     expect(serialProblem(["A", "A"], undefined)).toBe("두 번 넣은 시리얼이 있습니다: A");
+    const many = Array.from({ length: 1006 }, (_, i) => `S${i}`);
+    expect(serialProblem(many, 1005)).toBe(
+      "시리얼이 수량보다 많습니다 (시리얼 1,006 / 수량 1,005)",
+    );
+    expect(duplicateSerials([...many, ...many])).toMatch(/ 외 1,001개$/);
     expect(serialProblem(["A"], 3)).toBeUndefined();
     expect(serialProblem(["A", "B"], undefined)).toBeUndefined();
   });
@@ -50,6 +55,8 @@ describe("시리얼 칸 (SerialListField)", () => {
     await ui.type(field, "{Enter}C");
     expect(field).toHaveAccessibleDescription("시리얼이 수량보다 많습니다 (시리얼 4 / 수량 3)");
 
+    rerender(<Field quantity={1204} />);
+    expect(field).toHaveAccessibleDescription("시리얼 4 / 수량 1,204 · 1,200대는 미확인");
     rerender(<Field />);
     expect(field).toHaveAccessibleDescription("시리얼 4");
     rerender(<Field error="이미 등록된 시리얼입니다" />);

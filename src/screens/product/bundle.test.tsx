@@ -311,7 +311,7 @@ describe("S-24 넣던 값을 두고 떠나기", () => {
     const ui = userEvent.setup();
     await ui.type(await screen.findByLabelText("비고"), "메모");
     await ui.click(screen.getByRole("button", { name: "저장" }));
-    await screen.findByText("저장했습니다.");
+    await screen.findByText("GXE3 구성 묶음을 저장했습니다");
     await ui.click(screen.getByRole("link", { name: "← 구성 묶음 목록" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/bundles"));
 
@@ -390,7 +390,7 @@ describe("S-24 구성 묶음 상세", () => {
     );
     await ui.click(quantity);
     fireEvent.submit(screen.getByRole("form", { name: "구성 묶음 정보" }));
-    await screen.findByText("저장했습니다.");
+    await screen.findByText("GXE3 구성 묶음을 저장했습니다");
     expect(quantity).toBeInTheDocument();
     expect(quantity).toHaveFocus();
   });

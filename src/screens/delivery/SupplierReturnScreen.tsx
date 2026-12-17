@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { pickerList } from "../common/picker";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -620,9 +621,7 @@ function PurchaseDocumentPicker({
         </li>
       )}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      noOptionsText="확정·완료된 발주가 없습니다"
-      loadingText="찾는 중…"
+      {...pickerList(list, "확정·완료된 발주가 없습니다")}
       sx={{ minWidth: 300 }}
       renderInput={(params) => (
         <TextField {...params} label="발주 문서" required error={!!error} helperText={error} />
@@ -672,9 +671,7 @@ function UnplannedReceiptPicker({
         </li>
       )}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      loading={list.isFetching}
-      noOptionsText="발주 없이 입고한 처리가 없습니다"
-      loadingText="찾는 중…"
+      {...pickerList(list, "발주 없이 입고한 처리가 없습니다")}
       sx={{ minWidth: 300 }}
       renderInput={(params) => (
         <TextField

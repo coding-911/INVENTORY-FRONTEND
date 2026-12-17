@@ -592,6 +592,9 @@ describe("S-81 실사 상세", () => {
     const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
     await ui.click(within(dialog).getByRole("button", { name: "제출" }));
     expect(await within(dialog).findByText("승인자를 골라 주세요")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: "승인자" })).toHaveFocus(),
+    );
     await choose(ui, "승인자", /박승인/);
     await ui.click(within(dialog).getByRole("button", { name: "제출" }));
 
@@ -836,6 +839,30 @@ describe("S-81 실사 상세", () => {
     });
   });
 
+  it("OP1 수량 칸에 바코드 같은 큰 수를 넣으면 보내지 않고 그 칸에 까닭을 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [plainLine(5), secondLine(4)]);
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    const cell = await screen.findByLabelText("02000002 A-01 실물 수량");
+    await ui.clear(cell);
+    await ui.type(cell, "8801234567890");
+    await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
+    expect(
+      await screen.findByText("수량을 잘못 넣은 칸이 있어 저장할 수 없습니다: 02000002 A-01"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(cell).toHaveFocus());
+    expect(cell).toBeInvalid();
+    expect(cell).toHaveAccessibleDescription("수량이 너무 큽니다. 다시 확인해 주세요");
+
+    // 제출 대화상자의 "저장하고 계속"으로도 보내지 않는다.
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    expect(within(dialog).getByText(/표에서 고쳐야 합니다: 02000002 A-01/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "저장하고 계속" })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+  });
+
   it("OP1 숫자가 아닌 칸이 지금 보기에 숨어 있으면 저장할 때 전체로 바꾸고 그 품목을 알려 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [serialLine(), plainLine(5)]);
@@ -850,7 +877,7 @@ describe("S-81 실사 상세", () => {
     await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
 
     expect(
-      await screen.findByText("숫자가 아닌 칸이 있어 저장할 수 없습니다: 02000001 A-01"),
+      await screen.findByText("수량을 잘못 넣은 칸이 있어 저장할 수 없습니다: 02000001 A-01"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^전체/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("02000001 A-01 실물 수량")).toHaveValue("1a");
@@ -860,7 +887,7 @@ describe("S-81 실사 상세", () => {
     await ui.click(screen.getByRole("button", { name: "제출" }));
     const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
     expect(
-      within(dialog).getByText(/숫자가 아닌 칸이 있어 표에서 고쳐야 합니다: 02000001 A-01/),
+      within(dialog).getByText(/수량을 잘못 넣은 칸이 있어 표에서 고쳐야 합니다: 02000001 A-01/),
     ).toBeInTheDocument();
   });
 
@@ -875,7 +902,7 @@ describe("S-81 실사 상세", () => {
     const ui = userEvent.setup();
     const first = await screen.findByLabelText("02000001 A-01 실물 수량");
     const second = screen.getByLabelText("02000002 A-01 실물 수량");
-    const blocked = /숫자가 아닌 칸이 있어 저장할 수 없습니다/;
+    const blocked = /수량을 잘못 넣은 칸이 있어 저장할 수 없습니다/;
     await ui.clear(first);
     await ui.type(first, "x");
     await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
@@ -1004,6 +1031,7 @@ describe("S-81 실사 상세", () => {
     expect(within(dialog).getByText("승인 대기 중인 요청도 닫힙니다.")).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "실사 취소" }));
     expect(await within(dialog).findByText("취소 사유를 넣어 주세요")).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText(/취소 사유/)).toHaveFocus());
     await ui.type(within(dialog).getByLabelText(/취소 사유/), "범위 잘못 잡음");
     await ui.click(within(dialog).getByRole("button", { name: "실사 취소" }));
 

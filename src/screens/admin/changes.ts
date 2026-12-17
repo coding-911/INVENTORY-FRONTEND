@@ -9,7 +9,7 @@ import type { ApprovalStatus, SettlementMethod } from "../loan/loans";
 import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH, documentStatusLabel, routeLabel } from "../project/projects";
 import type { TradeDocumentStatus, TradeRoute } from "../project/projects";
-import { pageOf } from "../common/lists";
+import { formatQuantity, pageOf } from "../common/lists";
 
 export type ChangeHistory = components["schemas"]["ChangeHistoryResponse"];
 export type ChangeHistoryQuery = NonNullable<
@@ -138,6 +138,15 @@ export function describeChange(change: ChangeHistory): {
         return approvalLabel(value as ApprovalStatus);
       case "isActive":
         return value === "true" ? "사용" : "사용 중지";
+      case "quantity":
+      case "closedQuantity":
+      case "openingFulfilledQuantity":
+      case "ALLOCATE":
+      case "CHANGE":
+      case "RELEASE":
+      case "MOVE_OUT":
+      case "MOVE_IN":
+        return formatQuantity(Number(value));
       default:
         return value;
     }

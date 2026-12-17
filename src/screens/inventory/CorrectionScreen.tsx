@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { productKeys } from "../../api/invalidation";
+import { PageHeader } from "../common/PageHeader";
 import { QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import type { ProductChoice } from "../product/ProductPicker";
 import { correctable, CorrectionHeader, useCanCorrect } from "./correction";
@@ -63,8 +64,14 @@ export function CorrectionScreen() {
       notFound="없는 처리입니다."
       back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
     >
-      {() => (
+      {(now) => (
         <>
+          {!entry && (
+            <PageHeader
+              back={{ to: `${TRANSACTIONS_PATH}/${id}`, label: "처리 상세" }}
+              title={`처리 정정 · ${now.transactionNo}`}
+            />
+          )}
           {!can &&
             (allowed ? (
               <Box sx={{ mb: 2 }}>

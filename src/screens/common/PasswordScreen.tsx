@@ -11,6 +11,7 @@ import { useMe } from "../../auth/me";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { onInvalid } from "./focus";
 import { passwordSchema, setFieldErrors } from "./forms";
+import { useLeaveGuard } from "./leave";
 import { PageHeader } from "./PageHeader";
 import type { LoginNotice } from "./paths";
 import { preventEnterSubmit, SubmitButton, WorkError } from "./work";
@@ -58,20 +59,25 @@ export function PasswordScreen() {
 }
 
 /** 서버가 세션을 끊었으니 안내를 담아 S-01로 간다. 남은 캐시는 S-01이 지운다. */
-function useSignOutTo(notice: string) {
+function useSignOutTo(notice: string, release: () => void) {
   const navigate = useNavigate();
   return () => {
+    release();
     const state: LoginNotice = { notice };
     void navigate("/login", { replace: true, state });
   };
 }
 
 function ChangePasswordForm() {
-  const signOut = useSignOutTo("비밀번호를 바꿨습니다. 새 비밀번호로 다시 로그인해 주세요.");
   const form = useForm<ChangeForm>({
     resolver: zodResolver(changeSchema),
     defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
   });
+  const release = useLeaveGuard(form.formState.isDirty);
+  const signOut = useSignOutTo(
+    "비밀번호를 바꿨습니다. 새 비밀번호로 다시 로그인해 주세요.",
+    release,
+  );
   const change = useMutation({
     mutationFn: async ({ currentPassword, newPassword }: ChangeForm) =>
       unwrap(
@@ -126,11 +132,11 @@ function ChangePasswordForm() {
 
 function WithdrawForm() {
   const [confirming, setConfirming] = useState(false);
-  const signOut = useSignOutTo("회원 탈퇴했습니다.");
   const form = useForm<WithdrawForm>({
     resolver: zodResolver(withdrawSchema),
     defaultValues: { password: "" },
   });
+  const signOut = useSignOutTo("회원 탈퇴했습니다.", useLeaveGuard(form.formState.isDirty));
   const withdraw = useMutation({
     mutationFn: async (body: WithdrawForm) => unwrap(await api.DELETE("/api/v1/user/me", { body })),
     onSuccess: signOut,

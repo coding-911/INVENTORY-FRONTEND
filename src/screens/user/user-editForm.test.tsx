@@ -17,7 +17,7 @@ editFormScreens(
       key: "name",
       other: { email: "other@unipoint.co.kr" },
       save: "저장",
-      saved: "저장했습니다.",
+      saved: "lee 계정을 저장했습니다",
       remove: /삭제$/,
       confirmRemove: "삭제",
     },

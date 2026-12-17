@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -110,10 +111,10 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function open() {
+function open(queryClient = createQueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: ["/"] });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -217,17 +218,39 @@ describe("S-10 홈 작업대", () => {
     expect(within(categories).getByLabelText("배터리 창고 재고 0개")).toBeInTheDocument();
   });
 
-  it("집계를 못 읽으면 오류를 보이고 작업대는 그대로 쓴다", async () => {
-    server.use(
-      http.get("*/api/v1/dashboard/home", () =>
-        HttpResponse.json(
-          { status: 500, code: "INTERNAL_ERROR", message: "서버 오류가 발생했습니다", data: null },
-          { status: 500 },
-        ),
-      ),
+  const down = () =>
+    HttpResponse.json(
+      { status: 500, code: "INTERNAL_ERROR", message: "서버 오류가 발생했습니다", data: null },
+      { status: 500 },
     );
+
+  it("집계를 못 읽으면 오류를 보이고 작업대는 그대로 쓰며, 다시 시도하면 읽는다", async () => {
+    server.use(http.get("*/api/v1/dashboard/home", down));
+    const ui = userEvent.setup();
     open();
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
     expect(await card("승인 기다리는 내 요청")).toBeInTheDocument();
+    server.resetHandlers();
+    await ui.click(within(alert).getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByLabelText("발주서 프로젝트 12개")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("할 일 칸을 못 읽으면 그 칸에 오류와 다시 시도를 보이고, 누르면 읽는다", async () => {
+    me = withPermissions("APPROVE");
+    server.use(http.get("*/api/v1/admin/review", down));
+    const queryClient = createQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const ui = userEvent.setup();
+    open(queryClient);
+    const reviews = await card("승인·확인 대기");
+    const retry = await within(reviews).findByRole("button", { name: "다시 시도" });
+    expect(within(reviews).queryByText("기다리는 요청이 없습니다")).not.toBeInTheDocument();
+    server.resetHandlers();
+    await ui.click(retry);
+    expect(
+      await within(reviews).findByRole("link", { name: /발주 없이 입고 3개/ }),
+    ).toBeInTheDocument();
+    expect(within(reviews).queryByRole("alert")).not.toBeInTheDocument();
   });
 });
