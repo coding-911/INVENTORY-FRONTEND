@@ -457,7 +457,7 @@ describe("S-72 대여료", () => {
     const dialog = await screen.findByRole("dialog", { name: "대여료 고치기" });
     await user.click(within(dialog).getByLabelText("귀속 기준"));
     await user.click(await screen.findByRole("option", { name: "기한" }));
-    await user.type(within(dialog).getByLabelText("사유"), "계약 변경");
+    await user.type(within(dialog).getByLabelText("사유 *"), "계약 변경");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({
@@ -476,8 +476,8 @@ describe("S-72 대여료", () => {
     expect(await screen.findByText("넣은 대여료가 없습니다.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 넣기" }));
     const dialog = await screen.findByRole("dialog", { name: "대여료 넣기" });
-    expect(within(dialog).queryByLabelText("사유")).not.toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("대여료"), "450000");
+    expect(within(dialog).queryByLabelText(/^사유/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("대여료 *"), "450000");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({
@@ -506,16 +506,16 @@ describe("S-72 대여료", () => {
     open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
     await user.click(await screen.findByRole("button", { name: "대여 LN-1 대여료 고치기" }));
     const dialog = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
-    await user.clear(dialog.getByLabelText("대여료"));
-    await user.type(dialog.getByLabelText("대여료"), "450000");
-    await user.type(dialog.getByLabelText("사유"), "계약 변경");
+    await user.clear(dialog.getByLabelText("대여료 *"));
+    await user.type(dialog.getByLabelText("대여료 *"), "450000");
+    await user.type(dialog.getByLabelText("사유 *"), "계약 변경");
 
     // 다른 사람이 고쳤고, 창으로 돌아와 다시 읽었다.
     fee = { ...FEE, amount: "600000.0000", version: 5 };
     window.dispatchEvent(new Event("visibilitychange"));
     expect(await screen.findByText("600,000 KRW")).toBeInTheDocument();
-    expect(dialog.getByLabelText("대여료")).toHaveValue("450000");
-    expect(dialog.getByLabelText("사유")).toHaveValue("계약 변경");
+    expect(dialog.getByLabelText("대여료 *")).toHaveValue("450000");
+    expect(dialog.getByLabelText("사유 *")).toHaveValue("계약 변경");
 
     await user.click(dialog.getByRole("button", { name: "저장" }));
     await user.click(await dialog.findByRole("button", { name: "최신 내용 다시 보기" }));
@@ -524,7 +524,7 @@ describe("S-72 대여료", () => {
 
     await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 고치기" }));
     const again = within(await screen.findByRole("dialog", { name: "대여료 고치기" }));
-    expect(again.getByLabelText("대여료")).toHaveValue("600000");
+    expect(again.getByLabelText("대여료 *")).toHaveValue("600000");
   });
 
   it("기한이 없는 대여는 기한 기준을 고를 수 없다", async () => {
@@ -551,7 +551,7 @@ describe("S-72 대여료", () => {
     costs = [RENTAL];
     open(`/stock/loans/${LOAN}`, "COST_VIEW");
     const table = await screen.findByRole("table", { name: "대여료 비용" });
-    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("100 USD");
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("100.00 USD");
     expect(within(table).getByRole("link", { name: "P-1 센터" })).toHaveAttribute(
       "href",
       `/projects/${PJ}`,

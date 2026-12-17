@@ -17,6 +17,8 @@ import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { HiddenText } from "../common/HiddenText";
+import { formatQuantity } from "../common/lists";
 import { productLabel } from "../product/ProductPicker";
 import type { TradeDocument } from "../project/projects";
 import { costChangesOf } from "./costChanges";
@@ -26,6 +28,7 @@ import {
   formatAmount,
   LINE_PRICE_BASES,
   periodLabel,
+  plainAmount,
   taxTypeLabel,
   useLinePrices,
   type LinePrice,
@@ -37,12 +40,9 @@ type TradeLine = NonNullable<TradeDocument["lines"]>[number];
 
 function initialOf(price: LinePrice | undefined): PriceValues {
   return {
-    amount: price?.unitPrice ? formatAmount(price.unitPrice).replaceAll(",", "") : "",
+    amount: plainAmount(price?.unitPrice),
     currency: price?.currency ?? KRW,
-    exchangeRate:
-      price?.exchangeRate && price.currency !== KRW
-        ? formatAmount(price.exchangeRate).replaceAll(",", "")
-        : "",
+    exchangeRate: price && price.currency !== KRW ? plainAmount(price.exchangeRate) : "",
     exchangeRateDate: price?.exchangeRateDate ?? "",
     taxType: price?.taxType ?? "",
     note: "",
@@ -104,7 +104,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
           <Typography color="text.secondary">
             합계 {formatAmount(prices.data.totalAmountKrw)}원
             {(prices.data.missingCount ?? 0) > 0 &&
-              ` · 단가 없는 품목 ${prices.data.missingCount}개`}
+              ` · 단가 없는 품목 ${formatQuantity(prices.data.missingCount)}개`}
           </Typography>
         )}
         <Link to={costChangesOf("tradeDocumentId", document.id!)}>금액 변경 이력</Link>
@@ -125,7 +125,11 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                 <TableCell align="right">금액 (원)</TableCell>
                 <TableCell>과세</TableCell>
                 <TableCell>귀속월</TableCell>
-                {canEdit && <TableCell />}
+                {canEdit && (
+                  <TableCell>
+                    <HiddenText>동작</HiddenText>
+                  </TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -136,7 +140,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                   <TableRow key={price.tradeLineId}>
                     <TableCell>{price.lineNo}</TableCell>
                     <TableCell>{productLabel(line?.product)}</TableCell>
-                    <TableCell align="right">{line?.quantity}</TableCell>
+                    <TableCell align="right">{formatQuantity(line?.quantity)}</TableCell>
                     {priced ? (
                       <>
                         <TableCell align="right">{formatAmount(price.unitPrice)}</TableCell>
@@ -187,7 +191,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
       <PriceDialog
         open={open}
         title={`${target?.line.lineNo ?? ""}번 품목 단가 ${hasPrice ? "고치기" : "넣기"}`}
-        summary={`${productLabel(target?.line.product)} · 수량 ${target?.line.quantity ?? ""}`}
+        summary={`${productLabel(target?.line.product)} · 수량 ${formatQuantity(target?.line.quantity)}`}
         amountLabel="단가"
         initial={initial}
         hasPrice={hasPrice}

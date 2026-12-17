@@ -139,6 +139,8 @@ describe("S-86 창고 재고 평가액", () => {
     open("/stock/valuation?asOfDate=2999-01-01", "COST_VIEW");
     expect(await screen.findByText("기준일은 오늘까지 고릅니다")).toBeInTheDocument();
     expect(screen.queryByText(/평가액 합계/)).not.toBeInTheDocument();
+    expect(screen.getByText("기준일을 오늘까지로 고르면 보입니다.")).toBeInTheDocument();
+    expect(screen.queryByText(/총 0건/)).not.toBeInTheDocument();
     expect(urls).toHaveLength(0);
   });
 

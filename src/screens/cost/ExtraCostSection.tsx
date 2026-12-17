@@ -29,12 +29,15 @@ import { afterExtraCostChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { setFieldErrors } from "../common/forms";
+import { HiddenText } from "../common/HiddenText";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
 import { today, WorkError } from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
 import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
 import { costChangesOf } from "./costChanges";
-import { KRW, useCurrencies } from "./currencies";
+import { KRW, useCurrencies, useMinorUnits } from "./currencies";
 import {
   EXTRA_COST_BASES,
   EXTRA_COST_TYPES,
@@ -45,7 +48,7 @@ import {
   type ExtraCostType,
 } from "./extraCosts";
 import { AMOUNT, checkExchangeRate } from "./PriceDialog";
-import { formatAmount, periodLabel } from "./prices";
+import { formatAmount, periodLabel, plainAmount } from "./prices";
 import { dialogClose } from "../common/dialog";
 
 const PAGE_SIZE = 20;
@@ -59,6 +62,7 @@ const PAGE_SIZE = 20;
 export function ExtraCostSection({ project }: { project: Project }) {
   const [page, setPage] = useState(1);
   const costs = useExtraCosts({ projectId: project.id!, page, size: PAGE_SIZE });
+  const minorUnit = useMinorUnits();
   const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]);
   const [target, setTarget] = useState<ExtraCost>();
   const [editing, setEditing] = useState(false);
@@ -74,7 +78,7 @@ export function ExtraCostSection({ project }: { project: Project }) {
         </Typography>
         {costs.data && (
           <Typography color="text.secondary" sx={{ flexGrow: 1 }}>
-            합계 {formatAmount(costs.data.totalKrw)}원 · {costs.data.totalCount}건
+            합계 {formatAmount(costs.data.totalKrw)}원 · {formatQuantity(costs.data.totalCount)}건
           </Typography>
         )}
         <Button
@@ -112,7 +116,11 @@ export function ExtraCostSection({ project }: { project: Project }) {
                 <TableCell>연결 문서</TableCell>
                 <TableCell>귀속월</TableCell>
                 <TableCell>메모</TableCell>
-                {canEdit && <TableCell />}
+                {canEdit && (
+                  <TableCell>
+                    <HiddenText>동작</HiddenText>
+                  </TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -122,7 +130,9 @@ export function ExtraCostSection({ project }: { project: Project }) {
                   <TableRow key={cost.id}>
                     <TableCell>{cost.costDate}</TableCell>
                     <TableCell>{extraCostTypeLabel(cost.costType)}</TableCell>
-                    <TableCell align="right">{formatAmount(cost.amount)}</TableCell>
+                    <TableCell align="right">
+                      {formatAmount(cost.amount, minorUnit(cost.currency))}
+                    </TableCell>
                     <TableCell>{cost.currency}</TableCell>
                     <TableCell align="right">
                       {cost.currency === KRW
@@ -273,13 +283,12 @@ function schemaOf(editing: boolean) {
 }
 
 function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
-  const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
   return {
     costType: cost?.costType ?? "SHIPPING",
     costDate: cost?.costDate ?? today(),
-    amount: plain(cost?.amount),
+    amount: plainAmount(cost?.amount),
     currency: cost?.currency ?? KRW,
-    exchangeRate: cost && cost.currency !== KRW ? plain(cost.exchangeRate) : "",
+    exchangeRate: cost && cost.currency !== KRW ? plainAmount(cost.exchangeRate) : "",
     exchangeRateDate: cost?.exchangeRateDate ?? "",
     tradeDocumentId: cost?.tradeDocument?.id ?? "",
     loan: cost?.loanDocument
@@ -317,6 +326,7 @@ function ExtraCostDialog({
   const form = useForm<ExtraCostValues>({ resolver: zodResolver(schema), values: initial });
   const currencies = useCurrencies(true);
   const queryClient = useQueryClient();
+  const notify = useNotice();
   const currency = useWatch({ control: form.control, name: "currency" });
   const basis = useWatch({ control: form.control, name: "attributionBasis" });
   const costType = useWatch({ control: form.control, name: "costType" });
@@ -359,7 +369,10 @@ function ExtraCostDialog({
       await afterExtraCostChange(queryClient);
       return result;
     },
-    onSuccess: () => close(),
+    onSuccess: () => {
+      notify({ message: "부대비용을 저장했습니다" });
+      close();
+    },
     // 대차 문서 오류는 loanDocumentId로 온다.
     onError: (error) => setFieldErrors(form, error, { loanDocumentId: "loan" }),
   });
@@ -586,6 +599,8 @@ function DeleteExtraCostDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
+  const minorUnit = useMinorUnits();
   const remove = useMutation({
     mutationFn: async (reason: string) => {
       unwrap(
@@ -596,7 +611,10 @@ function DeleteExtraCostDialog({
       );
       await afterExtraCostChange(queryClient);
     },
-    onSuccess: () => close(),
+    onSuccess: () => {
+      notify({ message: "부대비용을 삭제했습니다" });
+      close();
+    },
   });
 
   function close() {
@@ -619,7 +637,7 @@ function DeleteExtraCostDialog({
       onClose={close}
     >
       {cost &&
-        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount)} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
+        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount, minorUnit(cost.currency))} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
     </ConfirmDialog>
   );
 }

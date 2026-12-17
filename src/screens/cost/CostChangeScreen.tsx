@@ -142,8 +142,8 @@ export function CostChangeScreen() {
                 <TargetCell change={change} />
               </TableCell>
               <TableCell>{row.item}</TableCell>
-              <TableCell>{row.before}</TableCell>
-              <TableCell>{row.after}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal" }}>{row.before}</TableCell>
+              <TableCell sx={{ whiteSpace: "normal" }}>{row.after}</TableCell>
               <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
                 {change.reason ?? "—"}
               </TableCell>

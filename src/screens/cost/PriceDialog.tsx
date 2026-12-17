@@ -19,9 +19,19 @@ import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { z } from "zod";
 import { ApiError, errorMessage } from "../../api/errors";
 import { KRW, useCurrencies } from "./currencies";
-import { priceFieldErrors, TAX_TYPES } from "./prices";
+import { TAX_TYPES } from "./prices";
 import { dialogClose } from "../common/dialog";
-import { WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { setFieldErrors } from "../common/forms";
+import { useNotice } from "../common/notice";
+import { NumberField } from "../common/numbers";
+import {
+  isVersionConflict,
+  preventEnterSubmit,
+  SaveButton,
+  sentLineLabel,
+  WorkError,
+} from "../common/work";
 import { useClosedMonth } from "../inventory/closing";
 
 // 단가는 0 이상, 정수 15자리·소수 4자리, 환율은 0보다 크고 정수 12자리·소수 6자리 (요청 검사와 같다).
@@ -91,6 +101,18 @@ function schemaOf(reasonRequired: boolean) {
     });
 }
 
+/**
+ * 서버가 짚은 칸(한 줄씩 보내므로 `lines[0].unitPrice`의 줄 번호는 버린다) → 대화상자의 칸. 지금 숨은 칸(원화의 환율, 직접
+ * 고름이 아닌 귀속일)의 오류는 그 칸을 숨긴 고르기 칸에 보인다.
+ */
+function fieldOf(field: string, values: PriceValues): Path<PriceValues> | undefined {
+  const name = field.replace(/^lines\[\d+]\./, "");
+  if (name === "unitPrice" || name === "unitCost") return "amount";
+  if (name.startsWith("exchangeRate") && values.currency === KRW) return "currency";
+  if (name === "attributionDate" && values.attributionBasis !== "MANUAL") return "attributionBasis";
+  return name in values ? (name as Path<PriceValues>) : undefined;
+}
+
 const NOTICE_DELAY_MS = 500;
 
 /** 잠깐 뒤에 보인다. 금방 끝나는 조회에서 안내가 깜박이지 않게 한다. */
@@ -149,18 +171,22 @@ export function PriceDialog({
   const schema = useMemo(() => schemaOf(reasonRequired), [reasonRequired]);
   const form = useForm<PriceValues>({ resolver: zodResolver(schema), values: initial });
   const currencies = useCurrencies(true);
+  const notify = useNotice();
   // 닫을 때마다 바뀐다. 보내기 직전 확인을 기다리는 사이 닫았으면 보내지 않는다.
   const turn = useRef(0);
   const save = useMutation({
     mutationFn: ({ values, clear }: { values: PriceValues; clear: boolean }) =>
       onSave(values, clear),
-    onSuccess: () => close(),
-    onError: (error) =>
-      priceFieldErrors(error)
-        .filter((e) => e.field in initial)
-        .forEach((e) => form.setError(e.field as Path<PriceValues>, { message: e.message })),
+    onSuccess: (_, sent) => {
+      notify({ message: `${amountLabel}를 ${sent.clear ? "비웠습니다" : "저장했습니다"}` });
+      close();
+    },
+    onError: (error) => setFieldErrors(form, error, (field) => fieldOf(field, form.getValues())),
   });
-  const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
+  // 연 뒤에 문서가 확정되면 서버가 사유를 요구한다. 그때 칸을 보여 준다.
+  const askReason =
+    reasonRequired ||
+    (save.error instanceof ApiError && save.error.fieldErrors.some((e) => e.field === "reason"));
   const { errors, isDirty } = form.formState;
   const amount = useWatch({ control: form.control, name: "amount" });
   const currency = useWatch({ control: form.control, name: "currency" });
@@ -206,7 +232,7 @@ export function PriceDialog({
   }
 
   async function clear() {
-    if (reasonRequired && !(await form.trigger("reason"))) return;
+    if (reasonRequired && !(await form.trigger("reason", { shouldFocus: true }))) return;
     save.mutate({ values: form.getValues(), clear: true });
   }
 
@@ -214,7 +240,10 @@ export function PriceDialog({
     <Dialog
       open={open}
       onClose={(event, reason) =>
-        dialogClose(close, { dirty: isDirty, pending: save.isPending })(event, reason)
+        dialogClose(close, { dirty: isDirty || ackedKey !== null, pending: save.isPending })(
+          event,
+          reason,
+        )
       }
       fullWidth
       maxWidth="sm"
@@ -228,18 +257,22 @@ export function PriceDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={(event) => void form.handleSubmit(submit)(event)}
+          onSubmit={(event) => void form.handleSubmit(submit, onInvalid)(event)}
+          onKeyDown={preventEnterSubmit}
         >
           <Typography variant="body2" color="text.secondary">
             {summary}
           </Typography>
-          {save.isError && <WorkError error={save.error} listFields={false} />}
+          {save.isError && (
+            <WorkError error={save.error} fieldLabel={sentLineLabel([amountLabel])} />
+          )}
           <Stack direction="row" spacing={2}>
-            <TextField
+            <NumberField
+              decimal
               label={amountLabel}
+              required
               autoFocus
               {...form.register("amount")}
-              slotProps={{ htmlInput: { inputMode: "decimal" } }}
               error={!!errors.amount}
               helperText={errors.amount?.message ?? "원래 통화 기준, 부가세 제외"}
               sx={{ flex: 2 }}
@@ -248,7 +281,14 @@ export function PriceDialog({
               control={form.control}
               name="currency"
               render={({ field }) => (
-                <TextField select label="통화" {...field} sx={{ flex: 1 }}>
+                <TextField
+                  select
+                  label="통화"
+                  {...field}
+                  error={!!errors.currency}
+                  helperText={errors.currency?.message}
+                  sx={{ flex: 1 }}
+                >
                   {codes.map((code) => (
                     <MenuItem key={code} value={code}>
                       {code}
@@ -260,16 +300,18 @@ export function PriceDialog({
           </Stack>
           {currency !== KRW && (
             <Stack direction="row" spacing={2}>
-              <TextField
+              <NumberField
+                decimal
                 label="환율 (원)"
+                required
                 {...form.register("exchangeRate")}
-                slotProps={{ htmlInput: { inputMode: "decimal" } }}
                 error={!!errors.exchangeRate}
                 helperText={errors.exchangeRate?.message ?? `1 ${currency}의 원화 값`}
                 sx={{ flex: 1 }}
               />
               <TextField
                 label="환율 기준일"
+                required
                 type="date"
                 {...form.register("exchangeRateDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -331,6 +373,7 @@ export function PriceDialog({
             {basis === "MANUAL" && (
               <TextField
                 label="귀속일"
+                required
                 type="date"
                 {...form.register("attributionDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -388,9 +431,10 @@ export function PriceDialog({
               {errorMessage(month.error)}
             </Alert>
           )}
-          {reasonRequired && (
+          {askReason && (
             <TextField
               label="사유"
+              required
               {...form.register("reason")}
               error={!!errors.reason}
               helperText={
@@ -402,7 +446,7 @@ export function PriceDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        {hasPrice && !conflict && (
+        {hasPrice && !isVersionConflict(save.error) && (
           <Button
             color="error"
             onClick={() => void clear()}
@@ -416,20 +460,15 @@ export function PriceDialog({
         <Button onClick={close} disabled={save.isPending}>
           취소
         </Button>
-        {conflict ? (
-          <Button variant="contained" onClick={close}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            form="price-form"
-            variant="contained"
-            disabled={save.isPending || checking || lockUnknown || (locksNow && !lockAck)}
-          >
-            저장
-          </Button>
-        )}
+        <SaveButton
+          form="price-form"
+          error={save.error}
+          onReload={close}
+          busy={save.isPending}
+          disabled={checking || lockUnknown || (locksNow && !lockAck)}
+        >
+          저장
+        </SaveButton>
       </DialogActions>
     </Dialog>
   );

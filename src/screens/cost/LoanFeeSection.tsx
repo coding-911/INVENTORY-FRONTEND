@@ -22,7 +22,7 @@ import { DetailItem, DetailList } from "../common/DetailList";
 import type { Loan } from "../loan/loans";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
 import { costChangesOf } from "./costChanges";
-import { KRW } from "./currencies";
+import { KRW, useMinorUnits } from "./currencies";
 import {
   extraCostTypeLabel,
   LOAN_FEE_BASES,
@@ -32,23 +32,16 @@ import {
   type LoanFeeBasis,
 } from "./extraCosts";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
-import { formatAmount } from "./prices";
+import { formatAmount, periodLabel, plainAmount } from "./prices";
 
 const basisLabel = (v: LoanFeeBasis | undefined) =>
   LOAN_FEE_BASES.find((b) => b.value === v)?.label ?? "";
 
-/** 귀속월과 잠김. 마지막 정산일 기준인데 정산 전이면 귀속월이 없다. */
-function feePeriod(fee: LoanFee): string {
-  if (!fee.attributionPeriod) return "정산 전";
-  return fee.locked ? `${fee.attributionPeriod} (마감)` : fee.attributionPeriod;
-}
-
 function initialOf(fee: LoanFee | undefined): PriceValues {
-  const plain = (value: string | undefined) => formatAmount(value).replaceAll(",", "");
   return {
-    amount: plain(fee?.amount),
+    amount: plainAmount(fee?.amount),
     currency: fee?.currency ?? KRW,
-    exchangeRate: fee?.amount && fee.currency !== KRW ? plain(fee.exchangeRate) : "",
+    exchangeRate: fee?.amount && fee.currency !== KRW ? plainAmount(fee.exchangeRate) : "",
     exchangeRateDate: fee?.exchangeRateDate ?? "",
     taxType: "",
     note: "",
@@ -65,6 +58,7 @@ function initialOf(fee: LoanFee | undefined): PriceValues {
  */
 export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   const fee = useLoanFee(loan.id!);
+  const minorUnit = useMinorUnits();
   const canEdit = useCan(["STOCK_OPERATE", "COST_EDIT"]) && loan.status !== "CANCELLED";
   const queryClient = useQueryClient();
   const current = fee.data?.amount ? fee.data : undefined;
@@ -123,7 +117,7 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         (current ? (
           <DetailList label="대여료">
             <DetailItem label="금액">
-              {formatAmount(current.amount)} {current.currency}
+              {formatAmount(current.amount, minorUnit(current.currency))} {current.currency}
               {current.currency !== KRW &&
                 ` (환율 ${formatAmount(current.exchangeRate)}, ${current.exchangeRateDate})`}
             </DetailItem>
@@ -132,7 +126,10 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
               {basisLabel(current.attributionBasis)}
               {current.attributionBasis === "MANUAL" && ` ${current.attributionDate}`}
             </DetailItem>
-            <DetailItem label="귀속월">{feePeriod(current)}</DetailItem>
+            <DetailItem label="귀속월">
+              {/* 마지막 정산일 기준인데 정산 전이면 귀속월이 없다. */}
+              {current.attributionPeriod ? periodLabel(current) : "정산 전"}
+            </DetailItem>
           </DetailList>
         ) : (
           <Typography color="text.secondary">넣은 대여료가 없습니다.</Typography>
@@ -160,6 +157,7 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
  */
 export function LoanRentalCostSection({ loan }: { loan: Loan }) {
   const costs = useExtraCosts({ loanDocumentId: loan.id!, page: 1, size: 50 });
+  const minorUnit = useMinorUnits();
   const items = costs.data?.items ?? [];
   return (
     <Box component="section" aria-label="대여료 비용" sx={{ mb: 3 }}>
@@ -196,7 +194,7 @@ export function LoanRentalCostSection({ loan }: { loan: Loan }) {
                     <TableCell>{cost.costDate}</TableCell>
                     <TableCell>{extraCostTypeLabel(cost.costType)}</TableCell>
                     <TableCell align="right">
-                      {formatAmount(cost.amount)} {cost.currency}
+                      {formatAmount(cost.amount, minorUnit(cost.currency))} {cost.currency}
                     </TableCell>
                     <TableCell align="right">{formatAmount(cost.amountKrw)}</TableCell>
                     <TableCell>
