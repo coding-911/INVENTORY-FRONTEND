@@ -162,6 +162,20 @@ describe("S-47 보증 목록", () => {
     expect(new URLSearchParams(router.state.location.search).get("status")).toBe("UNKNOWN");
   });
 
+  it("다른 열로 정렬했다 만료일로 돌아오면 곧 끝나는 것부터 본다", async () => {
+    open("/warranty");
+    const table = await screen.findByRole("table", { name: "보증 목록" });
+    const ui = userEvent.setup();
+    const sorted = (value: string) =>
+      waitFor(() => expect(urls.at(-1)!.searchParams.get("sort")).toBe(value));
+    await ui.click(within(table).getByRole("button", { name: "시작일" }));
+    await sorted("startDate,desc");
+    await ui.click(within(table).getByRole("button", { name: "만료일" }));
+    await sorted("endDate,asc");
+    await ui.click(within(table).getByRole("button", { name: "만료일" }));
+    await sorted("endDate,desc");
+  });
+
   it("여러 대를 알린 만료 알림은 30일 안 목록으로, 한 대면 그 장비로 간다", () => {
     expect(notificationPath({ notificationType: "WARRANTY_EXPIRING" })).toBe(
       "/warranty?expiringWithinDays=30",
@@ -228,7 +242,7 @@ describe("S-46 장비 상세의 보증", () => {
 
     await ui.clear(end);
     await ui.type(end, "2028-12-31");
-    await ui.type(within(dialog).getByLabelText("바꾸는 사유"), "연장 보증");
+    await ui.type(within(dialog).getByLabelText("바꾸는 사유 *"), "연장 보증");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ endDate: "2028-12-31", reason: "연장 보증", version: 0 });

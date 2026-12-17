@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -188,7 +188,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(
       within(dialog).getByText("확인된 시리얼을 바꾸면 확인 요청이 생깁니다"),
     ).toBeInTheDocument();
-    const serial = within(dialog).getByLabelText("시리얼");
+    const serial = within(dialog).getByLabelText("시리얼 *");
     await ui.clear(serial);
     await ui.type(serial, "SN-002");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -198,7 +198,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(within(dialog).getByText("승인자를 골라 주세요")).toBeInTheDocument();
     expect(requests).toHaveLength(0);
 
-    await ui.type(within(dialog).getByLabelText("바꾸는 사유"), "라벨 오기");
+    await ui.type(within(dialog).getByLabelText("바꾸는 사유 *"), "라벨 오기");
     // 본인도 고를 수 있다.
     await ui.click(within(dialog).getByRole("combobox", { name: "승인자" }));
     expect(await screen.findByRole("option", { name: "김조회 (나)" })).toBeInTheDocument();
@@ -239,13 +239,13 @@ describe("S-46 장비 시리얼·메모 수정", () => {
       return screen.findByRole("dialog");
     };
     let dialog = await openDialog();
-    await ui.type(within(dialog).getByLabelText("시리얼"), "-X");
+    await ui.type(within(dialog).getByLabelText("시리얼 *"), "-X");
     await ui.type(within(dialog).getByLabelText("메모"), " 취소할 메모");
     await ui.click(within(dialog).getByRole("button", { name: "취소" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     dialog = await openDialog();
-    expect(within(dialog).getByLabelText("시리얼")).toHaveValue("SN-001");
+    expect(within(dialog).getByLabelText("시리얼 *")).toHaveValue("SN-001");
     expect(within(dialog).getByLabelText("메모")).toHaveValue("외관 긁힘");
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
     await ui.keyboard("{Escape}");
@@ -277,7 +277,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
 
     await ui.click(screen.getByRole("button", { name: "시리얼·메모 수정" }));
     dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("시리얼")).toHaveValue("SN-777");
+    expect(within(dialog).getByLabelText("시리얼 *")).toHaveValue("SN-777");
     await ui.type(within(dialog).getByLabelText("메모"), " 다시");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(requests).toHaveLength(2));
@@ -372,11 +372,11 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
       ok([{ id: "0195f0b2-0000-7000-8000-00000000e009", serialNo: "OLD-1" }], 201),
     );
-    open("/admin/pre-cutover-delivery");
+    const router = open("/admin/pre-cutover-delivery");
     const ui = userEvent.setup();
     const line = await screen.findByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /케이블/);
-    const date = within(line).getByLabelText("납품일");
+    const date = within(line).getByLabelText("납품일 *");
     await ui.type(date, "2026-02-01");
     await ui.click(screen.getByRole("button", { name: "등록" }));
     expect(await within(line).findByText("시리얼 관리 제품만 장비로 넣습니다")).toBeInTheDocument();
@@ -414,5 +414,45 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
         },
       ],
     });
+
+    // 등록하고 비운 폼은 떠날 때 묻지 않는다.
+    await act(() => router.navigate("/equipment"));
+    expect(router.state.location.pathname).toBe("/equipment");
+  });
+
+  it("서버가 짚은 줄의 칸에 오류를 붙이고, 넣던 값이 있으면 떠나기 전에 묻는다", async () => {
+    me = withPermissions("STOCK_ADJUST");
+    capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
+      fail(400, "VALIDATION_FAILED", "입력 내용을 확인해 주세요", {
+        errors: [
+          {
+            field: "items[0].deliveredPartnerId",
+            code: "NOT_FOUND",
+            message: "없는 거래처입니다",
+          },
+        ],
+      }),
+    );
+    const router = open("/admin/pre-cutover-delivery");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("group", { name: "1번 줄" });
+    // 빈 채로 보내면 첫 필수 칸으로 간다.
+    await ui.click(screen.getByRole("button", { name: "등록" }));
+    await waitFor(() => expect(within(line).getByRole("combobox", { name: "제품" })).toHaveFocus());
+    await pick(ui, line, "제품", /단종 UPS/);
+    await pick(ui, line, "납품처", /서울병원/);
+    await pick(ui, line, "프로젝트", /서울 병원/);
+    await ui.type(within(line).getByLabelText("납품일 *"), "2025-10-02");
+    await ui.click(screen.getByRole("button", { name: "등록" }));
+    expect(await within(line).findByText("없는 거래처입니다")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(line).getByRole("combobox", { name: "납품처" })).toHaveFocus(),
+    );
+
+    await act(() => router.navigate("/equipment"));
+    expect(
+      await screen.findByRole("dialog", { name: "저장하지 않은 내용이 있습니다" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/admin/pre-cutover-delivery");
   });
 });

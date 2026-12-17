@@ -11,7 +11,13 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { DEFAULT_PAGE_SIZE, nextSearch, hasFilters, clearedSearch } from "../common/lists";
+import {
+  DEFAULT_PAGE_SIZE,
+  nextSearch,
+  hasFilters,
+  clearedSearch,
+  useListSort,
+} from "../common/lists";
 import { ownerLabel } from "../inventory/inventory";
 import {
   EQUIPMENT_PATH,
@@ -23,16 +29,16 @@ import {
   toEquipmentQuery,
   useEquipmentList,
 } from "./equipment";
-import { FilterBar, ListTable, ListRow } from "../common/ListTable";
+import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 import { HubTabs, PageHeader } from "../common/PageHeader";
 import { STOCK_HUB } from "../common/menu";
 
-const COLUMNS = [
+const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
+  { label: "상태", sort: "status" },
   { label: "Item Code", sort: "itemCode" },
   { label: "제품명", sort: "productName" },
-  { label: "상태", sort: "status" },
   { label: "현재 위치" },
   { label: "소유" },
   { label: "납품처" },
@@ -49,7 +55,7 @@ export function EquipmentListScreen() {
   const [serialNo, setSerialNo] = useState(search.get("serialNo") ?? "");
   const [tooShort, setTooShort] = useState(false);
   const statuses = query.status ?? [];
-  const [sortField, sortDir] = (query.sort?.[0] ?? "itemCode,asc").split(",");
+  const sort = useListSort(COLUMNS, "itemCode,asc");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
@@ -66,9 +72,10 @@ export function EquipmentListScreen() {
     update({ serialNo: value || undefined });
   }
 
-  function sortBy(field: string) {
-    const dir = sortField === field && sortDir !== "desc" ? "desc" : "asc";
-    update({ sort: `${field},${dir}` });
+  function clear() {
+    setSerialNo("");
+    setTooShort(false);
+    setSearch(clearedSearch(search));
   }
 
   return (
@@ -76,10 +83,7 @@ export function EquipmentListScreen() {
       <PageHeader title="장비" />
       <HubTabs hub={STOCK_HUB} />
 
-      <FilterBar
-        onSubmit={submit}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-      >
+      <FilterBar onSubmit={submit} onClear={hasFilters(search) ? clear : undefined}>
         <TextField
           label="시리얼"
           value={serialNo}
@@ -129,11 +133,7 @@ export function EquipmentListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 장비가 없습니다."
-        sort={{
-          field: sortField,
-          dir: sortDir === "desc" ? "desc" : "asc",
-          onSort: sortBy,
-        }}
+        sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page: query.page ?? 1,
@@ -146,14 +146,14 @@ export function EquipmentListScreen() {
             <TableCell>
               <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{serialLabel(e.serialNo)}</Link>
             </TableCell>
-            <TableCell>{e.product?.itemCode}</TableCell>
-            <TableCell>{e.product?.productName}</TableCell>
             <TableCell>
               <StatusChip
                 label={equipmentStatusLabel(e.status)}
                 tone={equipmentStatusTone(e.status)}
               />
             </TableCell>
+            <TableCell>{e.product?.itemCode}</TableCell>
+            <LongCell text={e.product?.productName} />
             <TableCell>
               {e.currentLocation
                 ? `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`

@@ -14,6 +14,7 @@ import { Link, useParams } from "react-router";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
+import { LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { allocationPath, targetLabel, useAllocationList } from "../allocation/allocations";
@@ -235,11 +236,14 @@ export function EquipmentDetailScreen() {
                       {event.fromLocation && `${event.fromLocation.locationCode} → `}
                       {event.toLocation?.locationCode}
                     </TableCell>
-                    <TableCell>
-                      {(event.oldValue || event.newValue) &&
-                        `${event.oldValue ?? "(없음)"} → ${event.newValue ?? "(없음)"}`}
-                    </TableCell>
-                    <TableCell>{event.note ?? ""}</TableCell>
+                    <LongCell
+                      text={
+                        event.oldValue || event.newValue
+                          ? `${event.oldValue ?? "(없음)"} → ${event.newValue ?? "(없음)"}`
+                          : undefined
+                      }
+                    />
+                    <LongCell text={event.note} />
                     <TableCell>{event.createdBy?.name}</TableCell>
                     <TableCell>{formatDateTime(event.createdAt)}</TableCell>
                   </TableRow>

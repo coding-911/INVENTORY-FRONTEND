@@ -8,13 +8,24 @@ import {
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterFieldRepair } from "../../api/invalidation";
-import { BusinessDateField, today, WorkError } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { useNotice } from "../common/notice";
+import {
+  BusinessDateField,
+  preventEnterSubmit,
+  sentLineLabel,
+  SubmitButton,
+  today,
+  WorkError,
+} from "../common/work";
 import type { Equipment } from "./equipment";
 import { dialogClose } from "../common/dialog";
+
+const fieldLabel = sentLineLabel(undefined, { businessDate: "고친 날", note: "고친 내용" });
 
 /** 현장 수리를 기록할 수 있는 장비 상태(고객에게 나가 있는 장비). */
 export const FIELD_REPAIRABLE = ["DELIVERED", "TEMP_INSTALLED"];
@@ -34,11 +45,13 @@ export function FieldRepairDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   // 연 때의 날짜. 고친 날을 바꾸면 넣은 것으로 본다.
   const [openedDate] = useState(today);
   const [businessDate, setBusinessDate] = useState(openedDate);
   const [note, setNote] = useState("");
   const [checked, setChecked] = useState(false);
+  const dateError = !businessDate && "고친 날을 넣어 주세요";
   const noteError = !note.trim() && "고친 내용을 넣어 주세요";
 
   const record = useMutation({
@@ -51,6 +64,7 @@ export function FieldRepairDialog({
       ),
     onSuccess: async () => {
       await afterFieldRepair(queryClient, equipment.id!);
+      notify({ message: "현장 수리를 기록했습니다" });
       onClose();
     },
   });
@@ -61,9 +75,11 @@ export function FieldRepairDialog({
     if (record.isError) void afterFieldRepair(queryClient, equipment.id!);
   }
 
-  function submit() {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setChecked(true);
-    if (!noteError && businessDate) record.mutate();
+    if (dateError || noteError) onInvalid(undefined, event);
+    else record.mutate();
   }
 
   return (
@@ -79,9 +95,24 @@ export function FieldRepairDialog({
     >
       <DialogTitle id="field-repair-title">현장 수리 기록</DialogTitle>
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {record.isError && <WorkError error={record.error} />}
-          <BusinessDateField label="고친 날" value={businessDate} onChange={setBusinessDate} />
+        <Stack
+          component="form"
+          id="field-repair"
+          noValidate
+          spacing={2}
+          sx={{ pt: 1 }}
+          onSubmit={submit}
+          onKeyDown={preventEnterSubmit}
+        >
+          {record.isError && <WorkError error={record.error} fieldLabel={fieldLabel} />}
+          <BusinessDateField
+            label="고친 날"
+            required
+            value={businessDate}
+            onChange={setBusinessDate}
+            error={checked && !!dateError}
+            helperText={(checked && dateError) || undefined}
+          />
           <TextField
             label="고친 내용"
             required
@@ -98,9 +129,9 @@ export function FieldRepairDialog({
         <Button onClick={close} disabled={record.isPending}>
           취소
         </Button>
-        <Button variant="contained" disabled={record.isPending} onClick={submit}>
+        <SubmitButton form="field-repair" busy={record.isPending}>
           기록
-        </Button>
+        </SubmitButton>
       </DialogActions>
     </Dialog>
   );
