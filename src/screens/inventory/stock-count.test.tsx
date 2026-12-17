@@ -385,6 +385,7 @@ describe("S-80 실사 목록", () => {
             { field: "scopes[0].locationId", code: "INACTIVE", message: "사용 중지된 위치입니다" },
             { field: "scopes[0].categoryId", code: "INVALID", message: "품목군이 맞지 않습니다" },
             { field: "assigneeId", code: "INVALID", message: "담당자가 될 수 없는 계정입니다" },
+            { field: "note", code: "SIZE", message: "메모가 너무 깁니다" },
           ],
         }),
       ),
@@ -405,6 +406,9 @@ describe("S-80 실사 목록", () => {
     expect(location).toHaveAccessibleDescription("사용 중지된 위치입니다");
     expect(within(dialog).getByRole("combobox", { name: "담당자" })).toHaveAccessibleDescription(
       "담당자가 될 수 없는 계정입니다",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "메모" })).toHaveAccessibleDescription(
+      "메모가 너무 깁니다",
     );
   });
 
@@ -1261,6 +1265,22 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     await ui.click(within(dialog).getByRole("button", { name: "제출" }));
     expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
     expect(sent[1]!.body).toEqual({ version: 4, reviewerId: APPROVERS[1]!.id });
+  });
+
+  it("제출 안내는 반려되어 실사가 바뀌면 내린다", async () => {
+    const ui = await start(plainLine(4));
+    checkVersions();
+    await ui.click(screen.getByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    await choose(ui, "승인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    expect(await screen.findByText(/승인 요청을 보냈습니다/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    count = { ...count, status: "IN_PROGRESS", version: (count.version as number) + 1 };
+    comeBack();
+    expect(await screen.findByRole("button", { name: "제출" })).toBeInTheDocument();
+    expect(screen.queryByText(/승인 요청을 보냈습니다/)).not.toBeInTheDocument();
   });
 
   it("실사 취소가 충돌하면 넣은 사유를 둔 채 다시 보낼 수 있고, 이미 취소됐으면 닫는다", async () => {

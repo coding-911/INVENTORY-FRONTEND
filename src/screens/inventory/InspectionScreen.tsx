@@ -300,6 +300,7 @@ export function InspectionDialog({
       (stock.quantity !== undefined &&
         count > stock.quantity &&
         `재고(${formatQuantity(stock.quantity)})보다 많습니다`));
+  const dateError = !businessDate && "처리 날짜를 넣어 주세요";
   const reasonError =
     from === "AVAILABLE" && !reason.trim() && "불량으로 바꾸는 사유를 넣어 주세요";
 
@@ -360,7 +361,7 @@ export function InspectionDialog({
   function submit() {
     setChecked(true);
     const ok = correction.check();
-    if (ok && !quantityError && !reasonError) judge.mutate();
+    if (ok && !dateError && !quantityError && !reasonError) judge.mutate();
     // 오류가 칸에 그려진 다음에 찾는다.
     else setTimeout(() => content.current && focusInvalid(content.current));
   }
@@ -401,7 +402,13 @@ export function InspectionDialog({
               </Typography>
             )}
             {correction.field}
-            <BusinessDateField required value={businessDate} onChange={setBusinessDate} />
+            <BusinessDateField
+              required
+              value={businessDate}
+              onChange={setBusinessDate}
+              error={checked && !!dateError}
+              helperText={checked && dateError ? dateError : undefined}
+            />
             <FormControl>
               <InputLabel id="to-condition">판정</InputLabel>
               <Select

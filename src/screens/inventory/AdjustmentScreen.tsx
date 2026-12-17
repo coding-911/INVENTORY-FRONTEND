@@ -245,6 +245,7 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
   const errors = rows.map(rowErrors);
   const nothing = !rows.some(changed);
   const reasonError = !reason.trim();
+  const dateError = !businessDate;
   const lookingUp = useSerialLookupBusy();
 
   function update(key: number, change: Partial<Row>) {
@@ -296,7 +297,12 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     setChecked(true);
-    if (reasonError || nothing || errors.some((row) => Object.values(row).some(Boolean))) {
+    if (
+      dateError ||
+      reasonError ||
+      nothing ||
+      errors.some((row) => Object.values(row).some(Boolean))
+    ) {
       onInvalid(undefined, event);
       return;
     }
@@ -355,7 +361,8 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           value={businessDate}
           onChange={setBusinessDate}
           noDayLimit
-          helperText="열린 달의 날짜"
+          error={checked && dateError}
+          helperText={checked && dateError ? "조정 날짜를 넣어 주세요" : "열린 달의 날짜"}
         />
         <TextField
           label="조정 사유"

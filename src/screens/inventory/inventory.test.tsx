@@ -737,6 +737,7 @@ describe("S-84 초기 재고 넣기", () => {
     await ui.type(within(dialog).getByLabelText(/^기준일/), "2026-11-30");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(patched).toEqual({ cutoverDate: "2026-11-30", version: 0 }));
+    expect(await screen.findByText("기준일(2026-11-30)을 저장했습니다")).toBeInTheDocument();
     expect(await screen.findByRole("form", { name: "초기 재고 넣기" })).toBeInTheDocument();
   });
 

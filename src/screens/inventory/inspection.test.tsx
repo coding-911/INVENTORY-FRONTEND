@@ -203,6 +203,18 @@ describe("S-44 결과를 모르는 판정", () => {
     return dialog;
   }
 
+  it("처리 날짜를 비우면 보내지 않고 그 칸에 알린다", async () => {
+    const state = loseReply();
+    const ui = open();
+    const dialog = await judge(ui, "09990001 A-01");
+    const date = await within(dialog).findByLabelText(/^처리 날짜/);
+    await ui.clear(date);
+    await ui.click(within(dialog).getByRole("button", { name: "판정" }));
+    await waitFor(() => expect(date).toHaveFocus());
+    expect(date).toHaveAccessibleDescription("처리 날짜를 넣어 주세요");
+    expect(state.sent).toHaveLength(0);
+  });
+
   it("닫으면 재고를 다시 읽고, 다 읽기 전에는 같은 줄을 다시 판정할 수 없다", async () => {
     const state = loseReply();
     const ui = open();

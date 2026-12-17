@@ -224,7 +224,14 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
               )}
             />
           </Stack>
-          <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+          <TextField
+            label="메모"
+            multiline
+            minRows={2}
+            {...form.register("note")}
+            error={!!errors.note}
+            helperText={errors.note?.message}
+          />
         </Stack>
       </DialogContent>
       <DialogActions>

@@ -432,7 +432,8 @@ export function SubmitDialog({
   /** 표의 초안을 저장하다 충돌해 최신 내용을 다시 받았다. */
   onReloaded: (count: StockCount) => void;
   onClose: () => void;
-  onDone: (reviewRequestId: string | undefined) => void;
+  /** 제출 결과. stockCount는 제출한 직후의 실사다. */
+  onDone: (result: components["schemas"]["StockCountSubmitResponse"]) => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
@@ -458,7 +459,7 @@ export function SubmitDialog({
       idempotency.renew();
       await afterStockCountSubmit(queryClient, count.id!);
       onClose();
-      onDone(result.reviewRequestId);
+      onDone(result);
     },
     onError: idempotency.afterError,
   });

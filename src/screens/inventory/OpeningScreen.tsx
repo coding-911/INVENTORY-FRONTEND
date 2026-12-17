@@ -412,7 +412,7 @@ function CutoverDialog({
       ),
     onSuccess: async () => {
       await afterCutoverChange(queryClient);
-      notify({ message: `기준일을 ${value}로 저장했습니다` });
+      notify({ message: `기준일(${value})을 저장했습니다` });
       onClose();
     },
   });

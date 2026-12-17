@@ -411,6 +411,42 @@ describe("S-49 처리 취소", () => {
     expect(within(dialog).getByRole("button", { name: "처리 취소" })).toBeDisabled();
   });
 
+  it("일부만 취소하고 응답을 잃은 뒤 그 줄이 빠지면, 남은 줄을 골라 이어서 취소하지 못한다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    respond = () => {
+      detail = {
+        ...TRANSFER,
+        reversedBy: [1, 2].map((lineNo) => ({ transactionId: NEW_TX, lineNo })),
+      };
+      return HttpResponse.error();
+    };
+    const ui = userEvent.setup();
+    open();
+    const dialog = await openDialog(ui);
+    await ui.click(within(dialog).getByRole("checkbox", { name: /^3번 줄/ }));
+    await ui.click(within(dialog).getByRole("checkbox", { name: /^4번 줄/ }));
+    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 옮김");
+    const confirm = within(dialog).getByRole("button", { name: "처리 취소" });
+    await ui.click(confirm);
+    await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
+    expect(confirm).toBeEnabled();
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(await within(dialog).findByText(/이미 취소된 줄이 있습니다/)).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+    await ui.click(within(dialog).getByRole("checkbox", { name: /^3번 줄/ }));
+    expect(confirm).toBeDisabled();
+
+    // 닫고 다시 열면 남은 줄만 취소할 수 있다.
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const again = await openDialog(ui);
+    expect(within(again).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(again).getByRole("button", { name: "처리 취소" })).toBeEnabled();
+    expect(posts).toHaveLength(1);
+  });
+
   it("재고 부족은 공통 문구로 알리고, 다시 보낼 때는 새 키를 쓴다", async () => {
     me = withPermissions("STOCK_OPERATE");
     respond = () => fail(400, "STOCK_INSUFFICIENT");

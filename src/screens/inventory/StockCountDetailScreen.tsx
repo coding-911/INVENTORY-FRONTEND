@@ -98,7 +98,8 @@ function StockCountDetail({ id }: { id: string }) {
     open: false,
     key: 0,
   });
-  const [submitted, setSubmitted] = useState<{ reviewRequestId?: string } | null>(null);
+  // 낸 직후의 version. 그 뒤 반려·승인·취소로 실사가 바뀌면 제출 안내는 지난 것이라 내린다.
+  const [submitted, setSubmitted] = useState<{ reviewRequestId?: string; version?: number }>();
   // 표에서 넣고 아직 저장하지 않은 수량. 제출 대화상자도 본다.
   const [drafts, setDrafts] = useState<Drafts>({ lines: {} });
   // 취소됐거나 제출된 실사에 남은 초안은 저장할 수 없으니 묻지 않는다.
@@ -175,7 +176,9 @@ function StockCountDetail({ id }: { id: string }) {
               }
             />
 
-            {submitted && <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />}
+            {submitted && submitted.version === c.version && (
+              <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />
+            )}
             {status === "PREPARED" && !startable && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 기준일({c.baseDate}) 당일에 시작할 수 있습니다.
@@ -237,7 +240,9 @@ function StockCountDetail({ id }: { id: string }) {
                 onSaved={onSaved}
                 onReloaded={onDraftsReloaded}
                 onClose={closeAction}
-                onDone={(reviewRequestId) => setSubmitted({ reviewRequestId })}
+                onDone={({ reviewRequestId, stockCount }) =>
+                  setSubmitted({ reviewRequestId, version: stockCount?.version })
+                }
               />
             )}
             {action.target === "cancel" && (

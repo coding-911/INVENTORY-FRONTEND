@@ -439,6 +439,21 @@ describe("S-83 재고 조정", () => {
     });
   });
 
+  it("조정 날짜를 비우면 보내지 않고 그 칸에 알린다", async () => {
+    details = closedNov;
+    me = withPermissions("STOCK_ADJUST");
+    const ui = userEvent.setup();
+    open(`/stock/transactions/${TX}/adjustment`);
+    await ui.type(await screen.findByRole("textbox", { name: "1번 줄 늘리기·줄이기 수량" }), "+1");
+    await ui.type(screen.getByRole("textbox", { name: "조정 사유" }), "분실");
+    const date = screen.getByLabelText(/^조정 날짜/);
+    await ui.clear(date);
+    await ui.click(screen.getByRole("button", { name: "조정하기" }));
+    await waitFor(() => expect(date).toHaveFocus());
+    expect(date).toHaveAccessibleDescription("조정 날짜를 넣어 주세요");
+    expect(posts).toHaveLength(0);
+  });
+
   it("시리얼 제품을 줄이면 뺄 장비를 골라야 하고, 서버의 줄 오류는 줄 이름으로 보인다", async () => {
     details = closedNov;
     me = withPermissions("STOCK_ADJUST");
