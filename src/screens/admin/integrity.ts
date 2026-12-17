@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterIntegrityRun, integrityKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { booleanOf, pageOf } from "../common/lists";
+import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 
 export type IntegrityResult = components["schemas"]["IntegrityResultResponse"];
 export type IntegrityRunResult = components["schemas"]["IntegrityRunResponse"];
@@ -48,5 +48,5 @@ export function useIntegrityRun() {
 }
 
 export function runSummary(run: IntegrityRunResult): string {
-  return `점검을 마쳤습니다. 해결 안 된 결과 ${run.openCount ?? 0}건 (새로 ${run.newCount ?? 0}건, 해결 ${run.resolvedCount ?? 0}건)`;
+  return `점검을 마쳤습니다. 해결 안 된 결과 ${formatQuantity(run.openCount ?? 0)}건 (새로 ${formatQuantity(run.newCount ?? 0)}건, 해결 ${formatQuantity(run.resolvedCount ?? 0)}건)`;
 }

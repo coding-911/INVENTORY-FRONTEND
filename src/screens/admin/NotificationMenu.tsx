@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   Popover,
@@ -52,9 +53,17 @@ export function NotificationMenu() {
         aria-label={unread ? `알림 ${unread}개 읽지 않음` : "알림"}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
-        <Badge badgeContent={unread} color="error" max={99}>
-          알림
-        </Badge>
+        알림
+        {/* 글자 위에 겹치면 "99+"가 "알림"을 가린다. */}
+        <Badge
+          badgeContent={unread}
+          color="error"
+          max={99}
+          sx={{
+            ml: unread ? 0.75 : 0,
+            "& .MuiBadge-badge": { position: "static", transform: "none" },
+          }}
+        />
       </Button>
       <Popover
         open={!!anchor}
@@ -85,16 +94,17 @@ export function NotificationMenu() {
           )}
           <List dense disablePadding sx={{ maxHeight: 420, overflowY: "auto" }}>
             {notifications.data?.items?.map((n) => (
-              <ListItemButton
-                key={n.id}
-                onClick={() => openItem(n)}
-                sx={{ bgcolor: n.readAt ? undefined : "action.hover" }}
-              >
-                <ListItemText
-                  primary={`${n.readAt ? "" : "● "}${n.title ?? ""}`}
-                  secondary={`${n.message ?? ""} · ${formatDateTime(n.createdAt)}`}
-                />
-              </ListItemButton>
+              <ListItem key={n.id} disablePadding>
+                <ListItemButton
+                  onClick={() => openItem(n)}
+                  sx={{ bgcolor: n.readAt ? undefined : "action.hover" }}
+                >
+                  <ListItemText
+                    primary={`${n.readAt ? "" : "● "}${n.title ?? ""}`}
+                    secondary={`${n.message ?? ""} · ${formatDateTime(n.createdAt)}`}
+                  />
+                </ListItemButton>
+              </ListItem>
             ))}
           </List>
         </Box>

@@ -164,7 +164,10 @@ const EQUIPMENT = {
 const ok = (data: unknown) => HttpResponse.json({ status: 200, code: "OK", message: "", data });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 const gone = () =>
-  HttpResponse.json({ status: 404, code: "NOT_FOUND", message: "", data: null }, { status: 404 });
+  HttpResponse.json(
+    { status: 404, code: "NOT_FOUND", message: "대상을 찾을 수 없습니다", data: null },
+    { status: 404 },
+  );
 
 /** 하나를 읽는 API의 답. 여기 없으면 빈 목록이다. */
 let answers: Record<string, unknown>;
@@ -590,7 +593,7 @@ describe("입력 화면을 연 뒤 다시 읽기", () => {
 
   it.each([
     { name: "S-71 대차 만들기", path: "/stock/loans/new?projectId=project-1" },
-    { name: "S-33 거래 문서 등록", path: "/trade-documents/new?projectId=project-1" },
+    { name: "S-33 거래 문서 만들기", path: "/trade-documents/new?projectId=project-1" },
   ])("$name: 채울 프로젝트를 못 읽고 연 폼은 다시 읽는 동안에도 남는다", async (c) => {
     down = true;
     const { expectKept } = await typeIn(c);

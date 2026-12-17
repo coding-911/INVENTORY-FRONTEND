@@ -1,16 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Divider, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Divider, Stack, TextField, Typography } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { errorMessage, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { useMe } from "../../auth/me";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { onInvalid } from "./focus";
 import { passwordSchema, setFieldErrors } from "./forms";
 import type { LoginNotice } from "./paths";
+import { preventEnterSubmit, SubmitButton, WorkError } from "./work";
 
 const changeSchema = z
   .object({
@@ -87,9 +89,10 @@ function ChangePasswordForm() {
       noValidate
       spacing={2}
       aria-label="비밀번호 변경"
-      onSubmit={form.handleSubmit((values) => change.mutate(values))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit((values) => change.mutate(values), onInvalid)}
     >
-      {change.isError && <Alert severity="error">{errorMessage(change.error)}</Alert>}
+      {change.isError && <WorkError error={change.error} listFields={false} />}
       <TextField
         label="지금 비밀번호"
         type="password"
@@ -114,9 +117,7 @@ function ChangePasswordForm() {
         error={!!errors.confirmPassword}
         helperText={errors.confirmPassword?.message}
       />
-      <Button type="submit" variant="contained" disabled={change.isPending}>
-        비밀번호 바꾸기
-      </Button>
+      <SubmitButton busy={change.isPending}>비밀번호 바꾸기</SubmitButton>
     </Stack>
   );
 }
@@ -142,12 +143,13 @@ function WithdrawForm() {
       noValidate
       spacing={2}
       aria-label="회원 탈퇴"
-      onSubmit={form.handleSubmit(() => setConfirming(true))}
+      onKeyDown={preventEnterSubmit}
+      onSubmit={form.handleSubmit(() => setConfirming(true), onInvalid)}
     >
       <Typography variant="h6" component="h2">
         회원 탈퇴
       </Typography>
-      {withdraw.isError && <Alert severity="error">{errorMessage(withdraw.error)}</Alert>}
+      {withdraw.isError && <WorkError error={withdraw.error} listFields={false} />}
       <TextField
         label="비밀번호"
         type="password"
@@ -156,9 +158,9 @@ function WithdrawForm() {
         error={!!errors.password}
         helperText={errors.password?.message}
       />
-      <Button type="submit" color="error" variant="outlined" disabled={withdraw.isPending}>
+      <SubmitButton busy={withdraw.isPending} color="error" variant="outlined">
         탈퇴하기
-      </Button>
+      </SubmitButton>
       <ConfirmDialog
         open={confirming}
         title="회원 탈퇴"

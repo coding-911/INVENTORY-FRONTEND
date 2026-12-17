@@ -101,7 +101,7 @@ const EMPTY_ITEM: ItemForm = {
 
 /**
  * S-85 기준일 전 납품 장비 등록 (STOCK_ADJUST). 기준일 전에 고객에게 납품해 보증이 남은 장비를 재고 없이
- * 납품 완료로 넣는다(확정 사항 #50). 납품일은 기준일보다 앞서야 하고, 매출 문서를 고르면 장비 이력의
+ * 납품 완료로 넣는다(확정 사항 #50). 납품일은 기준일보다 앞서야 하고, 매출서를 고르면 장비 이력의
  * 출처로 남는다. 지난 납품이라 사용 중지된 제품·끝난 프로젝트도 고를 수 있다. 보증은 뒤 묶음에서 넣는다.
  */
 export function PreCutoverScreen() {
@@ -308,7 +308,7 @@ function ItemFields({
   );
 }
 
-/** 그 프로젝트의 매출 문서 고르기(선택). 프로젝트를 고르기 전에는 비어 있다. */
+/** 그 프로젝트의 매출서 고르기(선택). 프로젝트를 고르기 전에는 비어 있다. */
 function SalesDocumentSelect({
   index,
   projectId,
@@ -323,10 +323,10 @@ function SalesDocumentSelect({
   const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
     <FormControl sx={{ minWidth: 200 }} disabled={!projectId}>
-      <InputLabel id={`sales-${index}`}>매출 문서 (선택)</InputLabel>
+      <InputLabel id={`sales-${index}`}>매출서 (선택)</InputLabel>
       <Select
         labelId={`sales-${index}`}
-        label="매출 문서 (선택)"
+        label="매출서 (선택)"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >

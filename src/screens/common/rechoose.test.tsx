@@ -201,14 +201,14 @@ it.each<{
       expect(screen.getByRole("combobox", { name: "상태" })).toHaveTextContent("불량"),
   },
   {
-    name: "S-85 기준일 전 납품의 프로젝트 → 매출 문서",
+    name: "S-85 기준일 전 납품의 프로젝트 → 매출서",
     path: "/admin/pre-cutover-delivery",
     label: "프로젝트",
     typed: "P-1",
     option: /^P-1/,
-    fill: (ui) => choose(ui, "매출 문서 (선택)", /D-1/),
+    fill: (ui) => choose(ui, "매출서 (선택)", /D-1/),
     expectKept: () =>
-      expect(screen.getByRole("combobox", { name: "매출 문서 (선택)" })).toHaveTextContent("D-1"),
+      expect(screen.getByRole("combobox", { name: "매출서 (선택)" })).toHaveTextContent("D-1"),
   },
   {
     name: "S-61 직납의 발주 문서 → 발주 품목",
@@ -232,14 +232,14 @@ it.each<{
       expect(screen.getByRole("combobox", { name: "대차 품목" })).toHaveTextContent("2."),
   },
   {
-    name: "S-72 정산 방식의 매출 문서",
+    name: "S-72 정산 방식의 매출서",
     path: "/stock/loans/loan-1/settlement-method",
-    label: "매출 문서",
+    label: "매출서",
     typed: "D-1",
     option: /^D-1/,
     before: async (ui) => ui.click(await screen.findByRole("radio", { name: /^현물/ })),
     expectKept: () =>
-      expect(screen.getByRole("combobox", { name: "매출 문서" })).toHaveValue("D-1 · 2026-12-01"),
+      expect(screen.getByRole("combobox", { name: "매출서" })).toHaveValue("D-1 · 2026-12-01"),
   },
 ])("$name: 다시 열면 목록이 모두 보이고, 같은 것을 또 골라도 남는다", async (c) => {
   answers["/project/trade-document/sales"] = {

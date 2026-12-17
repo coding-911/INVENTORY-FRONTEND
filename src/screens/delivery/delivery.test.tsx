@@ -277,14 +277,14 @@ describe("S-61 현장 직납", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("매출 문서 상세의 현장 직납 버튼으로 그 문서를 열고, 납품 현황으로 갈 수 있다", async () => {
+  it("매출서 상세의 현장 직납 버튼으로 그 문서를 열고, 납품 현황으로 갈 수 있다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const router = open(`/trade-documents/${SO_ID}`);
     expect(await screen.findByRole("link", { name: "납품 현황" })).toHaveAttribute(
       "href",
       `/deliveries?salesDocumentId=${SO_ID}`,
     );
-    await userEvent.setup().click(screen.getByRole("link", { name: "매출 SO-101 현장 직납" }));
+    await userEvent.setup().click(screen.getByRole("link", { name: "매출서 SO-101 현장 직납" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/direct-delivery"));
     expect(router.state.location.search).toBe(`?documentId=${SO_ID}`);
     expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe("S-61 현장 직납", () => {
     const ui = userEvent.setup();
     const pending = await screen.findByRole("table", { name: "직납할 문서" });
     await ui.click(await within(pending).findByRole("link", { name: "SO-101" }));
-    // 직납 품목에 잔량이 남은 매출 문서만 찾는다.
+    // 직납 품목에 잔량이 남은 매출서만 찾는다.
     const pendingSearch = urls.find((u) =>
       u.searchParams.getAll("tradeType").includes("SALES"),
     )!.searchParams;
@@ -477,7 +477,7 @@ describe("S-62 납품 현황", () => {
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("route")).toBe("DIRECT"));
   });
 
-  it("매출 문서로 들어오면 품목별 납품 진행을 보이고, 모든 문서 보기로 조건을 푼다", async () => {
+  it("매출서로 들어오면 품목별 납품 진행을 보이고, 모든 문서 보기로 조건을 푼다", async () => {
     const router = open(`/deliveries?salesDocumentId=${SO_ID}`);
     const summary = await screen.findByRole("table", { name: "품목별 납품 진행" });
     const row = (await within(summary).findByRole("cell", { name: "전원 케이블" })).closest("tr")!;
@@ -486,9 +486,7 @@ describe("S-62 납품 현황", () => {
         .getAllByRole("cell")
         .map((c) => c.textContent),
     ).toEqual(["1", "09990001", "전원 케이블", "5", "3", "0", "2"]);
-    expect(await screen.findByText(/의 납품 진행/)).toHaveTextContent(
-      "매출 문서 SO-101의 납품 진행",
-    );
+    expect(await screen.findByText(/의 납품 진행/)).toHaveTextContent("매출서 SO-101의 납품 진행");
     expect(urls.at(-1)!.searchParams.get("salesDocumentId")).toBe(SO_ID);
 
     await userEvent.setup().click(screen.getByRole("button", { name: "모든 문서 보기" }));

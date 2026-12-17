@@ -171,7 +171,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
           onChange={(v) => update({ purchaseDocumentId: v })}
         />
         <DocumentSelect
-          label="매출 문서"
+          label="매출서"
           value={query.salesDocumentId}
           options={salesDocs}
           onChange={(v) => update({ salesDocumentId: v })}
@@ -193,7 +193,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
             aria-label="고른 품목 반대쪽으로 복사"
           >
             {picked
-              ? `고른 ${picked.lines.length}개를 ${picked.side === "PURCHASE" ? "매출" : "매입"} 문서로 복사`
+              ? `고른 ${picked.lines.length}개를 ${picked.side === "PURCHASE" ? "매출서" : "매입 문서"}로 복사`
               : "반대쪽으로 복사"}
           </Button>
         </Can>

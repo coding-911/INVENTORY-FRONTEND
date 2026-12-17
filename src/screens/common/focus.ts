@@ -1,0 +1,47 @@
+import type { BaseSyntheticEvent } from "react";
+
+/** 위 막대(48px)에 가리지 않게 보이는 자리로 옮긴다. jsdom에는 없는 함수다. */
+function reveal(element: Element) {
+  element.scrollIntoView?.({ block: "center" });
+}
+
+/**
+ * root 안에서 처음 잘못된 칸으로 초점을 옮긴다. 화면 밖이면 보이는 자리로 옮긴다. 잘못된 칸이 없으면 false.
+ */
+export function focusInvalid(root: Element): boolean {
+  const field = [
+    ...root.querySelectorAll<HTMLElement>(
+      'input[aria-invalid="true"], textarea[aria-invalid="true"], [role="combobox"][aria-invalid="true"]',
+    ),
+  ].find((el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true");
+  if (!field) return false;
+  field.focus({ preventScroll: true });
+  reveal(field);
+  return true;
+}
+
+/**
+ * react-hook-form의 handleSubmit 둘째 인자. 화면의 검사에 걸리면 화면에서 가장 위의 잘못된 칸으로 간다(react-hook-form은
+ * 고르기 칸을 건너뛰고, 여러 줄 폼에서 화면 순서와 다른 칸으로 갈 수 있다). 칸이 아닌 오류(예: "하나 이상 넣어 주세요")만
+ * 있으면 그 알림을 보인다.
+ */
+export function onInvalid(_errors: unknown, event?: BaseSyntheticEvent) {
+  const form = event?.target as Element | undefined;
+  if (!(form instanceof Element)) return;
+  // react-hook-form이 오류를 그리고 자기 순서로 초점을 옮긴 다음에 한다.
+  setTimeout(() =>
+    setTimeout(() => {
+      if (focusInvalid(form)) return;
+      const alert = form.querySelector('[role="alert"]');
+      if (alert) reveal(alert);
+    }),
+  );
+}
+
+/** 보낸 요청이 실패했다. 서버가 짚은 칸이 있으면 그 칸으로, 없으면 오류 알림이 보이게 한다. 초점은 누른 버튼에 남는다. */
+export function showFailure(alert: Element | null) {
+  if (!alert) return;
+  const form = alert.closest('form, [role="dialog"]');
+  if (form && focusInvalid(form)) return;
+  alert.scrollIntoView?.({ block: "nearest" });
+}

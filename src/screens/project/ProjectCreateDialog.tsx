@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { api } from "../../api/client";
-import { ApiError, unwrap } from "../../api/errors";
+import { unwrap } from "../../api/errors";
 import { afterProjectCreate } from "../../api/invalidation";
 import { setFieldErrors } from "../common/forms";
 import { WorkError } from "../common/work";
@@ -32,11 +32,7 @@ export type ProjectForm = z.infer<typeof projectSchema>;
 
 /** 서버 칸별 오류를 폼에 붙인다. 서버 칸 customerId는 폼 칸 customer다. */
 export function setProjectFieldErrors(form: UseFormReturn<ProjectForm>, error: unknown) {
-  setFieldErrors(form, error);
-  if (error instanceof ApiError) {
-    const found = error.fieldErrors.find((e) => e.field === "customerId");
-    if (found) form.setError("customer", { message: found.message });
-  }
+  setFieldErrors(form, error, { customerId: "customer" });
 }
 
 const EMPTY: ProjectForm = { projectName: "", customer: null, note: "" };

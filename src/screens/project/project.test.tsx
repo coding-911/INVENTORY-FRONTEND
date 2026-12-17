@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -104,7 +104,7 @@ function document(extra: Record<string, unknown> = {}) {
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+const fail = (status: number, code: string, message = serverMessage(code), data: unknown = null) =>
   HttpResponse.json({ status, code, message, data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
@@ -262,7 +262,7 @@ describe("S-30 프로젝트 목록", () => {
   it("서버가 준 칸별 오류는 칸 옆에만 보인다", async () => {
     me = MANAGER;
     capture("post", "*/api/v1/project", () =>
-      fail(400, "VALIDATION_FAILED", "서버 문구", {
+      fail(400, "VALIDATION_FAILED", serverMessage("VALIDATION_FAILED"), {
         errors: [{ field: "projectName", message: "쓸 수 없는 이름입니다" }],
       }),
     );
@@ -295,7 +295,7 @@ describe("S-31 프로젝트 상세", () => {
     expect(screen.getByRole("table", { name: "거래 문서" })).toHaveTextContent("PO-1");
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "서울 데이터센터 삭제" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /거래 문서 등록/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /거래 문서 만들기/ })).not.toBeInTheDocument();
   });
 
   it("바꾼 칸만 보낸다", async () => {
@@ -487,7 +487,7 @@ describe("S-32 거래 문서 목록", () => {
     const table = await screen.findByRole("table", { name: "거래 문서 목록" });
     expect(await within(table).findByText("PO-1")).toBeInTheDocument();
     expect(urls.at(-1)!.searchParams.get("projectId")).toBe(PJ);
-    expect(screen.queryByRole("link", { name: "거래 문서 등록" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "거래 문서 만들기" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("projectId")).toBeNull());
     // 삭제된 문서는 목록에서 들어간다 (B9).
@@ -512,7 +512,7 @@ describe("S-32 거래 문서 목록", () => {
   });
 });
 
-describe("S-33 거래 문서 등록·수정", () => {
+describe("S-33 거래 문서 만들기·수정", () => {
   it("DOCUMENT_MANAGE가 없으면 들어갈 수 없다", async () => {
     open("/trade-documents/new");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
@@ -525,7 +525,7 @@ describe("S-33 거래 문서 등록·수정", () => {
     );
     const ui = userEvent.setup();
     const router = open(`/trade-documents/new?projectId=${PJ}`);
-    const form = await screen.findByRole("form", { name: "거래 문서 등록" });
+    const form = await screen.findByRole("form", { name: "거래 문서 만들기" });
     expect(within(form).getByRole("combobox", { name: "프로젝트" })).toHaveValue(
       "P-2026-000001 서울 데이터센터",
     );
@@ -562,13 +562,13 @@ describe("S-33 거래 문서 등록·수정", () => {
     });
   });
 
-  it("매출 문서는 프로젝트 고객사를 거래처로 미리 넣는다", async () => {
+  it("매출서는 프로젝트 고객사를 거래처로 미리 넣는다", async () => {
     me = MANAGER;
     const ui = userEvent.setup();
     open(`/trade-documents/new?projectId=${PJ}`);
-    const form = await screen.findByRole("form", { name: "거래 문서 등록" });
+    const form = await screen.findByRole("form", { name: "거래 문서 만들기" });
     await ui.click(within(form).getByRole("combobox", { name: "구분" }));
-    await ui.click(screen.getByRole("option", { name: "매출" }));
+    await ui.click(screen.getByRole("option", { name: "매출서" }));
     await waitFor(() =>
       expect(within(form).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
     );
@@ -577,7 +577,7 @@ describe("S-33 거래 문서 등록·수정", () => {
   it("프로젝트 없이 열면 뒤로 가기는 거래 문서 목록이다", async () => {
     me = MANAGER;
     open("/trade-documents/new");
-    await screen.findByRole("form", { name: "거래 문서 등록" });
+    await screen.findByRole("form", { name: "거래 문서 만들기" });
     expect(screen.getByRole("link", { name: "← 거래 문서 목록" })).toHaveAttribute(
       "href",
       "/trade-documents",
@@ -665,7 +665,7 @@ describe("S-33 거래 문서 등록·수정", () => {
   it("서버가 수량 줄이기를 막으면 품목 번호와 처리된 수량·예정 배정을 보여 준다 (#88)", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/trade-document/:id", () =>
-      fail(400, "TRADE_LINE_REDUCE_BLOCKED", "서버 문구", {
+      fail(400, "TRADE_LINE_REDUCE_BLOCKED", serverMessage("TRADE_LINE_REDUCE_BLOCKED"), {
         details: { lineNo: 2, processedQuantity: 5, plannedQuantity: 3 },
       }),
     );
@@ -713,7 +713,7 @@ describe("S-33 거래 문서 등록·수정", () => {
   it("문서번호가 겹치면 기존 문서로 가는 길을 보여 준다 (INV-31)", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/trade-document/:id", () =>
-      fail(400, "DOCUMENT_NO_DUPLICATE", "서버 문구", {
+      fail(400, "DOCUMENT_NO_DUPLICATE", serverMessage("DOCUMENT_NO_DUPLICATE"), {
         details: { id: L2, documentNo: "PO-2", status: "DRAFT", deleted: true },
       }),
     );
@@ -1032,7 +1032,7 @@ describe("S-34 거래 문서 상세", () => {
     expect(date).toHaveValue("2020-01-02");
   });
 
-  it("매출 문서에는 매출로 복사가 없고, 복사 원본을 보여 준다", async () => {
+  it("매출서에는 매출로 복사가 없고, 복사 원본을 보여 준다", async () => {
     me = MANAGER;
     currentDocument = document({
       tradeType: "SALES",
@@ -1165,7 +1165,7 @@ describe("S-35 매입·매출 비교", () => {
     await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
     const dialog = screen.getByRole("dialog");
     await ui.click(within(dialog).getByRole("combobox", { name: "복사할 문서" }));
-    await ui.click(await screen.findByRole("option", { name: /매출 SO-1/ }));
+    await ui.click(await screen.findByRole("option", { name: /매출서 SO-1/ }));
     const button = within(dialog).getByRole("button", { name: "복사" });
     await waitFor(() => expect(button).toBeEnabled());
     await ui.click(button);
@@ -1196,7 +1196,7 @@ describe("S-35 매입·매출 비교", () => {
     await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
     const dialog = screen.getByRole("dialog");
     await ui.click(within(dialog).getByRole("combobox", { name: "복사할 문서" }));
-    await ui.click(await screen.findByRole("option", { name: /매출 SO-1/ }));
+    await ui.click(await screen.findByRole("option", { name: /매출서 SO-1/ }));
     const button = within(dialog).getByRole("button", { name: "복사" });
     await waitFor(() => expect(button).toBeEnabled());
     await ui.click(button);

@@ -98,7 +98,7 @@ const emptyItem = (returned: Equipment | null = null): Item => ({
 
 /**
  * S-67 교체해 주기. 납품된 장비를 회수해 받을 위치에 검수 대기로 받고, 같은 제품의 정상 재고 장비를 같은
- * 프로젝트·납품처에 내준다. 한 묶음이라 둘 중 하나만 반영되지 않는다(INV-07). 매출 문서·납품 회차는 그대로다.
+ * 프로젝트·납품처에 내준다. 한 묶음이라 둘 중 하나만 반영되지 않는다(INV-07). 매출서·납품 회차는 그대로다.
  */
 export function ExchangeScreen() {
   return <WithPrefillEquipment>{(e) => <ExchangeForm equipment={e} />}</WithPrefillEquipment>;
@@ -208,7 +208,7 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
           <Button onClick={() => items.append(emptyItem())}>교체 추가</Button>
         </Box>
         <Typography variant="body2" color="text.secondary">
-          한 번에 한 프로젝트·납품처의 장비만 교체합니다. 매출 문서와 납품 회차는 바뀌지 않습니다.
+          한 번에 한 프로젝트·납품처의 장비만 교체합니다. 매출서와 납품 회차는 바뀌지 않습니다.
         </Typography>
         <TextField label="메모" multiline minRows={2} {...form.register("note")} />
         <Stack direction="row" spacing={1}>

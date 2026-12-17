@@ -132,7 +132,7 @@ const directSchema = z
 type DirectForm = z.infer<typeof directSchema>;
 
 /**
- * S-61 현장 직납. 공급사에서 고객사 현장으로 바로 간 물건을 기록한다. 확정 매출 문서를 고르고(주소 ?documentId=),
+ * S-61 현장 직납. 공급사에서 고객사 현장으로 바로 간 물건을 기록한다. 확정 매출서를 고르고(주소 ?documentId=),
  * 직납 경로 품목마다 공급사 발주 품목과 현장에서 받은 수량을 넣는다. 창고 재고는 바뀌지 않고(INV-34) 매출·발주
  * 처리 수량이 오른다. 시리얼 제품은 시리얼을 넣으면 납품 완료 장비로 남는다(모르면 비워 미확인). 빌려 온 물건이
  * 고객사로 바로 갔으면 발주 대신 차입 문서의 품목을 고른다(차입 직납: 대차 품목의 받은 수량이 오르고 장비는 빌려준
@@ -161,7 +161,7 @@ export function DirectDeliveryScreen() {
           label="직납할 문서"
           tradeType={["SALES"]}
           route="DIRECT"
-          empty="직납 품목에 잔량이 남은 확정 매출 문서가 없습니다."
+          empty="직납 품목에 잔량이 남은 확정 매출서가 없습니다."
         />
       )}
     </Box>
@@ -180,7 +180,7 @@ function DirectDone({ delivery, onNext }: { delivery: Delivery; onNext: () => vo
           납품 보기
         </Button>
         <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${delivery.salesDocument?.id}`}>
-          매출 문서 보기
+          매출서 보기
         </Button>
         <Button variant="contained" onClick={onNext}>
           이 문서에서 더 직납
@@ -238,8 +238,8 @@ function DirectForDocument({
           <>
             {!delivering && (
               <Alert severity="info" sx={{ mb: 2 }}>
-                {title}은(는) 직납할 품목이 없습니다. 확정된 매출 문서의 직납 경로 품목 중 잔량이
-                남은 것만 기록합니다.
+                {title}은(는) 직납할 품목이 없습니다. 확정된 매출서의 직납 경로 품목 중 잔량이 남은
+                것만 기록합니다.
               </Alert>
             )}
             {entry && (

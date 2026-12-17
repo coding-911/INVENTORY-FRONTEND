@@ -57,7 +57,7 @@ const MARGIN = {
   },
   warnings: [
     { type: "COST_UNKNOWN", product: UPS, detail: "기준일 이전 납품 1개" },
-    { type: "PRICE_MISSING", product: RACK, detail: "매출 SO-1 2번 품목 단가 없음" },
+    { type: "PRICE_MISSING", product: RACK, detail: "매출서 SO-1 2번 품목 단가 없음" },
   ],
   products: [
     {
@@ -211,7 +211,7 @@ describe("S-31 금액·마진", () => {
     // 경고는 제품마다 한 줄로 묶는다.
     expect(alert).toHaveTextContent("확인할 제품 2개");
     expect(alert).toHaveTextContent("0123 UPS: 원가 모름(기준일 이전 납품 1개)");
-    expect(alert).toHaveTextContent("0456 랙: 매출 SO-1 2번 품목 단가 없음");
+    expect(alert).toHaveTextContent("0456 랙: 매출서 SO-1 2번 품목 단가 없음");
     // 단가 없는 매출 품목(랙 1개)은 예정에만 걸린다.
     expect(row("매출 단가 없음")).toHaveTextContent("1개");
   });

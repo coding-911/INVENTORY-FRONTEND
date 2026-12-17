@@ -242,9 +242,9 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     expect(equipment.searchParams.getAll("loanLineId")).toEqual([L1, L2]);
 
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
-    expect(within(form).getByText("매출 문서를 골라 주세요")).toBeVisible();
+    expect(within(form).getByText("매출서를 골라 주세요")).toBeVisible();
 
-    await ui.click(within(form).getByRole("combobox", { name: "매출 문서" }));
+    await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
     await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
     const documents = urls.find((u) => u.pathname.endsWith("/trade-document"))!;
     expect(documents.searchParams.get("projectId")).toBe(PROJECT.id);
@@ -353,7 +353,7 @@ describe("S-72-method 정산 방식 바꾸기", () => {
 
     await ui.click(within(pdu).getByRole("combobox", { name: "고객사 현장" }));
     await ui.click(await screen.findByRole("option", { name: /S-01/ }));
-    await ui.click(within(form).getByRole("combobox", { name: "매출 문서" }));
+    await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
     await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
     // 문서에 PDU 품목이 없다.

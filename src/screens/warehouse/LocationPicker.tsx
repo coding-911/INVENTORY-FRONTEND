@@ -21,6 +21,7 @@ export function LocationPicker({
   partnerId,
   value,
   onChange,
+  required,
   error,
   helperText,
 }: {
@@ -29,6 +30,7 @@ export function LocationPicker({
   partnerId?: string;
   value: Location | null;
   onChange: (value: Location | null) => void;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -63,7 +65,13 @@ export function LocationPicker({
       loadingText="찾는 중…"
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

@@ -3,10 +3,16 @@ import { createTheme } from "@mui/material/styles";
 
 /**
  * 테마 기본값 (docs/screens/components.md 1절). 지금은 구조만 정한다: 한국어 문구·시스템 글꼴·작은
- * 밀도·표 숫자 자릿수. 색·글자 크기 단계·움직임은 3단계 기능이 모인 뒤 여기서 한 번에 정한다.
+ * 밀도·표 숫자 자릿수·읽을 수 있는 대비·초점 표시. 색·글자 크기 단계·움직임은 3단계 기능이 모인 뒤 여기서 한 번에
+ * 정한다.
  */
 export const theme = createTheme(
   {
+    // MUI 기본 주황·하늘색은 흰 바탕·흰 글자와의 대비가 3.1·3.9라 4.5를 넘게 어둡게 한다.
+    palette: {
+      warning: { main: "#b45309", contrastText: "#fff" },
+      info: { main: "#026aa2" },
+    },
     typography: {
       fontFamily: [
         "system-ui",
@@ -20,6 +26,27 @@ export const theme = createTheme(
       button: { textTransform: "none" },
     },
     components: {
+      // 키보드로 옮긴 초점이 어디 있는지 보이게 한다. MUI 기본은 옅은 바탕색뿐이라 표의 링크·채운 버튼에서 안 보인다.
+      MuiButtonBase: {
+        styleOverrides: {
+          root: ({ theme: t }) => ({
+            "&.Mui-focusVisible": {
+              outline: `2px solid ${t.palette.text.primary}`,
+              outlineOffset: 1,
+            },
+          }),
+        },
+      },
+      MuiLink: {
+        styleOverrides: {
+          root: ({ theme: t }) => ({
+            "&:focus-visible": { outline: `2px solid ${t.palette.text.primary}`, outlineOffset: 2 },
+          }),
+        },
+      },
+      MuiCircularProgress: { defaultProps: { "aria-label": "불러오는 중" } },
+      // 위로 스크롤한 줄·칸이 고정된 위 막대에 가리지 않게 한다.
+      MuiCssBaseline: { styleOverrides: { html: { scrollPaddingTop: 64 } } },
       MuiButton: { defaultProps: { size: "small", disableElevation: true } },
       MuiIconButton: { defaultProps: { size: "small" } },
       MuiTextField: { defaultProps: { size: "small" } },

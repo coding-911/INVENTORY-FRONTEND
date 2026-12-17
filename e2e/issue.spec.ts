@@ -4,9 +4,9 @@ import { login } from "./login";
 
 type Line = { id: string };
 
-// ⑨ 스모크: 발주 입고(API)로 쓸 수 있는 재고를 넣고, S-34 매출 문서에서 S-60 창고 출고로 케이블 일부와
+// ⑨ 스모크: 발주 입고(API)로 쓸 수 있는 재고를 넣고, S-34 매출서에서 S-60 창고 출고로 케이블 일부와
 // UPS 1대를 내보낸다. 재고 원장·납품은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다).
-test("S-60 매출 문서에서 창고 출고", async ({ page }) => {
+test("S-60 매출서에서 창고 출고", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
   const ups = `E2EU${tag}`;
   const location = `E2E-I${tag}`;

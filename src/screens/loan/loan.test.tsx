@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { approverHandler, APPROVERS, layoutHandlers } from "../../test-handlers";
+import { approverHandler, APPROVERS, layoutHandlers, serverMessage } from "../../test-handlers";
 
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
 const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
@@ -81,7 +81,7 @@ function loan(extra: Record<string, unknown> = {}) {
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+const fail = (status: number, code: string, message = serverMessage(code), data: unknown = null) =>
   HttpResponse.json({ status, code, message, data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 

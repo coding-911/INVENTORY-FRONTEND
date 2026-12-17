@@ -129,14 +129,8 @@ export function LocationFormDialog({
       await afterLocationChange(queryClient);
       close();
     },
-    onError: (error) => {
-      setFieldErrors(form, error);
-      // 서버는 상대 업체 칸을 partnerId로 부른다.
-      if (error instanceof ApiError) {
-        const partnerError = error.fieldErrors.find((e) => e.field === "partnerId");
-        if (partnerError) form.setError("partner", { message: partnerError.message });
-      }
-    },
+    // 서버는 상대 업체 칸을 partnerId로 부른다.
+    onError: (error) => setFieldErrors(form, error, { partnerId: "partner" }),
   });
   const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;

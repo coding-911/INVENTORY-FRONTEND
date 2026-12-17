@@ -13,6 +13,7 @@ import {
   layoutHandlers,
   stockOperatorHandler,
   STOCK_OPERATORS,
+  serverMessage,
 } from "../../test-handlers";
 import { today } from "../common/work";
 
@@ -101,11 +102,16 @@ const plainLine = (counted?: number) => ({
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (code: string, data: unknown = null) =>
-  HttpResponse.json({ status: 400, code, message: "서버 문구", data }, { status: 400 });
+  HttpResponse.json({ status: 400, code, message: serverMessage(code), data }, { status: 400 });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 const versionConflict = () =>
   HttpResponse.json(
-    { status: 409, code: "VERSION_CONFLICT", message: "서버 문구", data: null },
+    {
+      status: 409,
+      code: "VERSION_CONFLICT",
+      message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+      data: null,
+    },
     { status: 409 },
   );
 /** 대화상자가 사라지는 효과(195ms)보다 오래 기다린다. 잘못 닫혔으면 그 뒤에는 DOM에 없다. */

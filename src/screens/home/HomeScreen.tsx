@@ -254,7 +254,7 @@ function ReceiptTask() {
   );
 }
 
-/** 출고 대기: 잔량이 남은 확정 매출 문서(S-60 출고 대기 목록과 같다). */
+/** 출고 대기: 잔량이 남은 확정 매출서(S-60 출고 대기 목록과 같다). */
 function IssueTask() {
   const sales = useTradeDocumentList({ ...openDocuments, tradeType: ["SALES"] });
   return (
@@ -264,7 +264,7 @@ function IssueTask() {
       loading={sales.isFetching}
       error={sales.error}
       rows={(sales.data?.items ?? []).map((d) => documentRow(d, ISSUE_PATH))}
-      empty="잔량이 남은 확정 매출 문서가 없습니다"
+      empty="잔량이 남은 확정 매출서가 없습니다"
       allTo={ISSUE_PATH}
     />
   );

@@ -241,7 +241,12 @@ describe("S-46 장비 상세의 보증", () => {
       http.patch("*/api/v1/equipment/:id/warranty", async ({ request }) => {
         bodies.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json(
-          { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+          {
+            status: 409,
+            code: "VERSION_CONFLICT",
+            message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+            data: null,
+          },
           { status: 409 },
         );
       }),

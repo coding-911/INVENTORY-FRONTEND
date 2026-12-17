@@ -84,7 +84,7 @@ export function TradeDocumentListScreen() {
             </Button>
             <Can need="DOCUMENT_MANAGE">
               <Button variant="contained" component={Link} to={TRADE_DOCUMENT_NEW_PATH}>
-                거래 문서 등록
+                거래 문서 만들기
               </Button>
             </Can>
           </>

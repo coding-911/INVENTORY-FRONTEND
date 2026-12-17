@@ -23,6 +23,7 @@ export function ProjectPicker({
   disabled,
   anyStatus = false,
   noStock = false,
+  required,
   error,
   helperText,
 }: {
@@ -32,6 +33,7 @@ export function ProjectPicker({
   value: ProjectChoice | null;
   onChange: (value: ProjectChoice | null) => void;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -70,7 +72,13 @@ export function ProjectPicker({
       loadingText="찾는 중…"
       sx={{ minWidth: 300 }}
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

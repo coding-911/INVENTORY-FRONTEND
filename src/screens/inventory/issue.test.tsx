@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -131,7 +131,7 @@ const RESULT = {
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
-const fail = (status: number, code: string, message = "서버 문구", data: unknown = null) =>
+const fail = (status: number, code: string, message = serverMessage(code), data: unknown = null) =>
   HttpResponse.json({ status, code, message, data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
@@ -206,16 +206,16 @@ describe("S-60 창고 출고", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("매출 문서 상세의 출고 버튼으로 그 문서를 연다", async () => {
+  it("매출서 상세의 출고 버튼으로 그 문서를 연다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const router = open(`/trade-documents/${DOC_ID}`);
-    await userEvent.setup().click(await screen.findByRole("link", { name: "매출 SO-001 출고" }));
+    await userEvent.setup().click(await screen.findByRole("link", { name: "매출서 SO-001 출고" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/issue"));
     expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
     expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
   });
 
-  it("확정 매출 문서 중 잔량이 남은 것을 찾고, 수량 품목만 보낸 뒤 납품 번호를 보여 준다", async () => {
+  it("확정 매출서 중 잔량이 남은 것을 찾고, 수량 품목만 보낸 뒤 납품 번호를 보여 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture();
     open("/stock/issue");
@@ -305,7 +305,7 @@ describe("S-60 창고 출고", () => {
   it("서버가 잔량 초과로 막으면 어느 품목인지 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture(() =>
-      fail(400, "DELIVERY_EXCEEDS_REMAINING", "서버 문구", {
+      fail(400, "DELIVERY_EXCEEDS_REMAINING", serverMessage("DELIVERY_EXCEEDS_REMAINING"), {
         details: { tradeLineId: LINE_CABLE, lineNo: 1, remaining: 3, requested: 4 },
       }),
     );

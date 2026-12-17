@@ -350,7 +350,7 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     expect(await screen.findByText(/기준일을 먼저 정해 주세요/)).toBeInTheDocument();
   });
 
-  it("시리얼 제품·기준일 전 납품일만 받고, 끝난 프로젝트의 매출 문서도 연결해 등록한다", async () => {
+  it("시리얼 제품·기준일 전 납품일만 받고, 끝난 프로젝트의 매출서도 연결해 등록한다", async () => {
     me = withPermissions("STOCK_ADJUST");
     capture("post", "*/api/v1/equipment/pre-cutover-delivery", () =>
       ok([{ id: "0195f0b2-0000-7000-8000-00000000e009", serialNo: "OLD-1" }], 201),
@@ -378,7 +378,7 @@ describe("S-85 기준일 전 납품 장비 등록", () => {
     expect(urls.find((u) => u.pathname === "/api/v1/project")!.searchParams.has("status")).toBe(
       false,
     );
-    await pick(ui, line, "매출 문서 (선택)", /SO-7/);
+    await pick(ui, line, "매출서 (선택)", /SO-7/);
     await ui.clear(date);
     await ui.type(date, "2025-10-02");
     await ui.click(screen.getByRole("button", { name: "등록" }));

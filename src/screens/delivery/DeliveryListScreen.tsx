@@ -53,7 +53,7 @@ const COLUMNS = [
   { label: "납품 번호", sort: "deliveryNo" },
   { label: "경로" },
   { label: "프로젝트" },
-  { label: "매출 문서" },
+  { label: "매출서" },
   { label: "고객사" },
   { label: "장소" },
   { label: "품목" },
@@ -62,7 +62,7 @@ const COLUMNS = [
 ];
 
 /**
- * S-62 납품 현황. 납품 회차를 프로젝트·경로·상태·납품일로 찾는다. 상태를 고르지 않으면 납품만 본다. 매출 문서에서
+ * S-62 납품 현황. 납품 회차를 프로젝트·경로·상태·납품일로 찾는다. 상태를 고르지 않으면 납품만 본다. 매출서에서
  * 들어오면(?salesDocumentId=) 그 문서의 품목별 수량·납품·마감·잔량을 위에 보인다(F3). 납품 번호를 누르면 회차 상세.
  */
 export function DeliveryListScreen() {
@@ -209,7 +209,7 @@ export function DeliveryListScreen() {
   );
 }
 
-/** 매출 문서의 품목별 납품 진행. 납품 = 기준일 전 + 처리 수량(반품 차감), 잔량 = 수량 − 납품 − 마감. */
+/** 매출서의 품목별 납품 진행. 납품 = 기준일 전 + 처리 수량(반품 차감), 잔량 = 수량 − 납품 − 마감. */
 function SalesDocumentSummary({
   documentId,
   lines,
@@ -224,7 +224,7 @@ function SalesDocumentSummary({
   return (
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
       <Typography sx={{ mb: 1 }}>
-        매출 문서 <Link to={`${TRADE_DOCUMENTS_PATH}/${documentId}`}>{title}</Link>의 납품 진행{" "}
+        매출서 <Link to={`${TRADE_DOCUMENTS_PATH}/${documentId}`}>{title}</Link>의 납품 진행{" "}
         <Button size="small" onClick={onClear}>
           모든 문서 보기
         </Button>

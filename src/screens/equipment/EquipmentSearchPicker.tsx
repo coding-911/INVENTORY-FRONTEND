@@ -53,6 +53,7 @@ export function EquipmentSearchPicker({
   onChange,
   exclude = [],
   disabled,
+  required,
   error,
   helperText,
 }: {
@@ -62,6 +63,7 @@ export function EquipmentSearchPicker({
   onChange: (value: Equipment | null) => void;
   exclude?: string[];
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -222,6 +224,7 @@ export function EquipmentSearchPicker({
         <TextField
           {...params}
           label={label}
+          required={required}
           inputRef={inputRef}
           error={error || notice !== null}
           helperText={

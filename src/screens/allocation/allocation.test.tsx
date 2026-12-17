@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -142,7 +142,7 @@ const ok = (data: unknown, status = 200) =>
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 const fail = (code: string, details?: unknown) =>
   HttpResponse.json(
-    { status: 400, code, message: "서버 문구", data: details ? { details } : null },
+    { status: 400, code, message: serverMessage(code), data: details ? { details } : null },
     { status: 400 },
   );
 
@@ -519,7 +519,12 @@ describe("S-50 배정 상세", () => {
     loginWith("STOCK_OPERATE");
     capture("post", "*/api/v1/allocation/:id/release", () =>
       HttpResponse.json(
-        { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+        {
+          status: 409,
+          code: "VERSION_CONFLICT",
+          message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+          data: null,
+        },
         { status: 409 },
       ),
     );

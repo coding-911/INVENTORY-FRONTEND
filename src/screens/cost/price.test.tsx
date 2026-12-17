@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { periodClosingKeys } from "../../api/invalidation";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 import { formatAmount } from "./prices";
 
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
@@ -173,7 +173,7 @@ function openWith(client: QueryClient, path: string, ...permissions: string[]) {
 const EDITOR = ["DOCUMENT_MANAGE", "COST_VIEW", "COST_EDIT"];
 
 const failure = (status: number, code: string) =>
-  HttpResponse.json({ status, code, message: "오류", data: null }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data: null }, { status });
 
 /** 문서를 열고 2번 품목(단가 없음)의 넣기 대화상자를 연다. */
 async function openFirstPrice(user: ReturnType<typeof userEvent.setup>) {
@@ -512,7 +512,12 @@ describe("S-34 품목 단가", () => {
       http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
         broken
           ? HttpResponse.json(
-              { status: 500, code: "INTERNAL_ERROR", message: "서버 오류", data: null },
+              {
+                status: 500,
+                code: "INTERNAL_ERROR",
+                message: "서버 오류가 발생했습니다",
+                data: null,
+              },
               { status: 500 },
             )
           : ok({ period: params.period, status: "OPEN" }),

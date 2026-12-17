@@ -14,13 +14,15 @@ import {
   useTheme,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, Outlet, useLocation, useNavigationType } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { signedOut, useMe } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { AccountIcon, MenuIcon } from "./icons";
+import { LeaveDialog, LeaveGuardProvider, useAnyDirty } from "./leave";
+import { NoticeProvider } from "./notice";
 import { PASSWORD_PATH } from "./paths";
 import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
@@ -31,10 +33,44 @@ const MENU_WIDTH = 232;
  * 로그인한 뒤의 화면 틀: 위 막대(재고관리·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
  * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. 내 정보를 읽은 뒤에는 다시 읽다 실패해도 화면을
  * 내리지 않고 한 줄로 알린다(넣던 값이 사라지지 않게).
+ *
+ * 저장하지 않은 값을 두고 떠날 때 묻기(LeaveGuardProvider)와 끝난 일 알림(NoticeProvider)도 여기에 하나씩 둔다.
  */
 export function AppLayout() {
+  return (
+    <LeaveGuardProvider>
+      <NoticeProvider>
+        <Frame />
+      </NoticeProvider>
+    </LeaveGuardProvider>
+  );
+}
+
+/**
+ * 다른 화면으로 가면 맨 위에서 열고 초점을 본문으로 옮긴다. 그대로 두면 긴 목록에서 연 상세가 중간부터 보이고, 초점은
+ * 메뉴나 없어진 링크에 남는다. 새 화면이 스스로 초점을 준 칸이 있으면 초점은 그대로 둔다. 뒤로·앞으로 가면 브라우저가 보던
+ * 자리로 되돌리므로 스크롤을 건드리지 않고, 검색 조건만 바뀐 것은 같은 화면이라 아무것도 하지 않는다.
+ */
+function useScreenStart() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  const main = useRef<HTMLElement>(null);
+  const last = useRef(pathname);
+  useEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    if (type !== "POP") window.scrollTo(0, 0);
+    if (!main.current?.contains(document.activeElement)) {
+      main.current?.focus({ preventScroll: true });
+    }
+  }, [pathname, type]);
+  return main;
+}
+
+function Frame() {
   const me = useMe();
   const location = useLocation();
+  const main = useScreenStart();
   const theme = useTheme();
   // matchMedia가 없는 화면 테스트(jsdom)에서는 넓은 화면으로 본다.
   const wide = useMediaQuery(theme.breakpoints.up("md"), { defaultMatches: true, noSsr: true });
@@ -124,7 +160,13 @@ export function AppLayout() {
           </Drawer>
         )}
       </Box>
-      <Box component="main" id="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
+      <Box
+        component="main"
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 }, "&:focus": { outline: "none" } }}
+      >
         <Toolbar variant="dense" />
         <QueryNotice query={me}>
           <Outlet />
@@ -138,15 +180,14 @@ export function AppLayout() {
  * 내 계정 메뉴: 사람 아이콘 + 내 이름(누구로 로그인했는지 보이게). 열면 이름·로그인 ID, 비밀번호 변경(S-02)·로그아웃.
  */
 function UserMenu({ name, loginId }: { name: string; loginId: string }) {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const anyDirty = useAnyDirty();
+  const [asking, setAsking] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const logout = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/v1/user/logout")),
-    onSettled: () => {
-      signedOut(queryClient);
-      void navigate("/login", { replace: true });
-    },
+    // 내 정보가 비면 화면 틀이 S-01로 보낸다.
+    onSettled: () => signedOut(queryClient),
   });
 
   return (
@@ -192,12 +233,21 @@ function UserMenu({ name, loginId }: { name: string; loginId: string }) {
           disabled={logout.isPending}
           onClick={() => {
             setAnchor(null);
-            logout.mutate();
+            if (anyDirty()) setAsking(true);
+            else logout.mutate();
           }}
         >
           로그아웃
         </MuiMenuItem>
       </Menu>
+      <LeaveDialog
+        open={asking}
+        onLeave={() => {
+          setAsking(false);
+          logout.mutate();
+        }}
+        onStay={() => setAsking(false)}
+      />
     </>
   );
 }

@@ -195,7 +195,7 @@ export function CloseLineButton({
 }
 
 /**
- * 발주서·선발주 → 새 매출 문서(작성 중)로 복사 (DOCUMENT_MANAGE). 수량은 마감한 수량을 뺀 값, 경로는
+ * 발주서·선발주 → 새 매출서(작성 중)로 복사 (DOCUMENT_MANAGE). 수량은 마감한 수량을 뺀 값, 경로는
  * 그대로 복사된다. 거래처는 프로젝트 고객사를 먼저 넣는다. 성공하면 새 문서로 간다.
  */
 export function CopyToSalesButton({ document, title }: { document: TradeDocument; title: string }) {
@@ -270,8 +270,8 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
             </Box>
           )}
           <DialogContentText sx={{ mb: 2 }}>
-            같은 프로젝트에 작성 중인 매출 문서를 만듭니다. 품목·경로는 그대로, 수량은 마감한 수량을
-            뺀 만큼 복사합니다.
+            같은 프로젝트에 작성 중인 매출서를 만듭니다. 품목·경로는 그대로, 수량은 마감한 수량을 뺀
+            만큼 복사합니다.
           </DialogContentText>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <PartnerPicker

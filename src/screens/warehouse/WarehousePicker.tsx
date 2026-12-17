@@ -14,6 +14,7 @@ export function WarehousePicker({
   onChange,
   activeOnly = false,
   disabled,
+  required,
   error,
   helperText,
   placeholder,
@@ -23,6 +24,7 @@ export function WarehousePicker({
   onChange: (id: string | undefined) => void;
   activeOnly?: boolean;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
   placeholder?: string;
@@ -60,6 +62,7 @@ export function WarehousePicker({
         <TextField
           {...params}
           label="창고"
+          required={required}
           placeholder={placeholder}
           error={error}
           helperText={helperText}

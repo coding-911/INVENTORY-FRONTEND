@@ -169,7 +169,7 @@ export const SHORTCUTS: Shortcut[] = [
   },
   {
     key: "document",
-    label: "거래 문서 등록",
+    label: "거래 문서 만들기",
     to: TRADE_DOCUMENT_NEW_PATH,
     need: "DOCUMENT_MANAGE",
     byDefault: "DOCUMENT_MANAGE",

@@ -298,7 +298,7 @@ function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
 
 /**
  * 부대비용 넣기·고치기 대화상자. 고치기는 값 전체를 보낸다(빠진 칸은 비운다). 거래 문서는 이 프로젝트의 문서만 고르고,
- * 대차 문서는 대여료(차입)일 때만 빌려 온 진행 중·정산 끝 문서에서 고른다.
+ * 대차 문서는 대여료(차입)일 때만 빌려 온 진행 중·완료 문서에서 고른다.
  */
 function ExtraCostDialog({
   open,
@@ -360,13 +360,8 @@ function ExtraCostDialog({
       return result;
     },
     onSuccess: () => close(),
-    onError: (error) => {
-      setFieldErrors(form, error);
-      // 대차 문서 오류는 loanDocumentId로 온다.
-      const loan =
-        error instanceof ApiError && error.fieldErrors.find((e) => e.field === "loanDocumentId");
-      if (loan) form.setError("loan", { message: loan.message });
-    },
+    // 대차 문서 오류는 loanDocumentId로 온다.
+    onError: (error) => setFieldErrors(form, error, { loanDocumentId: "loan" }),
   });
   const conflict = save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT";
   const { errors } = form.formState;

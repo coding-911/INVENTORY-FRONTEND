@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { call, headerStatus, pick } from "./helpers";
 import { login } from "./login";
 
-// ⑯-1 스모크: 직납 경로 발주·매출 문서를 API로 확정하고, S-34 매출 문서에서 S-61 현장 직납으로 UPS 1대를
+// ⑯-1 스모크: 직납 경로 발주·매출서를 API로 확정하고, S-34 매출서에서 S-61 현장 직납으로 UPS 1대를
 // 시리얼과 함께 기록한다. S-62 납품 현황에서 회차를 찾아 상세에서 직납 취소한다. 납품은 지울 수 없어 남는다.
 test("S-61 현장 직납 → S-62 납품 현황·직납 취소", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
@@ -65,8 +65,8 @@ test("S-61 현장 직납 → S-62 납품 현황·직납 취소", async ({ page }
   await expect(page.getByText(/직납 DL-\d{8}-\d{6}을\(를\) 기록했습니다/)).toBeVisible();
   const deliveryNo = (await page.getByText(/직납 DL-/).textContent())!.match(/DL-\d{8}-\d{6}/)![0];
 
-  // S-62: 매출 문서의 납품 현황에서 회차를 찾는다.
-  await page.getByRole("link", { name: "매출 문서 보기" }).click();
+  // S-62: 매출서의 납품 현황에서 회차를 찾는다.
+  await page.getByRole("link", { name: "매출서 보기" }).click();
   await page.getByRole("link", { name: "납품 현황" }).click();
   await expect(page.getByRole("table", { name: "품목별 납품 진행" })).toContainText(
     `E2E 직납 UPS ${tag}`,

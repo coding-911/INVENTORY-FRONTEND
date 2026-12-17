@@ -75,7 +75,7 @@ interface DialogState<T> {
 
 /**
  * S-81 실사 상세 (기능별 가이드 J1, 재고 원장 처리 규칙 12절). 준비 → 시작(기준일 당일, 범위 잠금) → 수량·시리얼 입력 →
- * 제출 → (차이가 있으면) 승인 대기 → 끝남. 시리얼 제품은 장부와 대조한 결과를 보여 준다. 동작은 STOCK_OPERATE.
+ * 제출 → (차이가 있으면) 승인 대기 → 완료. 시리얼 제품은 장부와 대조한 결과를 보여 준다. 동작은 STOCK_OPERATE.
  */
 export function StockCountDetailScreen() {
   const { id = "" } = useParams();

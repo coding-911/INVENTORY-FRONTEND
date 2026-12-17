@@ -7,7 +7,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { approverHandler, layoutHandlers, periodClosingHandler } from "../../test-handlers";
+import {
+  approverHandler,
+  layoutHandlers,
+  periodClosingHandler,
+  serverMessage,
+} from "../../test-handlers";
 
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
 const L1 = "0195f0b2-0000-7000-8000-0000000000c1";
@@ -269,7 +274,7 @@ describe("S-72-receive 차입 받기", () => {
     me = OPERATOR;
     current = loan({ settlementMethod: "IN_KIND" });
     capture("*/api/v1/loan/:id/receive", () =>
-      fail(400, "LOAN_EXCEEDS_REMAINING", "서버 문구", {
+      fail(400, "LOAN_EXCEEDS_REMAINING", serverMessage("LOAN_EXCEEDS_REMAINING"), {
         details: { lineNo: 1, remainingQuantity: 1, requested: 2 },
       }),
     );

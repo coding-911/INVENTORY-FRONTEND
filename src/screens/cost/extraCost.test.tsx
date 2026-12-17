@@ -415,7 +415,12 @@ describe("S-36 부대비용 (S-31 안)", () => {
           if (sent.length > 1) return ok(SHIPPING);
           costs = [{ ...SHIPPING, note: "다른 사람 메모", version: 7 }];
           return HttpResponse.json(
-            { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+            {
+              status: 409,
+              code: "VERSION_CONFLICT",
+              message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+              data: null,
+            },
             { status: 409 },
           );
         }),
@@ -501,7 +506,12 @@ describe("S-72 대여료", () => {
       http.patch("*/api/v1/cost/loan-fee/:id", async ({ request }) => {
         await record(request);
         return HttpResponse.json(
-          { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+          {
+            status: 409,
+            code: "VERSION_CONFLICT",
+            message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+            data: null,
+          },
           { status: 409 },
         );
       }),

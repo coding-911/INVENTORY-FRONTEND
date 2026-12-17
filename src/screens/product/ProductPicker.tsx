@@ -32,6 +32,7 @@ export function ProductPicker({
   onChange,
   disabled,
   includeInactive = false,
+  required,
   error,
   helperText,
 }: {
@@ -40,6 +41,7 @@ export function ProductPicker({
   value: ProductChoice | null;
   onChange: (value: ProductChoice | null) => void;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
@@ -74,7 +76,13 @@ export function ProductPicker({
       loadingText="찾는 중…"
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

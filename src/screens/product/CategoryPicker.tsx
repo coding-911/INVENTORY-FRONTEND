@@ -32,6 +32,7 @@ export function CategoryPicker({
   onChange,
   activeOnly = false,
   disabled,
+  required,
   error,
   helperText,
   sx,
@@ -41,6 +42,7 @@ export function CategoryPicker({
   onChange: (id: string | undefined) => void;
   activeOnly?: boolean;
   disabled?: boolean;
+  required?: boolean;
   error?: boolean;
   helperText?: string;
   sx?: SxProps<Theme>;
@@ -71,7 +73,13 @@ export function CategoryPicker({
       loadingText="찾는 중…"
       sx={sx ?? { minWidth: 200 }}
       renderInput={(params) => (
-        <TextField {...params} label={label} error={error} helperText={helperText} />
+        <TextField
+          {...params}
+          required={required}
+          label={label}
+          error={error}
+          helperText={helperText}
+        />
       )}
     />
   );

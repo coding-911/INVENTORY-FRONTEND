@@ -31,7 +31,7 @@ export const DIRECTIONS: { value: LoanDirection; label: string }[] = [
 
 export const LOAN_STATUSES: { value: LoanStatus; label: string }[] = [
   { value: "OPEN", label: "진행 중" },
-  { value: "SETTLED", label: "정산 끝" },
+  { value: "SETTLED", label: "완료" },
   { value: "CANCELLED", label: "취소" },
 ];
 

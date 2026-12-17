@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
@@ -21,7 +21,7 @@ const ME = {
 const ok = (data: unknown) => HttpResponse.json({ status: 200, code: "OK", message: "", data });
 const fail = (status: number, code: string, errors?: unknown[]) =>
   HttpResponse.json(
-    { status, code, message: "서버 문구", data: errors ? { errors } : null },
+    { status, code, message: serverMessage(code), data: errors ? { errors } : null },
     { status },
   );
 

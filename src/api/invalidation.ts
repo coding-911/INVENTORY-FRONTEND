@@ -339,7 +339,7 @@ export function afterReceipt(queryClient: QueryClient, documentId: string) {
 }
 
 /**
- * 창고 출고: 발주 입고와 같은 것(재고·처리 이력·장비 상태, 그 매출 문서, 문서 목록, 프로젝트 상세)에 더해 납품
+ * 창고 출고: 발주 입고와 같은 것(재고·처리 이력·장비 상태, 그 매출서, 문서 목록, 프로젝트 상세)에 더해 납품
  * 현황(회차가 생긴다). 구성 묶음 납품이면 그 묶음의 이력(hasHistory)도 바뀐다.
  */
 export function afterIssue(queryClient: QueryClient, documentId: string, bundleId?: string) {
@@ -517,7 +517,7 @@ export const comparisonKeys = {
 };
 
 /**
- * 거래 문서 등록·수정·확정·삭제·취소·잔량 마감·매출로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
+ * 거래 문서 만들기·수정·확정·삭제·취소·잔량 마감·매출로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
  * 목록(문서 구분·거래처 조건)과 상세(문서 목록), 매입·매출 비교. 프로젝트를 옮기면 두 프로젝트가
  * 바뀌므로 프로젝트 상세·비교는 모두.
  */
@@ -600,7 +600,7 @@ export function afterLoanSettle(queryClient: QueryClient, id: string) {
 
 /**
  * 정산 방식 바꾸기: 대차 문서·목록(변경 이력). 임시 설치를 납품으로 바꿨으면 창고 출고와 같은 것(재고·처리 이력·장비,
- * 매출 문서 처리 수량·잔량, 프로젝트, 납품 현황)도.
+ * 매출서 처리 수량·잔량, 프로젝트, 납품 현황)도.
  */
 export function afterLoanMethodChange(queryClient: QueryClient, id: string, delivered: boolean) {
   return Promise.all([

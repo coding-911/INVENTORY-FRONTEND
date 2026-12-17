@@ -618,7 +618,7 @@ describe("EquipmentPicker 시리얼 Enter", () => {
         if (url.searchParams.get("serialNo")) lookups.push(url);
         else listRequests += 1;
         return HttpResponse.json(
-          { status: 500, code: "INTERNAL_ERROR", message: "서버 오류", data: null },
+          { status: 500, code: "INTERNAL_ERROR", message: "서버 오류가 발생했습니다", data: null },
           { status: 500 },
         );
       }),

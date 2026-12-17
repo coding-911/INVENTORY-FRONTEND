@@ -8,7 +8,7 @@ import { File as NodeFile } from "node:buffer";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
 const OTHER_DOC = "0195f0b2-0000-7000-8000-0000000000d2";
@@ -57,7 +57,7 @@ function attachment(n: number) {
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, data: unknown = null) =>
-  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data }, { status });
 
 let me: Record<string, unknown> = ME;
 let total = 1;

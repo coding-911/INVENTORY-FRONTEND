@@ -1,7 +1,6 @@
 import { Alert, Box, Button, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
 import { Controller, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
-import { ApiError } from "../../api/errors";
 import { setFieldErrors } from "../common/forms";
 import type { Bundle } from "./bundles";
 import { ProductPicker, productLabel, type ProductChoice } from "./ProductPicker";
@@ -87,14 +86,11 @@ export function toComponentsBody(form: BundleForm) {
 
 /** 서버가 준 칸별 오류를 폼 칸에 붙인다. 구성품 오류는 그 줄에 붙인다(서버의 productId가 제품 칸이다). */
 export function setBundleErrors(form: UseFormReturn<BundleForm>, error: unknown) {
-  setFieldErrors(form, error);
-  if (!(error instanceof ApiError)) return;
-  for (const { field, message } of error.fieldErrors) {
+  setFieldErrors(form, error, (field) => {
     const [, index, name] = /^components\[(\d+)]\.(productId|quantityPerSet)$/.exec(field) ?? [];
-    if (!index) continue;
-    const key = name === "productId" ? "product" : "quantityPerSet";
-    form.setError(`components.${Number(index)}.${key}`, { message });
-  }
+    if (!index) return undefined;
+    return `components.${Number(index)}.${name === "productId" ? "product" : "quantityPerSet"}`;
+  });
 }
 
 /** 묶음 코드·이름·비고와 구성품 줄. readOnly면 보기만 한다(MASTER_MANAGE 없음). */

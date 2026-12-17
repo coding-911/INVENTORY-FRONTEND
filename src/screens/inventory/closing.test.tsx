@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, serverMessage } from "../../test-handlers";
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -100,7 +100,7 @@ const DETAILS = Object.fromEntries(
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const fail = (status: number, code: string, data: unknown = null) =>
-  HttpResponse.json({ status, code, message: "서버 문구", data }, { status });
+  HttpResponse.json({ status, code, message: serverMessage(code), data }, { status });
 
 let me: Record<string, unknown> = ME;
 let details: Record<string, ReturnType<typeof period>> = DETAILS;

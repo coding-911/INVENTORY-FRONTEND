@@ -4,7 +4,7 @@ import { unwrap } from "../../api/errors";
 import { allocationKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
-import { pageOf } from "../common/lists";
+import { formatQuantity, pageOf } from "../common/lists";
 import { LOANS_PATH } from "../loan/loans";
 import { projectLabel, PROJECTS_PATH } from "../project/projects";
 
@@ -82,7 +82,7 @@ export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAc
 /** 이력 수량. 수량 바꿈은 늘린 수량에 +를 붙인다(줄인 수량은 서버가 음수로 준다). */
 export function eventQuantity(e: AllocationEvent): string {
   const q = e.quantity ?? 0;
-  return e.action === "CHANGE" && q > 0 ? `+${q}` : String(q);
+  return `${e.action === "CHANGE" && q > 0 ? "+" : ""}${formatQuantity(q)}`;
 }
 
 /** 정렬할 수 있는 항목 (API "배정 목록"). 기본은 createdAt 내림차순. */

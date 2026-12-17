@@ -61,7 +61,7 @@ const ONLY_PDU = {
   },
   purchaseLines: [PDU_LINE],
 };
-/** 매출 문서에도 복사된 뒤. */
+/** 매출서에도 복사된 뒤. */
 const COPIED = {
   ...ONLY_PURCHASE,
   salesQuantity: 6,
@@ -158,7 +158,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     );
     let dialog = await openCopy();
     await ui.click(within(dialog).getByRole("combobox", { name: "복사할 문서" }));
-    await ui.click(await screen.findByRole("option", { name: /매출 SO-1/ }));
+    await ui.click(await screen.findByRole("option", { name: /매출서 SO-1/ }));
     await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
 
     await ui.keyboard("{Escape}");
@@ -184,7 +184,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     await ui.click(await screen.findByRole("option", { name: doc }));
     await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
   }
-  /** 품목과 매출 SO-1을 골라 복사를 누른다. */
+  /** 품목과 매출서 SO-1을 골라 복사를 누른다. */
   async function copy(search = "", queryClient = createQueryClient()) {
     render(
       <QueryClientProvider client={queryClient}>
@@ -199,7 +199,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     await ui.click(await screen.findByRole("checkbox", LINE));
     await ui.click(screen.getByRole("button", { name: "고른 품목 반대쪽으로 복사" }));
     const dialog = await screen.findByRole("dialog");
-    await choose(ui, dialog, /매출 SO-1/);
+    await choose(ui, dialog, /매출서 SO-1/);
     const button = within(dialog).getByRole("button", { name: "복사" });
     await waitFor(() => expect(button).toBeEnabled());
     await ui.click(button);
@@ -226,7 +226,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     reply();
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     // 문서를 바꿔 오류 안내가 사라져도 앞 요청이 반영됐을 수 있다.
-    await choose(ui, dialog, /매출 SO-2/);
+    await choose(ui, dialog, /매출서 SO-2/);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByText("일치")).not.toBeInTheDocument();
 
@@ -259,10 +259,10 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     expect(screen.queryByRole("checkbox", LINE)).not.toBeInTheDocument();
 
     await ui.click(screen.getByRole("checkbox", { name: "0456 PDU 발주서 PO-1 2번 고르기" }));
-    expect(button).toHaveTextContent("고른 1개를 매출 문서로 복사");
+    expect(button).toHaveTextContent("고른 1개를 매출서로 복사");
     await ui.click(button);
     const next = await screen.findByRole("dialog");
-    await choose(ui, next, /매출 SO-2/);
+    await choose(ui, next, /매출서 SO-2/);
     const send = within(next).getByRole("button", { name: "복사" });
     await waitFor(() => expect(send).toBeEnabled());
     await ui.click(send);
@@ -363,7 +363,12 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
         if (versions.length > 1) return ok({ items: [item] });
         version = 6;
         return HttpResponse.json(
-          { status: 409, code: "VERSION_CONFLICT", message: "", data: null },
+          {
+            status: 409,
+            code: "VERSION_CONFLICT",
+            message: "다른 사용자가 먼저 수정했습니다. 다시 불러와 주세요",
+            data: null,
+          },
           { status: 409 },
         );
       }),
@@ -378,7 +383,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     await waitFor(() => expect(reopen).toBeEnabled());
     await ui.click(reopen);
     const again = await screen.findByRole("dialog");
-    await choose(ui, again, /매출 SO-1/);
+    await choose(ui, again, /매출서 SO-1/);
     const button = within(again).getByRole("button", { name: "복사" });
     await waitFor(() => expect(button).toBeEnabled());
     await ui.click(button);

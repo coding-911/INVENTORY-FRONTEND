@@ -35,8 +35,8 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
   await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
 
   // 프로젝트 상세에서 문서 등록으로 가면 프로젝트가 골라져 있다.
-  await page.getByRole("link", { name: `${projectName} 거래 문서 등록` }).click();
-  const form = page.getByRole("form", { name: "거래 문서 등록" });
+  await page.getByRole("link", { name: `${projectName} 거래 문서 만들기` }).click();
+  const form = page.getByRole("form", { name: "거래 문서 만들기" });
   await expect(form.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
     new RegExp(projectName),
   );

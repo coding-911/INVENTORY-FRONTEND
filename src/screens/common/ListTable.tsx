@@ -15,12 +15,16 @@ import {
   TableSortLabel,
   TextField,
   Typography,
+  type TableCellProps,
   type TableRowProps,
 } from "@mui/material";
-import type { FormEvent, MouseEvent, ReactNode } from "react";
-import { useNavigate } from "react-router";
-import { errorMessage } from "../../api/errors";
-import { PAGE_SIZES } from "./lists";
+import { useEffect, useRef, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { HiddenText } from "./HiddenText";
+import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort } from "./lists";
+import { QueryNotice } from "./QueryState";
+
+export type { ListColumn } from "./lists";
 
 /**
  * 목록 위 검색 줄 (docs/screens/components.md). 칸은 넘치면 다음 줄로 간다. 글자 검색이 있으면 onSubmit을
@@ -65,14 +69,18 @@ export function FilterBar({
   );
 }
 
-export interface ListColumn {
-  label: ReactNode;
-  /** 정렬할 수 있으면 API의 정렬 항목 이름. */
-  sort?: string;
-  /** 숫자 열은 오른쪽 정렬. 칸(TableCell)에도 align="right"를 준다. */
-  numeric?: boolean;
-  /** 같은 이름의 열이 있으면 key. */
-  key?: string;
+/** 표가 차지하는 최대 높이. 위 막대(48px)와 표 아래 쪽 번호가 함께 보이게 남긴다. */
+const LIST_MAX_HEIGHT = "max(320px, calc(100dvh - 160px))";
+
+/** 숫자 열의 본문 칸을 오른쪽으로 맞춘다. 펼친 안쪽 표와 여러 열에 걸친 칸은 빼 둔다. */
+function numericCells(columns: ListColumn[]) {
+  return Object.fromEntries(
+    columns.flatMap((col, i) =>
+      col.numeric
+        ? [[`& > tbody > tr > td:nth-of-type(${i + 1}):not([colspan])`, { textAlign: "right" }]]
+        : [],
+    ),
+  );
 }
 
 /** 조회 상태. TanStack Query 결과를 그대로 넘긴다. */
@@ -81,12 +89,21 @@ interface QueryLike {
   isFetching: boolean;
   isError: boolean;
   error: unknown;
+  data: unknown;
+  refetch: () => unknown;
+  /** 인터넷이 끊겨 보내지 못하고 멈춰 있다. */
+  isPaused?: boolean;
+  /** 조건을 바꿔 새로 읽는 동안 앞 조건의 결과를 보이고 있다. */
+  isPlaceholderData?: boolean;
 }
 
 /**
  * 목록 표 (docs/screens/components.md). 정렬 머리, 불러오는 중 막대(이전 줄은 남김), 오류, 빈 목록 문구,
  * 서버 페이지 넘기기(API 명세서 1.7)를 맡는다. 줄은 children으로 받는다(ListRow). 좁은 화면에서는
- * 가로로 스크롤한다.
+ * 가로로 스크롤한다. 표가 화면보다 길면 표 안에서 스크롤하고 머리는 위에 남는다.
+ *
+ * 읽지 못했으면 건수와 빈 목록 문구를 보이지 않는다(자료가 없는 것으로 읽히지 않게). 앞서 읽은 줄이 있으면 그대로 두고
+ * 최신이 아니라고 알린다. 보던 쪽의 마지막 줄을 처리해 쪽이 없어졌으면 마지막 쪽으로 옮긴다.
  */
 export function ListTable({
   label,
@@ -103,26 +120,61 @@ export function ListTable({
   query?: QueryLike;
   rowCount: number;
   empty: ReactNode;
-  sort?: { field?: string; dir: "asc" | "desc"; onSort: (field: string) => void };
+  /** useListSort의 결과. */
+  sort?: ListSort;
   pagination?: {
     count: number;
     page: number;
     size: number;
     onChange: (changes: { page?: string; size?: string }) => void;
+    /** 고를 수 있는 한 페이지 건수. 비운 배열이면 고르는 칸이 없다. */
+    sizes?: number[];
   };
   children: ReactNode;
 }) {
+  const [search, setSearch] = useSearchParams();
+  const box = useRef<HTMLDivElement>(null);
+  const known = !query || (!query.isPending && query.data !== undefined);
+  const settled = known && !query?.isFetching && !query?.isError && !query?.isPlaceholderData;
+
+  const lastPage = pagination ? Math.ceil(pagination.count / pagination.size) : 0;
+  const pastEnd = !!pagination && rowCount === 0 && lastPage > 0 && pagination.page > lastPage;
+  useEffect(() => {
+    if (!settled || !pastEnd) return;
+    const page = String(lastPage);
+    // 기록을 쌓으면 뒤로 가기가 없어진 쪽과 마지막 쪽 사이에 갇힌다. 쪽을 주소에 두지 않는 작은 목록만 onChange로 옮긴다.
+    if (search.has("page")) setSearch(nextSearch(search, { page }, true), { replace: true });
+    else pagination?.onChange({ page });
+  }, [settled, pastEnd, lastPage, search, setSearch, pagination]);
+
+  // 쪽이나 정렬을 바꾸면 표 안 스크롤을 처음으로 돌린다.
+  const view = `${pagination?.page}/${pagination?.size}/${sort?.field}/${sort?.dir}`;
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = 0;
+  }, [view]);
+
   return (
     <Box>
-      {query?.isError && (
-        <Alert severity="error" sx={{ mb: 1 }}>
-          {errorMessage(query.error)}
+      {query && (
+        <Box sx={{ "&:not(:empty)": { mb: 1 } }}>
+          <QueryNotice query={query} />
+        </Box>
+      )}
+      {query?.isPaused && (
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          인터넷이 끊겨 목록을 새로 불러오지 못했습니다. 다시 연결되면 저절로 불러옵니다.
         </Alert>
       )}
-      {pagination && !query?.isPending && <ListTotal count={pagination.count} />}
-      <Box sx={{ height: 4 }}>{query?.isFetching && <LinearProgress />}</Box>
-      <TableContainer>
-        <Table aria-label={label} sx={{ whiteSpace: "nowrap" }}>
+      {pagination && known && <ListTotal count={pagination.count} />}
+      <Box sx={{ height: 4 }}>
+        {query?.isFetching && <LinearProgress aria-label="목록 불러오는 중" />}
+      </Box>
+      <TableContainer ref={box} sx={{ maxHeight: LIST_MAX_HEIGHT }}>
+        <Table
+          stickyHeader
+          aria-label={label}
+          sx={{ whiteSpace: "nowrap", ...numericCells(columns) }}
+        >
           <TableHead>
             <TableRow>
               {columns.map((col, i) => (
@@ -140,7 +192,7 @@ export function ListTable({
                       {col.label}
                     </TableSortLabel>
                   ) : (
-                    col.label
+                    col.label || <HiddenText>동작</HiddenText>
                   )}
                 </TableCell>
               ))}
@@ -148,7 +200,7 @@ export function ListTable({
           </TableHead>
           <TableBody>
             {children}
-            {!query?.isPending && rowCount === 0 && (
+            {known && rowCount === 0 && !pastEnd && (
               <TableRow>
                 <TableCell colSpan={columns.length} sx={{ color: "text.secondary", py: 3 }}>
                   {empty}
@@ -158,7 +210,7 @@ export function ListTable({
           </TableBody>
         </Table>
       </TableContainer>
-      {pagination && <ListPager {...pagination} />}
+      {pagination && known && <ListPager {...pagination} />}
     </Box>
   );
 }
@@ -166,7 +218,7 @@ export function ListTable({
 /** 목록 위 전체 건수. 스크롤하지 않아도 몇 건인지 보인다. */
 export function ListTotal({ count }: { count: number }) {
   return (
-    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+    <Typography variant="body2" color="text.secondary" aria-live="polite" sx={{ mb: 0.5 }}>
       총 {count.toLocaleString("ko-KR")}건
     </Typography>
   );
@@ -250,7 +302,8 @@ export function ListPager({
 
 /**
  * 목록의 한 줄. to가 있으면 줄 어디를 눌러도 상세로 간다. 첫 칸에는 진짜 링크를 둬서 Ctrl+클릭·
- * 키보드 이동이 되게 한다. 줄 안의 버튼·링크·입력칸을 누르거나 글자를 고르는 중이면 넘어가지 않는다.
+ * 키보드 이동이 되게 한다. 줄 안의 버튼·링크·입력칸을 누르거나 글자를 고르는 중이면 넘어가지 않는다. 누를 수 있는 줄만
+ * 마우스를 올리면 색이 바뀐다.
  */
 export function ListRow({ to, children, ...props }: { to?: string } & TableRowProps) {
   const navigate = useNavigate();
@@ -262,8 +315,33 @@ export function ListRow({ to, children, ...props }: { to?: string } & TableRowPr
     void navigate(to);
   }
   return (
-    <TableRow hover onClick={open} sx={to ? { cursor: "pointer" } : undefined} {...props}>
+    <TableRow hover={!!to} onClick={open} sx={to ? { cursor: "pointer" } : undefined} {...props}>
       {children}
     </TableRow>
+  );
+}
+
+/**
+ * 길어질 수 있는 글(메모·사유·이름들)의 칸. 넘치면 줄이고, 마우스를 올리면 전체를 보인다. 링크를 넣으려면 children으로
+ * 준다. 끝까지 읽어야 하는 글(반려 사유 등)은 이것 대신 줄을 바꿔 보인다(whiteSpace: "normal").
+ */
+export function LongCell({
+  text,
+  maxWidth = 320,
+  children,
+  sx,
+  ...props
+}: { text?: string; maxWidth?: number } & TableCellProps) {
+  return (
+    <TableCell
+      title={text}
+      sx={[
+        { maxWidth, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
+      {...props}
+    >
+      {children ?? (text || "—")}
+    </TableCell>
   );
 }

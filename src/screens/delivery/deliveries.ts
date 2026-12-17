@@ -4,7 +4,7 @@ import { unwrap } from "../../api/errors";
 import { deliveryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
-import { pageOf } from "../common/lists";
+import { formatQuantity, pageOf } from "../common/lists";
 import type { PageTab } from "../common/menu";
 import { ISSUE_PATH } from "../inventory/inventory";
 
@@ -47,7 +47,7 @@ export const deliveryRouteLabel = (v?: string) => labelOf(DELIVERY_ROUTES, v);
 
 /** 구성 묶음 납품이면 "GXE3 ×2"처럼 묶음 코드와 세트 수(S-63). */
 export function deliveryBundleLabel(d: Delivery): string | undefined {
-  return d.bundle ? `${d.bundle.bundleCode} ×${d.bundleSetQuantity ?? ""}` : undefined;
+  return d.bundle ? `${d.bundle.bundleCode} ×${formatQuantity(d.bundleSetQuantity)}` : undefined;
 }
 export const deliveryStatusLabel = (v?: string) =>
   v === "DRAFT" ? "작성 중" : labelOf(DELIVERY_STATUSES, v);
