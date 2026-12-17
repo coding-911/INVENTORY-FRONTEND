@@ -53,7 +53,7 @@ test("S-61 현장 직납 → S-62 납품 현황·직납 취소", async ({ page }
   }
 
   // S-34 → S-61: 발주 문서를 고르면 품목이 하나라 바로 골린다.
-  await page.getByRole("link", { name: `매출 ${salesNo} 현장 직납` }).click();
+  await page.getByRole("link", { name: `매출서 ${salesNo} 현장 직납` }).click();
   const form = page.getByRole("form", { name: "현장 직납" });
   await form.getByLabel("납품 장소").fill("E2E 현장");
   const line = form.getByRole("group", { name: "1번 품목" });

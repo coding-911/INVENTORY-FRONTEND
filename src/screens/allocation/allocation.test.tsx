@@ -1012,12 +1012,4 @@ describe("S-31 프로젝트 상세의 배정", () => {
       `/allocations/new?projectId=${P1.id}`,
     );
   });
-
-  it("스탁 프로젝트는 배정을 부르지 않는다", async () => {
-    server.use(http.get("*/api/v1/project/:id", () => ok({ ...P1, isStock: true })));
-    open(`/projects/${P1.id}`);
-    expect(await screen.findByRole("heading", { name: "서울 데이터센터" })).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "활성 배정" })).not.toBeInTheDocument();
-    expect(allocationUrls()).toHaveLength(0);
-  });
 });

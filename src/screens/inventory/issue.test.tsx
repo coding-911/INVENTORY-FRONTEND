@@ -206,13 +206,11 @@ describe("S-60 창고 출고", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("매출서 상세의 출고 버튼으로 그 문서를 연다", async () => {
+  it("주소의 documentId로 그 문서를 바로 연다", async () => {
     me = withPermissions("STOCK_OPERATE");
-    const router = open(`/trade-documents/${DOC_ID}`);
-    await userEvent.setup().click(await screen.findByRole("link", { name: "매출서 SO-001 출고" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/stock/issue"));
-    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
+    const router = open(`/stock/issue?documentId=${DOC_ID}`);
     expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
   });
 
   it("확정 매출서 중 잔량이 남은 것을 찾고, 수량 품목만 보낸 뒤 납품 번호를 보여 준다", async () => {

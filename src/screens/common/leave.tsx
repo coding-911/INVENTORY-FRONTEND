@@ -1,6 +1,7 @@
 import { Typography } from "@mui/material";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -92,7 +93,8 @@ export function LeaveDialog({
 
 /**
  * 폼에 넣던 값이 있는 동안(dirty) 화면을 떠나기 전에 묻게 한다. 저장·삭제한 뒤 다른 화면으로 옮기는 동작은 돌려받은
- * release를 navigate 바로 앞에 부른다(그때는 폼이 아직 dirty라 묻게 된다). 화면의 다른 폼까지 모두 푼다.
+ * release를 navigate 바로 앞에 부른다(그때는 폼이 아직 dirty라 묻게 된다). 화면의 다른 폼까지 모두 푼다. 응답을 기다리다
+ * 이미 떠난 화면의 release는 아무것도 하지 않는다(지금 화면에서 넣던 값을 묻지 않고 버리게 된다).
  */
 export function useLeaveGuard(dirty: boolean): () => void {
   const id = useId();
@@ -101,7 +103,14 @@ export function useLeaveGuard(dirty: boolean): () => void {
     set(id, dirty);
     return () => set(id, false);
   }, [set, id, dirty]);
-  return clear;
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  return useCallback(() => {
+    if (here.current) clear();
+  }, [clear]);
 }
 
 /** 지금 저장하지 않은 폼이 있는지 묻는 함수. */

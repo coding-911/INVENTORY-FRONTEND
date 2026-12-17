@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 
-// S-46 장비 시리얼·메모 수정, S-85 기준일 전 납품 장비 등록.
+// S-46 장비 시리얼·메모 수정과 반품·교체 링크, S-85 기준일 전 납품 장비 등록.
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -108,6 +108,7 @@ const server = setupServer(
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/equipment/:id", () => ok(equipment)),
+  http.get("*/api/v1/allocation", () => page([])),
   http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
   http.get("*/api/v1/product", ({ request }) => {
     urls.push(new URL(request.url));
@@ -334,6 +335,22 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     await ui.type(within(dialog).getByLabelText("메모"), " 추가");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("S-46 납품된 장비의 반품·교체", () => {
+  it("고객 반품·교체해 주기로 그 장비를 넘긴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    equipment = { ...EQUIPMENT, status: "DELIVERED", project: PROJECT, deliveredPartner: CUSTOMER };
+    open(`/equipment/${EQUIPMENT.id}`);
+    expect(await screen.findByRole("link", { name: "교체해 주기" })).toHaveAttribute(
+      "href",
+      `/stock/exchange?equipment=${EQUIPMENT.id}`,
+    );
+    expect(screen.getByRole("link", { name: "고객 반품" })).toHaveAttribute(
+      "href",
+      `/stock/customer-return?equipment=${EQUIPMENT.id}`,
+    );
   });
 });
 

@@ -18,8 +18,15 @@ import {
   type TableCellProps,
   type TableRowProps,
 } from "@mui/material";
-import { useEffect, useRef, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { HiddenText } from "./HiddenText";
 import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort } from "./lists";
 import { QueryNotice } from "./QueryState";
@@ -71,6 +78,9 @@ export function FilterBar({
 
 /** 표가 차지하는 최대 높이. 위 막대(48px)와 표 아래 쪽 번호가 함께 보이게 남긴다. */
 const LIST_MAX_HEIGHT = "max(320px, calc(100dvh - 160px))";
+
+/** 방문 기록마다 표 안 스크롤 자리. 새로고침하면 비워진다. */
+const scrolledTo = new Map<string, number>();
 
 /** 숫자 열의 본문 칸을 오른쪽으로 맞춘다. 펼친 안쪽 표와 여러 열에 걸친 칸은 빼 둔다. */
 function numericCells(columns: ListColumn[]) {
@@ -147,11 +157,24 @@ export function ListTable({
     else pagination?.onChange({ page });
   }, [settled, pastEnd, lastPage, search, setSearch, pagination]);
 
-  // 쪽이나 정렬을 바꾸면 표 안 스크롤을 처음으로 돌린다.
-  const view = `${pagination?.page}/${pagination?.size}/${sort?.field}/${sort?.dir}`;
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
-  }, [view]);
+  // 상세를 보고 뒤로 오면 보던 줄에서 다시 시작한다. 브라우저는 표 안 스크롤은 되돌려 주지 않는다.
+  const place = `${useLocation().key}/${label}`;
+  const back = useNavigationType() === "POP";
+  const opened = useRef(false);
+  const view = `${search}/${pagination?.page}/${pagination?.size}`;
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    if (!box.current || rowCount === 0) return;
+    if (!opened.current) {
+      opened.current = true;
+      shown.current = view;
+      if (back) box.current.scrollTop = scrolledTo.get(place) ?? 0;
+    } else if (shown.current !== view) {
+      // 조건·쪽·정렬을 바꾸면 처음 줄부터 보인다.
+      shown.current = view;
+      box.current.scrollTop = 0;
+    }
+  }, [view, back, place, rowCount]);
 
   return (
     <Box>
@@ -169,7 +192,12 @@ export function ListTable({
       <Box sx={{ height: 4 }}>
         {query?.isFetching && <LinearProgress aria-label="목록 불러오는 중" />}
       </Box>
-      <TableContainer ref={box} sx={{ maxHeight: LIST_MAX_HEIGHT }}>
+      <TableContainer
+        ref={box}
+        onScroll={(event) => scrolledTo.set(place, event.currentTarget.scrollTop)}
+        // 키보드로 올라갈 때 초점 간 줄이 고정된 머리에 가리지 않게 한다.
+        sx={{ maxHeight: LIST_MAX_HEIGHT, scrollPaddingTop: 40 }}
+      >
         <Table
           stickyHeader
           aria-label={label}

@@ -140,7 +140,6 @@ const server = setupServer(
     sent.push(await request.json());
     return ok(openings);
   }),
-  http.get("*/api/v1/inventory/cutover", () => ok({ locked: false })),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -182,13 +181,6 @@ async function openFirstPrice(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("S-34 품목 단가", () => {
-  it("COST_VIEW가 없으면 단가 칸이 없고 단가를 부르지 않는다", async () => {
-    open(`/trade-documents/${DOC}`, "DOCUMENT_MANAGE");
-    expect(await screen.findByRole("table", { name: "품목" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "단가" })).not.toBeInTheDocument();
-    expect(priceCalls).toBe(0);
-  });
-
   it("COST_VIEW만 있으면 금액·합계·귀속월을 보고 넣거나 고칠 수 없다", async () => {
     open(`/trade-documents/${DOC}`, "COST_VIEW");
     const table = await screen.findByRole("table", { name: "품목 단가" });
@@ -724,23 +716,9 @@ describe("S-34 품목 단가", () => {
 });
 
 describe("S-84-cost 초기 단가", () => {
-  it("COST_VIEW가 없으면 화면을 열 수 없고 S-84에 초기 단가 버튼이 없다", async () => {
+  it("COST_VIEW가 없으면 화면을 열 수 없다", async () => {
     open("/admin/opening/costs", "STOCK_ADJUST", "COST_EDIT");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
-  });
-
-  it("S-84는 COST_VIEW에게만 초기 단가 버튼을 보인다", async () => {
-    open("/admin/opening", "STOCK_ADJUST", "COST_VIEW");
-    expect(await screen.findByRole("link", { name: "초기 단가" })).toHaveAttribute(
-      "href",
-      "/admin/opening/costs",
-    );
-  });
-
-  it("S-84에서 COST_VIEW가 없으면 초기 단가 버튼이 없다", async () => {
-    open("/admin/opening", "STOCK_ADJUST");
-    expect(await screen.findByText("기준일을 먼저 정해 주세요.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "초기 단가" })).not.toBeInTheDocument();
   });
 
   it("COST_VIEW만 있으면 목록을 보고 단가 없는 줄만 찾지만 넣을 수 없다", async () => {

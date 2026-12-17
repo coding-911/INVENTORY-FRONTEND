@@ -251,7 +251,10 @@ export function WorkError({
   const [renewedFor, setRenewedFor] = useState<unknown>(null);
   const alert = useRef<HTMLDivElement>(null);
   // 긴 폼의 아래에서 보내면 위쪽 오류가 화면 밖이라 아무 일도 없는 것처럼 보인다.
-  useEffect(() => showFailure(alert.current), [error]);
+  useEffect(
+    () => showFailure(alert.current, error instanceof ApiError && error.fieldErrors.length > 0),
+    [error],
+  );
   const fields =
     unplacedErrors(error) ?? (listFields && error instanceof ApiError ? error.fieldErrors : []);
   const lost = isLost(error);

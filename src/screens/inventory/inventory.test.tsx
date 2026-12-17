@@ -902,6 +902,17 @@ describe("S-48 처리 이력", () => {
     await userEvent.setup().click(within(chip).getByTestId("CancelIcon"));
     await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
+
+  it("출처 문서(sourceId)를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+    open(`/stock/transactions?sourceId=${LOAN}`);
+    expect(await screen.findByText("출처 문서 조건 적용 중")).toBeVisible();
+    await waitFor(() =>
+      expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("sourceId")).toBe(
+        LOAN,
+      ),
+    );
+  });
 });
 
 describe("S-49 처리 상세", () => {

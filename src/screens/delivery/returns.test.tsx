@@ -7,10 +7,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers, periodClosingHandler, emptyWarrantyHandler } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 import { today } from "../common/work";
 
-// S-64 고객 반품 받기, S-67 교체해 주기, S-65 공급사 반품, S-62·S-46·S-49 진입 버튼과 처리 취소.
+// S-64 고객 반품 받기, S-67 교체해 주기, S-65 공급사 반품, S-62 진입 버튼.
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -155,25 +155,12 @@ const UNPLANNED = {
     },
   ],
 };
-const CUSTOMER_RETURN = {
-  ...UNPLANNED,
-  id: TX,
-  transactionNo: "ST-20261201-000003",
-  transactionType: "CUSTOMER_RETURN",
-  businessDate: today(),
-  counterpartyPartner: CUSTOMER,
-  source: { type: "PROJECT", id: PROJECT.id },
-  reason: "고장",
-  lines: [{ ...UNPLANNED.lines[0], quantityDelta: 2 }],
-};
 
 const ok = (data: unknown, status = 200) =>
   HttpResponse.json({ status, code: "OK", message: "", data }, { status });
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
 let me: Record<string, unknown> = ME;
-let equipment: Record<string, unknown> = DELIVERED;
-let transaction: Record<string, unknown> = UNPLANNED;
 let posts: { path: string; body: unknown; key: string | null }[] = [];
 let urls: URL[] = [];
 let failWith: { code: string; message: string; details?: unknown } | null = null;
@@ -197,7 +184,6 @@ const record = (path: string) =>
 
 const server = setupServer(
   ...layoutHandlers,
-  emptyWarrantyHandler,
   periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/:id", ({ params }) => ok(params.id === UPS.id ? UPS : CABLE)),
@@ -207,25 +193,21 @@ const server = setupServer(
     urls.push(url);
     return page(url.searchParams.getAll("status").includes("IN_STOCK") ? [SPARE] : [DELIVERED]);
   }),
-  http.get("*/api/v1/equipment/:id", () => ok(equipment)),
-  http.get("*/api/v1/allocation", () => page([])),
+  http.get("*/api/v1/equipment/:id", () => ok(DELIVERED)),
   http.get("*/api/v1/delivery/:id", () => ok(DELIVERY)),
   http.get("*/api/v1/project/trade-document", () => page([DOC])),
   http.get("*/api/v1/project/trade-document/:id", () => ok(DOC)),
   http.get("*/api/v1/inventory/stock-transaction", () => page([UNPLANNED])),
-  http.get("*/api/v1/inventory/stock-transaction/:id", () => ok(transaction)),
+  http.get("*/api/v1/inventory/stock-transaction/:id", () => ok(UNPLANNED)),
   record("/api/v1/delivery/customer-return"),
   record("/api/v1/delivery/exchange"),
   record("/api/v1/delivery/supplier-return"),
-  record(`/api/v1/inventory/stock-transaction/${TX}/reversal`),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   me = ME;
-  equipment = DELIVERED;
-  transaction = UNPLANNED;
   posts = [];
   urls = [];
   failWith = null;
@@ -299,12 +281,10 @@ describe("S-64 고객 반품 받기", () => {
     });
   });
 
-  it("장비 상세에서 연 납품 장비를 받고, 반품 수량 초과는 받을 수 있는 수량을 알린다", async () => {
+  it("주소의 납품 장비를 받고, 반품 수량 초과는 받을 수 있는 수량을 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
-    open(`/equipment/${DELIVERED.id}`);
+    open(`/stock/customer-return?equipment=${DELIVERED.id}`);
     const ui = userEvent.setup();
-    expect(await screen.findByRole("link", { name: "교체해 주기" })).toBeInTheDocument();
-    await ui.click(screen.getByRole("link", { name: "고객 반품" }));
     const form = await screen.findByRole("form", { name: "고객 반품 받기" });
     const line = within(form).getByRole("group", { name: "1번 줄" });
     expect(within(line).getByRole("combobox", { name: "반품 장비 (시리얼)" })).toHaveValue(
@@ -518,11 +498,10 @@ describe("S-65 공급사 반품", () => {
     expect(within(line).getByRole("combobox", { name: "품목" })).toHaveTextContent(/C-100/);
   });
 
-  it("발주 없이 입고한 처리(S-49)에서 열면 입고 위치·검수 대기로 채워 돌려보낸다", async () => {
+  it("주소의 발주 없이 입고한 처리로 입고 위치·검수 대기를 채워 돌려보낸다", async () => {
     me = withPermissions("STOCK_OPERATE");
-    open(`/stock/transactions/${UNPLANNED.id}`);
+    open(`/stock/supplier-return?unplanned=${UNPLANNED.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("link", { name: "공급사 반품" }));
     const form = await screen.findByRole("form", { name: "공급사 반품" });
     const line = within(form).getByRole("group", { name: "1번 줄" });
     await waitFor(() =>
@@ -545,62 +524,5 @@ describe("S-65 공급사 반품", () => {
         { productId: CABLE.id, locationId: A01.id, stockCondition: "INSPECTION", quantity: 1 },
       ],
     });
-  });
-});
-
-describe("S-49 반품·교체 처리 취소", () => {
-  it("고객 반품은 묶음 전체만 취소하고 프로젝트로 이어진다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    transaction = CUSTOMER_RETURN;
-    open(`/stock/transactions/${TX}`);
-    const ui = userEvent.setup();
-    expect(await screen.findByRole("link", { name: "프로젝트 보기" })).toHaveAttribute(
-      "href",
-      `/projects/${PROJECT.id}`,
-    );
-    await ui.click(screen.getByRole("button", { name: "처리 취소" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/고객 반품은 묶음 전체만 취소합니다/)).toBeInTheDocument();
-    expect(within(dialog).queryByRole("group", { name: "취소할 줄" })).not.toBeInTheDocument();
-    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
-    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
-    await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]!.body).toEqual({ reason: "잘못 받음", lineIds: [] });
-  });
-
-  it("반품을 받은 출고 취소는 반품을 먼저 취소하라고 알린다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    transaction = { ...CUSTOMER_RETURN, transactionType: "ISSUE", source: undefined };
-    failWith = {
-      code: "REVERSAL_NOT_ALLOWED",
-      message: "반품을 받은 출고는 취소할 수 없습니다",
-      details: { reason: "RETURNED" },
-    };
-    open(`/stock/transactions/${TX}`);
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "처리 취소" }));
-    const dialog = await screen.findByRole("dialog");
-    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 냄");
-    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
-    expect(
-      await within(dialog).findByText(/그 반품 처리를 먼저 취소해 주세요/),
-    ).toBeInTheDocument();
-  });
-
-  it("공급사에 반품한 입고 취소는 공급사 반품을 먼저 취소하라고 알린다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    transaction = { ...UNPLANNED, id: TX, businessDate: today() };
-    failWith = {
-      code: "REVERSAL_NOT_ALLOWED",
-      message: "취소할 수 없는 처리입니다",
-      details: { reason: "SUPPLIER_RETURNED" },
-    };
-    open(`/stock/transactions/${TX}`);
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "처리 취소" }));
-    const dialog = await screen.findByRole("dialog");
-    await ui.type(within(dialog).getByLabelText(/취소 사유/), "잘못 받음");
-    await ui.click(within(dialog).getByRole("button", { name: "처리 취소" }));
-    expect(await within(dialog).findByText(/공급사 반품을 먼저 취소해 주세요/)).toBeInTheDocument();
   });
 });

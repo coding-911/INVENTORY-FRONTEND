@@ -107,7 +107,7 @@ test("S-60 매출서에서 창고 출고", async ({ page }) => {
 
   // S-34 → S-60: 케이블 2개와 UPS 1대를 내보낸다.
   await page.goto(`/trade-documents/${sales.id}`);
-  await page.getByRole("link", { name: `매출 ${salesNo} 출고` }).click();
+  await page.getByRole("link", { name: `매출서 ${salesNo} 출고` }).click();
   const issue = page.getByRole("form", { name: "창고 출고" });
   await issue.getByLabel("납품 장소").fill("E2E 현장");
   await pick(page, issue, "모든 품목 위치", location);
@@ -124,7 +124,7 @@ test("S-60 매출서에서 창고 출고", async ({ page }) => {
   await page.goto(`/trade-documents/${sales.id}`);
   const lines = page.getByRole("table", { name: "품목", exact: true });
   await expect(lines.getByRole("row").nth(1)).toContainText("3");
-  await expect(page.getByRole("link", { name: `매출 ${salesNo} 출고` })).toBeVisible();
+  await expect(page.getByRole("link", { name: `매출서 ${salesNo} 출고` })).toBeVisible();
   await page.goto(`/equipment?serialNo=${serial}`);
   await expect(page.getByRole("row", { name: new RegExp(serial) })).toContainText("납품");
 });

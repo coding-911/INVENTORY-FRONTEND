@@ -20,8 +20,9 @@ export const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 100, 200];
 /** 주소의 page·size → API 쿼리 값. 잘못된 값은 기본값. */
 export function pageOf(search: URLSearchParams): { page: number; size: number } {
   const size = Number(search.get("size"));
+  const page = Number(search.get("page"));
   return {
-    page: Math.max(1, Number(search.get("page")) || 1),
+    page: Number.isInteger(page) ? Math.max(1, page) : 1,
     size: PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE,
   };
 }

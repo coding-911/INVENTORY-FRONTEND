@@ -38,10 +38,13 @@ export function onInvalid(_errors: unknown, event?: BaseSyntheticEvent) {
   );
 }
 
-/** 보낸 요청이 실패했다. 서버가 짚은 칸이 있으면 그 칸으로, 없으면 오류 알림이 보이게 한다. 초점은 누른 버튼에 남는다. */
-export function showFailure(alert: Element | null) {
+/**
+ * 보낸 요청이 실패했다. 서버가 짚은 칸이 있으면(onField) 그 칸으로, 없으면 오류 알림이 보이게 하고 초점은 누른 버튼에 둔다.
+ * 장비 고르기처럼 보내기를 막지 않는 안내도 칸을 잘못됨으로 표시하므로, 서버가 짚지 않았으면 칸을 찾지 않는다.
+ */
+export function showFailure(alert: Element | null, onField: boolean) {
   if (!alert) return;
   const form = alert.closest('form, [role="dialog"]');
-  if (form && focusInvalid(form)) return;
+  if (onField && form && focusInvalid(form)) return;
   alert.scrollIntoView?.({ block: "nearest" });
 }

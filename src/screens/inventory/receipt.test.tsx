@@ -187,13 +187,11 @@ describe("S-41 발주 입고", () => {
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
   });
 
-  it("거래 문서 상세의 입고 버튼으로 그 문서를 연다", async () => {
+  it("주소의 documentId로 그 문서를 바로 연다", async () => {
     me = withPermissions("STOCK_OPERATE");
-    const router = open(`/trade-documents/${DOC_ID}`);
-    await userEvent.setup().click(await screen.findByRole("link", { name: "발주서 PO-001 입고" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/stock/receipt"));
-    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
+    const router = open(`/stock/receipt?documentId=${DOC_ID}`);
     expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?documentId=${DOC_ID}`);
   });
 
   it("문서를 고르면 창고 경유·잔량 품목만 보이고, 받은 품목만 보낸 뒤 처리 상세로 간다", async () => {

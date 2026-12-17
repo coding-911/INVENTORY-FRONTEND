@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useState } from "react";
+import { formatQuantity } from "../common/lists";
 import { productLabel } from "../product/ProductPicker";
 import {
   loanTitle,

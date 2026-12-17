@@ -470,7 +470,7 @@ function CopyLineDialog({
     if (failed) void afterTradeDocumentChange(queryClient, targetId);
   }
 
-  const sideLabel = picked.side === "PURCHASE" ? "매출" : "매입";
+  const sideLabel = picked.side === "PURCHASE" ? "매출서" : "매입 문서";
   const lineLabel = (field: string) => {
     const match = /^sourceLineIds\[(\d+)\]/.exec(field);
     return match ? (picked.lines[Number(match[1])]?.label ?? field) : field;
@@ -483,7 +483,7 @@ function CopyLineDialog({
       fullWidth
       maxWidth="sm"
     >
-      <DialogTitle>{`고른 품목을 ${sideLabel} 문서로 복사`}</DialogTitle>
+      <DialogTitle>{`고른 품목을 ${sideLabel}로 복사`}</DialogTitle>
       <DialogContent>
         {copy.isError && (
           <Box sx={{ mb: 2 }}>
@@ -495,7 +495,7 @@ function CopyLineDialog({
           {picked.lines.map((p) => `${p.label} ${p.line.quantity}개`).join(", ")}
         </DialogContentText>
         {targets.length === 0 ? (
-          <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel} 문서가 없습니다.</Alert>
+          <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel}가 없습니다.</Alert>
         ) : (
           <FormControl fullWidth sx={{ mt: 1 }} disabled={copy.isPending}>
             <InputLabel id="copy-line-target">복사할 문서</InputLabel>

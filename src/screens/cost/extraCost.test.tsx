@@ -238,13 +238,6 @@ const called = (path: string) => urls.filter((u) => u.pathname.includes(path));
 const EDITOR = ["DOCUMENT_MANAGE", "COST_VIEW", "COST_EDIT"];
 
 describe("S-36 부대비용 (S-31 안)", () => {
-  it("COST_VIEW가 없으면 칸이 없고 부대비용을 부르지 않는다", async () => {
-    open(`/projects/${PJ}`, "DOCUMENT_MANAGE");
-    expect(await screen.findByRole("table", { name: "거래 문서" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "부대비용" })).not.toBeInTheDocument();
-    expect(called("extra-cost")).toHaveLength(0);
-  });
-
   it("COST_VIEW만 있으면 금액·합계·연결 문서·귀속월을 보고 바꿀 수 없다", async () => {
     open(`/projects/${PJ}`, "COST_VIEW");
     const table = await screen.findByRole("table", { name: "부대비용" });
@@ -449,13 +442,6 @@ describe("S-36 부대비용 (S-31 안)", () => {
 });
 
 describe("S-72 대여료", () => {
-  it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
-    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE");
-    expect(await screen.findByRole("table", { name: "품목" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "대여료" })).not.toBeInTheDocument();
-    expect(called("loan-fee")).toHaveLength(0);
-  });
-
   it("빌려준 대차는 대여료를 보고, 고치려면 사유와 version을 보낸다", async () => {
     const user = userEvent.setup();
     open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");

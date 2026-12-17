@@ -25,7 +25,7 @@ const PLAIN_WORDS: [RegExp, string][] = [
   [/③ 차입/g, "원물 반환 차입"],
   [/② 전환/g, "거래 전환"],
   [/① /g, ""],
-  [/ ?\((?:RECORD_CORRECT|STOCK_ADJUST|STOCK_OPERATE|CLOSING|APPROVE|MANUAL)\)/g, ""],
+  [/ ?\((?:RECORD_CORRECT|STOCK_ADJUST|STOCK_OPERATE|CLOSING|APPROVE|MANUAL|INV-\d+)\)/g, ""],
 ];
 const plainWords = (message: string | undefined) =>
   PLAIN_WORDS.reduce((text, [from, to]) => text?.replace(from, to), message);

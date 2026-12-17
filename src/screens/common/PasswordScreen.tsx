@@ -11,6 +11,7 @@ import { useMe } from "../../auth/me";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { onInvalid } from "./focus";
 import { passwordSchema, setFieldErrors } from "./forms";
+import { PageHeader } from "./PageHeader";
 import type { LoginNotice } from "./paths";
 import { preventEnterSubmit, SubmitButton, WorkError } from "./work";
 
@@ -38,9 +39,7 @@ export function PasswordScreen() {
   const mustChange = me.data?.mustChangePassword === true;
   return (
     <Box sx={{ maxWidth: 420 }}>
-      <Typography variant="h5" component="h1" gutterBottom>
-        비밀번호 변경
-      </Typography>
+      <PageHeader title="비밀번호 변경" />
       {mustChange && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           처음 로그인했거나 비밀번호가 초기화되었습니다. 새 비밀번호로 바꿔야 다른 화면을 쓸 수
@@ -96,6 +95,7 @@ function ChangePasswordForm() {
       <TextField
         label="지금 비밀번호"
         type="password"
+        required
         autoComplete="current-password"
         {...form.register("currentPassword")}
         error={!!errors.currentPassword}
@@ -104,6 +104,7 @@ function ChangePasswordForm() {
       <TextField
         label="새 비밀번호"
         type="password"
+        required
         autoComplete="new-password"
         {...form.register("newPassword")}
         error={!!errors.newPassword}
@@ -112,6 +113,7 @@ function ChangePasswordForm() {
       <TextField
         label="새 비밀번호 확인"
         type="password"
+        required
         autoComplete="new-password"
         {...form.register("confirmPassword")}
         error={!!errors.confirmPassword}
@@ -153,6 +155,7 @@ function WithdrawForm() {
       <TextField
         label="비밀번호"
         type="password"
+        required
         autoComplete="current-password"
         {...form.register("password")}
         error={!!errors.password}

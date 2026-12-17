@@ -139,7 +139,18 @@ const server = setupServer(
   }),
   http.get("*/api/v1/product", () => page([UPS, PDU])),
   // S-31의 배정 칸(배정 화면 테스트는 allocation.test.tsx).
-  http.get("*/api/v1/allocation", () => page([])),
+  http.get("*/api/v1/allocation", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([]);
+  }),
+  // S-31·S-34의 금액 칸(금액 테스트는 cost 폴더).
+  http.get("*/api/v1/cost/*", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    return url.pathname.endsWith("/currency")
+      ? ok([])
+      : ok({ items: [], page: 1, size: 20, totalCount: 0, totalKrw: "0" });
+  }),
 );
 
 /** 바꾸는 요청을 받아 둔다. respond가 없으면 지금 문서·프로젝트로 답한다. */
@@ -1240,5 +1251,67 @@ describe("S-96 삭제된 문서", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.path).toBe(`/api/v1/project/trade-document/${DOC}/restore`);
     expect(sent[0]!.body).toEqual({ version: 5 });
+  });
+});
+
+describe("S-31·S-34의 금액·배정 칸과 처리 버튼", () => {
+  const called = (path: string) => urls.filter((u) => u.pathname.includes(path));
+
+  it("COST_VIEW가 없으면 S-31에 부대비용 칸이 없고 부대비용을 부르지 않는다", async () => {
+    me = MANAGER;
+    open(`/projects/${PJ}`);
+    expect(await screen.findByRole("table", { name: "거래 문서" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "부대비용" })).not.toBeInTheDocument();
+    expect(called("extra-cost")).toHaveLength(0);
+  });
+
+  it("COST_VIEW가 없으면 S-31에 금액·마진 칸이 없고 마진을 부르지 않는다", async () => {
+    me = MANAGER;
+    open(`/projects/${PJ}`);
+    expect(await screen.findByRole("table", { name: "거래 문서" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "금액·마진" })).not.toBeInTheDocument();
+    expect(called("/margin")).toHaveLength(0);
+  });
+
+  it("스탁 프로젝트는 마진을 보지 않는다", async () => {
+    me = { ...ME, permissions: ["COST_VIEW"] };
+    open(`/projects/${STOCK}`);
+    expect(await screen.findByRole("region", { name: "부대비용" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "금액·마진" })).not.toBeInTheDocument();
+    expect(called("/margin")).toHaveLength(0);
+  });
+
+  it("스탁 프로젝트는 배정을 부르지 않는다", async () => {
+    open(`/projects/${STOCK}`);
+    expect(await screen.findByRole("heading", { name: "스탁" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "활성 배정" })).not.toBeInTheDocument();
+    expect(called("/allocation")).toHaveLength(0);
+  });
+
+  it("COST_VIEW가 없으면 S-34에 단가 칸이 없고 단가를 부르지 않는다", async () => {
+    me = MANAGER;
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("table", { name: "품목" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "단가" })).not.toBeInTheDocument();
+    expect(called("/line-price")).toHaveLength(0);
+  });
+
+  it("STOCK_OPERATE는 발주서에서 그 문서의 입고로 간다", async () => {
+    me = { ...ME, permissions: ["STOCK_OPERATE"] };
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("link", { name: "발주서 PO-1 입고" })).toHaveAttribute(
+      "href",
+      `/stock/receipt?documentId=${DOC}`,
+    );
+  });
+
+  it("STOCK_OPERATE는 매출서에서 그 문서의 출고로 간다", async () => {
+    me = { ...ME, permissions: ["STOCK_OPERATE"] };
+    currentDocument = document({ tradeType: "SALES", partner: CUSTOMER, documentNo: "SO-1" });
+    open(`/trade-documents/${DOC}`);
+    expect(await screen.findByRole("link", { name: "매출서 SO-1 출고" })).toHaveAttribute(
+      "href",
+      `/stock/issue?documentId=${DOC}`,
+    );
   });
 });

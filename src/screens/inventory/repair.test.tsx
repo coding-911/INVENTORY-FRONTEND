@@ -12,11 +12,10 @@ import {
   APPROVERS,
   layoutHandlers,
   periodClosingHandler,
-  emptyWarrantyHandler,
 } from "../../test-handlers";
-import { daysBefore, today } from "../common/work";
+import { today } from "../common/work";
 
-// S-66 수리 보내기·받기, S-68 폐기 요청, S-46 현장 수리 기록과 상태별 처리 버튼, S-49 승인 대기 묶음.
+// S-66 수리 보내기·받기, S-68 폐기 요청, S-49 승인 대기 묶음.
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -117,7 +116,6 @@ const ok = (data: unknown, status = 200) =>
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
 let me: Record<string, unknown> = ME;
-let equipment: Record<string, unknown> = EQUIPMENT;
 let transaction: Record<string, unknown> = REPAIR_OUT;
 let posts: { path: string; body: unknown; key: string | null }[] = [];
 let inRepair: unknown[] = [EQUIPMENT];
@@ -136,7 +134,6 @@ const record = (path: string, response: unknown) =>
 
 const server = setupServer(
   ...layoutHandlers,
-  emptyWarrantyHandler,
   periodClosingHandler,
   approverHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
@@ -153,8 +150,7 @@ const server = setupServer(
     urls.push(new URL(request.url));
     return page(repairStock);
   }),
-  http.get("*/api/v1/equipment/:id", () => ok(equipment)),
-  http.get("*/api/v1/allocation", () => page([])),
+  http.get("*/api/v1/equipment/:id", () => ok(EQUIPMENT)),
   http.get("*/api/v1/inventory/stock-transaction/:id", () => ok(transaction)),
   record("/api/v1/inventory/repair-out", { id: TX }),
   record("/api/v1/inventory/repair-in", { id: TX }),
@@ -162,17 +158,12 @@ const server = setupServer(
     transaction: { id: TX },
     reviewRequestId: "0195f0b2-0000-7000-8000-0000000009a1",
   }),
-  record(`/api/v1/equipment/${EQUIPMENT.id}/field-repair`, {
-    id: "0195f0b2-0000-7000-8000-0000000002a9",
-    eventType: "FIELD_REPAIR",
-  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   me = ME;
-  equipment = EQUIPMENT;
   transaction = REPAIR_OUT;
   posts = [];
   inRepair = [EQUIPMENT];
@@ -396,105 +387,5 @@ describe("S-68 폐기 요청", () => {
     expect(await screen.findByText(/승인 대기 중입니다/)).toBeInTheDocument();
     expect(screen.getAllByText("승인 대기").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
-  });
-});
-
-describe("S-46 상태별 처리와 현장 수리", () => {
-  it("불량 장비는 수리 보내기·폐기 요청으로, 수리 중 장비는 수리 받기로 이어진다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByRole("link", { name: "수리 보내기" })).toHaveAttribute(
-      "href",
-      `/stock/repair-out?equipment=${EQUIPMENT.id}`,
-    );
-    expect(screen.getByRole("link", { name: "폐기 요청" })).toHaveAttribute(
-      "href",
-      `/stock/disposal?equipment=${EQUIPMENT.id}`,
-    );
-    expect(screen.queryByRole("button", { name: "현장 수리 기록" })).not.toBeInTheDocument();
-  });
-
-  it("교체된 장비와 새 장비를 서로 잇는다", async () => {
-    equipment = {
-      ...EQUIPMENT,
-      status: "REPLACED",
-      currentLocation: undefined,
-      replacedByEquipmentId: "0195f0b2-0000-7000-8000-00000000e002",
-    };
-    open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByRole("link", { name: "새 장비 보기" })).toHaveAttribute(
-      "href",
-      "/equipment/0195f0b2-0000-7000-8000-00000000e002",
-    );
-  });
-
-  it("권한이 없으면 처리 버튼이 없다", async () => {
-    open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByText("마지막 처리일")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "수리 보내기" })).not.toBeInTheDocument();
-  });
-
-  it("납품된 장비에 현장 수리를 기록한다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    equipment = { ...EQUIPMENT, status: "DELIVERED", currentLocation: undefined };
-    open(`/equipment/${EQUIPMENT.id}`);
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "현장 수리 기록" }));
-    const dialog = await screen.findByRole("dialog", { name: "현장 수리 기록" });
-    await ui.click(within(dialog).getByRole("button", { name: "기록" }));
-    expect(await within(dialog).findByText("고친 내용을 넣어 주세요")).toBeInTheDocument();
-
-    await ui.type(within(dialog).getByRole("textbox", { name: "고친 내용" }), "팬 교체");
-    await ui.click(within(dialog).getByRole("button", { name: "기록" }));
-    await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]!.body).toEqual({ businessDate: today(), note: "팬 교체" });
-    expect(posts[0]!.key).toBeNull();
-    expect(screen.queryByRole("link", { name: "수리 보내기" })).not.toBeInTheDocument();
-  });
-
-  it("현장 수리의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 장비를 다시 읽는다. 연 동안에는 읽지 않는다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    equipment = { ...EQUIPMENT, status: "DELIVERED", currentLocation: undefined };
-    let reads = 0;
-    server.use(
-      http.get("*/api/v1/equipment/:id", () => {
-        reads++;
-        return ok(equipment);
-      }),
-      http.post("*/api/v1/equipment/:id/field-repair", () => {
-        equipment = { ...equipment, note: "팬 교체 기록됨" };
-        return HttpResponse.error();
-      }),
-    );
-    open(`/equipment/${EQUIPMENT.id}`);
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "현장 수리 기록" }));
-    const dialog = await screen.findByRole("dialog", { name: "현장 수리 기록" });
-    await ui.type(within(dialog).getByRole("textbox", { name: "고친 내용" }), "팬 교체");
-    await ui.click(within(dialog).getByRole("button", { name: "기록" }));
-    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 100));
-    expect(reads).toBe(1);
-
-    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
-    expect(await screen.findByText("팬 교체 기록됨")).toBeInTheDocument();
-    expect(reads).toBe(2);
-  });
-
-  it("현장 수리의 고친 날만 바꿔도 Esc로 닫지 않는다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    equipment = { ...EQUIPMENT, status: "DELIVERED", currentLocation: undefined };
-    open(`/equipment/${EQUIPMENT.id}`);
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "현장 수리 기록" }));
-    const dialog = await screen.findByRole("dialog", { name: "현장 수리 기록" });
-    const date = within(dialog).getByLabelText("고친 날");
-    const yesterday = daysBefore(today(), 1);
-    await ui.clear(date);
-    await ui.type(date, yesterday);
-    await ui.keyboard("{Escape}");
-    await new Promise((r) => setTimeout(r, 400));
-    expect(screen.getByRole("dialog", { name: "현장 수리 기록" })).toBeInTheDocument();
-    expect(date).toHaveValue(yesterday);
   });
 });

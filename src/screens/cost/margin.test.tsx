@@ -141,34 +141,27 @@ const ok = (data: unknown, status = 200) =>
 const page = (items: unknown[]) => ok({ items, page: 1, size: 50, totalCount: items.length });
 
 let me: Record<string, unknown> = ME;
-let project: Record<string, unknown> = PROJECT;
 let margin: Record<string, unknown> = MARGIN;
-let urls: URL[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/project/trade-document", () => page([])),
-  http.get("*/api/v1/project/:id", () => ok(project)),
+  http.get("*/api/v1/project/:id", () => ok(PROJECT)),
   http.get("*/api/v1/allocation", () => page([])),
   http.get("*/api/v1/partner", () => page([])),
   http.get("*/api/v1/cost/currency", () => ok([])),
   http.get("*/api/v1/cost/extra-cost", () =>
     ok({ items: [], page: 1, size: 20, totalCount: 0, totalKrw: "0" }),
   ),
-  http.get("*/api/v1/cost/project/:id/margin", ({ request }) => {
-    urls.push(new URL(request.url));
-    return ok(margin);
-  }),
+  http.get("*/api/v1/cost/project/:id/margin", () => ok(margin)),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   me = ME;
-  project = PROJECT;
   margin = MARGIN;
-  urls = [];
 });
 afterAll(() => server.close());
 
@@ -183,21 +176,6 @@ function open(...permissions: string[]) {
 }
 
 describe("S-31 금액·마진", () => {
-  it("COST_VIEW가 없으면 칸이 없고 마진을 부르지 않는다", async () => {
-    open("DOCUMENT_MANAGE");
-    expect(await screen.findByRole("table", { name: "거래 문서" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "금액·마진" })).not.toBeInTheDocument();
-    expect(urls).toHaveLength(0);
-  });
-
-  it("스탁 프로젝트는 마진을 보지 않는다", async () => {
-    project = { ...PROJECT, isStock: true };
-    open("COST_VIEW");
-    expect(await screen.findByRole("region", { name: "부대비용" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "금액·마진" })).not.toBeInTheDocument();
-    expect(urls).toHaveLength(0);
-  });
-
   it("예정·실제 합계와 경고를 본다", async () => {
     open("COST_VIEW");
     const summary = await screen.findByRole("table", { name: "마진 합계" });

@@ -6,7 +6,7 @@ import { beforeEach, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { QueryNotice, QueryState, useOpened } from "./QueryState";
 
-// 불러오는 중·오류·다시 읽다 실패한 것의 알림. 화면마다 값이 남는지는 reread.test.tsx에서 본다.
+// 불러오는 중·오류·다시 읽다 실패한 것의 알림. 화면마다 값이 남는지는 폴더별 *-reread.test.tsx에서 본다.
 
 const STALE = /^최신 내용을 불러오지 못했습니다/;
 const FAILED = /^요청을 처리하지 못했습니다/;
