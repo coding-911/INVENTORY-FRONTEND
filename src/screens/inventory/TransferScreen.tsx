@@ -19,8 +19,14 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
+  sentLineLabel,
   today,
   SubmitButton,
   useIdempotencyKey,
@@ -29,7 +35,7 @@ import {
 } from "../common/work";
 import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
-import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { CorrectionHeader, transferPrefill, useCorrectionReason } from "./correction";
@@ -70,8 +76,9 @@ const lineSchema = z
       if (line.equipment.length === 0) {
         ctx.addIssue({ code: "custom", path: ["equipment"], message: "옮길 장비를 골라 주세요" });
       }
-    } else if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    } else {
+      const message = quantityProblem(line.quantity);
+      if (message) ctx.addIssue({ code: "custom", path: ["quantity"], message });
     }
   });
 
@@ -146,6 +153,7 @@ export function TransferScreen({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const form = useForm<TransferForm>({
@@ -154,6 +162,7 @@ export function TransferScreen({
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const lookingUp = useSerialLookupBusy();
+  const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
   const back = correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH;
 
   const transfer = useMutation({
@@ -173,6 +182,8 @@ export function TransferScreen({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient));
+      notify({ message: correcting ? "위치 옮기기를 정정했습니다" : "재고를 옮겼습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -197,16 +208,26 @@ export function TransferScreen({
           const ok = correction.check();
           void form.handleSubmit((values) => {
             if (ok) transfer.mutate(values);
-          })(e);
+            else onInvalid(undefined, e);
+          }, onInvalid)(e);
         }}
       >
-        {transfer.isError && <WorkError error={transfer.error} />}
+        {transfer.isError && (
+          <WorkError
+            error={transfer.error}
+            fieldLabel={sentLineLabel(
+              transfer.variables.lines.map((l, i) => `${i + 1}번 줄 (${productLabel(l.product)})`),
+              correcting ? { reason: "정정 사유" } : undefined,
+            )}
+          />
+        )}
         {correction.field}
         <Controller
           control={form.control}
           name="businessDate"
           render={({ field, fieldState }) => (
             <BusinessDateField
+              required
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -271,6 +292,7 @@ function TransferLineFields({
           name={`lines.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required
               value={field.value}
               onChange={(next) => {
                 if (next?.id === field.value?.id) return;
@@ -288,6 +310,7 @@ function TransferLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="출발 위치"
+              required
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
@@ -306,6 +329,7 @@ function TransferLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="도착 위치"
+              required
               types={["INTERNAL"]}
               value={field.value}
               onChange={field.onChange}
@@ -346,6 +370,7 @@ function TransferLineFields({
               <Box>
                 <EquipmentPicker
                   label="옮길 장비"
+                  required
                   original={original}
                   productId={product.id}
                   locationId={from?.id}
@@ -355,16 +380,15 @@ function TransferLineFields({
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}
                 />
-                <FormHelperText>{field.value.length}대</FormHelperText>
+                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
               </Box>
             )}
           />
         ) : (
-          <TextField
+          <NumberField
             label="수량"
-            type="number"
+            required
             sx={{ width: 110 }}
-            slotProps={{ htmlInput: { min: 1 } }}
             {...form.register(`lines.${index}.quantity`)}
             error={!!form.formState.errors.lines?.[index]?.quantity}
             helperText={form.formState.errors.lines?.[index]?.quantity?.message}

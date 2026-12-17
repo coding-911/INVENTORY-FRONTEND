@@ -337,8 +337,8 @@ describe("S-84 기준일 정하기", () => {
   }
 
   async function setDate(ui: Ui, dialog: HTMLElement, date: string) {
-    await ui.clear(within(dialog).getByLabelText("기준일"));
-    await ui.type(within(dialog).getByLabelText("기준일"), date);
+    await ui.clear(within(dialog).getByLabelText(/^기준일/));
+    await ui.type(within(dialog).getByLabelText(/^기준일/), date);
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
   }
 
@@ -369,7 +369,7 @@ describe("S-84 기준일 정하기", () => {
     await waitFor(() => expect(section).toHaveTextContent(second));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     dialog = await openDialog(ui);
-    expect(within(dialog).getByLabelText("기준일")).toHaveValue(second);
+    expect(within(dialog).getByLabelText(/^기준일/)).toHaveValue(second);
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -393,7 +393,7 @@ describe("S-84 기준일 정하기", () => {
     expect(await screen.findByRole("region", { name: "기준일" })).toHaveTextContent(second);
 
     dialog = await openDialog(ui);
-    expect(within(dialog).getByLabelText("기준일")).toHaveValue(second);
+    expect(within(dialog).getByLabelText(/^기준일/)).toHaveValue(second);
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(versions).toEqual([1, 5]));
   });

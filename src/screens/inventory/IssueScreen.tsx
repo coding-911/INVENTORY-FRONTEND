@@ -18,8 +18,14 @@ import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterIssue, afterReversal, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
+  sentLineLabel,
   today,
   SubmitButton,
   useIdempotencyKey,
@@ -90,12 +96,9 @@ const lineSchema = z
     const quantity = line.serialManaged ? line.equipment.length : Number(line.quantity);
     if (!line.serialManaged) {
       if (line.quantity.trim() === "") return; // 이번에 내보내지 않는 품목
-      if (!/^[1-9]\d*$/.test(line.quantity)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["quantity"],
-          message: "1 이상의 수량을 넣어 주세요",
-        });
+      const message = quantityProblem(line.quantity);
+      if (message) {
+        ctx.addIssue({ code: "custom", path: ["quantity"], message });
         return;
       }
     } else if (quantity === 0) {
@@ -105,7 +108,7 @@ const lineSchema = z
       ctx.addIssue({
         code: "custom",
         path: [line.serialManaged ? "equipment" : "quantity"],
-        message: `잔량(${line.remaining})보다 많습니다`,
+        message: `잔량(${formatQuantity(line.remaining)})보다 많습니다`,
       });
     }
     if (!line.location)
@@ -154,7 +157,7 @@ const issueSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["lines", i, line.serialManaged ? "equipment" : "quantity"],
-          message: `세트 수량(${line.expected})보다 많습니다`,
+          message: `세트 수량(${formatQuantity(line.expected)})보다 많습니다`,
         });
       }
     });
@@ -387,6 +390,7 @@ function IssueEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const initialFill = fillQuantities(
@@ -436,6 +440,7 @@ function IssueEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setQuantity]);
   const fields = useFieldArray({ control: form.control, name: "lines" });
+  const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   // 위치를 바꾸면 비울 장비가 있을 때 먼저 묻는다(장비는 위치에 딸려 새 위치에서 다시 고른다).
   const [askAll, setAskAll] = useState<{ next: Location | null; count: number } | null>(null);
@@ -444,7 +449,7 @@ function IssueEntry({
   function applyAllLocation(next: Location | null) {
     setAllLocation(next);
     movedLines(next).forEach((i) => {
-      form.setValue(`lines.${i}.location`, next);
+      form.setValue(`lines.${i}.location`, next, { shouldDirty: true });
       form.setValue(`lines.${i}.equipment`, []);
       form.setValue(`lines.${i}.original`, []);
     });
@@ -486,6 +491,8 @@ function IssueEntry({
       idempotency.renew();
       if (correcting) {
         await afterReversal(queryClient);
+        notify({ message: "출고를 정정했습니다" });
+        release();
         void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
         return;
       }
@@ -521,7 +528,8 @@ function IssueEntry({
         const ok = correction.check();
         void form.handleSubmit((values) => {
           if (ok) issue.mutate(values);
-        })(e);
+          else onInvalid(undefined, e);
+        }, onInvalid)(e);
       }}
     >
       {showDocument && <DocumentSummary document={document} />}
@@ -532,7 +540,7 @@ function IssueEntry({
           onRefill={prefill.size > 0 ? undefined : () => refill(form, bundle, true)}
         />
       )}
-      {issue.isError && <IssueError error={issue.error} />}
+      {issue.isError && <IssueError error={issue.error} sent={issue.variables} />}
       {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
@@ -541,6 +549,7 @@ function IssueEntry({
           render={({ field, fieldState }) => (
             <BusinessDateField
               label="납품일"
+              required
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -587,8 +596,8 @@ function IssueEntry({
         }}
       >
         <Typography>
-          위치가 바뀌는 품목에서 고른 장비 {askAll?.count}대를 비웁니다. 장비는 위치에 딸려 있어 새
-          위치에서 다시 골라야 합니다.
+          위치가 바뀌는 품목에서 고른 장비 {formatQuantity(askAll?.count)}대를 비웁니다. 장비는
+          위치에 딸려 있어 새 위치에서 다시 골라야 합니다.
         </Typography>
       </ConfirmDialog>
       <Typography variant="body2" color="text.secondary">
@@ -708,15 +717,15 @@ function BundleSummary({
         )
       }
     >
-      {bundleLabel(bundle.bundle)} {bundle.setQuantity}세트:{" "}
+      {bundleLabel(bundle.bundle)} {formatQuantity(bundle.setQuantity)}세트:{" "}
       {short.length
         ? '구성품이 모자라 "구성품 부족" 납품으로 남습니다. 덜 보낸 수량은 매출 잔량으로 남습니다.'
         : "구성품을 모두 보냅니다."}
       <Box component="ul" sx={{ m: 0, pl: 2 }}>
         {rows.map((r) => (
           <li key={r.product}>
-            {r.product}: {r.sent} / {r.expected}
-            {r.sent < r.expected && ` (${r.expected - r.sent} 부족)`}
+            {r.product}: {formatQuantity(r.sent)} / {formatQuantity(r.expected)}
+            {r.sent < r.expected && ` (${formatQuantity(r.expected - r.sent)} 부족)`}
           </li>
         ))}
       </Box>
@@ -741,7 +750,8 @@ function IssueLineFields({
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
       <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {values.ordered} · 잔량 <b>{values.remaining}</b>
+        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
+        <b>{formatQuantity(values.remaining)}</b>
         {values.serialManaged && " · 시리얼 관리"}
       </Typography>
       <Stack
@@ -755,6 +765,7 @@ function IssueLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
+              required={isIssued(values)}
               types={["INTERNAL"]}
               value={field.value}
               onChange={(next) => {
@@ -788,7 +799,7 @@ function IssueLineFields({
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}
                 />
-                <FormHelperText>{field.value.length}대</FormHelperText>
+                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
               </Box>
             )}
           />
@@ -815,26 +826,25 @@ interface ExceedsDetails {
 }
 
 /** 잔량 초과는 어느 품목인지 함께 알린다(API "창고 출고"). */
-function IssueError({ error }: { error: unknown }) {
+function IssueError({ error, sent }: { error: unknown; sent: IssueForm | undefined }) {
   if (error instanceof ApiError && error.code === "DELIVERY_EXCEEDS_REMAINING") {
     const d = (error.details ?? {}) as ExceedsDetails;
     return (
       <Alert severity="error">
-        {d.lineNo}번 품목: 잔량 {d.remaining}개인데 {d.requested}개를 내보내려 했습니다. 문서를 다시
-        보고 수량을 줄여 주세요.
+        {d.lineNo}번 품목: 잔량 {formatQuantity(d.remaining)}개인데 {formatQuantity(d.requested)}
+        개를 내보내려 했습니다. 문서를 다시 보고 수량을 줄여 주세요.
       </Alert>
     );
   }
-  return <WorkError error={error} fieldLabel={issueFieldLabel} />;
+  const names = sent?.lines.filter(isIssued).map((line) => `${line.lineNo}번 품목`);
+  return <WorkError error={error} fieldLabel={sentLineLabel(names, FIELD_NAMES)} />;
 }
 
-const BUNDLE_FIELDS: Record<string, string> = {
+const FIELD_NAMES: Record<string, string> = {
+  businessDate: "납품일",
+  place: "납품 장소",
+  // 출고 요청에는 정정할 때만 사유가 있다.
+  reason: "정정 사유",
   "bundle.bundleId": "구성 묶음",
   "bundle.setQuantity": "세트 수",
 };
-
-/** 묶음 칸에 이름을 붙인다. 줄은 공통 안내처럼 "3번 줄"로 보인다. */
-function issueFieldLabel(field: string): string {
-  const match = /^lines\[(\d+)]/.exec(field);
-  return BUNDLE_FIELDS[field] ?? (match ? `${Number(match[1]) + 1}번 줄` : field);
-}

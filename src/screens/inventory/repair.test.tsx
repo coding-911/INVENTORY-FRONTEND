@@ -270,7 +270,7 @@ describe("S-66 수리 보내기·받기", () => {
     await pick(ui, form, "받을 위치", /^A-01/);
     const line = within(form).getByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /케이블/);
-    const quantity = within(line).getByLabelText("수량");
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "3");
     await ui.click(within(form).getByRole("button", { name: "수리 받기" }));
@@ -327,7 +327,7 @@ describe("S-66 수리 받기 채우기(수리처에 남은 것만)", () => {
     ];
     open(`/stock/repair-in?source=${TX}`);
     const form = await screen.findByRole("form", { name: "수리 받기" });
-    expect(within(form).getByLabelText("수량")).toHaveValue(2);
+    expect(within(form).getByRole("textbox", { name: "수량" })).toHaveValue("2");
     const search = urls.find((u) => u.pathname === "/api/v1/inventory/stock")!;
     expect(search.searchParams.getAll("stockCondition")).toEqual(["IN_REPAIR"]);
     expect(search.searchParams.get("locationId")).toBe(RMA.id);
@@ -371,7 +371,7 @@ describe("S-68 폐기 요청", () => {
     const line = within(form).getByRole("group", { name: "1번 줄" });
     await pick(ui, line, "제품", /케이블/);
     await pick(ui, line, "위치", /^A-01/);
-    const quantity = within(line).getByLabelText("불량 수량");
+    const quantity = within(line).getByRole("textbox", { name: "불량 수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "2");
     await ui.type(within(form).getByRole("textbox", { name: "사유" }), "부서짐");

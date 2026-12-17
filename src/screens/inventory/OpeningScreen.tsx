@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -42,8 +43,20 @@ import {
   productKeys,
 } from "../../api/invalidation";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan } from "../loan/loans";
-import { formatDateTime } from "../common/lists";
-import { today, useIdempotencyKey, WorkError, preventEnterSubmit } from "../common/work";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatDateTime, formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
+import {
+  sentLineLabel,
+  today,
+  SubmitButton,
+  useIdempotencyKey,
+  WorkError,
+  preventEnterSubmit,
+} from "../common/work";
 import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location, LocationType } from "../warehouse/warehouses";
@@ -67,14 +80,6 @@ import { QueryNotice, QueryState, useOpened } from "../common/QueryState";
 import { ADMIN_HUB } from "../common/menu";
 import { dialogClose } from "../common/dialog";
 
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const lineSchema = z
   .object({
     product: z.custom<ProductChoice | null>(),
@@ -90,21 +95,14 @@ const lineSchema = z
       ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
     if (!line.location)
       ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
-    if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    const problem = quantityProblem(line.quantity);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
     }
     if (line.product?.serialManaged) {
-      const serials = serialsOf(line.serials);
-      if (serials.length > Number(line.quantity)) {
-        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
-      } else if (new Set(serials).size !== serials.length) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["serials"],
-          message: "같은 시리얼이 두 번 있습니다",
-        });
-      }
+      const message = serialProblem(serialsOf(line.serials), Number(line.quantity));
+      if (message) ctx.addIssue({ code: "custom", path: ["serials"], message });
     }
   });
 
@@ -237,7 +235,7 @@ function RecentOpeningTable() {
     <Paper component="section" variant="outlined" sx={{ p: 2 }} aria-labelledby="recent-opening">
       <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "baseline" }}>
         <Typography id="recent-opening" variant="subtitle1" component="h2">
-          {known ? `넣은 초기 재고 ${total}줄` : "넣은 초기 재고"}
+          {known ? `넣은 초기 재고 ${formatQuantity(total)}줄` : "넣은 초기 재고"}
         </Typography>
         {total > 0 && (
           <Link to={ALL_OPENINGS} target="_blank" rel="noreferrer">
@@ -291,7 +289,7 @@ function RecentOpeningTable() {
                   <TableCell>
                     {ownerLabel(line?.ownerType, line?.ownerPartner?.partnerName)}
                   </TableCell>
-                  <TableCell align="right">{line?.quantityDelta}</TableCell>
+                  <TableCell align="right">{formatQuantity(line?.quantityDelta)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -382,6 +380,7 @@ export function OpeningScreen() {
       {date && date > today() && (
         <Alert severity="info">기준일({date})이 지나야 초기 재고를 넣을 수 있습니다.</Alert>
       )}
+      {cutover.isPending && <CircularProgress size={24} />}
       <QueryNotice query={cutover}>
         {entering && !loanId && <OpeningEntry businessDate={date ?? entering} />}
         {entering && loanId && <LoanOpening businessDate={date ?? entering} loanId={loanId} />}
@@ -400,6 +399,7 @@ function CutoverDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotice();
   // 연 때의 기준일로 채우고 그 version을 보낸다. 열려 있는 동안 다시 읽어 와도 다른 사람이 정한 것을 덮어쓰지 않는다.
   const [cutover] = useState(current);
   const [value, setValue] = useState(cutover.cutoverDate ?? "");
@@ -412,6 +412,7 @@ function CutoverDialog({
       ),
     onSuccess: async () => {
       await afterCutoverChange(queryClient);
+      notify({ message: `기준일을 ${value}로 저장했습니다` });
       onClose();
     },
   });
@@ -439,6 +440,7 @@ function CutoverDialog({
           <TextField
             type="date"
             label="기준일"
+            required
             value={value}
             onChange={(e) => setValue(e.target.value)}
             helperText="미래 날짜도 정할 수 있습니다. 그날이 지나야 초기 재고를 넣습니다"
@@ -589,6 +591,7 @@ function OpeningEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const form = useForm<OpeningForm>({
@@ -596,6 +599,7 @@ function OpeningEntry({
     defaultValues: defaultsOf(correcting, product),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
   // 대차에 연결해 넣으면 차입은 빌려준 업체 소유, 대여는 자사 소유다.
   const owner: Owner =
     loan?.direction === "IN"
@@ -662,7 +666,11 @@ function OpeningEntry({
       }
       await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient, true));
       if (loan) await queryClient.invalidateQueries({ queryKey: loanKeys.all });
-      if (correcting) void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      if (correcting) {
+        notify({ message: "초기 재고를 정정했습니다" });
+        release();
+        void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      }
     },
     onError: (error) => {
       idempotency.afterError(error);
@@ -681,7 +689,10 @@ function OpeningEntry({
       onSubmit={(e) => {
         const ok = correction.check();
         void form.handleSubmit((values) => {
-          if (!ok) return;
+          if (!ok) {
+            onInvalid(undefined, e);
+            return;
+          }
           if (correcting) {
             open.mutate(values);
             return;
@@ -689,7 +700,7 @@ function OpeningEntry({
           setConfirming(values);
           // 줄을 채운 뒤 다른 사람이 넣었을 수 있다. 다시 읽는 동안 확인 창의 "넣기"는 막힌다.
           rereadOpened();
-        })(e);
+        }, onInvalid)(e);
       }}
     >
       {!correcting && <RecentOpeningTable />}
@@ -701,7 +712,15 @@ function OpeningEntry({
           </Link>
         </Alert>
       )}
-      {open.isError && <WorkError error={open.error} />}
+      {open.isError && (
+        <WorkError
+          error={open.error}
+          fieldLabel={sentLineLabel(
+            open.variables.lines.map((l, i) => `${i + 1}번 줄 (${productLabel(l.product)})`),
+            correcting ? { reason: "정정 사유" } : undefined,
+          )}
+        />
+      )}
       {correction.field}
       <Typography>처리 날짜: {businessDate} (기준일)</Typography>
       {lines.fields.map((item, index) => (
@@ -743,9 +762,7 @@ function OpeningEntry({
       </Box>
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
-        <Button type="submit" variant="contained" disabled={open.isPending}>
-          {correcting ? "정정" : "초기 재고 넣기"}
-        </Button>
+        <SubmitButton busy={open.isPending}>{correcting ? "정정" : "초기 재고 넣기"}</SubmitButton>
       </Box>
     </Stack>
   );
@@ -776,14 +793,17 @@ function OpeningSummary({
   return (
     <Stack spacing={1}>
       <Typography>
-        {values.lines.length}줄, 수량 합계 {total}개를 기준일({businessDate}) 날짜로 넣습니다.
+        {formatQuantity(values.lines.length)}줄, 수량 합계 {formatQuantity(total)}개를 기준일(
+        {businessDate}) 날짜로 넣습니다.
       </Typography>
       {unknown > 0 && (
-        <Typography>시리얼을 넣지 않은 장비 {unknown}대는 미확인 장비로 들어갑니다.</Typography>
+        <Typography>
+          시리얼을 넣지 않은 장비 {formatQuantity(unknown)}대는 미확인 장비로 들어갑니다.
+        </Typography>
       )}
       {same > 0 && (
         <Alert severity="warning">
-          {same}줄은 이번에 넣는 다른 줄과 제품·위치·상태가 같아 수량이 더해집니다.
+          {formatQuantity(same)}줄은 이번에 넣는 다른 줄과 제품·위치·상태가 같아 수량이 더해집니다.
         </Alert>
       )}
       {checking && (
@@ -793,12 +813,13 @@ function OpeningSummary({
       )}
       {duplicates > 0 && (
         <Alert severity="warning">
-          {duplicates}줄은 이미 넣은 초기 재고와 제품·위치·상태가 같아 수량이 더해집니다.
+          {formatQuantity(duplicates)}줄은 이미 넣은 초기 재고와 제품·위치·상태가 같아 수량이
+          더해집니다.
         </Alert>
       )}
       {failed > 0 && (
         <Alert severity="warning" action={<RecheckButton onClick={onRecheck} />}>
-          {failed}줄은 이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다.
+          {formatQuantity(failed)}줄은 이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다.
         </Alert>
       )}
       <Typography variant="body2" color="text.secondary">
@@ -846,6 +867,7 @@ function OpeningLineFields({
   const location = form.watch(`lines.${index}.location`);
   const errors = form.formState.errors.lines?.[index];
   const loanLineId = form.watch(`lines.${index}.loanLineId`);
+  const quantity = form.watch(`lines.${index}.quantity`);
   // 수리처 위치는 수리 중 상태로만, 대여처·고객사 현장은 정상으로만, 자사 창고는 수리 중이 아닌 상태로만 넣는다.
   const repair = location?.locationType === "REPAIR";
   const external =
@@ -863,7 +885,7 @@ function OpeningLineFields({
         sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
       >
         {loan ? (
-          <FormControl sx={{ minWidth: 260 }} error={!!errors?.product}>
+          <FormControl required sx={{ minWidth: 260 }} error={!!errors?.product}>
             <InputLabel id={`loan-line-${index}`}>대차 품목</InputLabel>
             <Select
               labelId={`loan-line-${index}`}
@@ -871,13 +893,15 @@ function OpeningLineFields({
               value={loanLineId}
               onChange={(e) => {
                 const line = loanLines.find((l) => l.id === e.target.value);
-                form.setValue(`lines.${index}.loanLineId`, e.target.value);
-                form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""));
+                form.setValue(`lines.${index}.loanLineId`, e.target.value, { shouldDirty: true });
+                form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""), {
+                  shouldDirty: true,
+                });
               }}
             >
               {loanLines.map((l) => (
                 <MenuItem key={l.id} value={l.id}>
-                  {l.lineNo}. {productLabel(l.product)} · 남은 {movableQuantity(l)}
+                  {l.lineNo}. {productLabel(l.product)} · 남은 {formatQuantity(movableQuantity(l))}
                 </MenuItem>
               ))}
             </Select>
@@ -891,6 +915,7 @@ function OpeningLineFields({
             name={`lines.${index}.product`}
             render={({ field, fieldState }) => (
               <ProductPicker
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -905,6 +930,7 @@ function OpeningLineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
+              required
               types={loan ? loanLocationTypes(loan) : ["INTERNAL", "REPAIR"]}
               partnerId={loan?.direction === "OUT" ? loan.partner?.id : undefined}
               value={field.value}
@@ -942,24 +968,21 @@ function OpeningLineFields({
             </FormControl>
           )}
         />
-        <TextField
+        <NumberField
           label="수량"
-          type="number"
+          required
           sx={{ width: 110 }}
-          slotProps={{ htmlInput: { min: 1 } }}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}
         />
         {product?.serialManaged && (
-          <TextField
-            label="시리얼 (한 줄에 하나)"
-            multiline
-            minRows={2}
-            sx={{ minWidth: 240 }}
-            {...form.register(`lines.${index}.serials`)}
-            error={!!errors?.serials}
-            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          <Controller
+            control={form.control}
+            name={`lines.${index}.serials`}
+            render={({ field: { ref, ...field } }) => (
+              <SerialListField {...field} inputRef={ref} quantity={Number(quantity) || undefined} />
+            )}
           />
         )}
         {onRemove && (
@@ -975,7 +998,7 @@ function OpeningLineFields({
       )}
       {already && (
         <Alert severity="warning" sx={{ mt: 2 }}>
-          이 제품·위치·상태로 이미 {already.quantity}개 넣었습니다(
+          이 제품·위치·상태로 이미 {formatQuantity(already.quantity)}개 넣었습니다(
           {already.transactionNos.join(", ")}). 넣으면 수량이 더해집니다.
         </Alert>
       )}

@@ -22,15 +22,22 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUnplannedReceipt } from "../../api/invalidation";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
+  sentLineLabel,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
-import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
+import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import {
   projectLabel,
@@ -47,14 +54,6 @@ import { RECEIPT_TABS } from "../inventory/inventory";
 
 const SEARCH_DELAY_MS = 300;
 
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const lineSchema = z
   .object({
     product: z.custom<ProductChoice | null>(),
@@ -67,21 +66,14 @@ const lineSchema = z
       ctx.addIssue({ code: "custom", path: ["product"], message: "제품을 골라 주세요" });
     if (!line.location)
       ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
-    if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    const problem = quantityProblem(line.quantity);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
     }
     if (line.product?.serialManaged) {
-      const serials = serialsOf(line.serials);
-      if (serials.length > Number(line.quantity)) {
-        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
-      } else if (new Set(serials).size !== serials.length) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["serials"],
-          message: "같은 시리얼이 두 번 있습니다",
-        });
-      }
+      const message = serialProblem(serialsOf(line.serials), Number(line.quantity));
+      if (message) ctx.addIssue({ code: "custom", path: ["serials"], message });
     }
   });
 
@@ -120,6 +112,7 @@ const EMPTY_LINE: LineForm = { product: null, location: null, quantity: "1", ser
 export function UnplannedReceiptScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
@@ -137,6 +130,7 @@ export function UnplannedReceiptScreen() {
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const errors = form.formState.errors;
+  const release = useLeaveGuard(form.formState.isDirty);
 
   const receive = useMutation({
     mutationFn: async (values: Form) =>
@@ -171,6 +165,8 @@ export function UnplannedReceiptScreen() {
     onSuccess: async (result) => {
       idempotency.renew();
       await afterUnplannedReceipt(queryClient);
+      notify({ message: "발주 없이 입고를 처리했습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -191,9 +187,17 @@ export function UnplannedReceiptScreen() {
         noValidate
         spacing={2}
         aria-label="발주 없이 입고"
-        onSubmit={form.handleSubmit((values) => receive.mutate(values))}
+        onSubmit={form.handleSubmit((values) => receive.mutate(values), onInvalid)}
       >
-        {receive.isError && <WorkError error={receive.error} />}
+        {receive.isError && (
+          <WorkError
+            error={receive.error}
+            fieldLabel={sentLineLabel(
+              receive.variables.lines.map((l, i) => `${i + 1}번 줄 (${productLabel(l.product)})`),
+              { counterpartyPartnerId: "거래처", tradeDocumentId: "관련 발주" },
+            )}
+          />
+        )}
         <Stack
           direction="row"
           spacing={2}
@@ -204,6 +208,7 @@ export function UnplannedReceiptScreen() {
             name="businessDate"
             render={({ field, fieldState }) => (
               <BusinessDateField
+                required
                 value={field.value}
                 onChange={field.onChange}
                 error={!!fieldState.error}
@@ -217,6 +222,7 @@ export function UnplannedReceiptScreen() {
             render={({ field, fieldState }) => (
               <PartnerPicker
                 label="거래처"
+                required
                 preferRole="SUPPLIER"
                 value={field.value}
                 onChange={field.onChange}
@@ -246,7 +252,7 @@ export function UnplannedReceiptScreen() {
             control={form.control}
             name="reasonCode"
             render={({ field, fieldState }) => (
-              <FormControl sx={{ minWidth: 280 }} error={!!fieldState.error}>
+              <FormControl required sx={{ minWidth: 280 }} error={!!fieldState.error}>
                 <InputLabel id="reason-code">사유 구분</InputLabel>
                 <Select
                   labelId="reason-code"
@@ -305,9 +311,7 @@ export function UnplannedReceiptScreen() {
           )}
         />
         <Box>
-          <Button type="submit" variant="contained" disabled={receive.isPending}>
-            입고
-          </Button>
+          <SubmitButton busy={receive.isPending}>입고</SubmitButton>
         </Box>
       </Stack>
     </Box>
@@ -373,6 +377,7 @@ function LineFields({
 }) {
   const n = index + 1;
   const product = form.watch(`lines.${index}.product`);
+  const quantity = form.watch(`lines.${index}.quantity`);
   const errors = form.formState.errors.lines?.[index];
 
   return (
@@ -387,6 +392,7 @@ function LineFields({
           name={`lines.${index}.product`}
           render={({ field, fieldState }) => (
             <ProductPicker
+              required
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -400,6 +406,7 @@ function LineFields({
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
+              required
               types={["INTERNAL"]}
               value={field.value}
               onChange={field.onChange}
@@ -408,24 +415,21 @@ function LineFields({
             />
           )}
         />
-        <TextField
+        <NumberField
           label="수량"
-          type="number"
+          required
           sx={{ width: 110 }}
-          slotProps={{ htmlInput: { min: 1 } }}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}
         />
         {product?.serialManaged && (
-          <TextField
-            label="시리얼 (한 줄에 하나)"
-            multiline
-            minRows={2}
-            sx={{ minWidth: 240 }}
-            {...form.register(`lines.${index}.serials`)}
-            error={!!errors?.serials}
-            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          <Controller
+            control={form.control}
+            name={`lines.${index}.serials`}
+            render={({ field: { ref, ...field } }) => (
+              <SerialListField {...field} inputRef={ref} quantity={Number(quantity) || undefined} />
+            )}
           />
         )}
         {onRemove && (

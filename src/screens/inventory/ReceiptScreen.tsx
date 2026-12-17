@@ -23,9 +23,17 @@ import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { onInvalid } from "../common/focus";
+import { useLeaveGuard } from "../common/leave";
+import { formatQuantity } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { NumberField, quantityProblem } from "../common/numbers";
+import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
+  sentLineLabel,
   today,
+  SubmitButton,
   useIdempotencyKey,
   WorkError,
   preventEnterSubmit,
@@ -63,14 +71,6 @@ import { PendingDocumentList } from "./PendingDocumentList";
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
 
-/** 시리얼 칸의 한 줄 = 시리얼 하나. 빈 줄은 무시한다. */
-function serialsOf(text: string): string[] {
-  return text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const lineSchema = z
   .object({
     tradeLineId: z.string(),
@@ -88,8 +88,9 @@ const lineSchema = z
   })
   .superRefine((line, ctx) => {
     if (line.quantity.trim() === "") return; // 이번에 받지 않는 품목
-    if (!/^[1-9]\d*$/.test(line.quantity)) {
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: "1 이상의 수량을 넣어 주세요" });
+    const problem = quantityProblem(line.quantity);
+    if (problem) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: problem });
       return;
     }
     const quantity = Number(line.quantity);
@@ -97,22 +98,14 @@ const lineSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["quantity"],
-        message: `잔량(${line.remaining})보다 많습니다`,
+        message: `잔량(${formatQuantity(line.remaining)})보다 많습니다`,
       });
     }
     if (!line.location)
       ctx.addIssue({ code: "custom", path: ["location"], message: "위치를 골라 주세요" });
     if (line.serialManaged) {
-      const serials = serialsOf(line.serials);
-      if (serials.length > quantity) {
-        ctx.addIssue({ code: "custom", path: ["serials"], message: "시리얼이 수량보다 많습니다" });
-      } else if (new Set(serials).size !== serials.length) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["serials"],
-          message: "같은 시리얼이 두 번 있습니다",
-        });
-      }
+      const message = serialProblem(serialsOf(line.serials), quantity);
+      if (message) ctx.addIssue({ code: "custom", path: ["serials"], message });
     }
     if (line.closeRemaining && quantity < line.remaining && !line.closeReason.trim()) {
       ctx.addIssue({
@@ -135,6 +128,10 @@ const receiptSchema = z
     message: "받은 품목의 수량을 하나 이상 넣어 주세요",
   });
 type ReceiptForm = z.infer<typeof receiptSchema>;
+
+/** 수량을 넣은 품목만 보낸다. */
+const sentLines = (values: ReceiptForm | undefined) =>
+  values?.lines.filter((line) => line.quantity.trim() !== "") ?? [];
 
 /**
  * S-41 발주 입고. 확정된 발주서·선발주를 고르고(주소 ?documentId=), 받은 품목마다 수량·위치·상태를
@@ -281,6 +278,7 @@ function ReceiptEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const form = useForm<ReceiptForm>({
@@ -313,6 +311,7 @@ function ReceiptEntry({
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const [allLocation, setAllLocation] = useState<Location | null>(null);
+  const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
 
   const receive = useMutation({
     mutationFn: async (values: ReceiptForm) => {
@@ -322,25 +321,23 @@ function ReceiptEntry({
         tradeDocumentId: document.id!,
         referenceNo: values.referenceNo.trim() || undefined,
         note: values.note.trim() || undefined,
-        lines: values.lines
-          .filter((line) => line.quantity.trim() !== "")
-          .map((line) => {
-            const quantity = Number(line.quantity);
-            const serials = serialsOf(line.serials);
-            const close = line.closeRemaining && quantity < line.remaining;
-            return {
-              tradeLineId: line.tradeLineId,
-              locationId: line.location!.id!,
-              stockCondition: line.stockCondition,
-              quantity,
-              // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
-              serials: line.serialManaged
-                ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
-                : undefined,
-              closeRemaining: close || undefined,
-              closeReason: close ? line.closeReason.trim() : undefined,
-            };
-          }),
+        lines: sentLines(values).map((line) => {
+          const quantity = Number(line.quantity);
+          const serials = serialsOf(line.serials);
+          const close = line.closeRemaining && quantity < line.remaining;
+          return {
+            tradeLineId: line.tradeLineId,
+            locationId: line.location!.id!,
+            stockCondition: line.stockCondition,
+            quantity,
+            // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
+            serials: line.serialManaged
+              ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+              : undefined,
+            closeRemaining: close || undefined,
+            closeReason: close ? line.closeReason.trim() : undefined,
+          };
+        }),
       };
       if (correcting) {
         const result = unwrap(
@@ -356,6 +353,8 @@ function ReceiptEntry({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await (correcting ? afterReversal(queryClient) : afterReceipt(queryClient, document.id!));
+      notify({ message: correcting ? "발주 입고를 정정했습니다" : "발주 입고를 처리했습니다" });
+      release();
       void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
     },
     onError: idempotency.afterError,
@@ -386,14 +385,17 @@ function ReceiptEntry({
         const ok = correction.check();
         void form.handleSubmit((values) => {
           if (ok) receive.mutate(values);
-        })(e);
+          else onInvalid(undefined, e);
+        }, onInvalid)(e);
       }}
     >
       <Typography>
         <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> ·{" "}
         {document.partner?.partnerName} · {projectLabel(document.project)}
       </Typography>
-      {receive.isError && <ReceiptError error={receive.error} />}
+      {receive.isError && (
+        <ReceiptError error={receive.error} sent={receive.variables} correcting={!!correcting} />
+      )}
       {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
@@ -401,6 +403,7 @@ function ReceiptEntry({
           name="businessDate"
           render={({ field, fieldState }) => (
             <BusinessDateField
+              required
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -420,7 +423,9 @@ function ReceiptEntry({
           value={allLocation}
           onChange={(next) => {
             setAllLocation(next);
-            fields.fields.forEach((_, i) => form.setValue(`lines.${i}.location`, next));
+            fields.fields.forEach((_, i) =>
+              form.setValue(`lines.${i}.location`, next, { shouldDirty: true }),
+            );
           }}
         />
       </Stack>
@@ -434,9 +439,7 @@ function ReceiptEntry({
       ))}
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
-        <Button type="submit" variant="contained" disabled={receive.isPending}>
-          {correcting ? "정정" : "입고"}
-        </Button>
+        <SubmitButton busy={receive.isPending}>{correcting ? "정정" : "입고"}</SubmitButton>
       </Box>
     </Stack>
   );
@@ -453,7 +456,8 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
       <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {values.ordered} · 잔량 <b>{values.remaining}</b>
+        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
+        <b>{formatQuantity(values.remaining)}</b>
         {values.serialManaged && " · 시리얼 관리"}
       </Typography>
       <Stack
@@ -461,11 +465,9 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
         spacing={2}
         sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
       >
-        <TextField
+        <NumberField
           label="받은 수량"
-          type="number"
           sx={{ width: 120 }}
-          slotProps={{ htmlInput: { min: 1, max: values.remaining } }}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}
@@ -476,6 +478,7 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
           render={({ field, fieldState }) => (
             <LocationPicker
               label="위치"
+              required={values.quantity.trim() !== ""}
               types={["INTERNAL"]}
               value={field.value}
               onChange={field.onChange}
@@ -506,14 +509,12 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
           )}
         />
         {values.serialManaged && (
-          <TextField
-            label="시리얼 (한 줄에 하나)"
-            multiline
-            minRows={2}
-            sx={{ minWidth: 240 }}
-            {...form.register(`lines.${index}.serials`)}
-            error={!!errors?.serials}
-            helperText={errors?.serials?.message ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"}
+          <Controller
+            control={form.control}
+            name={`lines.${index}.serials`}
+            render={({ field: { ref, ...field } }) => (
+              <SerialListField {...field} inputRef={ref} quantity={quantity || undefined} />
+            )}
           />
         )}
       </Stack>
@@ -530,13 +531,14 @@ function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; 
                     onChange={(e) => field.onChange(e.target.checked)}
                   />
                 }
-                label={`남은 ${values.remaining - quantity}개 더 받지 않음 (잔량 마감)`}
+                label={`남은 ${formatQuantity(values.remaining - quantity)}개 더 받지 않음 (잔량 마감)`}
               />
             )}
           />
           {values.closeRemaining && (
             <TextField
               label="마감 사유"
+              required
               sx={{ minWidth: 300 }}
               {...form.register(`lines.${index}.closeReason`)}
               error={!!errors?.closeReason}
@@ -556,15 +558,33 @@ interface ExceedsDetails {
 }
 
 /** 잔량 초과는 어느 품목인지와 초과분 처리 방법을 함께 알린다(API "발주 입고"). */
-function ReceiptError({ error }: { error: unknown }) {
+function ReceiptError({
+  error,
+  sent,
+  correcting,
+}: {
+  error: unknown;
+  /** 보낸 내용. */
+  sent: ReceiptForm | undefined;
+  correcting: boolean;
+}) {
   if (error instanceof ApiError && error.code === "RECEIPT_EXCEEDS_REMAINING") {
     const d = (error.details ?? {}) as ExceedsDetails;
     return (
       <Alert severity="error">
-        {d.lineNo}번 품목: 잔량 {d.remaining}개인데 {d.requested}개를 넣었습니다. 초과분은 발주
-        수량을 늘리거나(문서 수정), 발주 없이 입고하거나, 공급사에 돌려보냅니다.
+        {d.lineNo}번 품목: 잔량 {formatQuantity(d.remaining)}개인데 {formatQuantity(d.requested)}
+        개를 넣었습니다. 초과분은 발주 수량을 늘리거나(문서 수정), 발주 없이 입고하거나, 공급사에
+        돌려보냅니다.
       </Alert>
     );
   }
-  return <WorkError error={error} />;
+  return (
+    <WorkError
+      error={error}
+      fieldLabel={sentLineLabel(
+        sentLines(sent).map((line) => `${line.lineNo}번 품목`),
+        correcting ? { reason: "정정 사유" } : undefined,
+      )}
+    />
+  );
 }
