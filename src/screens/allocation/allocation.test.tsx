@@ -533,7 +533,9 @@ describe("S-50 배정 상세", () => {
     const ui = userEvent.setup();
     await ui.click(await screen.findByRole("button", { name: /배정 해제/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/남은 3개를 풀어/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/남은 3개를 풉니다. 배정 가능 수량으로 돌아갑니다/),
+    ).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "해제" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ version: 0 });

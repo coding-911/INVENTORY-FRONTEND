@@ -4,6 +4,7 @@ import { unwrap } from "../../api/errors";
 import { allocationKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
+import { GLOSSARY } from "../common/glossary";
 import { formatQuantity, pageOf } from "../common/lists";
 import { LOANS_PATH } from "../loan/loans";
 import { projectLabel, PROJECTS_PATH } from "../project/projects";
@@ -62,12 +63,45 @@ export const allocationSourceLabel = (v?: string) => labelOf(ALLOCATION_SOURCES,
  */
 const converts = (sourceType?: string) => sourceType === "RECEIVED" || sourceType === "PLANNED";
 export const usedWord = (sourceType?: string) => (converts(sourceType) ? "전환" : "소진");
-export const allocationStatusText = (a: { status?: string; sourceType?: string }) =>
-  a.status === "CONSUMED"
-    ? converts(a.sourceType)
-      ? "전환됨"
-      : "소진"
-    : allocationStatusLabel(a.status);
+
+/** 검수 대기·발주 예정 배정은 수량을 줄이기만 한다(늘리려면 새로 배정한다). 보유 재고 배정만 늘릴 수 있다. */
+export const onlyShrinks = converts;
+
+type StatusSubject = { status?: string; sourceType?: string; events?: AllocationEvent[] };
+
+/** 남은 수량을 모두 다른 대상으로 옮겨 끝났는지. 서버 상태는 해제지만 마지막 이력이 옮김이다(AL10). */
+const movedOut = (a: StatusSubject) =>
+  a.status !== "ACTIVE" && a.events?.at(-1)?.action === "MOVE_OUT";
+
+/** 상태 칩 글자. 상세는 이력을 알아 옮겨서 끝난 배정을 "옮김"으로 보인다. 목록은 이력이 없어 서버 상태대로다. */
+export const allocationStatusText = (a: StatusSubject) =>
+  movedOut(a)
+    ? "옮김"
+    : a.status === "CONSUMED"
+      ? converts(a.sourceType)
+        ? "전환됨"
+        : "소진"
+      : allocationStatusLabel(a.status);
+
+/** 상태 칩의 뜻(StatusChip.description). */
+export function allocationStatusHelp(a: StatusSubject): string {
+  if (movedOut(a)) return "남은 수량을 모두 다른 대상으로 옮겨 끝난 배정입니다.";
+  if (a.status === "CONSUMED")
+    return converts(a.sourceType) ? GLOSSARY.convert : "출고해 배정한 수량을 모두 쓴 배정입니다.";
+  if (a.status === "RELEASED")
+    return "남은 수량을 풀어 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.";
+  return "남은 수량이 이 대상 몫으로 잡혀 있습니다.";
+}
+
+/** 출처의 뜻(배정 상세 "출처" 칸의 hint). */
+const SOURCE_HELP: Record<AllocationSource, string> = {
+  STOCK: "자사 창고의 정상 재고에서 잡은 배정입니다. 출고하면 그만큼 소진됩니다.",
+  RECEIVED:
+    "검수 대기 재고에서 잡은 배정입니다. 검수에서 정상으로 판정하면 보유 재고 배정으로 전환됩니다.",
+  PLANNED: GLOSSARY.planned,
+};
+export const allocationSourceHelp = (v?: string): string | undefined =>
+  SOURCE_HELP[v as AllocationSource];
 
 const STAGE: Record<AllocationSource, number> = { PLANNED: 0, RECEIVED: 1, STOCK: 2 };
 
@@ -79,9 +113,17 @@ export function eventGoesOut(e: AllocationEvent, sourceType?: AllocationSource):
 }
 export const eventActionLabel = (v?: string) => (v && EVENT_ACTIONS[v as EventAction]) ?? v ?? "";
 
-/** 이력 수량. 수량 바꿈은 늘린 수량에 +를 붙인다(줄인 수량은 서버가 음수로 준다). */
+/**
+ * 처리 취소로 되돌린 소진·전환 이력(서버는 음수로 준다). transaction은 취소된 원래 처리다(그 처리 상세에 취소 처리 링크가
+ * 있다).
+ */
+export const eventReverted = (e: AllocationEvent) =>
+  (e.action === "CONSUME" || e.action === "CONVERT") && (e.quantity ?? 0) < 0;
+
+/** 이력 수량. 수량 바꿈은 늘린 수량에 +를 붙인다(줄인 수량은 서버가 음수로 준다). 되돌림은 되돌린 수량이다. */
 export function eventQuantity(e: AllocationEvent): string {
   const q = e.quantity ?? 0;
+  if (eventReverted(e)) return formatQuantity(-q);
   return `${e.action === "CHANGE" && q > 0 ? "+" : ""}${formatQuantity(q)}`;
 }
 
