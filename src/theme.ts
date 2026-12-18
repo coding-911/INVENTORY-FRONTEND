@@ -1,6 +1,9 @@
 import { koKR } from "@mui/material/locale";
 import { createTheme } from "@mui/material/styles";
 
+/** 손가락으로 누르는 기기 중 폭이 sm(600px) 이상인 것(태블릿). 그보다 좁으면 MUI 기본이 이미 48px이다. */
+const COARSE_SM_UP = "@media (pointer: coarse) and (min-width: 600px)";
+
 /**
  * 테마 기본값 (docs/screens/components.md 1절). 지금은 구조만 정한다: 한국어 문구·시스템 글꼴·작은
  * 밀도·표 숫자 자릿수·읽을 수 있는 대비·초점 표시. 색·글자 크기 단계·움직임은 3단계 기능이 모인 뒤 여기서 한 번에
@@ -51,10 +54,9 @@ export const theme = createTheme(
         styleOverrides: {
           html: { scrollPaddingTop: 96 },
           "@media (pointer: coarse)": {
-            ".MuiButtonBase-root, .MuiInputBase-root, .MuiAutocomplete-option, .MuiPaginationItem-root":
-              {
-                minHeight: 44,
-              },
+            ".MuiButtonBase-root, .MuiInputBase-root, .MuiPaginationItem-root": {
+              minHeight: 44,
+            },
             ".MuiIconButton-root": { minWidth: 44 },
           },
         },
@@ -63,7 +65,15 @@ export const theme = createTheme(
       MuiIconButton: { defaultProps: { size: "small" } },
       MuiTextField: { defaultProps: { size: "small" } },
       MuiFormControl: { defaultProps: { size: "small" } },
-      MuiAutocomplete: { defaultProps: { size: "small" } },
+      // 고르기 목록 항목·메뉴 항목(선택 칸 목록 포함)은 MUI가 sm 이상에서 높이를 auto로 되돌려 전역 규칙이 닿지 않는다.
+      // 그 규칙 뒤에 오도록 부품 스타일에 둔다.
+      MuiAutocomplete: {
+        defaultProps: { size: "small" },
+        styleOverrides: {
+          listbox: { [COARSE_SM_UP]: { "& .MuiAutocomplete-option": { minHeight: 44 } } },
+        },
+      },
+      MuiMenuItem: { styleOverrides: { root: { [COARSE_SM_UP]: { minHeight: 44 } } } },
       MuiTable: { defaultProps: { size: "small" } },
       // 숨긴 글자(HiddenText)의 자리를 표 상자 안에 묶는다. 묶지 않으면 좁은 폭에서 화면 전체가 옆으로 밀린다.
       MuiTableContainer: { styleOverrides: { root: { position: "relative" } } },
