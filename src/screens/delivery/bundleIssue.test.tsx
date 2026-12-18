@@ -173,6 +173,10 @@ const server = setupServer(
   http.get("*/api/v1/project/trade-document/:id", () => ok(DOC)),
   http.get("*/api/v1/equipment", () => page([E1, E2])),
   http.get("*/api/v1/allocation", () => page(ALLOCATIONS)),
+  // 다른 프로젝트 배정이 없어 자사 정상 재고만큼 출고할 수 있다.
+  http.get("*/api/v1/allocation/available", () =>
+    ok({ owners: [{ ownerType: "OWN", stockQuantity: 100, allocatedQuantity: 0 }] }),
+  ),
   http.get("*/api/v1/inventory/stock", () => page([])),
   http.post("*/api/v1/delivery/issue", async ({ request }) => {
     posts.push({ body: await request.json(), key: request.headers.get("Idempotency-Key") });

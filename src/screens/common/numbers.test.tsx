@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { describe, expect, it, vi } from "vitest";
 import { NumberField, quantityProblem } from "./numbers";
 
@@ -79,5 +79,32 @@ describe("숫자 칸 (NumberField)", () => {
     expect(field).toHaveValue("1200");
     await ui.click(screen.getByRole("button", { name: "보내기" }));
     expect(send).toHaveBeenCalledExactlyOnceWith({ quantity: "1200" });
+  });
+
+  it("register로 묶은 칸을 setValue로 채우면 칸 이름이 숫자와 겹치지 않게 위로 올라간다", async () => {
+    function Form() {
+      const { register, setValue, control } = useForm({ defaultValues: { quantity: "" } });
+      useWatch({ control, name: "quantity" });
+      return (
+        <>
+          <NumberField label="받은 수량" {...register("quantity")} />
+          <button type="button" onClick={() => setValue("quantity", "10")}>
+            채우기
+          </button>
+        </>
+      );
+    }
+    const ui = userEvent.setup();
+    render(<Form />);
+    const label = () => screen.getByText("받은 수량", { selector: "label" });
+    expect(label()).toHaveAttribute("data-shrink", "false");
+    await ui.click(screen.getByRole("button", { name: "채우기" }));
+    expect(screen.getByRole("textbox", { name: "받은 수량" })).toHaveValue("10");
+    expect(label()).toHaveAttribute("data-shrink", "true");
+
+    // 직접 지우면 다시 MUI가 정한다(칸을 떠나면 내려간다).
+    await ui.clear(screen.getByRole("textbox", { name: "받은 수량" }));
+    await ui.tab();
+    expect(label()).toHaveAttribute("data-shrink", "false");
   });
 });

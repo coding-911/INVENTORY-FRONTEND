@@ -173,12 +173,36 @@ const server = setupServer(
   http.get("*/api/v1/allocation", ({ request }) => {
     const url = new URL(request.url);
     urls.push(url);
-    // 줄 머리의 "이 프로젝트 배정"은 프로젝트·제품으로 묻고 summary만 본다. 이 프로젝트에 UPS 1대가 배정돼 있다.
+    // 줄 머리의 "이 프로젝트 배정"은 프로젝트·제품으로 묻고 summary를, 출고 가능 수는 자사 보유 배정을 본다.
+    // 이 프로젝트에 UPS 1대(E1)가 배정돼 있다.
     if (url.searchParams.get("projectId")) {
-      const stockQuantity = url.searchParams.get("productId") === UPS.id ? 1 : 0;
-      return ok({ items: [], page: 1, size: 1, totalCount: 0, summary: { stockQuantity } });
+      const items =
+        url.searchParams.get("productId") === UPS.id
+          ? [{ ...ALLOCATIONS[0], sourceType: "STOCK", ownerType: "OWN", remainingQuantity: 1 }]
+          : [];
+      const summary = { stockQuantity: items.length };
+      return ok({ items, page: 1, size: 200, totalCount: items.length, summary });
     }
     return page(ALLOCATIONS);
+  }),
+  // 자사 정상 재고와 활성 보유 배정(모든 프로젝트). UPS는 E1(이 프로젝트)·E2(다른 프로젝트)가 배정돼 있다.
+  http.get("*/api/v1/allocation/available", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    const productId = url.searchParams.get("productId");
+    const allocated = productId === UPS.id ? 2 : 0;
+    return ok({
+      productId,
+      availableQuantity: 50 - allocated,
+      owners: [
+        {
+          ownerType: "OWN",
+          stockQuantity: 50,
+          allocatedQuantity: allocated,
+          availableQuantity: 50 - allocated,
+        },
+      ],
+    });
   }),
   // A-01에 케이블 정상 5개가 있다. UPS 재고는 장비 목록으로만 본다.
   http.get("*/api/v1/inventory/stock", ({ request }) => {
@@ -358,6 +382,96 @@ describe("S-60 창고 출고", () => {
     await ui.type(within(cable).getByLabelText("내보낼 수량"), "2");
     await ui.click(screen.getByRole("button", { name: "출고" }));
     expect(await screen.findByText("재고가 부족합니다")).toBeInTheDocument();
+  });
+
+  it("고른 위치의 정상 재고보다 많이 넣으면 누르기 전에 그 칸에 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    await pick(ui, cable, "위치", /^A-01/);
+    const quantity = within(cable).getByLabelText("내보낼 수량");
+    // 잔량(6)과 이 프로젝트 출고 가능 수(50) 안이지만 A-01에는 5개뿐이다.
+    await ui.type(quantity, "6");
+    expect(quantity).toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).toBeInvalid();
+    await ui.clear(quantity);
+    await ui.type(quantity, "5");
+    expect(quantity).toBeValid();
+  });
+
+  it("다른 프로젝트에 배정된 재고를 뺀 출고 가능 수를 줄에 보이고, 넘게 넣으면 누르기 전에 그 칸에 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    // 케이블 자사 정상 9개(A-01 5개, 다른 위치 4개) 중 6개가 다른 프로젝트에 배정돼 있다. 이 프로젝트 배정은 없다.
+    server.use(
+      http.get("*/api/v1/allocation/available", () =>
+        ok({ owners: [{ ownerType: "OWN", stockQuantity: 9, allocatedQuantity: 6 }] }),
+      ),
+    );
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    expect(await within(cable).findByText("이 프로젝트 출고 가능 3")).toBeInTheDocument();
+    await pick(ui, cable, "위치", /^A-01/);
+    const quantity = within(cable).getByLabelText("내보낼 수량");
+    await ui.type(quantity, "4");
+    expect(quantity).toHaveAccessibleDescription("4 / 출고 가능 3");
+    expect(quantity).toBeInvalid();
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    expect(quantity).toBeValid();
+  });
+
+  it("서버가 다른 프로젝트 배정으로 막으면 어느 품목이 몇 개까지 되는지 알리고 출고 가능 수를 다시 읽는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    // 4개를 내면 자사 정상 재고가 1개 남는데 다른 프로젝트 배정이 2개다: 이 프로젝트는 3개까지 된다.
+    capture(() =>
+      fail(400, "ALLOCATED_TO_OTHER_PROJECT", serverMessage("ALLOCATED_TO_OTHER_PROJECT"), {
+        details: {
+          productId: CABLE.id,
+          ownerType: "OWN",
+          ownerPartnerId: null,
+          availableQuantity: 1,
+          allocatedQuantity: 2,
+          allocations: [],
+        },
+      }),
+    );
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    await within(cable).findByText("이 프로젝트 출고 가능 50");
+    await pick(ui, cable, "위치", /^A-01/);
+    await ui.type(within(cable).getByLabelText("내보낼 수량"), "4");
+    const reads = () => urls.filter((u) => u.pathname.endsWith("/allocation/available")).length;
+    const before = reads();
+    await ui.click(screen.getByRole("button", { name: "출고" }));
+    expect(
+      await screen.findByText(
+        "1번 품목 09990001 전원 케이블: 다른 프로젝트에 배정된 재고를 빼면 이 프로젝트는 3개까지 출고할 수 있습니다(4개를 내보내려 했습니다). 수량을 줄여 주세요.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  it("고른 장비가 그새 다른 프로젝트에 배정됐으면 어느 품목의 어느 장비인지 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture(() =>
+      fail(400, "ALLOCATED_TO_OTHER_PROJECT", serverMessage("ALLOCATED_TO_OTHER_PROJECT"), {
+        details: { equipmentId: E1.id, allocationId: ALLOCATIONS[0]!.id, projectId: OTHER.id },
+      }),
+    );
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("rowgroup", { name: "2번 품목" });
+    await pick(ui, ups, "위치", /^A-01/);
+    await pick(ui, ups, "내보낼 장비", /^SN-001/);
+    await ui.click(screen.getByRole("button", { name: "출고" }));
+    expect(
+      await screen.findByText(
+        "2번 품목 01230850 UPS 3kVA: 장비 SN-001은(는) 다른 프로젝트에 배정돼 있습니다. 그 장비를 빼고 다시 골라 주세요.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("FM1 입력 칸에서 Enter를 눌러도 보내지 않는다", async () => {
@@ -651,6 +765,9 @@ describe("S-60 창고 출고", () => {
     const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
     expect(await within(ups).findByText("이 프로젝트 배정 1")).toBeInTheDocument();
     expect(within(cable).queryByText(/이 프로젝트 배정/)).not.toBeInTheDocument();
+    // 출고 가능 = 자사 정상 재고 − 다른 프로젝트 배정. UPS는 50 − (배정 2 − 이 프로젝트 1).
+    expect(within(ups).getByText("이 프로젝트 출고 가능 49")).toBeInTheDocument();
+    expect(within(cable).getByText("이 프로젝트 출고 가능 50")).toBeInTheDocument();
     // 나가는 위치는 그 제품의 정상 재고가 있는 곳을 앞에 둔다.
     await ui.click(within(cable).getByRole("combobox", { name: "위치" }));
     expect(await screen.findByRole("option", { name: /^A-01.*정상 5$/ })).toBeInTheDocument();
@@ -665,9 +782,13 @@ describe("S-60 창고 출고", () => {
     const ui = userEvent.setup();
     const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
+    const label = within(cable).getByText("내보낼 수량", { selector: "label" });
+    expect(label).toHaveAttribute("data-shrink", "false");
     await ui.click(screen.getByRole("button", { name: "잔량 모두 채우기" }));
     const quantity = within(cable).getByLabelText("내보낼 수량");
     expect(quantity).toHaveValue("6");
+    // 채운 칸도 칸 이름이 위로 올라가 숫자와 겹치지 않는다.
+    expect(label).toHaveAttribute("data-shrink", "true");
     expect(within(ups).getByText("0대")).toBeInTheDocument();
 
     await ui.clear(quantity);

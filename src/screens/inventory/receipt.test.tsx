@@ -301,6 +301,10 @@ describe("S-41 발주 입고", () => {
     await ui.click(screen.getByRole("button", { name: "잔량 모두 채우기" }));
     const quantity = within(cable).getByLabelText("받은 수량");
     expect(quantity).toHaveValue("6");
+    // 채운 칸은 칸 이름이 위로 올라가 숫자와 겹치지 않고, 비워 둔 칸은 그대로다.
+    const label = (row: HTMLElement) => within(row).getByText("받은 수량", { selector: "label" });
+    expect(label(cable)).toHaveAttribute("data-shrink", "true");
+    expect(label(ups)).toHaveAttribute("data-shrink", "false");
     expect(within(ups).getByLabelText("받은 수량")).toHaveValue("");
     await ui.clear(quantity);
     await ui.type(quantity, "8");

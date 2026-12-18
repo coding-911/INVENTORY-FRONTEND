@@ -1,4 +1,5 @@
-import { TextField, type TextFieldProps } from "@mui/material";
+import { TextField, useForkRef, type TextFieldProps } from "@mui/material";
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatQuantity } from "./lists";
 
 /** 서버가 받는 가장 큰 수량(32비트 정수). 바코드가 수량 칸에 들어가면 이보다 커진다. */
@@ -36,18 +37,33 @@ export function NumberField({
   decimal = false,
   onChange,
   slotProps,
+  inputRef,
   ...props
 }: TextFieldProps & { decimal?: boolean }) {
+  const input = useRef<HTMLInputElement | null>(null);
+  const ref = useForkRef(input, inputRef);
+  const [filled, setFilled] = useState(false);
+  // register로 묶은 칸을 setValue로 채우면(잔량 모두 채우기 등) MUI는 값이 든 줄 몰라 칸 이름이 숫자와 겹친다.
+  // 그려질 때마다 칸의 실제 값을 보고 칸 이름을 올린다(값이 바뀔 때만 다시 그려 끝없이 돌지 않는다).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- setValue는 알림이 없어 매번 봐야 한다.
+  useLayoutEffect(() => {
+    const now = !!input.current?.value;
+    if (now !== filled) setFilled(now);
+  });
   return (
     <TextField
       {...props}
+      inputRef={ref}
       onChange={(event) => {
         const typed = event.target.value.replace(/[,\s]/g, "");
         if (typed !== event.target.value) event.target.value = typed;
+        setFilled(typed !== "");
         onChange?.(event);
       }}
       slotProps={{
         ...slotProps,
+        // 비었으면 MUI가 정한다(누르고 있으면 올린다).
+        inputLabel: { ...(filled ? { shrink: true } : {}), ...slotProps?.inputLabel },
         htmlInput: {
           inputMode: decimal ? "decimal" : "numeric",
           autoComplete: "off",
