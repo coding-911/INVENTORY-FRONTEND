@@ -1,6 +1,9 @@
 import {
   Box,
   Button,
+  Divider,
+  Menu,
+  MenuItem,
   Table,
   TableBody,
   TableCell,
@@ -37,6 +40,7 @@ import {
   eventLabel,
   serialLabel,
   useEquipment,
+  type Equipment,
 } from "./equipment";
 
 /**
@@ -79,66 +83,11 @@ export function EquipmentDetailScreen() {
                   처리 이력 보기
                 </Button>
                 <Can need="STOCK_OPERATE">
-                  {e.ownerType === "OWN" &&
-                    (e.status === "IN_STOCK" || e.status === "DEFECTIVE") && (
-                      <Button
-                        variant="outlined"
-                        component={Link}
-                        to={`${REPAIR_OUT_PATH}?equipment=${e.id}`}
-                      >
-                        수리 보내기
-                      </Button>
-                    )}
-                  {e.ownerType === "OWN" && e.status === "IN_REPAIR" && (
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`${REPAIR_IN_PATH}?equipment=${e.id}`}
-                    >
-                      수리 받기
-                    </Button>
-                  )}
-                  {e.ownerType === "OWN" && e.status === "DEFECTIVE" && (
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`${DISPOSAL_PATH}?equipment=${e.id}`}
-                    >
-                      폐기 요청
-                    </Button>
-                  )}
-                  {e.status === "DELIVERED" && (
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`${CUSTOMER_RETURN_PATH}?equipment=${e.id}`}
-                    >
-                      고객 반품
-                    </Button>
-                  )}
-                  {e.status === "DELIVERED" && (
-                    <Button
-                      variant="outlined"
-                      component={Link}
-                      to={`${EXCHANGE_PATH}?equipment=${e.id}`}
-                    >
-                      교체해 주기
-                    </Button>
-                  )}
-                  {FIELD_REPAIRABLE.includes(e.status ?? "") && (
-                    <Button
-                      variant="outlined"
-                      onClick={() => setFieldRepair((f) => ({ open: true, key: f.key + 1 }))}
-                    >
-                      현장 수리 기록
-                    </Button>
-                  )}
-                  <Button
-                    variant="outlined"
-                    onClick={() => setEditing((f) => ({ open: true, key: f.key + 1 }))}
-                  >
-                    시리얼·메모 수정
-                  </Button>
+                  <EquipmentActions
+                    equipment={e}
+                    onFieldRepair={() => setFieldRepair((f) => ({ open: true, key: f.key + 1 }))}
+                    onEdit={() => setEditing((f) => ({ open: true, key: f.key + 1 }))}
+                  />
                 </Can>
               </>
             }
@@ -255,5 +204,113 @@ export function EquipmentDetailScreen() {
         </Box>
       )}
     </QueryState>
+  );
+}
+
+interface Action {
+  label: string;
+  /** 처리 화면으로 가면 주소, 대화상자를 열면 onClick. */
+  to?: string;
+  onClick?: () => void;
+}
+
+/**
+ * 상태에 맞는 처리. 지금 상태에서 가장 흔한 처리 하나만 채운 버튼으로 두고(불량 → 수리 보내기, 수리 중 → 수리 받기,
+ * 고객에게 나가 있음 → 현장 수리 기록), 나머지는 "처리" 메뉴에 둔다. 시리얼·메모 수정은 메뉴 맨 끝이다.
+ */
+function EquipmentActions({
+  equipment: e,
+  onFieldRepair,
+  onEdit,
+}: {
+  equipment: Equipment;
+  onFieldRepair: () => void;
+  onEdit: () => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const own = e.ownerType === "OWN";
+  const repairOut: Action = { label: "수리 보내기", to: `${REPAIR_OUT_PATH}?equipment=${e.id}` };
+  const repairIn: Action = { label: "수리 받기", to: `${REPAIR_IN_PATH}?equipment=${e.id}` };
+  const fieldRepair: Action = { label: "현장 수리 기록", onClick: onFieldRepair };
+  const actions: Action[] = [
+    ...(own && (e.status === "IN_STOCK" || e.status === "DEFECTIVE") ? [repairOut] : []),
+    ...(own && e.status === "IN_REPAIR" ? [repairIn] : []),
+    ...(own && e.status === "DEFECTIVE"
+      ? [{ label: "폐기 요청", to: `${DISPOSAL_PATH}?equipment=${e.id}` }]
+      : []),
+    ...(e.status === "DELIVERED"
+      ? [
+          { label: "고객 반품", to: `${CUSTOMER_RETURN_PATH}?equipment=${e.id}` },
+          { label: "교체해 주기", to: `${EXCHANGE_PATH}?equipment=${e.id}` },
+        ]
+      : []),
+    ...(FIELD_REPAIRABLE.includes(e.status ?? "") ? [fieldRepair] : []),
+  ];
+  const primary =
+    own && e.status === "DEFECTIVE"
+      ? repairOut
+      : own && e.status === "IN_REPAIR"
+        ? repairIn
+        : FIELD_REPAIRABLE.includes(e.status ?? "")
+          ? fieldRepair
+          : undefined;
+  const rest = actions.filter((a) => a !== primary);
+  const close = () => setAnchor(null);
+  return (
+    <>
+      {primary &&
+        (primary.to ? (
+          <Button variant="contained" component={Link} to={primary.to}>
+            {primary.label}
+          </Button>
+        ) : (
+          <Button variant="contained" onClick={primary.onClick}>
+            {primary.label}
+          </Button>
+        ))}
+      <Button
+        variant="outlined"
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        endIcon={<span aria-hidden>▾</span>}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        처리
+      </Button>
+      <Menu
+        anchorEl={anchor}
+        open={!!anchor}
+        onClose={close}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {rest.map((a) =>
+          a.to ? (
+            <MenuItem key={a.label} component={Link} to={a.to} onClick={close}>
+              {a.label}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              key={a.label}
+              onClick={() => {
+                close();
+                a.onClick?.();
+              }}
+            >
+              {a.label}
+            </MenuItem>
+          ),
+        )}
+        {rest.length > 0 && <Divider />}
+        <MenuItem
+          onClick={() => {
+            close();
+            onEdit();
+          }}
+        >
+          시리얼·메모 수정
+        </MenuItem>
+      </Menu>
+    </>
   );
 }

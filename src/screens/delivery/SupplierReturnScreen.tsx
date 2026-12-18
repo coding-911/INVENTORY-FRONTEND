@@ -10,7 +10,6 @@ import {
   IconButton,
   InputLabel,
   MenuItem,
-  Paper,
   Radio,
   RadioGroup,
   Select,
@@ -30,7 +29,9 @@ import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { useConfirm } from "../common/ConfirmDialog";
+import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
@@ -64,7 +65,8 @@ import {
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
-import { LocationPicker } from "../warehouse/LocationPicker";
+import { StockLocationPicker } from "../inventory/StockLocationPicker";
+import { locationLabel } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { RETURN_TABS, SUPPLIER_RETURN_REASONS, type SupplierReturnReason } from "./returns";
 
@@ -103,6 +105,8 @@ const lineSchema = z
     equipment: z.custom<Equipment[]>(),
     /** 시리얼 제품인지(줄이 제품을 읽어 채운다). */
     serial: z.boolean(),
+    /** 보낼 위치를 입고한 위치로 저절로 채웠다(칸 아래에 알린다). */
+    filled: z.boolean(),
   })
   .superRefine((line, ctx) => {
     if (!line.location)
@@ -139,7 +143,13 @@ const emptyLine = (kind: SourceKind): Line => ({
   quantity: "1",
   equipment: [],
   serial: false,
+  filled: false,
 });
+
+const SOURCE_KINDS: Record<SourceKind, string> = {
+  PURCHASE: "발주 문서로 받은 것",
+  UNPLANNED: "발주 없이 입고한 것",
+};
 
 function documentCandidates(d: TradeDocument | undefined): Candidate[] {
   return (d?.lines ?? [])
@@ -195,7 +205,6 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   const navigate = useNavigate();
   const cancelTo = useCancelTo(STOCK_PATH);
   const idempotency = useIdempotencyKey();
-  const notify = useNotice();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -224,15 +233,35 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
 
-  /** 출처를 바꾸면 줄은 그 출처의 품목이 아니니 비운다. */
-  function changeSource(nextKind: SourceKind, nextId: string) {
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const watchedLines = useWatch({ control: form.control, name: "lines" });
+
+  /** 출처를 바꾸면 줄은 그 출처의 품목이 아니니 비운다. 넣은 줄이 있으면 먼저 묻는다. */
+  function changeSource(nextKind: SourceKind, nextId: string, nextName = "") {
     if (nextKind === current && nextId === currentId) return;
-    form.setValue("kind", nextKind, { shouldDirty: true });
-    form.setValue("sourceId", nextId, {
-      shouldDirty: true,
-      shouldValidate: form.formState.isSubmitted,
+    const apply = () => {
+      form.setValue("kind", nextKind, { shouldDirty: true });
+      form.setValue("sourceId", nextId, {
+        shouldDirty: true,
+        shouldValidate: form.formState.isSubmitted,
+      });
+      form.setValue("lines", [emptyLine(nextKind)], { shouldDirty: true });
+    };
+    const filled = form.getValues("lines").filter((l) => l.candidate || l.equipment.length);
+    if (filled.length === 0) {
+      apply();
+      return;
+    }
+    const from =
+      (current === "PURCHASE" ? document.data?.documentNo : receipt.data?.transactionNo) ||
+      SOURCE_KINDS[current];
+    const to = nextKind === current ? nextName : SOURCE_KINDS[nextKind];
+    confirm({
+      title: "출처 바꾸기",
+      message: `${to ? `${from}에서 ${to}(으)로 바꾸면` : `${from}을(를) 지우면`} 넣은 줄 ${filled.length}개를 비웁니다`,
+      confirmLabel: "출처 바꾸기",
+      onConfirm: apply,
     });
-    form.setValue("lines", [emptyLine(nextKind)], { shouldDirty: true });
   }
 
   const send = useMutation({
@@ -265,9 +294,11 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
-      notify({ message: "공급사에 반품했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState("공급사에 반품했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -319,13 +350,13 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
           {current === "PURCHASE" ? (
             <PurchaseDocumentPicker
               value={document.data ?? (currentId ? { id: currentId } : null)}
-              onChange={(d) => changeSource("PURCHASE", d?.id ?? "")}
+              onChange={(d) => changeSource("PURCHASE", d?.id ?? "", d?.documentNo)}
               error={form.formState.errors.sourceId?.message}
             />
           ) : (
             <UnplannedReceiptPicker
               value={receipt.data ?? (currentId ? { id: currentId } : null)}
-              onChange={(t) => changeSource("UNPLANNED", t?.id ?? "")}
+              onChange={(t) => changeSource("UNPLANNED", t?.id ?? "", t?.transactionNo)}
               error={form.formState.errors.sourceId?.message}
             />
           )}
@@ -393,21 +424,32 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
             helperText={form.formState.errors.reason?.message}
           />
         </Stack>
-        {currentId &&
-          lines.fields.map((item, index) => (
-            <SupplierReturnLineFields
-              key={item.id}
-              form={form}
-              index={index}
-              candidates={candidates}
-              onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-            />
-          ))}
         {currentId && (
-          <Box>
-            <Button onClick={() => lines.append(emptyLine(current))}>줄 추가</Button>
-          </Box>
+          <>
+            {lines.fields.map((item, index) => (
+              <SerialSync key={item.id} form={form} index={index} candidates={candidates} />
+            ))}
+            <LineEntryTable
+              label="돌려보낼 품목"
+              columns={LINE_COLUMNS}
+              lines={lines.fields.map((item, index) =>
+                supplierReturnLine({
+                  form,
+                  index,
+                  key: item.id,
+                  line: watchedLines[index] ?? item,
+                  candidates,
+                  confirm,
+                  onRemove: lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+                }),
+              )}
+            />
+            <Box>
+              <Button onClick={() => lines.append(emptyLine(current))}>줄 추가</Button>
+            </Box>
+          </>
         )}
+        {confirmDialog}
         <TextField
           label="메모"
           multiline
@@ -427,55 +469,105 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   );
 }
 
-function SupplierReturnLineFields({
+const LINE_COLUMNS = [
+  { key: "candidate", header: "품목", minWidth: 280 },
+  { key: "condition", header: "상태", minWidth: 130 },
+  { key: "location", header: "보낼 위치", minWidth: 280 },
+  { key: "quantity", header: "수량", align: "right" as const, minWidth: 110 },
+  { key: "remove", header: "" },
+];
+
+/** 줄이 고른 품목의 제품을 읽어 시리얼 제품인지 채운다. */
+function SerialSync({
   form,
   index,
   candidates,
-  onRemove,
 }: {
   form: UseFormReturn<Form>;
   index: number;
   candidates: Candidate[];
-  onRemove?: () => void;
 }) {
-  const n = index + 1;
-  const line = useWatch({ control: form.control, name: `lines.${index}` });
-  const candidate = candidates.find((c) => c.key === line?.candidate);
+  const key = useWatch({ control: form.control, name: `lines.${index}.candidate` });
+  const candidate = candidates.find((c) => c.key === key);
   const product = useProduct(candidate?.productId ?? "", !!candidate);
   const serial = product.data?.serialManaged === true;
   useEffect(() => {
     form.setValue(`lines.${index}.serial`, serial);
   }, [form, index, serial]);
-  const errors = form.formState.errors.lines?.[index];
-  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
+  return null;
+}
 
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
+type Ask = ReturnType<typeof useConfirm>["confirm"];
+
+function supplierReturnLine({
+  form,
+  index,
+  key,
+  line,
+  candidates,
+  confirm,
+  onRemove,
+}: {
+  form: UseFormReturn<Form>;
+  index: number;
+  key: string;
+  line: Line;
+  candidates: Candidate[];
+  confirm: Ask;
+  onRemove?: () => void;
+}): EntryLine {
+  const n = index + 1;
+  const name = `${n}번 줄`;
+  const candidate = candidates.find((c) => c.key === line.candidate);
+  const errors = form.formState.errors.lines?.[index];
+  const picked = line.equipment.length;
+  /** 고른 장비가 지워지는 바꾸기는 먼저 묻는다. 고른 장비가 없으면 바로 바꾼다. */
+  const clearing = (what: string, from: string, to: string, apply: () => void) => {
+    const change = () => {
+      apply();
+      form.setValue(`lines.${index}.equipment`, []);
+    };
+    if (picked === 0) {
+      change();
+      return;
+    }
+    confirm({
+      title: `${what} 바꾸기`,
+      message: `${name}: ${from}에서 ${to}(으)로 바꾸면 고른 장비 ${picked}대를 비웁니다`,
+      confirmLabel: `${what} 바꾸기`,
+      onConfirm: change,
+    });
+  };
+  const validate = form.formState.isSubmitted;
+
+  return {
+    key,
+    name,
+    cells: {
+      candidate: (
         <Controller
           control={form.control}
           name={`lines.${index}.candidate`}
           render={({ field, fieldState }) => (
-            <FormControl sx={{ minWidth: 280 }} required error={!!fieldState.error}>
+            <FormControl sx={{ minWidth: 260 }} required error={!!fieldState.error}>
               <InputLabel id={`supplier-return-line-${index}`}>품목</InputLabel>
               <Select
                 labelId={`supplier-return-line-${index}`}
                 label="품목"
                 value={field.value}
                 onChange={(e) => {
-                  field.onChange(e.target.value);
                   const next = candidates.find((c) => c.key === e.target.value);
-                  if (next?.location) {
-                    form.setValue(`lines.${index}.location`, next.location, {
-                      shouldDirty: true,
-                      shouldValidate: form.formState.isSubmitted,
-                    });
-                  }
-                  clearEquipment();
+                  clearing("품목", candidate?.name ?? "빈 칸", next?.name ?? "빈 칸", () => {
+                    field.onChange(e.target.value);
+                    // 발주 없이 입고한 물건은 들어온 위치로 채우고 칸 아래에 알린다.
+                    if (next?.location) {
+                      form.setValue(`lines.${index}.location`, next.location, {
+                        shouldDirty: true,
+                        shouldValidate: validate,
+                      });
+                      form.setValue(`lines.${index}.filled`, true);
+                    }
+                  });
                 }}
               >
                 {candidates.map((c) => (
@@ -490,39 +582,26 @@ function SupplierReturnLineFields({
             </FormControl>
           )}
         />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.location`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="보낼 위치"
-              required
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
+      ),
+      condition: (
         <Controller
           control={form.control}
           name={`lines.${index}.stockCondition`}
           render={({ field }) => (
-            <FormControl sx={{ minWidth: 130 }}>
+            <FormControl sx={{ minWidth: 120 }}>
               <InputLabel id={`supplier-return-condition-${index}`}>상태</InputLabel>
               <Select
                 labelId={`supplier-return-condition-${index}`}
                 label="상태"
                 value={field.value}
-                onChange={(e) => {
-                  field.onChange(e.target.value);
-                  clearEquipment();
-                }}
+                onChange={(e) =>
+                  clearing(
+                    "상태",
+                    conditionLabel(field.value),
+                    conditionLabel(e.target.value),
+                    () => field.onChange(e.target.value),
+                  )
+                }
               >
                 {RETURNABLE_CONDITIONS.map((c) => (
                   <MenuItem key={c} value={c}>
@@ -533,45 +612,79 @@ function SupplierReturnLineFields({
             </FormControl>
           )}
         />
-        {serial ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="보낼 장비"
-                  required
-                  productId={candidate?.productId}
-                  locationId={line?.location?.id}
-                  stockCondition={line?.stockCondition ?? "AVAILABLE"}
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>{field.value.length}대</FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="수량"
+      ),
+      location: (
+        <Controller
+          control={form.control}
+          name={`lines.${index}.location`}
+          render={({ field, fieldState }) => (
+            <StockLocationPicker
+              label="보낼 위치"
+              required
+              productId={candidate?.productId}
+              stockCondition={line.stockCondition}
+              owner={{ ownerType: "OWN" }}
+              value={field.value}
+              onChange={(next) => {
+                if (next?.id === field.value?.id) return;
+                clearing(
+                  "위치",
+                  locationLabel(field.value) || "빈 칸",
+                  locationLabel(next) || "빈 칸",
+                  () => {
+                    field.onChange(next);
+                    form.setValue(`lines.${index}.filled`, false);
+                  },
+                );
+              }}
+              error={!!fieldState.error}
+              helperText={
+                fieldState.error?.message ?? (line.filled ? "입고한 위치로 채웠습니다" : undefined)
+              }
+            />
+          )}
+        />
+      ),
+      quantity: line.serial ? (
+        `${formatQuantity(picked)}대`
+      ) : (
+        <NumberField
+          label="수량"
+          required
+          sx={{ width: 110 }}
+          {...form.register(`lines.${index}.quantity`)}
+          error={!!errors?.quantity}
+          helperText={errors?.quantity?.message}
+        />
+      ),
+      remove: onRemove ? (
+        <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
+          ✕
+        </IconButton>
+      ) : (
+        false
+      ),
+    },
+    detail: line.serial && (
+      <Controller
+        control={form.control}
+        name={`lines.${index}.equipment`}
+        render={({ field, fieldState }) => (
+          <EquipmentPicker
+            label="보낼 장비"
             required
-            sx={{ width: 110 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!errors?.quantity}
-            helperText={errors?.quantity?.message}
+            productId={candidate?.productId}
+            locationId={line.location?.id}
+            stockCondition={line.stockCondition}
+            value={field.value}
+            onChange={field.onChange}
+            error={!!fieldState.error}
+            helperText={fieldState.error?.message}
           />
         )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
-  );
+      />
+    ),
+  };
 }
 
 type DocumentChoice = Pick<TradeDocument, "id" | "documentNo" | "tradeType" | "partner">;

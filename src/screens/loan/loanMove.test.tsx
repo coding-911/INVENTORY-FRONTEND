@@ -119,6 +119,21 @@ const server = setupServer(
     return page([A01, SITE, RENT].filter((l) => types.includes(l.locationType)));
   }),
   http.get("*/api/v1/inventory/stock-transaction/:id", () => ok({ id: TX, lines: [] })),
+  // 출발 위치 고르기가 읽는 위치별 재고. A-01에 그 제품 5개가 있다.
+  http.get("*/api/v1/inventory/stock", ({ request }) => {
+    const url = new URL(request.url);
+    urls.push(url);
+    return page([
+      {
+        product: { id: url.searchParams.get("productId") },
+        location: A01,
+        warehouse: A01.warehouse,
+        stockCondition: "AVAILABLE",
+        ownerType: url.searchParams.get("ownerType") ?? "OWN",
+        quantity: 5,
+      },
+    ]);
+  }),
 );
 
 /** 바꾸는 요청을 받아 둔다. respond가 없으면 만든 처리 묶음으로 답한다. */
@@ -232,32 +247,63 @@ describe("S-72-receive 차입 받기", () => {
     const ui = userEvent.setup();
     const router = open(`/stock/loans/${LOAN}/receive`);
     const form = await screen.findByRole("form", { name: "차입 받기" });
-    expect(within(form).queryByRole("group", { name: "2번 품목" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("rowgroup", { name: "2번 품목" })).not.toBeInTheDocument();
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     expect(within(form).getByText("받은 수량을 하나 이상 넣어 주세요")).toBeVisible();
     await waitFor(() =>
       expect(within(form).getByRole("combobox", { name: "받는 위치" })).toHaveFocus(),
     );
     await pick(ui, form, "받는 위치", /A-01/);
-    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("받은 수량"), "3");
+    // 남은 수량을 넘으면 누르기 전에 그 칸에 보인다.
+    expect(within(ups).getByText("3 / 남은 2")).toBeInTheDocument();
+    expect(within(ups).getByLabelText("받은 수량")).toHaveAttribute("aria-invalid", "true");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
-    expect(await within(ups).findByText("남은 수량(2)보다 많습니다")).toBeInTheDocument();
     expect(sent).toHaveLength(0);
 
     await ui.clear(within(ups).getByLabelText("받은 수량"));
     await ui.type(within(ups).getByLabelText("받은 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(
-      await screen.findByText("차입 LN-20261210-000001 받기 처리를 마쳤습니다"),
-    ).toBeInTheDocument();
+    // 처리 상세가 결과를 보이도록 넘긴다.
+    expect(router.state.location.state).toEqual({
+      done: { message: "차입 LN-20261210-000001 받기 처리를 마쳤습니다" },
+    });
     expect(sent[0]?.key).toBeTruthy();
     expect(sent[0]?.body).toMatchObject({
       locationId: A01.id,
       lines: [{ loanLineId: L1, stockCondition: "AVAILABLE", quantity: 2 }],
     });
     expect((sent[0]?.body as { projectId?: string }).projectId).toBeUndefined();
+  });
+
+  it("품목을 표로 보이고, 남은 수량 모두 채우기는 수량 품목만 채운다", async () => {
+    me = OPERATOR;
+    server.use(
+      http.get("*/api/v1/product/:id", ({ params }) =>
+        ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: params.id === PDU.id }),
+      ),
+    );
+    current = loan({
+      lines: [line(L1, 1, UPS), line(L2, 2, PDU, { quantity: 2, movedQuantity: 0 })],
+    });
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/receive`);
+    const form = await screen.findByRole("form", { name: "차입 받기" });
+    const table = within(form).getByRole("table", { name: "받을 품목" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["제품", "수량", "남은", "받은 수량", "상태"]);
+    await ui.click(within(form).getByRole("button", { name: "남은 수량 모두 채우기" }));
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
+    expect(within(ups).getByLabelText("받은 수량")).toHaveValue("2");
+    // 시리얼 품목은 시리얼을 함께 넣으니 비워 둔다.
+    const pdu = within(form).getByRole("rowgroup", { name: "2번 품목" });
+    expect(within(pdu).getByLabelText("받은 수량")).toHaveValue("");
+    expect(within(pdu).getByLabelText(/^시리얼/)).toBeInTheDocument();
   });
 
   it("시리얼이 수량보다 많거나 겹치면 시리얼 칸에 보이고 보내지 않는다", async () => {
@@ -272,7 +318,7 @@ describe("S-72-receive 차입 받기", () => {
     open(`/stock/loans/${LOAN}/receive`);
     const form = await screen.findByRole("form", { name: "차입 받기" });
     await pick(ui, form, "받는 위치", /A-01/);
-    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("받은 수량"), "1");
     const serials = within(ups).getByLabelText(/^시리얼/);
     await ui.type(serials, "SN-1{Enter}SN-2");
@@ -320,7 +366,7 @@ describe("S-72-receive 차입 받기", () => {
       "P-001 본사 전산실",
     );
     expect(within(form).queryByRole("combobox", { name: "상태" })).not.toBeInTheDocument();
-    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("받은 수량"), "1");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -343,7 +389,7 @@ describe("S-72-receive 차입 받기", () => {
     expect(await screen.findByRole("option", { name: /A-01/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /S-01/ })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("option", { name: /A-01/ }));
-    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("받은 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     expect(
@@ -368,15 +414,93 @@ describe("S-72-issue 대여 출고", () => {
           u.searchParams.getAll("locationType").join() === "LOAN_OUT",
       ),
     ).toBe(true);
-    const ups = within(form).getByRole("group", { name: /^1\. / });
-    await pick(ui, ups, "출발 위치", /A-01/);
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
+    // 수량만 넣고 출발 위치를 비우면 그 칸에 까닭을 보인다.
     await ui.type(within(ups).getByLabelText("수량"), "2");
+    await ui.click(within(form).getByRole("button", { name: "내보내기" }));
+    expect(within(ups).getByText("출발 위치를 골라 주세요")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await pick(ui, ups, "출발 위치", /A-01/);
+    // 자사 소유 정상 재고가 있는 위치를 수량과 함께 보인다.
+    expect(within(ups).getByText("이 위치 정상 5")).toBeInTheDocument();
+    expect(
+      urls.some(
+        (u) =>
+          u.pathname === "/api/v1/inventory/stock" &&
+          u.searchParams.get("productId") === UPS.id &&
+          u.searchParams.get("ownerType") === "OWN",
+      ),
+    ).toBe(true);
     await ui.click(within(form).getByRole("button", { name: "내보내기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({
       toLocationId: RENT.id,
       lines: [{ loanLineId: L1, fromLocationId: A01.id, quantity: 2 }],
     });
+  });
+
+  it("남은 수량은 바로 보이고 모두 채울 수 있으며, 장비를 고른 뒤 출발 위치를 바꾸면 먼저 묻는다", async () => {
+    me = OPERATOR;
+    server.use(
+      http.get("*/api/v1/product/:id", ({ params }) =>
+        ok({ ...(params.id === UPS.id ? UPS : PDU), serialManaged: params.id === PDU.id }),
+      ),
+      http.get("*/api/v1/warehouse/location", () =>
+        page([A01, { ...A01, id: "0195f0b2-0000-7000-8000-000000000104", locationCode: "B-01" }]),
+      ),
+      http.get("*/api/v1/equipment", () =>
+        page([
+          {
+            id: "0195f0b2-0000-7000-8000-00000000e001",
+            serialNo: "SN-PDU",
+            ownerType: "OWN",
+            product: PDU,
+            location: A01,
+            status: "IN_STOCK",
+          },
+        ]),
+      ),
+    );
+    current = loan({
+      direction: "OUT",
+      approval: { status: "APPROVED" },
+      lines: [line(L1, 1, UPS), line(L2, 2, PDU, { quantity: 2, movedQuantity: 0 })],
+    });
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/issue`);
+    const form = await screen.findByRole("form", { name: "대여 출고" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
+    await ui.type(within(ups).getByLabelText("수량"), "3");
+    expect(within(ups).getByText("3 / 남은 2")).toBeInTheDocument();
+    await ui.click(within(form).getByRole("button", { name: "남은 수량 모두 채우기" }));
+    expect(within(ups).getByLabelText("수량")).toHaveValue("2");
+    expect(within(ups).queryByText("3 / 남은 2")).not.toBeInTheDocument();
+
+    const pdu = within(form).getByRole("rowgroup", { name: "2번 품목" });
+    await pick(ui, pdu, "출발 위치", /A-01/);
+    await ui.click(within(pdu).getByRole("combobox", { name: "장비" }));
+    await ui.click(await screen.findByRole("option", { name: /SN-PDU/ }));
+    expect(within(pdu).getByText("1대")).toBeInTheDocument();
+    // 출발 위치를 바꾸면 고른 장비가 비므로 먼저 묻는다.
+    await pick(ui, pdu, "출발 위치", /B-01/);
+    const ask = await screen.findByRole("dialog", { name: "출발 위치 바꾸기" });
+    expect(ask).toHaveTextContent("2번 품목: A-01");
+    expect(ask).toHaveTextContent("B-01");
+    expect(ask).toHaveTextContent("고른 장비 1대를 비웁니다");
+    await ui.click(within(ask).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(pdu).getByText("1대")).toBeInTheDocument();
+    expect(within(pdu).getByRole("combobox", { name: "출발 위치" })).toHaveValue(
+      "A-01 1층 선반 (본사 창고)",
+    );
+    await pick(ui, pdu, "출발 위치", /B-01/);
+    await ui.click(
+      within(await screen.findByRole("dialog", { name: "출발 위치 바꾸기" })).getByRole("button", {
+        name: "출발 위치 바꾸기",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(pdu).getByText("0대")).toBeInTheDocument();
   });
 
   it("승인되지 않은 대여는 내보내지 않는다", async () => {
@@ -395,7 +519,7 @@ describe("S-72-temp-install 임시 설치", () => {
     open(`/stock/loans/${LOAN}/temp-install`);
     const form = await screen.findByRole("form", { name: "임시 설치" });
     await pick(ui, form, "고객사 현장", /S-01/);
-    const pdu = within(form).getByRole("group", { name: /PDU/ });
+    const pdu = within(form).getByRole("rowgroup", { name: /PDU/ });
     await pick(ui, pdu, "출발 위치", /A-01/);
     await ui.type(within(pdu).getByLabelText("수량"), "1");
     await ui.click(within(form).getByRole("button", { name: "임시 설치" }));
@@ -436,8 +560,17 @@ describe("S-72-temp-install 임시 설치", () => {
     const ui = userEvent.setup();
     open(`/stock/loans/${LOAN}/temp-install`);
     const form = await screen.findByRole("form", { name: "임시 설치" });
-    const ups = within(form).getByRole("group", { name: /UPS/ });
+    const ups = within(form).getByRole("rowgroup", { name: /UPS/ });
     await pick(ui, ups, "출발 위치", /A-01/);
+    // 빌려준 업체 소유 재고가 있는 위치를 고른다.
+    expect(
+      urls.some(
+        (u) =>
+          u.pathname === "/api/v1/inventory/stock" &&
+          u.searchParams.get("ownerType") === "THIRD_PARTY" &&
+          u.searchParams.get("ownerPartnerId") === PARTNER.id,
+      ),
+    ).toBe(true);
     await ui.click(within(ups).getByRole("combobox", { name: "장비" }));
     expect(await screen.findByRole("option", { name: "SN-LENT" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "SN-OWN" })).not.toBeInTheDocument();

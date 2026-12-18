@@ -118,7 +118,8 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   // S-46: 메모를 넣는다.
   await page.goto(`/equipment?serialNo=${serial}`);
   await page.getByRole("link", { name: serial }).click();
-  await page.getByRole("button", { name: "시리얼·메모 수정" }).click();
+  await page.getByRole("button", { name: "처리", exact: true }).click();
+  await page.getByRole("menuitem", { name: "시리얼·메모 수정" }).click();
   const edit = page.getByRole("dialog", { name: "시리얼·메모 수정" });
   await edit.getByLabel("메모").fill("E2E 외관 확인");
   await edit.getByRole("button", { name: "저장" }).click();

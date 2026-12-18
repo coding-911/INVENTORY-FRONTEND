@@ -128,7 +128,8 @@ test("S-64 고객 반품, S-67 교체해 주기·취소, S-65 공급사 반품",
 
   // S-46 → S-67: 납품한 UPS를 예비 UPS로 바꿔 준다.
   await page.goto(`/equipment/${original}`);
-  await page.getByRole("link", { name: "교체해 주기" }).click();
+  await page.getByRole("button", { name: "처리", exact: true }).click();
+  await page.getByRole("menuitem", { name: "교체해 주기" }).click();
   const exchange = page.getByRole("form", { name: "교체해 주기" });
   const item = exchange.getByRole("group", { name: "1번 교체" });
   await expect(item.getByRole("combobox", { name: "회수 장비 (시리얼)" })).toHaveValue(serial);
@@ -154,7 +155,7 @@ test("S-64 고객 반품, S-67 교체해 주기·취소, S-65 공급사 반품",
   await page.getByRole("link", { name: `발주서 ${purchaseNo} 공급사 반품` }).click();
   const send = page.getByRole("form", { name: "공급사 반품" });
   await expect(send).toContainText(`E2E 반품 공급사 ${tag}`);
-  const line = send.getByRole("group", { name: "1번 줄" });
+  const line = send.getByRole("rowgroup", { name: "1번 줄" });
   await line.getByRole("combobox", { name: "품목" }).click();
   await page.getByRole("option", { name: /1번 · E2RC/ }).click();
   await pick(page, line, "보낼 위치", location);

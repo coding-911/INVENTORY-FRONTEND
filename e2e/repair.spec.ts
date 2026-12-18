@@ -97,7 +97,9 @@ test("S-66 수리 보내기·받기(다른 시리얼), S-68 폐기 요청·승�
   const newId = (created.items as { id: string }[])[0]!.id;
   await judge(newId);
   await page.goto(`/equipment/${newId}`);
-  await page.getByRole("link", { name: "폐기 요청" }).click();
+  // 불량 장비의 주 동작은 수리 보내기라 폐기 요청은 처리 메뉴에 있다.
+  await page.getByRole("button", { name: "처리", exact: true }).click();
+  await page.getByRole("menuitem", { name: "폐기 요청" }).click();
   const disposal = page.getByRole("form", { name: "폐기 요청" });
   await disposal.getByRole("textbox", { name: "사유" }).fill("E2E 수리 불가");
   await pick(page, disposal, "승인자", String(me.name));

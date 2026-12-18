@@ -166,6 +166,12 @@ async function pick(
   await ui.click(await screen.findByRole("option", { name: option }));
 }
 
+/** 시리얼·메모 수정은 머리의 처리 메뉴 맨 끝에 있다. */
+async function openEdit(ui: ReturnType<typeof userEvent.setup>) {
+  await ui.click(await screen.findByRole("button", { name: "처리" }));
+  await ui.click(await screen.findByRole("menuitem", { name: "시리얼·메모 수정" }));
+}
+
 describe("S-46 장비 시리얼·메모 수정", () => {
   it("메모와 바뀐 값 이력을 보이고, STOCK_OPERATE가 없으면 수정 버튼이 없다", async () => {
     open(`/equipment/${EQUIPMENT.id}`);
@@ -175,7 +181,8 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     const history = screen.getByRole("table", { name: "장비 이력" });
     expect(within(history).getByText("시리얼 수정")).toBeInTheDocument();
     expect(within(history).getByText("SN-000 → SN-001")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "시리얼·메모 수정" })).not.toBeInTheDocument();
+    // 시리얼·메모 수정은 처리 메뉴 안에 있다. 권한이 없으면 메뉴가 없다.
+    expect(screen.queryByRole("button", { name: "처리" })).not.toBeInTheDocument();
   });
 
   it("확인된 시리얼을 바꾸려면 사유와 승인자가 필요하고 version과 함께 보낸다", async () => {
@@ -183,7 +190,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     capture("patch", "*/api/v1/equipment/:id", () => ok(equipment));
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByText("확인된 시리얼을 바꾸면 확인 요청이 생깁니다"),
@@ -219,7 +226,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     capture("patch", "*/api/v1/equipment/:id", () => ok(equipment));
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText("시리얼"), "SN-NEW");
     await ui.clear(within(dialog).getByLabelText("메모"));
@@ -235,7 +242,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
     const openDialog = async () => {
-      await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+      await openEdit(ui);
       return screen.findByRole("dialog");
     };
     let dialog = await openDialog();
@@ -257,7 +264,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     capture("patch", "*/api/v1/equipment/:id", () => fail(409, "VERSION_CONFLICT"));
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     let dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText("메모"), " 추가");
 
@@ -275,7 +282,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     await ui.click(reload);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await ui.click(screen.getByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("시리얼 *")).toHaveValue("SN-777");
     await ui.type(within(dialog).getByLabelText("메모"), " 다시");
@@ -292,7 +299,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     });
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText("메모"), " 추가");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -305,6 +312,32 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(await within(info).findByText("외관 긁힘 추가")).toBeInTheDocument();
   });
 
+  // 처리 메뉴 안에서 여는 대화상자라 공용 사례(test-dialogs)가 아니라 여기서 본다.
+  it("보내는 동안에는 닫을 수 없고, 응답이 오면 닫는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    let answer: (() => void) | undefined;
+    server.use(
+      http.patch("*/api/v1/equipment/:id", async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.error();
+      }),
+    );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    await openEdit(ui);
+    const dialog = await screen.findByRole("dialog");
+    await ui.type(within(dialog).getByLabelText("메모"), " 긁힘");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(answer).toBeDefined());
+    const cancel = within(dialog).getByRole("button", { name: "취소" });
+    expect(cancel).toBeDisabled();
+
+    answer!();
+    await waitFor(() => expect(cancel).toBeEnabled());
+    await ui.click(cancel);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
   it("서버가 준 칸별 오류를 칸 이름과 함께 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("patch", "*/api/v1/equipment/:id", () =>
@@ -314,7 +347,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     );
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText("메모"), " 추가");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -330,7 +363,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     );
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "시리얼·메모 수정" }));
+    await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText("메모"), " 추가");
     await ui.click(within(dialog).getByRole("button", { name: "저장" }));
@@ -343,11 +376,12 @@ describe("S-46 납품된 장비의 반품·교체", () => {
     me = withPermissions("STOCK_OPERATE");
     equipment = { ...EQUIPMENT, status: "DELIVERED", project: PROJECT, deliveredPartner: CUSTOMER };
     open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByRole("link", { name: "교체해 주기" })).toHaveAttribute(
+    await userEvent.setup().click(await screen.findByRole("button", { name: "처리" }));
+    expect(await screen.findByRole("menuitem", { name: "교체해 주기" })).toHaveAttribute(
       "href",
       `/stock/exchange?equipment=${EQUIPMENT.id}`,
     );
-    expect(screen.getByRole("link", { name: "고객 반품" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "고객 반품" })).toHaveAttribute(
       "href",
       `/stock/customer-return?equipment=${EQUIPMENT.id}`,
     );

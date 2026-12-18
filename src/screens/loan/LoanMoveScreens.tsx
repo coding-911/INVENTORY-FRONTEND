@@ -3,10 +3,8 @@ import {
   Box,
   Button,
   FormControl,
-  FormHelperText,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -18,10 +16,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLoanMove, productKeys } from "../../api/invalidation";
+import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
@@ -43,9 +43,10 @@ import {
 } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
+import { StockLocationPicker } from "../inventory/StockLocationPicker";
 import { productLabel } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
-import { LocationPicker } from "../warehouse/LocationPicker";
+import { LocationPicker, locationLabel } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
 
@@ -67,6 +68,10 @@ export const enteredQuantity = (text: string) => (quantityProblem(text) ? undefi
 
 export const dateProblem = (date: string, name = "처리 날짜를") =>
   date ? undefined : `${name} 넣어 주세요`;
+
+/** 남은 수량을 넘은 줄의 글자. 누르기 전에 그 칸에 바로 보인다. */
+const overText = (entered: number, left: number) =>
+  `${formatQuantity(entered)} / 남은 ${formatQuantity(left)}`;
 
 /**
  * 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. 이 화면에서 처리할 수 없는 문서면 blocked가 준
@@ -169,7 +174,7 @@ const FIELD_LABELS: Record<string, string> = {
   lines: "품목",
 };
 
-/** 대차 이동을 보낸다. action은 알림에 쓸 이름, edited면 넣던 값이 있어 떠나기 전에 묻는다. */
+/** 대차 이동을 보낸다. action은 처리 상세에 보일 결과의 이름, edited면 넣던 값이 있어 떠나기 전에 묻는다. */
 function useLoanMove(
   loan: Loan,
   action: string,
@@ -178,7 +183,6 @@ function useLoanMove(
 ) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const release = useLeaveGuard(edited);
   const idempotency = useIdempotencyKey();
   return useMutation<{ id?: string } | undefined, Error, string[]>({
@@ -186,9 +190,11 @@ function useLoanMove(
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterLoanMove(queryClient, loan.id!);
-      notify({ message: `${loanTitle(loan)} ${action} 처리를 마쳤습니다` });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState(`${loanTitle(loan)} ${action} 처리를 마쳤습니다`),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -236,6 +242,14 @@ interface ReceiveLine {
 
 const EMPTY_RECEIVE: ReceiveLine = { quantity: "", condition: "AVAILABLE", serials: "" };
 
+const RECEIVE_COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "quantity", header: "수량", align: "right" },
+  { key: "left", header: "남은", align: "right" },
+  { key: "received", header: "받은 수량", align: "right", minWidth: 140 },
+  { key: "condition", header: "상태", minWidth: 140 },
+];
+
 /**
  * S-72-receive 차입 받기. 빌려 온 물건을 그 업체 소유로 자사 창고에 받는다. 원물 반환(③)은 상대 업체가 고객사로 바로
  * 보낸 경우 고객사 현장으로 받아 임시 설치로 남긴다(프로젝트 필수, 정상 상태, #71·INV-40). 품목마다 이번에 받은 수량을
@@ -273,16 +287,31 @@ function ReceiveForm({
       [line.id!]: { ...(prev[line.id!] ?? EMPTY_RECEIVE), ...change },
     }));
 
+  /** 남은 수량을 넘었으면 그 글자. 보내기 전에도 보인다. */
+  const overOf = (line: LoanLine): string | undefined => {
+    const entered = enteredQuantity(valueOf(line).quantity);
+    const left = movableQuantity(line);
+    return entered !== undefined && entered > left ? overText(entered, left) : undefined;
+  };
   const lineError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
     const serial = serialManaged(line.product?.id);
     if (v.quantity.trim() === "") return serial ? quantityMissing(v.serials) : undefined;
-    const problem = quantityProblem(v.quantity, { serial });
-    if (problem) return problem;
-    return Number(v.quantity) > movableQuantity(line)
-      ? `남은 수량(${formatQuantity(movableQuantity(line))})보다 많습니다`
-      : undefined;
+    return quantityProblem(v.quantity, { serial }) ?? overOf(line);
   };
+  // 시리얼 품목은 시리얼을 함께 넣어야 하니 수량 품목만 채운다.
+  const fillable = lines.filter((l) => !serialManaged(l.product?.id) && movableQuantity(l) > 0);
+  const fillRemaining = () =>
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const line of fillable) {
+        next[line.id!] = {
+          ...(prev[line.id!] ?? EMPTY_RECEIVE),
+          quantity: String(movableQuantity(line)),
+        };
+      }
+      return next;
+    });
   /** 시리얼 칸이 스스로 보이는 오류. 받는 품목이면 보내기도 막는다. */
   const serialError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
@@ -394,36 +423,44 @@ function ReceiveForm({
       <Typography variant="body2" color="text.secondary">
         받은 품목만 수량을 넣습니다. 그 업체 소유로 들어오고, 대차 품목의 받은 수량이 오릅니다.
       </Typography>
-      {lines.map((line) => {
-        const v = valueOf(line);
-        const error = checked ? lineError(line) : undefined;
-        return (
-          <Paper
-            key={line.id}
-            variant="outlined"
-            sx={{ p: 2 }}
-            role="group"
-            aria-label={`${line.lineNo}번 품목`}
-          >
-            <Typography sx={{ mb: 1 }}>
-              {line.lineNo}. {productLabel(line.product)} · 수량 {formatQuantity(line.quantity)} ·
-              남은 <b>{formatQuantity(movableQuantity(line))}</b>
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-            >
-              <NumberField
-                label="받은 수량"
-                sx={{ width: 140 }}
-                value={v.quantity}
-                onChange={(e) => update(line, { quantity: e.target.value })}
-                error={!!error}
-                helperText={error}
-              />
-              {!toSite && (
-                <FormControl sx={{ minWidth: 130 }}>
+      <LineEntryTable
+        label="받을 품목"
+        columns={toSite ? RECEIVE_COLUMNS.filter((c) => c.key !== "condition") : RECEIVE_COLUMNS}
+        actions={
+          fillable.length > 0 && (
+            <Button variant="outlined" onClick={fillRemaining}>
+              남은 수량 모두 채우기
+            </Button>
+          )
+        }
+        lines={lines.map((line): EntryLine => {
+          const v = valueOf(line);
+          // 보낸 뒤에는 그것이 빠진 남은 수량으로 넘었다고 보이지 않는다.
+          const error = checked
+            ? lineError(line)
+            : receive.isPending || receive.isSuccess
+              ? undefined
+              : overOf(line);
+          return {
+            key: line.id!,
+            name: `${line.lineNo}번 품목`,
+            cells: {
+              product: productLabel(line.product),
+              quantity: formatQuantity(line.quantity),
+              left: formatQuantity(movableQuantity(line)),
+              received: (
+                <NumberField
+                  label="받은 수량"
+                  size="small"
+                  sx={{ width: 120 }}
+                  value={v.quantity}
+                  onChange={(e) => update(line, { quantity: e.target.value })}
+                  error={!!error}
+                  helperText={error}
+                />
+              ),
+              condition: (
+                <FormControl size="small" sx={{ minWidth: 120 }}>
                   <InputLabel id={`condition-${line.id}`}>상태</InputLabel>
                   <Select
                     labelId={`condition-${line.id}`}
@@ -440,18 +477,18 @@ function ReceiveForm({
                     ))}
                   </Select>
                 </FormControl>
-              )}
-              {serialManaged(line.product?.id) && (
-                <SerialListField
-                  value={v.serials}
-                  onChange={(serials) => update(line, { serials })}
-                  quantity={enteredQuantity(v.quantity)}
-                />
-              )}
-            </Stack>
-          </Paper>
-        );
-      })}
+              ),
+            },
+            detail: serialManaged(line.product?.id) && (
+              <SerialListField
+                value={v.serials}
+                onChange={(serials) => update(line, { serials })}
+                quantity={enteredQuantity(v.quantity)}
+              />
+            ),
+          };
+        })}
+      />
       <TextField
         label="메모"
         multiline
@@ -468,9 +505,12 @@ function ReceiveForm({
 
 interface OutLine {
   key: string;
-  label: string;
+  /** 줄의 이름. 서버 오류도 이 이름으로 알린다. */
+  name: string;
   productId: string;
   serial: boolean;
+  /** 제품·수량처럼 고정된 칸. */
+  cells: Record<string, ReactNode>;
   /** 대여 출고는 남은 수량까지. 임시 설치는 서버가 재고로 검사한다. */
   max?: number;
   loanLineId?: string;
@@ -486,6 +526,7 @@ const EMPTY_OUT: OutValue = { from: null, quantity: "", equipment: [] };
 
 function useOutLines(all: OutLine[]) {
   const [values, setValues] = useState<Record<string, OutValue>>({});
+  const { confirm, dialog } = useConfirm();
   // 값을 넣던 품목은 그 사이 다 내보냈거나 문서에서 빠졌어도 남긴다.
   const lines = all.filter((l) => l.max !== 0 || values[l.key]);
   const valueOf = (line: OutLine) => values[line.key] ?? EMPTY_OUT;
@@ -498,17 +539,45 @@ function useOutLines(all: OutLine[]) {
   const chosen = lines.filter((l) =>
     l.serial ? valueOf(l).equipment.length > 0 : valueOf(l).quantity.trim() !== "",
   );
-  const errorOf = (line: OutLine): string | undefined => {
-    if (!chosen.includes(line)) return undefined;
-    const v = valueOf(line);
-    if (!v.from) return "출발 위치를 골라 주세요";
-    const problem = line.serial ? undefined : quantityProblem(v.quantity);
-    if (problem) return problem;
-    if (line.max != null && quantityOf(line) > line.max) {
-      return `남은 수량(${formatQuantity(line.max)})보다 많습니다`;
-    }
-    return undefined;
+  /** 남은 수량을 넘었으면 그 글자. 보내기 전에도 보인다. */
+  const overOf = (line: OutLine): string | undefined => {
+    const n = line.serial ? quantityOf(line) : enteredQuantity(valueOf(line).quantity);
+    return line.max != null && n !== undefined && n > line.max ? overText(n, line.max) : undefined;
   };
+  const locationErrorOf = (line: OutLine) =>
+    chosen.includes(line) && !valueOf(line).from ? "출발 위치를 골라 주세요" : undefined;
+  const quantityErrorOf = (line: OutLine): string | undefined => {
+    if (!chosen.includes(line)) return undefined;
+    return (line.serial ? undefined : quantityProblem(valueOf(line).quantity)) ?? overOf(line);
+  };
+  const errorOf = (line: OutLine) => locationErrorOf(line) ?? quantityErrorOf(line);
+  /** 출발 위치를 바꾸면 그 위치에서 고른 장비를 비운다. 고른 장비가 있으면 먼저 묻는다. */
+  const changeFrom = (line: OutLine, next: Location | null) => {
+    const v = valueOf(line);
+    if (next?.id === v.from?.id) return;
+    const apply = () => update(line, { from: next, equipment: [] });
+    if (v.equipment.length === 0) {
+      apply();
+      return;
+    }
+    const from = locationLabel(v.from);
+    confirm({
+      title: "출발 위치 바꾸기",
+      message: `${line.name}: ${next ? `${from}에서 ${locationLabel(next)}(으)로 바꾸면` : `${from}을(를) 지우면`} 고른 장비 ${v.equipment.length}대를 비웁니다`,
+      confirmLabel: "출발 위치 바꾸기",
+      onConfirm: apply,
+    });
+  };
+  // 시리얼 품목은 장비를 골라야 하니 수량 품목만 남은 수량으로 채운다.
+  const fillable = lines.filter((l) => !l.serial && (l.max ?? 0) > 0);
+  const fillRemaining = () =>
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const line of fillable) {
+        next[line.key] = { ...(prev[line.key] ?? EMPTY_OUT), quantity: String(line.max) };
+      }
+      return next;
+    });
   const body = () =>
     chosen.map((line) => {
       const v = valueOf(line);
@@ -518,75 +587,109 @@ function useOutLines(all: OutLine[]) {
         equipmentIds: line.serial ? v.equipment.map((e) => e.id!) : undefined,
       };
     });
-  return { lines, valueOf, update, chosen, errorOf, body, filled: filledValues(values, EMPTY_OUT) };
+  return {
+    lines,
+    valueOf,
+    update,
+    chosen,
+    overOf,
+    locationErrorOf,
+    quantityErrorOf,
+    errorOf,
+    changeFrom,
+    fillable,
+    fillRemaining,
+    body,
+    dialog,
+    filled: filledValues(values, EMPTY_OUT),
+  };
 }
 
-function OutLineFields({
+const OUT_COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "quantity", header: "수량", align: "right" },
+  { key: "left", header: "남은", align: "right" },
+  { key: "from", header: "출발 위치", minWidth: 260 },
+  { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
+];
+
+/** 출고·임시 설치의 한 줄. 출발 위치는 그 제품이 있는 위치를 수량과 함께 보이고, 시리얼 제품은 줄 아래에서 장비를 고른다. */
+function outEntry({
+  out,
   line,
-  value,
-  chosen,
-  error,
-  hint,
+  checked,
+  sent,
   owner,
   loanLineIds,
-  onChange,
 }: {
+  out: ReturnType<typeof useOutLines>;
   line: OutLine;
-  value: OutValue;
-  /** 이 품목을 보낸다. 그러면 출발 위치가 꼭 있어야 한다. */
-  chosen: boolean;
-  error?: string;
-  hint: string;
+  checked: boolean;
+  /** 보내는 중이거나 보냈다. 그것이 빠진 남은 수량으로 넘었다고 보이지 않는다. */
+  sent: boolean;
   owner: EquipmentOwner;
   loanLineIds?: string[];
-  onChange: (change: Partial<OutValue>) => void;
-}) {
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={line.label}>
-      <Typography sx={{ mb: 1 }}>{line.label}</Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <LocationPicker
+}): EntryLine {
+  const value = out.valueOf(line);
+  const locationError = checked ? out.locationErrorOf(line) : undefined;
+  const quantityError = checked ? out.quantityErrorOf(line) : sent ? undefined : out.overOf(line);
+  return {
+    key: line.key,
+    name: line.name,
+    cells: {
+      ...line.cells,
+      from: (
+        <StockLocationPicker
           label="출발 위치"
-          required={chosen}
-          types={["INTERNAL"]}
+          required={out.chosen.includes(line)}
+          productId={line.productId}
+          owner={owner}
           value={value.from}
-          onChange={(next) => {
-            if (next?.id !== value.from?.id) onChange({ from: next, equipment: [] });
-          }}
-          error={!!error && !value.from}
+          onChange={(next) => out.changeFrom(line, next)}
+          error={!!locationError}
+          helperText={locationError}
         />
-        {line.serial ? (
-          <Box>
-            <EquipmentPicker
-              label="장비"
-              productId={line.productId}
-              locationId={value.from?.id}
-              stockCondition="AVAILABLE"
-              owner={owner}
-              loanLineIds={loanLineIds}
-              value={value.equipment}
-              onChange={(next) => onChange({ equipment: next })}
-              error={!!error}
-              helperText={error ?? hint}
-            />
-            <FormHelperText>{value.equipment.length}대</FormHelperText>
-          </Box>
-        ) : (
-          <NumberField
-            label="수량"
-            sx={{ width: 120 }}
-            value={value.quantity}
-            onChange={(e) => onChange({ quantity: e.target.value })}
-            error={!!error}
-            helperText={error ?? hint}
-          />
-        )}
-      </Stack>
-    </Paper>
+      ),
+      count: line.serial ? (
+        <Typography color={quantityError ? "error" : undefined} sx={{ pt: 1 }}>
+          {value.equipment.length}대
+        </Typography>
+      ) : (
+        <NumberField
+          label="수량"
+          size="small"
+          sx={{ width: 110 }}
+          value={value.quantity}
+          onChange={(e) => out.update(line, { quantity: e.target.value })}
+          error={!!quantityError}
+          helperText={quantityError}
+        />
+      ),
+    },
+    detail: line.serial && (
+      <EquipmentPicker
+        label="장비"
+        productId={line.productId}
+        locationId={value.from?.id}
+        stockCondition="AVAILABLE"
+        owner={owner}
+        loanLineIds={loanLineIds}
+        value={value.equipment}
+        onChange={(next) => out.update(line, { equipment: next })}
+        error={!!quantityError}
+        helperText={quantityError ?? (value.from ? undefined : "출발 위치를 먼저 고릅니다")}
+      />
+    ),
+  };
+}
+
+function FillRemaining({ out }: { out: ReturnType<typeof useOutLines> }) {
+  return (
+    out.fillable.length > 0 && (
+      <Button variant="outlined" onClick={out.fillRemaining}>
+        남은 수량 모두 채우기
+      </Button>
+    )
   );
 }
 
@@ -613,9 +716,14 @@ function IssueForm({
   const out = useOutLines(
     (loan.lines ?? []).map((l) => ({
       key: l.id!,
-      label: `${l.lineNo}. ${productLabel(l.product)} · 수량 ${formatQuantity(l.quantity)} · 남은 ${formatQuantity(movableQuantity(l))}`,
+      name: `${l.lineNo}번 품목`,
       productId: l.product?.id ?? "",
       serial: serialManaged(l.product?.id),
+      cells: {
+        product: productLabel(l.product),
+        quantity: formatQuantity(l.quantity),
+        left: formatQuantity(movableQuantity(l)),
+      },
       max: movableQuantity(l),
       loanLineId: l.id,
     })),
@@ -628,7 +736,7 @@ function IssueForm({
   const toError = to ? undefined : "대여처 위치를 골라 주세요";
   const linesError = out.chosen.length ? undefined : "내보낼 품목을 하나 이상 넣어 주세요";
   const invalid = dateError ?? toError ?? linesError ?? out.lines.map(out.errorOf).find(Boolean);
-  const sent = out.chosen.map((l) => l.label.split(" · ")[0] ?? l.label);
+  const sent = out.chosen.map((l) => l.name);
 
   const edited = useEdited([businessDate, to, note, out.filled]);
 
@@ -689,20 +797,23 @@ function IssueForm({
       </Stack>
       <Typography variant="body2" color="text.secondary">
         자사 창고의 정상 재고에서 내보냅니다. 자사 소유는 그대로이고 대차 품목의 내보낸 수량이
-        오릅니다.
+        오릅니다. 비운 품목은 내보내지 않습니다.
       </Typography>
-      {out.lines.map((line) => (
-        <OutLineFields
-          key={line.key}
-          line={line}
-          value={out.valueOf(line)}
-          chosen={out.chosen.includes(line)}
-          error={checked ? out.errorOf(line) : undefined}
-          hint="비우면 내보내지 않습니다"
-          owner={{ ownerType: "OWN" }}
-          onChange={(change) => out.update(line, change)}
-        />
-      ))}
+      <LineEntryTable
+        label="내보낼 품목"
+        columns={OUT_COLUMNS}
+        actions={<FillRemaining out={out} />}
+        lines={out.lines.map((line) =>
+          outEntry({
+            out,
+            line,
+            checked,
+            sent: issue.isPending || issue.isSuccess,
+            owner: { ownerType: "OWN" },
+          }),
+        )}
+      />
+      {out.dialog}
       <TextField
         label="메모"
         multiline
@@ -714,6 +825,14 @@ function IssueForm({
     </Stack>
   );
 }
+
+/** 임시 설치는 대차 품목이 아니라 제품마다 한 줄이고, 넘는지는 서버가 재고로 검사한다. 받은 수는 참고로 보인다. */
+const TEMP_INSTALL_COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "received", header: "받은", align: "right" },
+  { key: "from", header: "출발 위치", minWidth: 260 },
+  { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
+];
 
 /**
  * S-72-temp-install 빌려 온 장비 임시 설치. 원물 반환(③) 차입으로 받아 자사 창고에 있는 물건을 고객사 현장으로 옮겨
@@ -740,12 +859,17 @@ function TempInstallForm({
   const products = new Map(
     [...openedLines, ...(loan.lines ?? [])].map((l) => [l.product?.id ?? "", l.product]),
   );
+  const received = (productId: string) =>
+    (loan.lines ?? [])
+      .filter((l) => l.product?.id === productId)
+      .reduce((sum, l) => sum + (l.movedQuantity ?? 0), 0);
   const out = useOutLines(
     [...products].map(([productId, product]) => ({
       key: productId,
-      label: productLabel(product),
+      name: productLabel(product),
       productId,
       serial: serialManaged(productId),
+      cells: { product: productLabel(product), received: formatQuantity(received(productId)) },
     })),
   );
   const [businessDate, setBusinessDate] = useState(today());
@@ -763,7 +887,7 @@ function TempInstallForm({
     siteError ??
     linesError ??
     out.lines.map(out.errorOf).find(Boolean);
-  const sent = out.chosen.map((l) => l.label);
+  const sent = out.chosen.map((l) => l.name);
 
   const edited = useEdited([businessDate, project?.id, site, note, out.filled]);
 
@@ -830,21 +954,23 @@ function TempInstallForm({
       </Stack>
       <Typography variant="body2" color="text.secondary">
         이 대차로 받아 창고에 있는 것만 옮깁니다. 돌려줘야 하는 물건이라 납품이 아니라 임시 설치로
-        남고, 받은 수량은 그대로입니다.
+        남고, 받은 수량은 그대로입니다. 비운 제품은 옮기지 않습니다.
       </Typography>
-      {out.lines.map((line) => (
-        <OutLineFields
-          key={line.key}
-          line={line}
-          value={out.valueOf(line)}
-          chosen={out.chosen.includes(line)}
-          error={checked ? out.errorOf(line) : undefined}
-          hint="비우면 옮기지 않습니다"
-          owner={{ ownerType: "THIRD_PARTY", ownerPartnerId: loan.partner?.id }}
-          loanLineIds={(loan.lines ?? []).map((l) => l.id!)}
-          onChange={(change) => out.update(line, change)}
-        />
-      ))}
+      <LineEntryTable
+        label="옮길 제품"
+        columns={TEMP_INSTALL_COLUMNS}
+        lines={out.lines.map((line) =>
+          outEntry({
+            out,
+            line,
+            checked,
+            sent: install.isPending || install.isSuccess,
+            owner: { ownerType: "THIRD_PARTY", ownerPartnerId: loan.partner?.id },
+            loanLineIds: (loan.lines ?? []).map((l) => l.id!),
+          }),
+        )}
+      />
+      {out.dialog}
       <TextField
         label="메모"
         multiline

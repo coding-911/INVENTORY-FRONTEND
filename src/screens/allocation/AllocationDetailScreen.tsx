@@ -16,10 +16,11 @@ import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { AllocationSourceText } from "./AllocationParts";
 import { formatDateTime, formatQuantity } from "../common/lists";
+import { NextSteps, useJustDone, type NextStep } from "../common/NextSteps";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
-import { ownerLabel } from "../inventory/inventory";
+import { ISSUE_PATH, ownerLabel } from "../inventory/inventory";
 import {
   ChangeDialog,
   MoveDialog,
@@ -32,6 +33,7 @@ import {
   targetLabel,
   targetPath,
   ALLOCATIONS_PATH,
+  ALLOCATION_NEW_PATH,
   allocationStatusText,
   allocationStatusTone,
   eventActionLabel,
@@ -60,6 +62,7 @@ function AllocationDetail({ id }: { id: string }) {
     key: 0,
   });
   const [moved, setMoved] = useState<Allocation | null>(null);
+  const justDone = useJustDone();
 
   function start(action: AllocationAction) {
     setMoved(null);
@@ -114,6 +117,11 @@ function AllocationDetail({ id }: { id: string }) {
               )
             }
           />
+          {justDone && (
+            <NextSteps message={justDone} steps={nextStepsOf(a)}>
+              배정 대상 {targetLabel(a.target)}
+            </NextSteps>
+          )}
           {moved && (
             <Alert severity="success" sx={{ mb: 2 }}>
               {targetLabel(moved.target)}에 {formatQuantity(moved.quantity)}개를 옮겼습니다.{" "}
@@ -208,4 +216,30 @@ function AllocationDetail({ id }: { id: string }) {
       )}
     </QueryState>
   );
+}
+
+/**
+ * 배정한 직후의 다음 일. 같은 대상에 다른 제품을 이어 배정하는 일이 가장 흔하다. 프로젝트면 그 프로젝트의 배정과 출고로,
+ * 차입 상환이면 그 대차 문서로 간다. 예정 배정은 아직 재고가 없어 출고를 두지 않는다.
+ */
+function nextStepsOf(a: Allocation): NextStep[] {
+  if (a.target?.type === "LOAN_REPAY") {
+    return [
+      {
+        label: "같은 차입에 더 배정",
+        to: `${ALLOCATION_NEW_PATH}?loanDocumentId=${a.target.loanDocument?.id}`,
+        primary: true,
+      },
+      { label: "대차 문서 보기", to: targetPath(a.target) },
+    ];
+  }
+  return [
+    {
+      label: "같은 프로젝트에 더 배정",
+      to: `${ALLOCATION_NEW_PATH}?projectId=${a.target?.project?.id}`,
+      primary: true,
+    },
+    { label: "프로젝트 배정 현황", to: targetPath(a.target) },
+    ...(a.sourceType === "STOCK" ? [{ label: "출고하기", to: ISSUE_PATH }] : []),
+  ];
 }

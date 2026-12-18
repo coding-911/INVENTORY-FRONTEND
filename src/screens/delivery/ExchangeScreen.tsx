@@ -23,7 +23,8 @@ import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
-import { useNotice } from "../common/notice";
+import { useConfirm } from "../common/ConfirmDialog";
+import { doneState } from "../common/NextSteps";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   BusinessDateField,
@@ -34,7 +35,9 @@ import {
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
+import { targetLabel, useAllocationList } from "../allocation/allocations";
 import { serialLabel, type Equipment } from "../equipment/equipment";
+import { warrantyState } from "../equipment/warranties";
 import { useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import { equipmentSummary, EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -114,7 +117,6 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
   const navigate = useNavigate();
   const cancelTo = useCancelTo(STOCK_PATH);
   const idempotency = useIdempotencyKey();
-  const notify = useNotice();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -152,9 +154,11 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
-      notify({ message: "장비를 교체했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState("장비를 교체했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -243,6 +247,17 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
   );
 }
 
+/** 대체 장비 후보 한 제품의 보유 배정은 이 정도면 모두 읽는다. */
+const ALLOCATION_ROWS = 200;
+
+/** "2025-03-04 ~ 2027-03-03, 보증 중". 날짜를 모르면 미확인. */
+function warrantyText(e: Equipment): string {
+  const w = e.warranty;
+  const state = warrantyState({ status: w?.status, endDate: w?.endDate }, today());
+  if (state.label === "미확인") return "미확인";
+  return `${w?.startDate ?? "?"} ~ ${w?.endDate}, ${state.label}`;
+}
+
 function ExchangeItemFields({
   form,
   index,
@@ -264,6 +279,26 @@ function ExchangeItemFields({
   const errors = form.formState.errors.items?.[index];
   /** 한 번에 한 프로젝트라 다른 건에서 먼저 고른 회수 장비의 프로젝트로 좁힌다. */
   const projectId = all.find((it, i) => i !== index && it.returned)?.returned?.project?.id;
+  const { confirm, dialog } = useConfirm();
+  // 대체 장비 후보의 배정. 회수 장비의 프로젝트에 배정된 것은 내줄 수 있고, 다른 곳에 배정된 것은 고를 수 없다.
+  const allocations = useAllocationList(
+    {
+      productId: returned?.product?.id,
+      status: ["ACTIVE"],
+      sourceType: "STOCK",
+      page: 1,
+      size: ALLOCATION_ROWS,
+    },
+    !!returned?.product?.id,
+  );
+  const allocationOf = (e: Equipment) =>
+    returned?.product?.id
+      ? allocations.data?.items?.find((a) => a.equipment?.id === e.id)
+      : undefined;
+  const here = (e: Equipment) => {
+    const a = allocationOf(e);
+    return !!a && !!returned?.project?.id && a.target?.project?.id === returned.project.id;
+  };
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 교체`}>
@@ -285,9 +320,24 @@ function ExchangeItemFields({
                   value={field.value}
                   onChange={(next) => {
                     if (next?.id === field.value?.id) return;
-                    field.onChange(next);
-                    // 대체 장비는 회수 장비와 같은 제품이어야 하니 비운다.
-                    form.setValue(`items.${index}.replacement`, null);
+                    // 대체 장비는 회수 장비와 같은 제품이어야 하니 비운다. 고른 대체 장비가 있으면 먼저 묻는다.
+                    const change = () => {
+                      field.onChange(next);
+                      form.setValue(`items.${index}.replacement`, null);
+                    };
+                    const replacement = item?.replacement;
+                    if (!replacement) {
+                      change();
+                      return;
+                    }
+                    const from = serialLabel(field.value?.serialNo);
+                    const to = next ? serialLabel(next.serialNo) : "";
+                    confirm({
+                      title: "회수 장비 바꾸기",
+                      message: `${to ? `${from}에서 ${to}(으)로 바꾸면` : `${from}을(를) 지우면`} 고른 대체 장비 ${serialLabel(replacement.serialNo)}를 비웁니다`,
+                      confirmLabel: "회수 장비 바꾸기",
+                      onConfirm: change,
+                    });
                   }}
                   exclude={others((i) => i.returned)}
                   error={!!fieldState.error}
@@ -324,6 +374,11 @@ function ExchangeItemFields({
                   value={field.value}
                   onChange={field.onChange}
                   exclude={others((i) => i.replacement)}
+                  note={(e) => (here(e) ? "이 프로젝트 배정" : undefined)}
+                  blocked={(e) => {
+                    const a = allocationOf(e);
+                    return a && !here(e) ? `${targetLabel(a.target)} 배정` : undefined;
+                  }}
                   disabled={!returned}
                   error={!!fieldState.error}
                   helperText={
@@ -341,6 +396,9 @@ function ExchangeItemFields({
             </IconButton>
           )}
         </Stack>
+        {returned && (
+          <Typography variant="body2">원래 장비 보증: {warrantyText(returned)}</Typography>
+        )}
         <Controller
           control={form.control}
           name={`items.${index}.warranty`}
@@ -386,6 +444,7 @@ function ExchangeItemFields({
           <Alert severity="info">넣은 기간은 확인됨으로 저장되고 보증 변경 이력에 남습니다.</Alert>
         )}
       </Stack>
+      {dialog}
     </Paper>
   );
 }

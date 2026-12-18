@@ -21,6 +21,10 @@ import {
 const DIRECT_DELIVERY = "/stock/direct-delivery?documentId=document-1";
 const RETURN = "/stock/customer-return?delivery=delivery-1";
 
+/** 직납 줄 입력 표의 1번 품목. 제품·주문·잔량 칸이 이어 보인다. */
+const directRow = (left: number, product = "0999 케이블") =>
+  new RegExp(`${product}5${left}(?!\\d)`);
+
 startServer();
 
 rereadFails([
@@ -62,7 +66,7 @@ it("S-64 고객 반품: 넣던 품목이 그 사이 다 반품돼도 줄과 값�
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(within(table).getAllByRole("row")).toHaveLength(3);
   expect(quantity).toHaveValue("2");
-  expect(within(table).getByText("0까지")).toBeInTheDocument();
+  expect(within(table).getByText("2 / 받을 수 있음 0")).toBeInTheDocument();
 });
 
 opensFresh([
@@ -70,9 +74,9 @@ opensFresh([
     name: "S-61 현장 직납",
     path: DIRECT_DELIVERY,
     old: directWith({ remainingQuantity: 2 }),
-    before: /잔량 2/,
+    before: directRow(2),
     later: directWith({}),
-    after: /잔량 5/,
+    after: directRow(5),
   },
   {
     name: "S-64 고객 반품",
@@ -108,7 +112,7 @@ rereadShows([
     answers: returned(0),
     field: /반품 수량$/,
     later: returned(3),
-    shows: /케이블2.*2까지/,
+    shows: /케이블2.*12 \/ 받을 수 있음 2/,
   },
 ]);
 
@@ -120,8 +124,8 @@ leftGrows([
     field: "받은 수량",
     submit: "직납 기록",
     over: /매출 잔량\(2\)보다 많습니다/,
-    error: /보다 많습니다/,
-    after: /잔량 5/,
+    error: /보다 많습니다| \/ 잔량 \d/,
+    after: directRow(5),
   },
 ]);
 
@@ -134,7 +138,7 @@ productSwapped([
     field: "받은 수량",
     submit: "직납 기록",
     notice: /문서 품목의 제품이 바뀌었습니다/,
-    after: /1\. 0777 다른 케이블/,
+    after: directRow(5, "0777 다른 케이블"),
   },
 ]);
 
@@ -149,7 +153,7 @@ sendsPart([
     location: /^받을 위치/,
     reason: /^반품 사유/,
     submit: "반품 받기",
-    error: /보다 많습니다|까지/,
+    error: /보다 많습니다|까지| \/ 받을 수 있음 \d/,
     after: /케이블2/,
   },
 ]);

@@ -83,6 +83,8 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
   await page.getByRole("button", { name: "배정" }).click();
   await expect(page).toHaveURL(/\/allocations\/[0-9a-f-]{36}$/);
   await expect(detail(page, "남은 수량")).toHaveText("3");
+  // 배정 상세가 결과와 이어서 할 일을 보인다.
+  await expect(page.getByRole("link", { name: "같은 프로젝트에 더 배정" })).toBeVisible();
 
   // 수량 3 → 2
   await page.getByRole("button", { name: /배정 수량 바꾸기/ }).click();
