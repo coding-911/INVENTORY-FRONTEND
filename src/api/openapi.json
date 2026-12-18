@@ -210,6 +210,16 @@
             "type" : "boolean"
           }
         }, {
+          "in" : "query",
+          "name" : "excludeTypes",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -12502,6 +12512,12 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "reviews" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewSummary"
+            }
+          },
           "settlementMethod" : {
             "type" : "string",
             "enum" : [ "IN_KIND", "CONVERT", "RETURN_ORIGINAL" ]
@@ -15559,6 +15575,46 @@
           }
         }
       },
+      "ReviewSummary" : {
+        "type" : "object",
+        "properties" : {
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "decisionReason" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "APPROVAL", "CONFIRM" ]
+          },
+          "requestType" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "reviewer" : {
+            "$ref" : "#/components/schemas/UserRef"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CONFIRMED" ]
+          }
+        }
+      },
       "Role" : {
         "type" : "object",
         "properties" : {
@@ -15948,6 +16004,12 @@
           "note" : {
             "type" : "string"
           },
+          "reviews" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewSummary"
+            }
+          },
           "scopes" : {
             "type" : "array",
             "items" : {
@@ -16079,6 +16141,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ReversedBy"
+            }
+          },
+          "reviews" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewSummary"
             }
           },
           "source" : {

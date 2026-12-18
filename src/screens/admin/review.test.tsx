@@ -400,6 +400,10 @@ describe("알림·요청이 여는 화면", () => {
   it.each([
     ["REVIEW_REQUESTED", "REVIEW_REQUEST", "/admin/review/"],
     ["REVIEW_REJECTED", "REVIEW_REQUEST", "/admin/review/"],
+    // 실사 담당자가 받는 반려 알림과 승인 알림은 대상 자체로 간다(요청은 APPROVE가 없으면 404).
+    ["REVIEW_REJECTED", "STOCK_COUNT", "/stock/count/"],
+    ["REVIEW_APPROVED", "STOCK_TRANSACTION", "/stock/transactions/"],
+    ["REVIEW_APPROVED", "LOAN_DOCUMENT", "/stock/loans/"],
     ["ALLOCATION_RELEASED", "ALLOCATION", "/allocations/"],
     ["WARRANTY_EXPIRING", "EQUIPMENT", "/equipment/"],
     ["ATTACHMENT_MISSING", "TRADE_DOCUMENT", "/trade-documents/"],

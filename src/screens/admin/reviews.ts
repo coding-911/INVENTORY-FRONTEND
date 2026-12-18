@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { notificationKeys, reviewKeys } from "../../api/invalidation";
@@ -21,6 +21,8 @@ export type ReviewQuery = NonNullable<operations["reviewList"]["parameters"]["qu
 export type ReviewStatus = NonNullable<ReviewRequest["status"]>;
 export type ReviewKind = NonNullable<ReviewRequest["kind"]>;
 export type Notification = components["schemas"]["NotificationResponse"];
+/** 대상 상세(실사·처리·대차)에 붙는 그 대상의 최근 승인·확인 요청(요청 유형마다 하나). */
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
 type TargetRef = components["schemas"]["TargetRef"];
 
 /** S-90 승인·확인 대기함(상세는 /{id}). */
@@ -185,12 +187,56 @@ export function useReview(id: string) {
 const NOTIFICATION_REFRESH_MS = 60_000;
 export const NOTIFICATION_PAGE_SIZE = 20;
 
-/** S-03 내 알림. 최근 20개와 읽지 않은 수. */
-export function useNotifications() {
-  const query = { page: 1, size: NOTIFICATION_PAGE_SIZE };
-  return useQuery({
+/** 알림 목록 조건. unreadOnly면 읽지 않은 것만, excludeTypes의 종류는 목록과 읽지 않은 수 모두에서 뺀다(서버가 뺀다). */
+export interface NotificationOptions {
+  unreadOnly?: boolean;
+  excludeTypes?: string[];
+}
+
+/** 받아 온 쪽들을 이은 알림 목록. 읽지 않은 수와 전체 수는 첫 쪽(가장 최근에 센 값)을 쓴다. */
+export interface NotificationFeed {
+  items: Notification[];
+  unreadCount: number;
+  totalCount: number;
+}
+
+/**
+ * S-03 내 알림. 최근 20개부터 받고 `fetchNextPage`로 20개씩 더 받는다(`hasNextPage`). 열어 둔 화면에서도 1분마다
+ * 받아 온 쪽을 모두 다시 받는다. 쪽을 받는 사이에 새 알림이 오면 앞 쪽의 알림이 뒤로 밀려 두 번 오므로 id로 한 번만 둔다.
+ */
+export function useNotifications({ unreadOnly, excludeTypes }: NotificationOptions = {}) {
+  const query = {
+    unreadOnly: unreadOnly || undefined,
+    // 순서만 다른 조건이 다른 캐시가 되지 않게 정렬한다.
+    excludeTypes: excludeTypes?.length ? [...excludeTypes].sort() : undefined,
+    size: NOTIFICATION_PAGE_SIZE,
+  };
+  return useInfiniteQuery({
     queryKey: notificationKeys.list(query),
-    queryFn: async () => unwrap(await api.GET("/api/v1/admin/notification", { params: { query } })),
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await api.GET("/api/v1/admin/notification", {
+          params: { query: { ...query, page: pageParam } },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, p) => sum + (p.items?.length ?? 0), 0);
+      return last.items?.length && loaded < (last.totalCount ?? 0) ? pages.length + 1 : undefined;
+    },
+    select: (data): NotificationFeed => {
+      const seen = new Set<string>();
+      const items = data.pages
+        .flatMap((p) => p.items ?? [])
+        .filter((n) => {
+          if (!n.id) return true;
+          if (seen.has(n.id)) return false;
+          seen.add(n.id);
+          return true;
+        });
+      const first = data.pages[0];
+      return { items, unreadCount: first?.unreadCount ?? 0, totalCount: first?.totalCount ?? 0 };
+    },
     refetchInterval: NOTIFICATION_REFRESH_MS,
   });
 }

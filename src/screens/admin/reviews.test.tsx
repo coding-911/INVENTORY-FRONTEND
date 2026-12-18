@@ -6,9 +6,15 @@ import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ME_KEY } from "../../auth/me";
 import { createQueryClient } from "../../queryClient";
-import { REVIEW_KINDS, REVIEW_STATUSES, reviewKindLabel, useReviewCounts } from "./reviews";
+import {
+  REVIEW_KINDS,
+  REVIEW_STATUSES,
+  reviewKindLabel,
+  useNotifications,
+  useReviewCounts,
+} from "./reviews";
 
-// S-90 대기함의 상태·구분 이름(CP8)과 보기 전환 건수.
+// S-90 대기함의 상태·구분 이름(CP8)과 보기 전환 건수, S-03 알림 조회.
 
 const ok = (data: unknown) => HttpResponse.json({ status: 200, code: "OK", message: "", data });
 
@@ -70,5 +76,88 @@ describe("useReviewCounts", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(urls).toHaveLength(0);
     expect(result.current).toEqual({ approval: undefined, confirm: undefined, mine: undefined });
+  });
+});
+
+describe("useNotifications", () => {
+  const note = (n: number) => ({
+    id: `n${n}`,
+    notificationType: "REVIEW_REJECTED",
+    title: `알림 ${n}`,
+    createdAt: "2026-12-01T09:00:00+09:00",
+  });
+
+  /** 알림 45개를 20개씩 답한다. shift만큼 앞에 새 알림이 온 것처럼 밀어서 답한다. */
+  function notifications(shift = () => 0) {
+    server.use(
+      http.get("*/api/v1/admin/notification", ({ request }) => {
+        const url = new URL(request.url);
+        urls.push(url);
+        const page = Number(url.searchParams.get("page"));
+        const size = Number(url.searchParams.get("size"));
+        const all = Array.from({ length: 45 }, (_, i) => note(i + 1));
+        const start = (page - 1) * size - shift();
+        return ok({
+          items: all.slice(Math.max(start, 0), start + size),
+          page,
+          size,
+          totalCount: 45,
+          unreadCount: 3,
+        });
+      }),
+    );
+  }
+
+  it("기본은 조건 없이 최근 20개와 읽지 않은 수", async () => {
+    notifications();
+    const { result } = renderHook(() => useNotifications(), { wrapper: wrapper([]) });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(20));
+    expect(result.current.data).toMatchObject({ unreadCount: 3, totalCount: 45 });
+    expect(result.current.hasNextPage).toBe(true);
+    expect(urls.map((u) => u.search)).toEqual(["?size=20&page=1"]);
+  });
+
+  it("읽지 않은 것만·뺄 종류를 서버에 보낸다", async () => {
+    notifications();
+    const { result } = renderHook(
+      () =>
+        useNotifications({
+          unreadOnly: true,
+          excludeTypes: ["REVIEW_REQUESTED", "INTEGRITY_ALERT"],
+        }),
+      { wrapper: wrapper([]) },
+    );
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(20));
+    expect(urls[0]!.searchParams.get("unreadOnly")).toBe("true");
+    expect(urls[0]!.searchParams.getAll("excludeTypes")).toEqual([
+      "INTEGRITY_ALERT",
+      "REVIEW_REQUESTED",
+    ]);
+  });
+
+  it("더 받으면 다음 쪽을 이어 붙이고, 다 받으면 더 없다", async () => {
+    notifications();
+    const { result } = renderHook(() => useNotifications(), { wrapper: wrapper([]) });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(20));
+    await result.current.fetchNextPage();
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(40));
+    await result.current.fetchNextPage();
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(45));
+    expect(result.current.hasNextPage).toBe(false);
+    expect(result.current.data?.items.map((n) => n.id)).toEqual(
+      Array.from({ length: 45 }, (_, i) => `n${i + 1}`),
+    );
+  });
+
+  it("쪽을 받는 사이에 새 알림이 와 밀린 알림은 한 번만 둔다", async () => {
+    let shift = 0;
+    notifications(() => shift);
+    const { result } = renderHook(() => useNotifications(), { wrapper: wrapper([]) });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(20));
+    shift = 2; // 둘째 쪽은 n19부터 온다.
+    await result.current.fetchNextPage();
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(38));
+    const ids = result.current.data!.items.map((n) => n.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

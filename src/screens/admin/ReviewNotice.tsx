@@ -1,0 +1,73 @@
+import { Alert, Link, Stack, type AlertColor } from "@mui/material";
+import { Link as RouterLink } from "react-router";
+import { useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
+import { formatDateTime } from "../common/lists";
+import { REVIEWS_PATH, requestTypeLabel, type ReviewSummary } from "./reviews";
+
+const SEVERITY: Record<NonNullable<ReviewSummary["status"]>, AlertColor> = {
+  PENDING: "info",
+  REJECTED: "warning",
+  APPROVED: "success",
+  CONFIRMED: "success",
+};
+
+/** "폐기 반려됨 · 사유: … · 박승인 · 2026-12-01 15:04"처럼 상태와 누가·언제·왜를 한 줄로. 모르는 값은 뺀다. */
+function reviewNoticeText(r: ReviewSummary): string {
+  const confirm = r.kind === "CONFIRM";
+  const parts: (string | undefined)[] = (() => {
+    switch (r.status) {
+      case "PENDING":
+        return [
+          confirm ? "사후 확인 대기" : "승인 대기",
+          r.reviewer?.name && `${confirm ? "확인자" : "승인자"} ${r.reviewer.name}`,
+        ];
+      case "REJECTED":
+        return [
+          "반려됨",
+          r.decisionReason && `사유: ${r.decisionReason}`,
+          r.decidedBy?.name,
+          r.decidedAt && formatDateTime(r.decidedAt),
+        ];
+      case "APPROVED":
+        return ["승인됨", r.decidedAt && formatDateTime(r.decidedAt)];
+      case "CONFIRMED":
+        return ["확인됨", r.decidedAt && formatDateTime(r.decidedAt)];
+      default:
+        return [r.status];
+    }
+  })();
+  const [state, ...rest] = parts.filter(Boolean);
+  return [`${requestTypeLabel(r.requestType)} ${state ?? ""}`.trim(), ...rest].join(" · ");
+}
+
+/**
+ * 대상 상세(처리·실사·대차) 위의 승인 요청 안내(공통 부품 "승인 요청 안내", U4-5). 서버가 대상 상세에 붙여 준 `reviews`
+ * (요청 유형마다 가장 최근 것)를 한 줄씩 보인다. 승인 요청 상세는 `APPROVE`이거나 내가 낸 요청일 때만 열리므로(아니면
+ * 404) 그때만 "승인 요청 보기" 링크를 단다. 요청이 없으면 아무것도 그리지 않는다.
+ */
+export function ReviewNotice({ reviews }: { reviews: ReviewSummary[] | undefined }) {
+  const canApprove = useCan("APPROVE");
+  const myId = useMe().data?.id;
+  if (!reviews?.length) return null;
+  return (
+    <Stack spacing={1} sx={{ mb: 2 }}>
+      {reviews.map((r, index) => {
+        const linkable = !!r.id && (canApprove || (!!myId && r.requestedBy?.id === myId));
+        return (
+          <Alert key={r.id ?? index} severity={r.status ? SEVERITY[r.status] : "info"}>
+            {reviewNoticeText(r)}
+            {linkable && (
+              <>
+                {" "}
+                <Link component={RouterLink} to={`${REVIEWS_PATH}/${r.id}`}>
+                  승인 요청 보기
+                </Link>
+              </>
+            )}
+          </Alert>
+        );
+      })}
+    </Stack>
+  );
+}
