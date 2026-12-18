@@ -33,6 +33,8 @@ const TITLES: Record<string, string> = {
   [id(1)]: "서울 데이터센터",
   [id(2)]: "발주서 PO-1",
   [id(3)]: "SN-1",
+  [id(20)]: "처리 취소 ST-2",
+  [id(21)]: "위치 옮기기 ST-1",
 };
 const titleOf = (of: string) => TITLES[of] ?? `이름 ${of.slice(-2)}`;
 
@@ -277,6 +279,22 @@ describe("온 상세로 돌아가기", () => {
     expectBack("프로젝트 서울 데이터센터", PROJECT);
     await go(`${DOCUMENT}/edit`);
     await go(DOCUMENT, { replace: true });
+    expectBack("프로젝트 서울 데이터센터", PROJECT);
+  });
+
+  it("제목이 종류를 담은 상세(처리·문서)는 제목만, 나머지는 종류를 붙여 돌아간다", async () => {
+    const reversal = `/stock/transactions/${id(20)}`;
+    const original = `/stock/transactions/${id(21)}`;
+    const { go } = open(reversal);
+    await go(original);
+    expectBack("처리 취소 ST-2", reversal);
+    await go(EQUIPMENT);
+    expectBack("위치 옮기기 ST-1", original);
+    await go(DOCUMENT);
+    expectBack("장비 SN-1", EQUIPMENT);
+    await go(PROJECT);
+    expectBack("발주서 PO-1", DOCUMENT);
+    await go(`/equipment/${id(22)}`);
     expectBack("프로젝트 서울 데이터센터", PROJECT);
   });
 

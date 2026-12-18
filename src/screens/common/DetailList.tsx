@@ -1,6 +1,6 @@
-import { Box, Chip, Tooltip, Typography } from "@mui/material";
+import { Box, Chip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import { HintLabel, HINT_UNDERLINE } from "./HintLabel";
+import { HintLabel, HintTooltip, HINT_UNDERLINE } from "./HintLabel";
 
 /**
  * 상세 정보 격자 (docs/screens/components.md). 칸마다 작은 이름 아래 값. 화면 폭에 따라 열 수가 바뀐다.
@@ -27,7 +27,7 @@ export function DetailList({ children, label }: { children: ReactNode; label?: s
 
 /**
  * 상세 칸 하나. 값이 없으면 "—". wide는 사유·메모처럼 긴 값을 한 줄 전체로 둔다. hint는 이름의 뜻으로, 이름에 점선 밑줄을
- * 긋고 마우스를 올리거나 포커스를 두면 보인다(HintLabel).
+ * 긋고 마우스를 올리거나 포커스를 두거나 손가락으로 누르면 보인다(HintLabel).
  */
 export function DetailItem({
   label,
@@ -68,8 +68,8 @@ const TONE_COLOR = {
 } as const;
 
 /**
- * 상태 칩. description은 상태의 뜻으로, 칩에 마우스를 올리거나 포커스를 두면 보인다(문구는 모듈 상태 표 옆 help).
- * 뜻이 있는 칩만 포커스를 받고 글자에 점선 밑줄이 있다.
+ * 상태 칩. description은 상태의 뜻으로, 칩에 마우스를 올리거나 포커스를 두거나 손가락으로 누르면 보인다(HintTooltip, 문구는
+ * 모듈 상태 표 옆 help). 뜻이 있는 칩만 포커스를 받고 글자에 점선 밑줄이 있다. 누르는 칩처럼 보이지 않게 clickable을 끈다.
  */
 export function StatusChip({
   label,
@@ -85,15 +85,10 @@ export function StatusChip({
       size="small"
       label={label}
       color={TONE_COLOR[tone]}
+      clickable={false}
       tabIndex={description ? 0 : undefined}
       sx={description ? { "& .MuiChip-label": HINT_UNDERLINE } : undefined}
     />
   );
-  return description ? (
-    <Tooltip title={description} describeChild>
-      {chip}
-    </Tooltip>
-  ) : (
-    chip
-  );
+  return description ? <HintTooltip hint={description}>{chip}</HintTooltip> : chip;
 }
