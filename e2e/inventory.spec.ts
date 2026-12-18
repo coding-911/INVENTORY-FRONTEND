@@ -46,7 +46,7 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   }
 
   const opening = page.getByRole("form", { name: "초기 재고 넣기" });
-  const line = opening.getByRole("group", { name: "1번 줄" });
+  const line = opening.getByRole("rowgroup", { name: "1번 줄" });
   await pick(page, line, "제품", itemCode);
   await pick(page, line, "위치", `E2E-A${tag}`);
   await line.getByLabel("수량").fill("2");
@@ -72,7 +72,7 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
     .getByRole("dialog", { name: "모든 처리" })
     .getByRole("link", { name: "위치 옮기기" })
     .click();
-  const transfer = page.getByRole("group", { name: "1번 줄" });
+  const transfer = page.getByRole("rowgroup", { name: "1번 줄" });
   await pick(page, transfer, "제품", itemCode);
   await pick(page, transfer, "출발 위치", `E2E-A${tag}`);
   await pick(page, transfer, "도착 위치", `E2E-B${tag}`);

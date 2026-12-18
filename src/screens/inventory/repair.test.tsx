@@ -203,7 +203,7 @@ describe("S-66 수리 보내기·받기", () => {
     const router = open(`/stock/repair-out?equipment=${EQUIPMENT.id}`);
     const ui = userEvent.setup();
     const form = await screen.findByRole("form", { name: "수리 보내기" });
-    const line = within(form).getByRole("group", { name: "1번 줄" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
     expect(within(line).getByRole("combobox", { name: "제품" })).toHaveValue("01230850 UPS 3kVA");
     expect(within(line).getByText("SN-001")).toBeInTheDocument();
 
@@ -215,6 +215,9 @@ describe("S-66 수리 보내기·받기", () => {
     await ui.click(within(form).getByRole("button", { name: "수리 보내기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(router.state.location.state).toEqual({
+      done: { message: "수리 보내기를 처리했습니다" },
+    });
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
@@ -259,6 +262,7 @@ describe("S-66 수리 보내기·받기", () => {
       ],
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(router.state.location.state).toEqual({ done: { message: "수리 받기를 처리했습니다" } });
   });
 
   it("수리처 재고에서 수량 제품을 받는다", async () => {
@@ -268,7 +272,13 @@ describe("S-66 수리 보내기·받기", () => {
     const form = await screen.findByRole("form", { name: "수리 받기" });
     await pick(ui, form, "수리처", /RMA-1/);
     await pick(ui, form, "받을 위치", /^A-01/);
-    const line = within(form).getByRole("group", { name: "1번 줄" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    // 출처 없이 열면 남은 수를 모른다.
+    expect(
+      within(within(form).getByRole("table", { name: "받을 품목" }))
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toEqual(["제품", "받을 수량"]);
     await pick(ui, line, "제품", /케이블/);
     const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
@@ -282,6 +292,40 @@ describe("S-66 수리 보내기·받기", () => {
       toLocationId: A01.id,
       lines: [{ productId: CABLE.id, quantity: 3 }],
     });
+  });
+});
+
+describe("S-66 수리 보내기: 보낼 위치와 지우기 전 묻기", () => {
+  it("보낼 위치는 그 상태의 재고 수를 보이고, 상태를 바꿔 고른 장비가 지워지면 먼저 묻는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    repairStock = [
+      {
+        product: { id: UPS.id },
+        location: A01,
+        warehouse: { id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" },
+        stockCondition: "DEFECTIVE",
+        ownerType: "OWN",
+        quantity: 4,
+      },
+    ];
+    open(`/stock/repair-out?equipment=${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "수리 보내기" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    expect(await within(line).findByText("이 위치 불량 4")).toBeInTheDocument();
+    const stock = urls.filter((u) => u.pathname === "/api/v1/inventory/stock").at(-1)!;
+    expect(stock.searchParams.get("productId")).toBe(UPS.id);
+    expect(stock.searchParams.getAll("stockCondition")).toEqual(["DEFECTIVE"]);
+    expect(within(line).getByText("1대")).toBeInTheDocument();
+
+    await pick(ui, line, "상태", /^정상$/);
+    const dialog = await screen.findByRole("dialog", { name: "상태 바꾸기" });
+    expect(within(dialog).getByText("불량 → 정상")).toBeInTheDocument();
+    expect(within(dialog).getByText("고른 장비 1대를 비웁니다")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
+    await waitFor(() => expect(within(line).queryByText("SN-001")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(line).getByRole("combobox", { name: "상태" })).toHaveTextContent("정상");
   });
 });
 
@@ -332,6 +376,56 @@ describe("S-66 수리 받기 채우기(수리처에 남은 것만)", () => {
     expect(search.searchParams.getAll("stockCondition")).toEqual(["IN_REPAIR"]);
     expect(search.searchParams.get("locationId")).toBe(RMA.id);
     expect(search.searchParams.get("ownerType")).toBe("OWN");
+
+    // 줄마다 남은 수를 받을 수량 옆에 보이고, 넘기면 바로 보인다(같은 수리처에 따로 보낸 것과 구분하지 못해 막지는 않는다).
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    expect(
+      within(within(form).getByRole("table", { name: "받을 품목" }))
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toEqual(["제품", "남은 수", "받을 수량"]);
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
+    const ui = userEvent.setup();
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    expect(quantity).toHaveAccessibleDescription("3 / 남은 수 2");
+    await ui.click(within(form).getByRole("button", { name: "남은 수 모두 채우기" }));
+    expect(quantity).toHaveValue("2");
+    expect(quantity).not.toHaveAccessibleDescription("3 / 남은 수 2");
+  });
+
+  it("수리처를 바꿔 고른 장비와 새 시리얼이 지워지면 먼저 묻는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const other = { ...RMA, id: "0195f0b2-0000-7000-8000-0000000000ca", locationCode: "RMA-2" };
+    server.use(
+      http.get("*/api/v1/warehouse/location", ({ request }) => {
+        const types = new URL(request.url).searchParams.getAll("locationType");
+        return page(types.includes("REPAIR") ? [RMA, other] : [A01]);
+      }),
+    );
+    open(`/stock/repair-in?source=${TX}`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "수리 받기" });
+    await ui.type(within(form).getByLabelText("SN-001 새 시리얼"), "SN-NEW");
+    await pick(ui, form, "수리처", /RMA-2/);
+    const dialog = await screen.findByRole("dialog", { name: "수리처 바꾸기" });
+    expect(within(dialog).getByText("RMA-1 → RMA-2")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("고른 장비 1대와 넣은 새 시리얼 1개를 비웁니다"),
+    ).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(form).getByLabelText("SN-001 새 시리얼")).toHaveValue("SN-NEW");
+
+    await pick(ui, form, "수리처", /RMA-2/);
+    await ui.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "수리처 바꾸기" }),
+    );
+    await waitFor(() =>
+      expect(within(form).queryByLabelText("SN-001 새 시리얼")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(form).getByRole("combobox", { name: "수리처" })).toHaveValue("RMA-2 버티브 RMA");
   });
 });
 
@@ -368,7 +462,7 @@ describe("S-68 폐기 요청", () => {
     expect(screen.getByText("승인자를 골라 주세요")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
 
-    const line = within(form).getByRole("group", { name: "1번 줄" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /케이블/);
     await pick(ui, line, "위치", /^A-01/);
     const quantity = within(line).getByRole("textbox", { name: "불량 수량" });
@@ -379,6 +473,9 @@ describe("S-68 폐기 요청", () => {
     await ui.click(within(form).getByRole("button", { name: "폐기 요청" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(router.state.location.state).toEqual({
+      done: { message: "폐기를 요청했습니다. 승인되면 재고에서 빠집니다" },
+    });
     expect(posts[0]!.body).toEqual({
       reason: "부서짐",
       reviewerId: APPROVERS[1]!.id,
@@ -387,5 +484,58 @@ describe("S-68 폐기 요청", () => {
     expect(await screen.findByText(/승인 대기 중입니다/)).toBeInTheDocument();
     expect(screen.getAllByText("승인 대기").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
+  });
+
+  it("위치는 자사 소유 불량 재고가 있는 곳을 수와 함께 앞에 두고, 불량 수량이 더 많으면 바로 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    repairStock = [
+      {
+        product: { id: CABLE.id },
+        location: A01,
+        warehouse: { id: "0195f0b2-0000-7000-8000-0000000000f1", warehouseName: "본사 창고" },
+        stockCondition: "DEFECTIVE",
+        ownerType: "OWN",
+        quantity: 3,
+      },
+    ];
+    open("/stock/disposal");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "폐기 요청" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    await pick(ui, line, "제품", /케이블/);
+    await ui.click(within(line).getByRole("combobox", { name: "위치" }));
+    expect(await screen.findByRole("option", { name: /^A-01 .*불량 3$/ })).toBeInTheDocument();
+    const stock = urls.filter((u) => u.pathname === "/api/v1/inventory/stock").at(-1)!;
+    expect(stock.searchParams.getAll("stockCondition")).toEqual(["DEFECTIVE"]);
+    expect(stock.searchParams.get("ownerType")).toBe("OWN");
+    expect(stock.searchParams.get("internalOnly")).toBe("true");
+    await ui.click(screen.getByRole("option", { name: /^A-01/ }));
+
+    const quantity = within(line).getByRole("textbox", { name: "불량 수량" });
+    await ui.clear(quantity);
+    await ui.type(quantity, "4");
+    expect(quantity).toHaveAccessibleDescription("이 위치 불량 재고(3)보다 많습니다");
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    expect(quantity).not.toHaveAccessibleDescription("이 위치 불량 재고(3)보다 많습니다");
+  });
+
+  it("장비 상세에서 연 폐기의 위치를 바꿔 고른 장비가 지워지면 먼저 묻는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const B01 = { ...A01, id: "0195f0b2-0000-7000-8000-0000000000c2", locationCode: "B-01" };
+    server.use(http.get("*/api/v1/warehouse/location", () => page([A01, B01])));
+    open(`/stock/disposal?equipment=${EQUIPMENT.id}`);
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "폐기 요청" });
+    const line = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    expect(within(line).getByText("SN-001")).toBeInTheDocument();
+    await pick(ui, line, "위치", /^B-01/);
+    const dialog = await screen.findByRole("dialog", { name: "위치 바꾸기" });
+    expect(within(dialog).getByText("A-01 → B-01")).toBeInTheDocument();
+    expect(within(dialog).getByText("고른 장비 1대를 비웁니다")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "위치 바꾸기" }));
+    await waitFor(() => expect(within(line).queryByText("SN-001")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(line).getByRole("combobox", { name: "위치" })).toHaveValue("B-01 1층 선반");
   });
 });
