@@ -63,8 +63,16 @@ let categoryUrls: URL[] = [];
 let changeCalls = 0;
 let lastBody: unknown;
 
+const none = () => ok({ items: [], page: 1, size: 1, totalCount: 0 });
+
 const server = setupServer(
   ...layoutHandlers,
+  // 제품 상세 위 사용 현황(U5-12). 여기서는 쓰는 곳이 없다(product-summary.test.tsx).
+  http.get("*/api/v1/inventory/stock", none),
+  http.get("*/api/v1/project/trade-document", none),
+  http.get("*/api/v1/allocation", none),
+  http.get("*/api/v1/loan", none),
+  http.get("*/api/v1/product/bundle", none),
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/product/category", ({ request }) => {
     categoryUrls.push(new URL(request.url));
@@ -290,12 +298,15 @@ describe("S-21 제품 등록", () => {
 });
 
 describe("S-22 제품 상세", () => {
-  it("권한이 없으면 보기만 한다: 칸이 잠기고 저장·사용 중지·삭제·변경 이력이 없다", async () => {
+  it("권한이 없으면 보기만 한다: 입력 칸 대신 정보 격자이고 저장·사용 중지·삭제·변경 이력이 없다", async () => {
     open(`/products/${P1}`);
-    const form = await screen.findByRole("form", { name: "제품 정보" });
-    expect(within(form).getByLabelText("제품명")).toBeDisabled();
-    expect(within(form).getByRole("switch", { name: "시리얼 관리" })).toBeDisabled();
-    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    const info = await screen.findByLabelText("제품 정보");
+    expect(screen.queryByRole("form", { name: "제품 정보" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(info).getByText("제품 01230850")).toBeInTheDocument();
+    expect(within(info).getByText("UPS")).toBeInTheDocument();
+    expect(within(info).getByText("예")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "01230850 사용 중지" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "01230850 삭제" })).not.toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "제품 변경 이력" })).not.toBeInTheDocument();
@@ -573,8 +584,8 @@ describe("S-22 제품 상세", () => {
       }),
     );
     open(`/products/${P1}`);
-    const form = await screen.findByRole("form", { name: "제품 정보" });
-    expect(within(form).getByLabelText("제품명")).toBeDisabled();
+    await screen.findByLabelText("제품 정보");
+    expect(screen.queryByRole("form", { name: "제품 정보" })).not.toBeInTheDocument();
     const ui = userEvent.setup();
     await ui.click(screen.getByRole("button", { name: "01230850 사용 중지" }));
     const dialog = await screen.findByRole("dialog", { name: "01230850 사용 중지" });

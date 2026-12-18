@@ -36,9 +36,12 @@ import {
   projectLabel,
   PROJECTS_PATH,
   TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
   useProject,
   useTradeDocument,
 } from "../project/projects";
+import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
 import {
   DELIVERY_ROUTES,
   DELIVERY_STATUSES,
@@ -68,14 +71,17 @@ const COLUMNS = [
 ];
 
 /**
- * S-62 납품 현황. 납품 회차를 프로젝트·경로·상태·납품일로 찾는다. 상태를 고르지 않으면 납품만 본다. 매출서에서
- * 들어오면(?salesDocumentId=) 그 문서의 품목별 수량·납품·마감·잔량을 위에 보인다(F3). 납품 번호를 누르면 회차 상세.
+ * S-62 납품 현황. 납품 회차를 프로젝트·제품·경로·상태·납품일로 찾는다. 상태를 고르지 않으면 납품만 본다. 매출서에서
+ * 들어오면(?salesDocumentId=) 그 문서의 품목별 수량·납품·마감·잔량을 위에 보인다(F3). 발주서·선발주에서 들어오면
+ * (?purchaseDocumentId=) 그 문서 품목으로 직납한 회차만 본다. 진행표(S-31)는 프로젝트·제품 조건으로 연다. 납품 번호를 누르면 회차 상세.
  */
 export function DeliveryListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toDeliveryQuery(search);
   const list = useDeliveryList(query);
   const project = useProject(query.projectId ?? "");
+  const product = useProduct(query.productId ?? "");
+  const purchase = useTradeDocument(query.purchaseDocumentId ?? "");
   const statuses = query.status ?? [];
   const sort = useListSort(COLUMNS, "deliveryDate,desc");
 
@@ -93,6 +99,11 @@ export function DeliveryListScreen() {
           noStock
           value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
           onChange={(p) => update({ projectId: p?.id })}
+        />
+        <ProductPicker
+          includeInactive
+          value={query.productId ? (product.data ?? { id: query.productId }) : null}
+          onChange={(p) => update({ productId: p?.id })}
         />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="route-filter">경로</InputLabel>
@@ -142,6 +153,24 @@ export function DeliveryListScreen() {
           onChange={(date) => update({ deliveryDateTo: date || undefined })}
         />
       </FilterBar>
+
+      {query.purchaseDocumentId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" onClick={() => update({ purchaseDocumentId: undefined })}>
+              모든 문서 보기
+            </Button>
+          }
+        >
+          {tradeTypeLabel(purchase.data?.tradeType) || "발주 문서"}{" "}
+          <Link to={`${TRADE_DOCUMENTS_PATH}/${query.purchaseDocumentId}`}>
+            {purchase.data?.documentNo ?? "(번호 없음)"}
+          </Link>
+          의 품목으로 현장 직납한 회차만 보고 있습니다.
+        </Alert>
+      )}
 
       {query.salesDocumentId && (
         <SalesDocumentSummary

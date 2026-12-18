@@ -13,7 +13,8 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterEquipmentChange } from "../../api/invalidation";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
-import type { Equipment } from "./equipment";
+import { useCan } from "../../auth/can";
+import { everDelivered, type Equipment } from "./equipment";
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
 import { useNotice } from "../common/notice";
@@ -24,7 +25,8 @@ const fieldLabel = sentLineLabel(undefined, { reason: "바꾸는 사유" });
 /**
  * 장비 시리얼·메모 수정 (S-46, STOCK_OPERATE). 미확인 시리얼을 채우면 확인된 시리얼이 된다. 확인된
  * 시리얼을 바꾸면 사유와 승인자가 필요하고, 누가 고치든 사후 확인 요청이 생겨 고른 승인자에게 알림이 간다. 고객에게 납품한 적 있는 장비의
- * 시리얼은 RECORD_CORRECT가 있어야 고친다(서버가 403, INV-61·77). 재고 수량은 바뀌지 않는다.
+ * 시리얼은 RECORD_CORRECT가 있어야 고친다(서버가 403, INV-61·77). 권한이 없으면 시리얼 칸을 잠그고 메모만 고친다.
+ * 재고 수량은 바뀌지 않는다.
  */
 export function EquipmentEditDialog({
   open,
@@ -47,6 +49,9 @@ export function EquipmentEditDialog({
   const [checked, setChecked] = useState(false);
 
   const confirmed = equipment.serialStatus === "CONFIRMED";
+  // 납품한 적 있는 장비의 확인된 시리얼은 RECORD_CORRECT가 있어야 고친다. 서버가 막기 전에 칸을 잠가 둔다(INV-61).
+  const canCorrect = useCan("RECORD_CORRECT");
+  const serialLocked = confirmed && !canCorrect && everDelivered(equipment.events);
   const serialChanged = serialNo.trim() !== (equipment.serialNo ?? "");
   const noteChanged = note.trim() !== (equipment.note ?? "");
   const serialError = serialChanged && !serialNo.trim() && "시리얼을 비울 수 없습니다";
@@ -118,16 +123,19 @@ export function EquipmentEditDialog({
           {save.isError && <WorkError error={save.error} fieldLabel={fieldLabel} />}
           <TextField
             label="시리얼"
-            required={confirmed}
+            required={confirmed && !serialLocked}
+            disabled={serialLocked}
             value={serialNo}
             onChange={(e) => setSerialNo(e.target.value)}
             error={checked && !!serialError}
             helperText={
               checked && serialError
                 ? serialError
-                : confirmed
-                  ? "확인된 시리얼을 바꾸면 확인 요청이 생깁니다"
-                  : "미확인 시리얼입니다. 채우면 확인된 시리얼이 됩니다"
+                : serialLocked
+                  ? "납품한 장비의 시리얼은 기록 정정 권한자가 고칩니다"
+                  : confirmed
+                    ? "확인된 시리얼을 바꾸면 확인 요청이 생깁니다"
+                    : "미확인 시리얼입니다. 채우면 확인된 시리얼이 됩니다"
             }
           />
           {confirmed && serialChanged && (

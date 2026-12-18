@@ -421,7 +421,7 @@ describe("S-72 대차 문서 상세", () => {
     expect(await screen.findByRole("heading", { name: "대여 LN-20261209-000001" })).toBeVisible();
     const history = screen.getByRole("table", { name: "변경 이력" });
     expect(history).toHaveTextContent("상대 업체한빛전자버티브코리아");
-    expect(history).toHaveTextContent("되살림");
+    expect(history).toHaveTextContent("복구");
     expect(history).toHaveTextContent("승인 다시 요청");
     expect(screen.queryByRole("link", { name: /수정/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /기한 바꾸기/ })).not.toBeInTheDocument();

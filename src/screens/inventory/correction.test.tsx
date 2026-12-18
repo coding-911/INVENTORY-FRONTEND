@@ -151,7 +151,7 @@ describe("S-49 정정 버튼", () => {
   it("STOCK_OPERATE가 없으면 없고, 있으면 정정 화면으로 간다", async () => {
     open();
     expect(
-      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+      await screen.findByRole("heading", { name: "위치 옮기기 ST-20261201-000001" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
   });
@@ -171,7 +171,7 @@ describe("S-49 정정 버튼", () => {
     detail = tx("REVERSAL", [line(CABLE, A01, -2)]);
     open();
     expect(
-      await screen.findByRole("heading", { name: "취소 ST-20261201-000001" }),
+      await screen.findByRole("heading", { name: "처리 취소 ST-20261201-000001" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
   });

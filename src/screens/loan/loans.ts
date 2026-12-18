@@ -199,6 +199,7 @@ export function toLoanQuery(search: URLSearchParams): LoanListQuery {
     settlementMethod: oneOf(SETTLEMENT_METHODS, search.get("settlementMethod")),
     overdue: booleanOf(search.get("overdue")),
     loanNo: search.get("loanNo") || undefined,
+    productId: search.get("productId") || undefined,
     ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };

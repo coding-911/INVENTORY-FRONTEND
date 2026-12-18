@@ -172,11 +172,11 @@ describe("S-34 증빙 첨부", () => {
     expect(listUrls[0]!.searchParams.get("targetType")).toBe("TRADE_DOCUMENT");
     expect(listUrls[0]!.searchParams.get("targetId")).toBe(DOC);
     expect(screen.queryByRole("button", { name: "파일 올리기" })).not.toBeInTheDocument();
-    // COST_VIEW가 없으면(canOpen=false) 열기·내려받기가 없고, DOCUMENT_MANAGE가 없으면 떼기가 없다.
+    // COST_VIEW가 없으면(canOpen=false) 열기·내려받기가 없고, DOCUMENT_MANAGE가 없으면 삭제가 없다.
     expect(within(row).queryByRole("link")).not.toBeInTheDocument();
     expect(within(row).queryByLabelText("견적서-1.pdf 내려받기")).not.toBeInTheDocument();
     expect(
-      within(row).queryByRole("button", { name: "견적서-1.pdf 떼기" }),
+      within(row).queryByRole("button", { name: "견적서-1.pdf 삭제" }),
     ).not.toBeInTheDocument();
     // 열 수 없는 까닭을 표 위에 한 번 적는다(U4-17).
     expect(
@@ -237,24 +237,27 @@ describe("S-34 증빙 첨부", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
-  it("DOCUMENT_MANAGE: 떼기를 확인하면 첨부를 떼고 목록을 다시 읽는다", async () => {
+  it('DOCUMENT_MANAGE: 삭제를 확인하면 첨부를 지우고 목록을 다시 읽는다. 마지막 것이면 "첨부 없음" 한 줄이 된다', async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     const ui = userEvent.setup();
     openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
-    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 떼기" }));
-    const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
+    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "첨부 삭제" });
     expect(within(dialog).getByText(/되돌릴 수 없고/)).toBeInTheDocument();
     const reads = listUrls.length;
-    await ui.click(within(dialog).getByRole("button", { name: "떼기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(detached).toEqual([attachment(1).id]);
     expect(listUrls.length).toBeGreaterThan(reads);
-    expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
-    expect(screen.getByText("견적서-1.pdf 파일을 뗐습니다")).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "증빙 첨부" });
+    expect(await within(section).findByText("첨부 없음")).toBeInTheDocument();
+    expect(table).not.toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "파일 올리기" })).toBeInTheDocument();
+    expect(screen.getByText("견적서-1.pdf 파일을 삭제했습니다")).toBeInTheDocument();
   });
 
-  it("떼기의 응답을 못 받으면 처리 이력이 아닌 이 문서를 새 탭으로 열게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+  it("삭제의 응답을 못 받으면 처리 이력이 아닌 이 문서를 새 탭으로 열게 하고, 닫을 때 목록을 다시 읽는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     server.use(
       http.delete("*/api/v1/importing/attachment/:id", () => {
@@ -265,9 +268,9 @@ describe("S-34 증빙 첨부", () => {
     const ui = userEvent.setup();
     openScreen();
     const table = await screen.findByRole("table", { name: "증빙 첨부" });
-    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 떼기" }));
-    const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
-    await ui.click(within(dialog).getByRole("button", { name: "떼기" }));
+    await ui.click(await within(table).findByRole("button", { name: "견적서-1.pdf 삭제" }));
+    const dialog = await screen.findByRole("dialog", { name: "첨부 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "거래 문서 새 탭으로 열기" })).toHaveAttribute(
       "href",
@@ -275,7 +278,20 @@ describe("S-34 증빙 첨부", () => {
     );
     expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
-    expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
+    // 닫히는 동안 대화상자 밖은 숨겨져 있어 글자로 찾는다.
+    expect(await screen.findByText("첨부 없음")).toBeInTheDocument();
+  });
+
+  it('붙은 파일이 없으면 빈 표 대신 "첨부 없음" 한 줄과 올리기만 보인다', async () => {
+    total = 0;
+    me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+    const ui = userEvent.setup();
+    openScreen();
+    const section = await screen.findByRole("region", { name: "증빙 첨부" });
+    expect(await within(section).findByText("첨부 없음")).toBeInTheDocument();
+    expect(within(section).queryByRole("table")).not.toBeInTheDocument();
+    await ui.click(within(section).getByRole("button", { name: "파일 올리기" }));
+    expect(await screen.findByRole("dialog", { name: "파일 올리기" })).toBeInTheDocument();
   });
 
   it("첨부가 많으면 20개씩 쪽을 나눠 본다", async () => {

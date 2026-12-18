@@ -14,6 +14,8 @@ export interface ListColumn {
   numeric?: boolean;
   /** 같은 이름의 열이 있으면 key. */
   key?: string;
+  /** 열 이름(글자)의 뜻. 머리에 점선 밑줄을 긋고 마우스를 올리거나 포커스를 두면 보인다(HintLabel). */
+  hint?: string;
 }
 
 export const DEFAULT_PAGE_SIZE = 50;

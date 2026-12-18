@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/project/{projectId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dashboardProjectProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery": {
         parameters: {
             query?: never;
@@ -2086,6 +2102,7 @@ export interface components {
             quantity?: number;
             reason?: string;
             relatedAllocation?: components["schemas"]["AllocationRef"];
+            transaction?: components["schemas"]["AllocationTransactionRef"];
         };
         AllocationMoveRequest: {
             /** Format: uuid */
@@ -2178,6 +2195,12 @@ export interface components {
             project?: components["schemas"]["ProjectRef"];
             /** @enum {string} */
             type?: "PROJECT" | "LOAN_REPAY";
+        };
+        AllocationTransactionRef: {
+            /** Format: uuid */
+            id?: string;
+            transactionNo?: string;
+            transactionType?: string;
         };
         ApiResponseAllocationMoveResponse: {
             code?: string;
@@ -2686,6 +2709,14 @@ export interface components {
         ApiResponseProjectMarginResponse: {
             code?: string;
             data?: components["schemas"]["ProjectMarginResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponseProjectProgressResponse: {
+            code?: string;
+            data?: components["schemas"]["ProjectProgressResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -3284,6 +3315,7 @@ export interface components {
             toLocation?: components["schemas"]["LocationRef"];
             /** @enum {string} */
             toStatus?: "IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED";
+            transaction?: components["schemas"]["EquipmentTransactionRef"];
         };
         EquipmentRef: {
             /** Format: uuid */
@@ -3318,6 +3350,13 @@ export interface components {
             /** Format: int32 */
             version?: number;
             warranty?: components["schemas"]["WarrantySummary"];
+        };
+        EquipmentTransactionRef: {
+            /** Format: uuid */
+            id?: string;
+            reversed?: boolean;
+            transactionNo?: string;
+            transactionType?: string;
         };
         EquipmentUpdateRequest: {
             note?: string;
@@ -4634,6 +4673,68 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProgressAllocation: {
+            /** Format: int32 */
+            planned?: number;
+            /** Format: int32 */
+            received?: number;
+            /** Format: int32 */
+            stock?: number;
+        };
+        ProgressDocument: {
+            /** Format: int32 */
+            fulfilledQuantity?: number;
+            /** Format: uuid */
+            id?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        ProgressItem: {
+            allocation?: components["schemas"]["ProgressAllocation"];
+            product?: components["schemas"]["ProgressProduct"];
+            purchase?: components["schemas"]["ProgressPurchase"];
+            sales?: components["schemas"]["ProgressSales"];
+            /** Format: int32 */
+            shortage?: number;
+            /** @enum {string} */
+            state?: "NO_SALES" | "SHORT" | "PURCHASE_LEFT" | "DONE" | "IN_PROGRESS";
+        };
+        ProgressProduct: {
+            /** Format: uuid */
+            id?: string;
+            itemCode?: string;
+            productName?: string;
+            serialManaged?: boolean;
+        };
+        ProgressProject: {
+            /** Format: uuid */
+            id?: string;
+            isStock?: boolean;
+            projectCode?: string;
+            projectName?: string;
+        };
+        ProgressPurchase: {
+            /** Format: int32 */
+            direct?: number;
+            /** Format: int32 */
+            ordered?: number;
+            /** Format: int32 */
+            received?: number;
+            /** Format: int32 */
+            remaining?: number;
+        };
+        ProgressSales: {
+            /** Format: int32 */
+            delivered?: number;
+            /** Format: int32 */
+            directDelivered?: number;
+            /** Format: int32 */
+            directRemaining?: number;
+            /** Format: int32 */
+            ordered?: number;
+            /** Format: int32 */
+            remaining?: number;
+        };
         ProjectCounts: {
             /** Format: int64 */
             preOrder?: number;
@@ -4667,6 +4768,13 @@ export interface components {
             /** Format: uuid */
             projectId?: string;
             warnings?: components["schemas"]["MarginWarning"][];
+        };
+        ProjectProgressResponse: {
+            documents?: components["schemas"]["ProgressDocument"][];
+            /** Format: int32 */
+            draftDocumentCount?: number;
+            items?: components["schemas"]["ProgressItem"][];
+            project?: components["schemas"]["ProgressProject"];
         };
         ProjectRef: {
             /** Format: uuid */
@@ -6516,6 +6624,28 @@ export interface operations {
             };
         };
     };
+    dashboardProjectProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseProjectProgressResponse"];
+                };
+            };
+        };
+    };
     deliveryList: {
         parameters: {
             query?: {
@@ -6527,6 +6657,8 @@ export interface operations {
                 deliveryDateFrom?: string;
                 deliveryDateTo?: string;
                 transactionId?: string;
+                productId?: string;
+                purchaseDocumentId?: string;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

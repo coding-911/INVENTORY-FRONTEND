@@ -87,7 +87,7 @@ test("S-49 입고 처리 취소", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "처리 취소" });
   await dialog.getByLabel(/취소 사유/).fill("E2E 잘못 입고");
   await dialog.getByRole("button", { name: "처리 취소" }).click();
-  await expect(detail(page, "유형")).toHaveText("취소");
+  await expect(detail(page, "유형")).toHaveText("처리 취소");
   await expect(detail(page, "사유")).toContainText("E2E 잘못 입고");
 
   // 원래 처리의 줄은 취소됨으로 보이고, 버튼은 사라진다.

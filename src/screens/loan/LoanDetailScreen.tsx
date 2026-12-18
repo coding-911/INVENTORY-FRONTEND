@@ -478,7 +478,7 @@ function describe(change: LoanChange): { item: string; before: string; after: st
     return value;
   };
   if (change.field === "deleted") {
-    return { item: change.newValue === "true" ? "삭제" : "되살림", before: "—", after: "—" };
+    return { item: change.newValue === "true" ? "삭제" : "복구", before: "—", after: "—" };
   }
   const again = change.field === "approvalStatus" && change.oldValue === change.newValue;
   return {

@@ -1,6 +1,7 @@
-import { FormControlLabel, FormHelperText, Stack, Switch, TextField } from "@mui/material";
+import { Box, FormControlLabel, FormHelperText, Stack, Switch, TextField } from "@mui/material";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
+import { DetailItem, DetailList } from "../common/DetailList";
 import { CategoryPicker } from "./CategoryPicker";
 import type { Product } from "./products";
 
@@ -54,18 +55,16 @@ export function toProductForm(product: Product): ProductForm {
 }
 
 /**
- * 제품 칸들. 잠긴 칸은 locks에 안내 문구를 준다. readOnly면 모든 칸을 보기만 한다(PRODUCT_MANAGE
- * 없는 사람의 상세).
+ * 제품 칸들. 잠긴 칸은 locks에 안내 문구를 준다. 고칠 권한(PRODUCT_MANAGE)이 없는 사람의 상세는 칸 대신
+ * ProductInfo로 보인다.
  */
 export function ProductFormFields({
   form,
-  readOnly = false,
   unitRequired = false,
   locks = {},
   helpers = {},
 }: {
   form: UseFormReturn<ProductForm>;
-  readOnly?: boolean;
   /** 등록할 때는 비우면 서버가 EA로 둔다. 고칠 때는 비울 수 없다. */
   unitRequired?: boolean;
   locks?: Partial<Record<"itemCode" | "serialManaged", string>>;
@@ -85,11 +84,11 @@ export function ProductFormFields({
   ) => (
     <TextField
       label={label}
-      required={extra.required && !readOnly}
+      required={extra.required}
       autoComplete="off"
       multiline={extra.multiline}
       minRows={extra.multiline ? 2 : undefined}
-      disabled={readOnly || extra.disabled}
+      disabled={extra.disabled}
       {...f.register(name)}
       error={!!errors[name]}
       helperText={errors[name]?.message ?? extra.helper}
@@ -112,8 +111,7 @@ export function ProductFormFields({
             value={field.value || undefined}
             onChange={(id) => field.onChange(id ?? "")}
             activeOnly
-            required={!readOnly}
-            disabled={readOnly}
+            required
             error={!!errors.categoryId}
             helperText={errors.categoryId?.message ?? "사용 중인 품목군만 고를 수 있습니다"}
             sx={{}}
@@ -132,7 +130,7 @@ export function ProductFormFields({
           <Stack>
             <FormControlLabel
               label="시리얼 관리"
-              disabled={readOnly || !!locks.serialManaged}
+              disabled={!!locks.serialManaged}
               control={
                 <Switch
                   checked={field.value}
@@ -149,5 +147,35 @@ export function ProductFormFields({
       />
       {text("note", "비고", { multiline: true })}
     </Stack>
+  );
+}
+
+/** 고칠 권한이 없는 사람이 보는 제품 정보(MS7). 흐린 입력 칸 대신 이름 위 값으로 보인다. 칸 이름은 폼과 같다. */
+export function ProductInfo({ product }: { product: Product }) {
+  return (
+    <DetailList label="제품 정보">
+      <DetailItem label="Item Code">{product.itemCode}</DetailItem>
+      <DetailItem label="제품명">{product.productName}</DetailItem>
+      <DetailItem label="품목군">{product.category?.name}</DetailItem>
+      <DetailItem label="모델명">{product.modelName}</DetailItem>
+      <DetailItem label="제조사">{product.manufacturer}</DetailItem>
+      <DetailItem label="구성 역할">{product.componentRole}</DetailItem>
+      <DetailItem label="단위">{product.unit}</DetailItem>
+      <DetailItem label="시리얼 관리">{product.serialManaged ? "예" : "아니오"}</DetailItem>
+      <DetailItem label="사양" wide>
+        {product.specification && (
+          <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+            {product.specification}
+          </Box>
+        )}
+      </DetailItem>
+      <DetailItem label="비고" wide>
+        {product.note && (
+          <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+            {product.note}
+          </Box>
+        )}
+      </DetailItem>
+    </DetailList>
   );
 }

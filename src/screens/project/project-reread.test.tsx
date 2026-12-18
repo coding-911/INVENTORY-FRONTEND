@@ -1,4 +1,4 @@
-import { doc, PARTNER, PROJECT, PURCHASE } from "../../test-fixtures";
+import { doc, PURCHASE } from "../../test-fixtures";
 import {
   conflictReloadFails,
   offlineBack,
@@ -37,16 +37,8 @@ projectReadLate([
   },
 ]);
 
+// S-31 프로젝트 정보는 대화상자에서 고친다. 충돌하면 "최신 내용 다시 보기"가 대화상자를 닫고 다시 읽는다(project.test.tsx).
 conflictReloadFails([
-  {
-    name: "S-31 프로젝트 상세",
-    path: "/projects/project-1",
-    api: "/project/project-1",
-    value: { ...PROJECT, customer: PARTNER, documents: [], version: 1 },
-    field: "메모",
-    save: "저장",
-    reload: "최신 내용 다시 보기",
-  },
   {
     name: "S-33 거래 문서 수정",
     path: EDIT,

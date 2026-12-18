@@ -125,6 +125,10 @@ describe("S-35 매입·매출 비교", () => {
     );
     const ui = userEvent.setup();
     const picked = await screen.findByRole("checkbox", { name: "0123 UPS 발주서 PO-1 1번 고르기" });
+    // 진행표와 세는 문서가 다른 까닭을 알린다(Q2).
+    expect(
+      screen.getByText(/작성 중 문서는 넣어 셉니다\(프로젝트 진행표는 확정·완료 문서만 셉니다\)/),
+    ).toBeInTheDocument();
     await ui.click(picked);
     down = true;
     focusManager.setFocused(false);

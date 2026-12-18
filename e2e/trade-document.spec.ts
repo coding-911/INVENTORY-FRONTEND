@@ -54,7 +54,9 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
   // 발주서 → 매출서로 복사: 고객사가 먼저 들어가 있고, 새 매출서로 간다.
   await page.goto(`/trade-documents/${po.id}`);
   const poTitle = `발주서 PO-${tag}`;
-  await page.getByRole("button", { name: `${poTitle} 매출서로 복사` }).click();
+  // 매출서로 복사·문서 취소·삭제는 화면 머리의 "더 보기"에 있다(U5-5).
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "매출서로 복사" }).click();
   const copy = page.getByRole("dialog");
   await expect(copy.getByRole("combobox", { name: "거래처" })).toHaveValue(customerName);
   await copy.getByLabel("문서번호").fill(`SO-${tag}`);
@@ -65,7 +67,8 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
   const soUrl = page.url();
 
   // 매입·매출 비교: 매입 8(5 + 3), 매출 5라 3개가 남는다. 복사한 발주서만 고르면 맞다.
-  await page.getByRole("link", { name: "매입·매출 비교" }).click();
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "매입·매출 비교" }).click();
   const row = page
     .getByRole("table", { name: "매입·매출 비교" })
     .getByRole("row", { name: new RegExp(`E2T${tag}`) });
@@ -77,7 +80,8 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
 
   // 매출 삭제 → S-96에서 되살리기.
   await page.goto(soUrl);
-  await page.getByRole("button", { name: `${soTitle} 삭제` }).click();
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "삭제" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   // 발주서에서 복사한 문서라 지우면 그 발주서로 돌아간다. 삭제된 문서는 목록에서 들어간다(B9).
   await expect(page.getByRole("heading", { name: poTitle })).toBeVisible();
@@ -89,7 +93,8 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
 
   // 처리가 없는 발주서는 사유와 함께 취소한다.
   await page.goto(`/trade-documents/${po.id}`);
-  await page.getByRole("button", { name: `${poTitle} 취소` }).click();
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "문서 취소" }).click();
   const cancel = page.getByRole("dialog");
   await cancel.getByRole("textbox", { name: "사유" }).fill("E2E 취소");
   await cancel.getByRole("button", { name: "문서 취소" }).click();

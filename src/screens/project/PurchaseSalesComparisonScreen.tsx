@@ -203,8 +203,9 @@ function Comparison({ id, project }: { id: string; project: Project }) {
       </Stack>
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        취소된 문서는 빼고 셉니다. 수량은 마감한 수량을 뺀 값입니다. 한쪽에만 있는 품목은 골라서
-        반대쪽 문서로 복사할 수 있습니다(한 번에 한쪽, 제품마다 한 줄).
+        취소된 문서는 빼고 작성 중 문서는 넣어 셉니다(프로젝트 진행표는 확정·완료 문서만 셉니다).
+        수량은 마감한 수량을 뺀 값입니다. 한쪽에만 있는 품목은 골라서 반대쪽 문서로 복사할 수
+        있습니다(한 번에 한쪽, 제품마다 한 줄).
       </Typography>
 
       {stale && (comparison.isError || comparison.isPaused) ? (

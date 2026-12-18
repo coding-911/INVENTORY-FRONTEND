@@ -308,14 +308,14 @@
 
 ### 1.15 5단계: 증빙 첨부 (2026-11-24)
 
-- PDF를 읽어 문서를 채우는 기능은 보류했다. 거래 문서는 사람이 입력하고 파일은 증빙으로만 붙는다 (#104). API는 `/api/v1/importing/attachment` 아래 4개(목록·올리기·열기·떼기). 뗀 첨부는 되돌리지 않는다(다시 올린다).
+- PDF를 읽어 문서를 채우는 기능은 보류했다. 거래 문서는 사람이 입력하고 파일은 증빙으로만 붙는다 (#104). API는 `/api/v1/importing/attachment` 아래 4개(목록·올리기·열기·삭제). 삭제한 첨부는 되돌리지 않는다(다시 올린다).
 - 목록은 한 대상의 첨부를 올린 순서로 페이지(1.7)로 준다(정렬은 받지 않음). 장비별 사진처럼 문서 하나에 수백 개가 붙을 수 있어서다. 문서 상세(S-34)는 첨부 수 대신 이 목록을 부른다.
 - 첫 대상은 거래 문서(`targetType=TRADE_DOCUMENT`) 하나다. 대상은 종류+ID라 나중에 납품·대차 등에 붙일 때는 종류 코드와 권한 규칙만 더한다.
 - 형식 PDF·JPG·JPEG·PNG, 파일당 20MB. 확장자와 파일 앞부분 서명이 모두 맞아야 한다.
 - 올리기는 `multipart/form-data` 하나로 보낸다: `file`과 `targetType`·`targetId`·`note`(1000자까지)·`confirmedWarnings`를 모두 본문 칸으로(주소에 넣으면 긴 메모가 주소 길이 한도에 걸린다). 파일 이름은 경로가 붙어 오면 마지막 이름만 남기고, 300자까지(넘으면 `VALIDATION_FAILED`, 필드 `file`).
 - 열기·내려받기는 `COST_VIEW`가 있는 사람만(INV-86). 목록(이름·크기·올린 사람)은 문서를 볼 수 있는 사람 모두.
-- 열기(`GET /{id}/content?disposition=inline|attachment`)는 공통 응답 틀 대신 파일 자체를 보낸다(오류는 공통 틀). 헤더: `Content-Disposition`(`filename*=UTF-8''…`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. 떼어 냈거나 문서가 삭제됐으면 404(뗀 첨부를 보여 주는 화면이 없다). 디스크에 파일이 없으면 500 `INTERNAL_ERROR`이고 감사(`AUDIT_VIEW`) 권한자에게 `ATTACHMENT_MISSING` 알림(대상은 그 문서, 같은 알림을 아직 안 읽었으면 다시 보내지 않음).
-- 떼기(`DELETE /{id}`, `DOCUMENT_MANAGE`)는 소프트 삭제이고 되돌리지 않는다. 디스크 파일은 지우지 않는다. 첨부는 올린 뒤 바뀌지 않아 `version`이 없고(1.6의 예외), 다시 보내면 404라 중복 요청 키도 받지 않는다. 문서가 삭제됐으면 404.
+- 열기(`GET /{id}/content?disposition=inline|attachment`)는 공통 응답 틀 대신 파일 자체를 보낸다(오류는 공통 틀). 헤더: `Content-Disposition`(`filename*=UTF-8''…`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. 삭제했거나 문서가 삭제됐으면 404(뗀 첨부를 보여 주는 화면이 없다). 디스크에 파일이 없으면 500 `INTERNAL_ERROR`이고 감사(`AUDIT_VIEW`) 권한자에게 `ATTACHMENT_MISSING` 알림(대상은 그 문서, 같은 알림을 아직 안 읽었으면 다시 보내지 않음).
+- 삭제(`DELETE /{id}`, `DOCUMENT_MANAGE`)는 소프트 삭제이고 되돌리지 않는다. 디스크 파일은 지우지 않는다. 첨부는 올린 뒤 바뀌지 않아 `version`이 없고(1.6의 예외), 다시 보내면 404라 중복 요청 키도 받지 않는다. 문서가 삭제됐으면 404.
 - 같은 내용(SHA-256)이 이미 붙어 있으면 1.4의 저장 전 확인 방식으로 경고한다(`FILE_DUPLICATE`). 확인하면 별도 파일로 저장한다. 파일 이름은 판별에 쓰지 않는다.
 - 저장 위치: 리눅스 서버 디스크. 최상위 폴더는 설정 `asset.attachment.root`(환경 변수 `ATTACHMENT_ROOT`, 기본 `/srv/asset/files`), 그 아래 `{대상 종류}/{연}/{월}/{파일ID}.{확장자}`. 예: `trade-document/2026/11/0193f5c2-….pdf`. DB에는 이 상대 경로만 둔다. 영구 보관하고 덮어쓰거나 지우지 않는다. 백업 대상에 이 폴더를 넣는다(ISS-10).
 

@@ -1,11 +1,30 @@
-import { Alert, Box, Button, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  IconButton,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { Link } from "react-router";
 import { Controller, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
+import { DetailItem, DetailList } from "../common/DetailList";
 import { setFieldErrors } from "../common/forms";
+import { formatQuantity } from "../common/lists";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { sentLineLabel } from "../common/work";
 import type { Bundle } from "./bundles";
-import { ProductPicker, productLabel, type ProductChoice } from "./ProductPicker";
+import { ProductPicker, type ProductChoice } from "./ProductPicker";
+import { PRODUCTS_PATH } from "./products";
 
 const componentSchema = z.object({
   product: z.custom<ProductChoice | null>(),
@@ -99,46 +118,28 @@ export function setBundleErrors(form: UseFormReturn<BundleForm>, error: unknown)
 /** 칸에 붙이지 못한 서버 오류의 이름. */
 export const bundleFieldLabel = sentLineLabel([], { components: "구성품" });
 
-/** 묶음 코드·이름·비고와 구성품 줄. readOnly면 보기만 한다(MASTER_MANAGE 없음). */
-export function BundleFormFields({
-  form,
-  readOnly = false,
-}: {
-  form: UseFormReturn<BundleForm>;
-  readOnly?: boolean;
-}) {
+/** 묶음 코드·이름·비고와 구성품 줄. 고칠 권한(MASTER_MANAGE)이 없는 사람의 상세는 칸 대신 BundleInfo로 보인다. */
+export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) {
   const components = useFieldArray({ control: form.control, name: "components" });
   const { errors } = form.formState;
   return (
     <Stack spacing={2}>
       <TextField
         label="묶음 코드"
-        required={!readOnly}
-        disabled={readOnly}
+        required
         {...form.register("bundleCode")}
         error={!!errors.bundleCode}
         helperText={errors.bundleCode?.message ?? "지운 묶음의 코드도 다시 쓸 수 없습니다"}
       />
       <TextField
         label="묶음명"
-        required={!readOnly}
-        disabled={readOnly}
+        required
         {...form.register("bundleName")}
         error={!!errors.bundleName}
         helperText={errors.bundleName?.message}
       />
-      <Box>
-        <Typography variant="subtitle1">구성품 (1세트당)</Typography>
-        <Typography variant="body2" color="text.secondary">
-          묶음 자체에는 재고가 없습니다. 세트로 납품하면 구성품이 세트당 수량 × 세트 수만큼
-          나갑니다.
-        </Typography>
-      </Box>
-      {components.fields.length === 0 && (
-        <Alert severity="info">
-          구성품이 없습니다. 구성비가 정해지기 전이면 비워 둘 수 있고, 납품에는 쓸 수 없습니다.
-        </Alert>
-      )}
+      <ComponentsHeading />
+      {components.fields.length === 0 && <NoComponents />}
       {components.fields.map((_, index) => {
         const name = `구성품 ${index + 1}`;
         return (
@@ -149,72 +150,124 @@ export function BundleFormFields({
               spacing={2}
               sx={{ alignItems: "flex-start", flexWrap: "wrap", rowGap: 2 }}
             >
-              {readOnly ? (
-                <Typography sx={{ flex: 1, minWidth: 260, pt: 2 }}>
-                  {productLabel(form.getValues(`components.${index}.product`))}
-                </Typography>
-              ) : (
-                // 제품 이름이 잘리지 않게 줄의 남은 너비를 다 쓴다.
-                <Box sx={{ flex: 1, minWidth: 260 }}>
-                  <Controller
-                    control={form.control}
-                    name={`components.${index}.product`}
-                    render={({ field, fieldState }) => (
-                      <ProductPicker
-                        label="제품"
-                        required
-                        value={field.value}
-                        onChange={field.onChange}
-                        error={!!fieldState.error}
-                        helperText={fieldState.error?.message}
-                      />
-                    )}
-                  />
-                </Box>
-              )}
+              {/* 제품 이름이 잘리지 않게 줄의 남은 너비를 다 쓴다. */}
+              <Box sx={{ flex: 1, minWidth: 260 }}>
+                <Controller
+                  control={form.control}
+                  name={`components.${index}.product`}
+                  render={({ field, fieldState }) => (
+                    <ProductPicker
+                      label="제품"
+                      required
+                      value={field.value}
+                      onChange={field.onChange}
+                      error={!!fieldState.error}
+                      helperText={fieldState.error?.message}
+                    />
+                  )}
+                />
+              </Box>
               <Controller
                 control={form.control}
                 name={`components.${index}.quantityPerSet`}
                 render={({ field: { ref, ...field }, fieldState }) => (
                   <NumberField
                     label="세트당 수량"
-                    required={!readOnly}
+                    required
                     sx={{ width: 180 }}
                     {...field}
                     inputRef={ref}
-                    disabled={readOnly}
                     error={!!fieldState.error}
                     helperText={fieldState.error?.message}
                   />
                 )}
               />
-              {!readOnly && (
-                <IconButton
-                  aria-label={`${name} 빼기`}
-                  onClick={() => components.remove(index)}
-                  sx={{ mt: 1 }}
-                >
-                  ✕
-                </IconButton>
-              )}
+              <IconButton
+                aria-label={`${name} 빼기`}
+                onClick={() => components.remove(index)}
+                sx={{ mt: 1 }}
+              >
+                ✕
+              </IconButton>
             </Stack>
           </Paper>
         );
       })}
-      {!readOnly && (
-        <Box>
-          <Button onClick={() => components.append({ product: null, quantityPerSet: "1" })}>
-            구성품 추가
-          </Button>
-        </Box>
+      <Box>
+        <Button onClick={() => components.append({ product: null, quantityPerSet: "1" })}>
+          구성품 추가
+        </Button>
+      </Box>
+      <TextField label="비고" multiline minRows={2} {...form.register("note")} />
+    </Stack>
+  );
+}
+
+function ComponentsHeading() {
+  return (
+    <Box>
+      <Typography variant="subtitle1">구성품 (1세트당)</Typography>
+      <Typography variant="body2" color="text.secondary">
+        묶음 자체에는 재고가 없습니다. 세트로 납품하면 구성품이 세트당 수량 × 세트 수만큼 나갑니다.
+      </Typography>
+    </Box>
+  );
+}
+
+function NoComponents() {
+  return (
+    <Alert severity="info">
+      구성품이 없습니다. 구성비가 정해지기 전이면 비워 둘 수 있고, 납품에는 쓸 수 없습니다.
+    </Alert>
+  );
+}
+
+/**
+ * 고칠 권한이 없는 사람이 보는 구성 묶음(MS7). 흐린 입력 칸 대신 이름 위 값으로 보이고, 구성품은 읽기 전용 표다. 제품은
+ * 제품 상세로 간다.
+ */
+export function BundleInfo({ bundle }: { bundle: Bundle }) {
+  const components = bundle.components ?? [];
+  return (
+    <Stack spacing={2}>
+      <DetailList label="구성 묶음 정보">
+        <DetailItem label="묶음 코드">{bundle.bundleCode}</DetailItem>
+        <DetailItem label="묶음명">{bundle.bundleName}</DetailItem>
+        <DetailItem label="비고" wide>
+          {bundle.note && (
+            <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+              {bundle.note}
+            </Box>
+          )}
+        </DetailItem>
+      </DetailList>
+      <ComponentsHeading />
+      {components.length === 0 ? (
+        <NoComponents />
+      ) : (
+        <TableContainer>
+          <Table size="small" aria-label="구성품" sx={{ whiteSpace: "nowrap" }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Item Code</TableCell>
+                <TableCell>제품명</TableCell>
+                <TableCell align="right">세트당 수량</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {components.map((c, i) => (
+                <TableRow key={c.product?.id ?? i}>
+                  <TableCell>
+                    <Link to={`${PRODUCTS_PATH}/${c.product?.id}`}>{c.product?.itemCode}</Link>
+                  </TableCell>
+                  <TableCell>{c.product?.productName}</TableCell>
+                  <TableCell align="right">{formatQuantity(c.quantityPerSet)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
-      <TextField
-        label="비고"
-        multiline
-        minRows={2}
-        disabled={readOnly}
-        {...form.register("note")}
-      />
     </Stack>
   );
 }

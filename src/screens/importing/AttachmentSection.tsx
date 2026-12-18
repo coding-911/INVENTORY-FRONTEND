@@ -36,15 +36,15 @@ import {
   useAttachments,
 } from "./attachments";
 
-/** 올리기·떼기는 처리 이력에 남지 않는다. 응답을 잃으면 붙은 문서의 첨부 목록에서 본다. */
+/** 올리기·삭제는 처리 이력에 남지 않는다. 응답을 잃으면 붙은 문서의 첨부 목록에서 본다. */
 const TARGET_CHECK: Record<AttachmentTargetType, (id: string) => CheckPlace> = {
   TRADE_DOCUMENT: (id) => ({ label: "거래 문서", to: `${TRADE_DOCUMENTS_PATH}/${id}` }),
 };
 
 /**
  * 증빙 첨부 칸 (규칙 #104, API 명세서 1.15). 이름·크기·올린 사람은 문서를 보는 사람 모두에게 보인다. 열기·내려받기는
- * COST_VIEW(INV-86), 올리기·떼기는 DOCUMENT_MANAGE이고 문서 상태·마감과 상관없다. 같은 내용의 파일이 이미 붙어 있으면
- * 그 문서를 보여 주고 확인을 받아 따로 저장한다.
+ * COST_VIEW(INV-86), 올리기·삭제는 DOCUMENT_MANAGE이고 문서 상태·마감과 상관없다. 같은 내용의 파일이 이미 붙어 있으면
+ * 그 문서를 보여 주고 확인을 받아 따로 저장한다. 붙은 파일이 없으면 빈 표 대신 "첨부 없음" 한 줄과 올리기만 보인다(U5-7).
  */
 export function AttachmentSection({
   targetType,
@@ -60,6 +60,8 @@ export function AttachmentSection({
     open: false,
   });
   const data = attachments.data;
+  const none = page === 1 && !!data && (data.items?.length ?? 0) === 0;
+  const openUpload = () => setDialog((d) => ({ open: true, key: d.key + 1 }));
   const [openError, setOpenError] = useState<unknown>();
   const check = useMutation({ mutationFn: checkAttachment });
 
@@ -96,156 +98,177 @@ export function AttachmentSection({
     });
   }
 
+  const uploadDialog = (
+    <UploadDialog
+      key={dialog.key}
+      open={dialog.open}
+      targetType={targetType}
+      targetId={targetId}
+      onClose={() => setDialog((d) => ({ ...d, open: false }))}
+      onUploaded={() => setPage(1)}
+    />
+  );
+
+  const detachDialog = (
+    <DetachDialog
+      open={detaching.open}
+      attachment={detaching.target}
+      targetType={targetType}
+      targetId={targetId}
+      onClose={() => setDetaching((d) => ({ ...d, open: false }))}
+      onDetached={() => {
+        // 이 쪽의 마지막 하나를 뗐으면 앞 쪽으로 간다.
+        if (page > 1 && data?.items?.length === 1) setPage(page - 1);
+      }}
+    />
+  );
+
+  // 마지막 첨부를 지우면 "첨부 없음" 줄로 바뀐다. 대화상자는 같은 자리에 두어 바뀌는 동안에도 남게 한다.
   return (
     <section aria-label="증빙 첨부">
-      <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          증빙 첨부
-        </Typography>
-        <Can need="DOCUMENT_MANAGE">
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => setDialog((d) => ({ open: true, key: d.key + 1 }))}
+      {none ? (
+        <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, gap: 2 }}>
+          <Typography variant="h6" component="h2">
+            증빙 첨부
+          </Typography>
+          <Typography color="text.secondary">첨부 없음</Typography>
+          <Can need="DOCUMENT_MANAGE">
+            <Button size="small" variant="outlined" onClick={openUpload} aria-label="파일 올리기">
+              올리기
+            </Button>
+          </Can>
+        </Stack>
+      ) : (
+        <>
+          <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, mb: 1, gap: 2 }}>
+            <Typography variant="h6" component="h2">
+              증빙 첨부
+            </Typography>
+            <Can need="DOCUMENT_MANAGE">
+              <Button size="small" variant="outlined" onClick={openUpload}>
+                파일 올리기
+              </Button>
+            </Can>
+          </Stack>
+          {openError !== undefined && (
+            <Alert severity="error" sx={{ mb: 1 }} onClose={() => setOpenError(undefined)}>
+              파일을 열지 못했습니다. {errorMessage(openError)}
+            </Alert>
+          )}
+          {/* 이름만 보이고 열 수 없는 파일이 있으면 까닭을 한 번 적는다(U4-17). 열 수 있는지는 서버가 파일마다 준다. */}
+          {data?.items?.some((a) => !a.canOpen) && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              파일 열기·내려받기는 금액 보기 권한이 있어야 합니다.
+            </Typography>
+          )}
+          <ListTable
+            label="증빙 첨부"
+            columns={[
+              { label: "파일 이름" },
+              { label: "크기", numeric: true },
+              { label: "올린 사람" },
+              { label: "올린 때" },
+              { label: "메모" },
+              { label: "" },
+            ]}
+            query={attachments}
+            rowCount={data?.items?.length ?? 0}
+            empty="붙은 파일이 없습니다."
+            pagination={{
+              count: data?.totalCount ?? 0,
+              page,
+              size: ATTACHMENT_PAGE_SIZE,
+              onChange: (changes) => setPage(Number(changes.page ?? 1)),
+            }}
           >
-            파일 올리기
-          </Button>
-        </Can>
-      </Stack>
-      {openError !== undefined && (
-        <Alert severity="error" sx={{ mb: 1 }} onClose={() => setOpenError(undefined)}>
-          파일을 열지 못했습니다. {errorMessage(openError)}
-        </Alert>
-      )}
-      {/* 이름만 보이고 열 수 없는 파일이 있으면 까닭을 한 번 적는다(U4-17). 열 수 있는지는 서버가 파일마다 준다. */}
-      {data?.items?.some((a) => !a.canOpen) && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          파일 열기·내려받기는 금액 보기 권한이 있어야 합니다.
-        </Typography>
-      )}
-      <ListTable
-        label="증빙 첨부"
-        columns={[
-          { label: "파일 이름" },
-          { label: "크기", numeric: true },
-          { label: "올린 사람" },
-          { label: "올린 때" },
-          { label: "메모" },
-          { label: "" },
-        ]}
-        query={attachments}
-        rowCount={data?.items?.length ?? 0}
-        empty="붙은 파일이 없습니다."
-        pagination={{
-          count: data?.totalCount ?? 0,
-          page,
-          size: ATTACHMENT_PAGE_SIZE,
-          onChange: (changes) => setPage(Number(changes.page ?? 1)),
-        }}
-      >
-        {data?.items?.map((a) => (
-          <TableRow key={a.id}>
-            {/* 파일 이름은 300자까지라 칸을 넘으면 줄이고 전체 이름은 마우스를 올려 본다. */}
-            <TableCell
-              title={a.originalName}
-              sx={{
-                maxWidth: 360,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {/* 열 수 없는 사람(COST_VIEW 없음)에게는 이름만 보인다(INV-86). */}
-              {a.canOpen ? (
-                <MuiLink
-                  href={attachmentContentPath(a.id!)}
-                  target="_blank"
-                  rel="noopener"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    openFile(a);
+            {data?.items?.map((a) => (
+              <TableRow key={a.id}>
+                {/* 파일 이름은 300자까지라 칸을 넘으면 줄이고 전체 이름은 마우스를 올려 본다. */}
+                <TableCell
+                  title={a.originalName}
+                  sx={{
+                    maxWidth: 360,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
                   }}
                 >
-                  {a.originalName}
-                </MuiLink>
-              ) : (
-                a.originalName
-              )}
-            </TableCell>
-            <TableCell align="right">{formatBytes(a.sizeBytes)}</TableCell>
-            <TableCell>{a.uploadedBy?.name}</TableCell>
-            <TableCell>{formatDateTime(a.uploadedAt)}</TableCell>
-            {/* 메모는 1000자까지라 두 줄까지만 보이고 전체는 마우스를 올려 본다. */}
-            <TableCell
-              title={a.note ?? undefined}
-              sx={{ whiteSpace: "normal", minWidth: 160, maxWidth: 360 }}
-            >
-              <Box
-                sx={{
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                  wordBreak: "break-all",
-                }}
-              >
-                {a.note ?? ""}
-              </Box>
-            </TableCell>
-            <TableCell>
-              <Stack direction="row" sx={{ gap: 1 }}>
-                {a.canOpen && (
-                  <Button
-                    size="small"
-                    href={attachmentContentPath(a.id!, true)}
-                    aria-label={`${a.originalName} 내려받기`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      download(a);
+                  {/* 열 수 없는 사람(COST_VIEW 없음)에게는 이름만 보인다(INV-86). */}
+                  {a.canOpen ? (
+                    <MuiLink
+                      href={attachmentContentPath(a.id!)}
+                      target="_blank"
+                      rel="noopener"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        openFile(a);
+                      }}
+                    >
+                      {a.originalName}
+                    </MuiLink>
+                  ) : (
+                    a.originalName
+                  )}
+                </TableCell>
+                <TableCell align="right">{formatBytes(a.sizeBytes)}</TableCell>
+                <TableCell>{a.uploadedBy?.name}</TableCell>
+                <TableCell>{formatDateTime(a.uploadedAt)}</TableCell>
+                {/* 메모는 1000자까지라 두 줄까지만 보이고 전체는 마우스를 올려 본다. */}
+                <TableCell
+                  title={a.note ?? undefined}
+                  sx={{ whiteSpace: "normal", minWidth: 160, maxWidth: 360 }}
+                >
+                  <Box
+                    sx={{
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                      wordBreak: "break-all",
                     }}
                   >
-                    내려받기
-                  </Button>
-                )}
-                <Can need="DOCUMENT_MANAGE">
-                  <Button
-                    size="small"
-                    color="error"
-                    aria-label={`${a.originalName} 떼기`}
-                    onClick={() => setDetaching({ target: a, open: true })}
-                  >
-                    떼기
-                  </Button>
-                </Can>
-              </Stack>
-            </TableCell>
-          </TableRow>
-        ))}
-      </ListTable>
-      <UploadDialog
-        key={dialog.key}
-        open={dialog.open}
-        targetType={targetType}
-        targetId={targetId}
-        onClose={() => setDialog((d) => ({ ...d, open: false }))}
-        onUploaded={() => setPage(1)}
-      />
-      <DetachDialog
-        open={detaching.open}
-        attachment={detaching.target}
-        targetType={targetType}
-        targetId={targetId}
-        onClose={() => setDetaching((d) => ({ ...d, open: false }))}
-        onDetached={() => {
-          // 이 쪽의 마지막 하나를 뗐으면 앞 쪽으로 간다.
-          if (page > 1 && data?.items?.length === 1) setPage(page - 1);
-        }}
-      />
+                    {a.note ?? ""}
+                  </Box>
+                </TableCell>
+                <TableCell>
+                  <Stack direction="row" sx={{ gap: 1 }}>
+                    {a.canOpen && (
+                      <Button
+                        size="small"
+                        href={attachmentContentPath(a.id!, true)}
+                        aria-label={`${a.originalName} 내려받기`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          download(a);
+                        }}
+                      >
+                        내려받기
+                      </Button>
+                    )}
+                    <Can need="DOCUMENT_MANAGE">
+                      <Button
+                        size="small"
+                        color="error"
+                        aria-label={`${a.originalName} 삭제`}
+                        onClick={() => setDetaching({ target: a, open: true })}
+                      >
+                        삭제
+                      </Button>
+                    </Can>
+                  </Stack>
+                </TableCell>
+              </TableRow>
+            ))}
+          </ListTable>
+        </>
+      )}
+      {uploadDialog}
+      {detachDialog}
     </section>
   );
 }
 
-/** 떼기는 되돌리지 않는다(잘못 떼면 다시 올린다). 파일은 서버에 보관된다. */
+/** 첨부 삭제는 되돌리지 않는다(잘못 지우면 다시 올린다). 파일은 서버에 보관된다. */
 function DetachDialog({
   open,
   attachment,
@@ -270,15 +293,15 @@ function DetachDialog({
       await afterAttachmentChange(queryClient, targetId);
       onDetached();
       onClose();
-      notify({ message: `${attachment?.originalName} 파일을 뗐습니다` });
+      notify({ message: `${attachment?.originalName} 파일을 삭제했습니다` });
     },
   });
 
   return (
     <ConfirmDialog
       open={open}
-      title="첨부 떼기"
-      confirmLabel="떼기"
+      title="첨부 삭제"
+      confirmLabel="삭제"
       destructive
       pending={detach.isPending}
       error={detach.error}
@@ -292,8 +315,8 @@ function DetachDialog({
       }}
     >
       <Typography>
-        {attachment?.originalName}을(를) 이 문서에서 뗍니다. 되돌릴 수 없고, 다시 필요하면 올려야
-        합니다.
+        {attachment?.originalName}을(를) 이 문서에서 삭제합니다. 되돌릴 수 없고, 다시 필요하면
+        올려야 합니다.
       </Typography>
     </ConfirmDialog>
   );

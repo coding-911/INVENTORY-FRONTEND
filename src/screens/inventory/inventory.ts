@@ -49,13 +49,16 @@ export function conditionLabel(value: string | undefined): string {
   return STOCK_CONDITIONS.find((c) => c.value === value)?.label ?? value ?? "";
 }
 
-/** 처리 유형 (재고 원장 처리 규칙 4절). */
+/**
+ * 처리 유형 (재고 원장 처리 규칙 4절). 같은 처리를 처리 화면과 처리 이력·장비 이력에서 같은 이름으로 찾게, 화면 이름이
+ * 다른 유형은 화면 이름을 쓴다(발주 없이 입고·위치 옮기기·처리 취소).
+ */
 const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   OPENING: "초기 재고",
   RECEIPT: "입고",
-  UNPLANNED_RECEIPT: "발주 외 입고",
+  UNPLANNED_RECEIPT: "발주 없이 입고",
   ISSUE: "출고",
-  TRANSFER: "이동",
+  TRANSFER: "위치 옮기기",
   ADJUSTMENT: "재고 조정",
   CUSTOMER_RETURN: "고객 반품 입고",
   INSPECTION_RESULT: "검수 판정",
@@ -72,7 +75,7 @@ const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   LOAN_OUT_RETURN: "대여 회수 입고",
   LOAN_OUT_SETTLE: "현물 회수 입고",
   OWNERSHIP_TRANSFER: "소유 전환",
-  REVERSAL: "취소",
+  REVERSAL: "처리 취소",
 };
 export const TRANSACTION_TYPES = Object.entries(TRANSACTION_TYPE_LABELS).map(([value, label]) => ({
   value: value as TransactionType,
@@ -88,7 +91,7 @@ export const UNPLANNED_REASONS: { value: UnplannedReason; label: string }[] = [
   { value: "FREE_REPLACEMENT", label: "무상 교체품" },
   { value: "SAMPLE", label: "샘플" },
   { value: "PRE_CUTOVER_RETURN", label: "기준일 이전 납품분 반품" },
-  { value: "OTHER", label: "그 밖" },
+  { value: "OTHER", label: "기타" },
 ];
 
 /** 재고 조정 사유 (테이블 정의서 stock_transactions.reason_code). */

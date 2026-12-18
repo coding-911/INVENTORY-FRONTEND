@@ -139,17 +139,25 @@ describe("S-46 상태별 처리와 현장 수리", () => {
   });
 
   it("교체된 장비와 새 장비를 서로 잇는다", async () => {
+    const next = "0195f0b2-0000-7000-8000-00000000e002";
     equipment = {
       ...EQUIPMENT,
       status: "REPLACED",
       currentLocation: undefined,
-      replacedByEquipmentId: "0195f0b2-0000-7000-8000-00000000e002",
+      replacedByEquipmentId: next,
     };
-    open(`/equipment/${EQUIPMENT.id}`);
-    expect(await screen.findByRole("link", { name: "새 장비 보기" })).toHaveAttribute(
-      "href",
-      "/equipment/0195f0b2-0000-7000-8000-00000000e002",
+    server.use(
+      http.get(`*/api/v1/equipment/${next}`, () =>
+        ok({ ...EQUIPMENT, id: next, serialNo: "SN-002", status: "IN_STOCK", events: [] }),
+      ),
     );
+    open(`/equipment/${EQUIPMENT.id}`);
+    const info = await screen.findByLabelText("장비 정보");
+    expect(await within(info).findByRole("link", { name: "SN-002" })).toHaveAttribute(
+      "href",
+      `/equipment/${next}`,
+    );
+    expect(within(info).getByText("이 장비를 대신한 장비")).toBeInTheDocument();
   });
 
   it("권한이 없으면 처리 버튼이 없다", async () => {

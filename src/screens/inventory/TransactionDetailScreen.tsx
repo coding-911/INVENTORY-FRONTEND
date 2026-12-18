@@ -49,9 +49,10 @@ import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
  * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
- * 그 번호), 거래 문서·대차 문서면 그 문서로 간다. 없으면 null.
+ * 그 번호), 거래 문서·대차 문서면 그 문서로 간다. 거래 문서는 그 문서 번호를 링크 글자로 쓴다(documentNo, U5-11).
+ * 없으면 null.
  */
-function sourceLinks(t: StockTransaction) {
+function sourceLinks(t: StockTransaction, documentNo?: string) {
   const id = t.source?.id;
   const links = [];
   if (t.relatedTransactionId) {
@@ -88,7 +89,11 @@ function sourceLinks(t: StockTransaction) {
   } else if (t.source?.type === "TRADE_DOCUMENT" && id) {
     links.push(
       <Link key="source" to={`${TRADE_DOCUMENTS_PATH}/${id}`}>
-        {t.transactionType === "UNPLANNED_RECEIPT" ? "관련 발주 보기" : "거래 문서 보기"}
+        {t.transactionType === "UNPLANNED_RECEIPT"
+          ? documentNo
+            ? `관련 발주 ${documentNo}`
+            : "관련 발주 보기"
+          : (documentNo ?? "거래 문서 보기")}
       </Link>,
     );
   }
@@ -140,12 +145,13 @@ export function TransactionDetailScreen() {
   const closed = useClosedMonth(t?.businessDate).closed;
   const [reversal, setReversal] = useState({ open: false, key: 0 });
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
-  // 처리하고 옮겨 왔으면 다음 할 일을 보인다. 발주 입고는 이어서 입고·배정을 정하려고 출처 문서를 다시 읽는다.
+  // 출처 거래 문서는 관련 링크의 문서 번호로 읽는다. 처리하고 옮겨 왔으면 다음 할 일을 보이는데, 발주 입고는 이어서
+  // 입고·배정을 정하는 데에도 이 문서를 쓴다.
   const [justDone, dismissDone] = useJustDone();
   const sourceDocument = useTradeDocument(
     t?.source?.type === "TRADE_DOCUMENT" ? (t.source.id ?? "") : "",
-    !!justDone && t?.transactionType === "RECEIPT",
   );
+  const documentNo = sourceDocument.data?.documentNo;
 
   return (
     <QueryState
@@ -243,7 +249,7 @@ export function TransactionDetailScreen() {
               t.source?.type !== "STOCK_COUNT" && (
                 <DetailItem label="거래명세서 번호">{t.referenceNo}</DetailItem>
               )}
-            {sourceLinks(t) && <DetailItem label="관련">{sourceLinks(t)}</DetailItem>}
+            {sourceLinks(t) && <DetailItem label="관련">{sourceLinks(t, documentNo)}</DetailItem>}
             {t.reason && (
               <DetailItem label="사유" wide>
                 {t.reasonCode && `${reasonCodeLabel(t.reasonCode)} — `}

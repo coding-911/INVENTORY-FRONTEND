@@ -57,11 +57,12 @@ export function usePartnerList(query: PartnerListQuery) {
 }
 
 /** 담당자 전부가 함께 온다(주 담당자 먼저). */
-export function usePartner(id: string) {
+export function usePartner(id: string, enabled = true) {
   return useQuery({
     queryKey: partnerKeys.detail(id),
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/partner/{id}", { params: { path: { id } } })),
     retry: false,
+    enabled,
   });
 }

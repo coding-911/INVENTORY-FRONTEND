@@ -162,6 +162,8 @@ function open(path: string, ...permissions: string[]) {
 
 function openWith(client: QueryClient, path: string, ...permissions: string[]) {
   me = { ...ME, permissions };
+  // 단가는 거래 문서 품목 표의 금액 보기에 있다(U5-6). 문서 상세는 금액 보기로 연다.
+  if (/^\/trade-documents\/[^/?#]+$/.test(path)) path += "?view=amount";
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />

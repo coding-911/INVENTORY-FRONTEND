@@ -1,8 +1,6 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Box,
   Button,
-  Chip,
   Divider,
   MenuItem,
   Stack,
@@ -21,52 +19,51 @@ import { Link, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
-import type { components } from "../../api/schema";
-import { Can, useCan } from "../../auth/can";
+import { Can } from "../../auth/can";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
 import { LOANS_PATH } from "../loan/loans";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
 import { ExtraCostSection } from "../cost/ExtraCostSection";
 import { ProjectMarginSection } from "../cost/ProjectMarginSection";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import { onInvalid } from "../common/focus";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { GLOSSARY } from "../common/glossary";
+import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
-import { formatDateTime } from "../common/lists";
+import { formatDateTime, formatQuantity } from "../common/lists";
 import { ListRow } from "../common/ListTable";
+import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
-import { readLatest, useEditForm, useKeepFocus } from "../common/useEditForm";
-import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
-import {
-  ProjectFields,
-  projectSchema,
-  setProjectFieldErrors,
-  type ProjectForm,
-} from "./ProjectCreateDialog";
+import { useLeaveDeleted } from "../common/trail";
+import { PARTNERS_PATH } from "../partner/partners";
+import { ProjectInfoDialog } from "./ProjectInfoDialog";
+import { ProjectProgress } from "./ProjectProgress";
 import {
   comparisonPath,
+  DOCUMENT_STATUS_HELP,
   documentStatusLabel,
   documentStatusTone,
+  PROJECT_STATUS_HELP,
   PROJECT_STATUSES,
   projectStatusLabel,
+  projectStatusTone,
   PROJECTS_PATH,
   TRADE_DOCUMENT_NEW_PATH,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useProject,
+  useProjectProgress,
   type Project,
+  type ProjectProgress as Progress,
   type ProjectStatus,
-  projectStatusTone,
 } from "./projects";
-import { StatusChip } from "../common/DetailList";
-import { useLeaveDeleted } from "../common/trail";
-
-type UpdateBody = components["schemas"]["ProjectUpdateRequest"];
 
 /**
- * S-31 프로젝트 상세. 누구나 보고, DOCUMENT_MANAGE는 이름·고객사·메모·상태를 고치고 지운다. 스탁이 아니면
- * 활성 배정을 보여 준다. COST_VIEW는 금액·마진(스탁 제외)과 부대비용(S-36)을 본다.
+ * S-31 프로젝트 상세 (U5-2). 누구나 보고, 맨 위 진행표로 제품별 진행을 본다. DOCUMENT_MANAGE는 거래 문서를 만들고(주 동작),
+ * 상태를 바꾸고, 정보를 고치고, 지운다(더 보기). 스탁이 아니면 배정을 보여 준다. COST_VIEW는 금액·마진(스탁 제외)과
+ * 부대비용(S-36)을 본다. 순서: 진행표 → 거래 문서 → 배정 → 금액·부대비용 → 정보.
  */
 export function ProjectDetailScreen() {
   const { id = "" } = useParams();
@@ -82,51 +79,96 @@ export function ProjectDetailScreen() {
   );
 }
 
+type DialogKind = "status" | "info" | "delete";
+
 function ProjectDetail({ project }: { project: Project }) {
-  const [deleting, setDeleting] = useState({ open: false, key: 0 });
+  const progress = useProjectProgress(project.id!);
+  const [dialog, setDialog] = useState<{ kind?: DialogKind; open: boolean; key: number }>({
+    open: false,
+    key: 0,
+  });
+  const openDialog = (kind: DialogKind) => setDialog((d) => ({ kind, open: true, key: d.key + 1 }));
+  const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
+  const name = project.projectName ?? "";
+  const customer = project.customer;
+
   return (
-    <Box sx={{ maxWidth: 960 }}>
+    <Box sx={{ maxWidth: 1100 }}>
       <PageHeader
         back={{ to: PROJECTS_PATH, label: "프로젝트 목록" }}
-        title={project.projectName ?? ""}
+        title={name}
         status={
           <>
             <StatusChip
               label={projectStatusLabel(project.status)}
               tone={projectStatusTone(project.status)}
+              description={project.status ? PROJECT_STATUS_HELP[project.status] : undefined}
             />
-            {project.isStock && <Chip label="스탁" />}
+            {project.isStock && (
+              <StatusChip label="스탁" tone="neutral" description={GLOSSARY.stockProject} />
+            )}
           </>
         }
-        meta={`${project.projectCode} · 만든 때 ${formatDateTime(project.createdAt)} · 마지막 수정 ${formatDateTime(project.updatedAt)}`}
+        meta={
+          <>
+            {project.projectCode}
+            {customer?.id && (
+              <>
+                {" · "}
+                <Link to={`${PARTNERS_PATH}/${customer.id}`}>{customer.partnerName}</Link>
+              </>
+            )}
+            {` · 만든 때 ${formatDateTime(project.createdAt)}`}
+            {project.isStock && (
+              <Box component="span" sx={{ display: "block" }}>
+                남는 재고를 모아 두는 프로젝트입니다. 쓸 곳이 정해지면 배정을 옮기세요.
+              </Box>
+            )}
+          </>
+        }
         actions={
-          !project.isStock && (
-            <Can need="DOCUMENT_MANAGE">
-              <Button
-                color="error"
-                variant="outlined"
-                aria-label={`${project.projectName} 삭제`}
-                onClick={() => setDeleting((d) => ({ open: true, key: d.key + 1 }))}
-              >
-                삭제
-              </Button>
-            </Can>
-          )
+          <>
+            {project.status === "ACTIVE" && (
+              <Can need="DOCUMENT_MANAGE">
+                <Button
+                  variant="contained"
+                  component={Link}
+                  to={`${TRADE_DOCUMENT_NEW_PATH}?projectId=${project.id}`}
+                  aria-label={`${name} 거래 문서 만들기`}
+                >
+                  거래 문서 만들기
+                </Button>
+              </Can>
+            )}
+            {!project.isStock && (
+              <Can need="DOCUMENT_MANAGE">
+                <Button variant="outlined" onClick={() => openDialog("status")}>
+                  상태 바꾸기
+                </Button>
+              </Can>
+            )}
+            <MoreActions
+              items={[
+                { label: "매입·매출 비교", to: comparisonPath(project.id!) },
+                !project.isStock && {
+                  label: "납품 현황",
+                  to: `${DELIVERIES_PATH}?projectId=${project.id}`,
+                },
+                { label: "대차", to: `${LOANS_PATH}?projectId=${project.id}` },
+                !project.isStock && {
+                  label: "삭제",
+                  need: "DOCUMENT_MANAGE",
+                  danger: true,
+                  onClick: () => openDialog("delete"),
+                },
+              ]}
+            />
+          </>
         }
       />
-      <Box sx={{ maxWidth: 720 }}>
-        <EditForm project={project} />
-      </Box>
-      <Can need="DOCUMENT_MANAGE">
-        {!project.isStock && (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <StatusSection project={project} />
-          </>
-        )}
-      </Can>
+      <ProjectProgress project={project} progress={progress} />
       <Divider sx={{ my: 4 }} />
-      <DocumentsSection project={project} />
+      <DocumentsSection project={project} progress={progress.data} />
       {!project.isStock && (
         <>
           <Divider sx={{ my: 4 }} />
@@ -143,143 +185,82 @@ function ProjectDetail({ project }: { project: Project }) {
         <Divider sx={{ my: 4 }} />
         <ExtraCostSection project={project} />
       </Can>
-      <DeleteDialog
-        key={deleting.key}
-        project={project}
-        open={deleting.open}
-        onClose={() => setDeleting((d) => ({ ...d, open: false }))}
-      />
+      <Divider sx={{ my: 4 }} />
+      <InfoSection project={project} onEdit={() => openDialog("info")} />
+
+      {dialog.kind === "status" && (
+        <StatusDialog key={dialog.key} open={dialog.open} project={project} onClose={closeDialog} />
+      )}
+      {dialog.kind === "info" && (
+        <ProjectInfoDialog
+          key={dialog.key}
+          open={dialog.open}
+          project={project}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "delete" && (
+        <DeleteDialog key={dialog.key} open={dialog.open} project={project} onClose={closeDialog} />
+      )}
     </Box>
   );
 }
 
-function toForm(project: Project): ProjectForm {
-  return {
-    projectName: project.projectName ?? "",
-    customer: project.customer ?? null,
-    note: project.note ?? "",
-  };
-}
-
-/** 이름·고객사·메모 수정. 바꾼 칸만 보낸다. DOCUMENT_MANAGE가 없으면 보기만 한다. */
-function EditForm({ project }: { project: Project }) {
-  const queryClient = useQueryClient();
-  const notify = useNotice();
-  const canManage = useCan("DOCUMENT_MANAGE");
-  const edit = useEditForm({
-    latest: project,
-    toForm,
-    resolver: () => zodResolver(projectSchema),
-    queryKey: projectKeys.detail(project.id!),
-  });
-  const { form, original } = edit;
-  const update = useMutation({
-    mutationFn: async (values: ProjectForm) =>
-      unwrap(
-        await api.PATCH("/api/v1/project/{id}", {
-          params: { path: { id: project.id! } },
-          body: changedFields(original, values, edit.version),
-        }),
-      ),
-    onSuccess: (saved) => {
-      edit.refill(saved);
-      notify({ message: `${saved?.projectName ?? project.projectName} 프로젝트를 저장했습니다` });
-      void afterProjectChange(queryClient, project.id!);
-    },
-    onError: (error) => setProjectFieldErrors(form, error),
-  });
-  useKeepFocus(update.isPending);
-  const { isDirty } = form.formState;
-  useLeaveGuard(isDirty);
-
-  async function reload() {
-    if (await edit.reload()) update.reset();
-  }
-
+/** 이름·고객사·메모. 누구나 보고 DOCUMENT_MANAGE는 수정 대화상자로 고친다. */
+function InfoSection({ project, onEdit }: { project: Project; onEdit: () => void }) {
   return (
-    <Stack
-      component="form"
-      noValidate
-      spacing={2}
-      aria-label="프로젝트 정보"
-      inert={update.isPending}
-      onKeyDown={preventEnterSubmit}
-      onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
-    >
-      {update.isError && <WorkError error={update.error} />}
-      <ProjectFields form={form} readOnly={!canManage} />
-      {canManage && (
-        <SaveButton
-          busy={update.isPending}
-          disabled={!isDirty}
-          error={update.error}
-          onReload={() => void reload()}
-        >
-          저장
-        </SaveButton>
-      )}
+    <Stack component="section" aria-label="정보" spacing={1}>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          정보
+        </Typography>
+        <Can need="DOCUMENT_MANAGE">
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={onEdit}
+            aria-label={`${project.projectName} 정보 수정`}
+          >
+            수정
+          </Button>
+        </Can>
+      </Stack>
+      <DetailList label="프로젝트 정보">
+        <DetailItem label="프로젝트명">{project.projectName}</DetailItem>
+        <DetailItem label="프로젝트 코드">{project.projectCode}</DetailItem>
+        <DetailItem label="고객사">
+          {project.customer?.id && (
+            <Link to={`${PARTNERS_PATH}/${project.customer.id}`}>
+              {project.customer.partnerName}
+            </Link>
+          )}
+        </DetailItem>
+        <DetailItem label="만든 때">{formatDateTime(project.createdAt)}</DetailItem>
+        <DetailItem label="마지막 수정">{formatDateTime(project.updatedAt)}</DetailItem>
+        <DetailItem label="메모" wide>
+          {project.note && (
+            <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+              {project.note}
+            </Box>
+          )}
+        </DetailItem>
+      </DetailList>
     </Stack>
   );
 }
 
 /**
- * 바꾼 칸만 담은 요청 본문. 비운 메모는 빈 문자열로 보내 서버가 비운다(API 명세서 1.9). 고객사는 고를
- * 수만 있고 비울 수 없다(서버가 null을 "안 바꿈"으로 본다).
+ * 연결된 거래 문서(삭제된 문서 제외). "처리"는 진행표의 문서별 합(수량 − 마감 중 처리한 수)이고 확정·완료 문서에만 있다.
+ * 새 문서는 화면 머리의 거래 문서 만들기로 만든다.
  */
-function changedFields(original: ProjectForm, values: ProjectForm, version: number): UpdateBody {
-  const body: UpdateBody = { version };
-  if (values.projectName.trim() !== original.projectName) body.projectName = values.projectName;
-  if (values.note !== original.note) body.note = values.note;
-  if (values.customer?.id && values.customer.id !== original.customer?.id) {
-    body.customerId = values.customer.id;
-  }
-  return body;
-}
-
-/** 연결된 거래 문서(삭제된 문서 제외). 새 문서는 이 프로젝트를 고른 채 만들기 화면으로 간다. */
-function DocumentsSection({ project }: { project: Project }) {
+function DocumentsSection({ project, progress }: { project: Project; progress?: Progress }) {
   const documents = project.documents ?? [];
+  const processed = new Map((progress?.documents ?? []).map((d) => [d.id, d]));
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" sx={{ alignItems: "center" }}>
-        <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-          거래 문서
-        </Typography>
-        <Button
-          component={Link}
-          to={comparisonPath(project.id!)}
-          aria-label={`${project.projectName} 매입·매출 비교`}
-        >
-          매입·매출 비교
-        </Button>
-        <Button
-          component={Link}
-          to={`${LOANS_PATH}?projectId=${project.id}`}
-          aria-label={`${project.projectName} 대차`}
-        >
-          대차
-        </Button>
-        {!project.isStock && (
-          <Button
-            component={Link}
-            to={`${DELIVERIES_PATH}?projectId=${project.id}`}
-            aria-label={`${project.projectName} 납품 현황`}
-          >
-            납품 현황
-          </Button>
-        )}
-        <Can need="DOCUMENT_MANAGE">
-          {project.status === "ACTIVE" && (
-            <Button
-              component={Link}
-              to={`${TRADE_DOCUMENT_NEW_PATH}?projectId=${project.id}`}
-              aria-label={`${project.projectName} 거래 문서 만들기`}
-            >
-              거래 문서 만들기
-            </Button>
-          )}
-        </Can>
-      </Stack>
+    <Stack component="section" aria-label="거래 문서" spacing={2}>
+      <Typography variant="h6" component="h2">
+        거래 문서
+      </Typography>
       <TableContainer>
         <Table size="small" aria-label="거래 문서" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
@@ -289,30 +270,45 @@ function DocumentsSection({ project }: { project: Project }) {
               <TableCell>구분</TableCell>
               <TableCell>거래처</TableCell>
               <TableCell>문서일</TableCell>
+              <TableCell align="right">
+                <HintLabel
+                  label="처리"
+                  hint="처리한 수량 / 문서 수량(잔량 마감한 수량 제외)입니다. 매입은 입고·직납, 매출은 납품(반품 제외)을 셉니다. 확정·완료 문서만 셉니다."
+                />
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {documents.map((doc) => (
-              <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-                <TableCell>
-                  <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
-                    {doc.documentNo || "(번호 없음)"}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <StatusChip
-                    label={documentStatusLabel(doc.status)}
-                    tone={documentStatusTone(doc.status)}
-                  />
-                </TableCell>
-                <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
-                <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
-                <TableCell>{doc.documentDate}</TableCell>
-              </ListRow>
-            ))}
+            {documents.map((doc) => {
+              const sum = processed.get(doc.id);
+              return (
+                <ListRow key={doc.id} to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+                  <TableCell>
+                    <Link to={`${TRADE_DOCUMENTS_PATH}/${doc.id}`}>
+                      {doc.documentNo || "(번호 없음)"}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <StatusChip
+                      label={documentStatusLabel(doc.status)}
+                      tone={documentStatusTone(doc.status)}
+                      description={doc.status ? DOCUMENT_STATUS_HELP[doc.status] : undefined}
+                    />
+                  </TableCell>
+                  <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
+                  <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
+                  <TableCell>{doc.documentDate}</TableCell>
+                  <TableCell align="right">
+                    {sum
+                      ? `${formatQuantity(sum.fulfilledQuantity)}/${formatQuantity(sum.quantity)}`
+                      : "—"}
+                  </TableCell>
+                </ListRow>
+              );
+            })}
             {documents.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5}>거래 문서가 없습니다.</TableCell>
+                <TableCell colSpan={6}>거래 문서가 없습니다.</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -329,82 +325,73 @@ const STATUS_HELP: Record<ProjectStatus, string> = {
 };
 
 /**
- * 상태 바꾸기 (DOCUMENT_MANAGE). 문서 조건이 안 맞으면 서버가 이유와 함께 막는다(INV-66). 스탁은 바꿀 수 없다. 고른 사이
- * 다른 사람이 상태를 바꿨으면 고를 때의 version을 보내 버전 충돌로 알게 한다. 이름 수정처럼 상태가 그대로인 변경은 따라간다.
+ * 상태 바꾸기 (DOCUMENT_MANAGE). 문서 조건이 안 맞으면 서버가 이유와 함께 막는다(INV-66). 스탁은 바꿀 수 없다. 연 때의
+ * version을 보내, 연 사이 다른 사람이 고쳤으면 버전 충돌로 안다("최신 내용 다시 보기"는 닫고 다시 읽는다). 화면이 열 때마다
+ * 새로 그린다(key).
  */
-function StatusSection({ project }: { project: Project }) {
+function StatusDialog({
+  open,
+  project: latest,
+  onClose,
+}: {
+  open: boolean;
+  project: Project;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const notify = useNotice();
-  /** 고른 상태와 고를 때의 프로젝트. */
-  const [choice, setChoice] = useState<{ status: ProjectStatus; from: Project }>();
-  const next = choice?.status ?? project.status ?? "ACTIVE";
-  const base = choice && choice.from.status !== project.status ? choice.from : project;
+  const [project] = useState(latest);
+  const [status, setStatus] = useState<ProjectStatus>(project.status ?? "ACTIVE");
   const run = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.PATCH("/api/v1/project/{id}", {
           params: { path: { id: project.id! } },
-          body: { version: base.version!, status: next },
+          body: { version: project.version!, status },
         }),
       ),
     onSuccess: async (saved) => {
-      // 다시 읽기를 기다리는 사이 이름을 저장해도 옛 version을 보내 충돌로 나오지 않게 한다.
+      // 다시 읽기를 기다리는 사이 정보를 저장해도 옛 version을 보내 충돌로 나오지 않게 한다.
       if (saved) queryClient.setQueryData(projectKeys.detail(project.id!), saved);
-      setChoice(undefined);
+      onClose();
       notify({ message: `${project.projectName} 프로젝트의 상태를 바꿨습니다` });
       await afterProjectChange(queryClient, project.id!);
     },
   });
 
-  async function reload() {
-    const fresh = await readLatest<Project>(queryClient, projectKeys.detail(project.id!));
-    if (!fresh) return;
-    run.reset();
-    // 다른 사람이 상태를 바꿨으면 고른 것을 버리고 지금 상태를 보인다.
-    setChoice((c) => (c?.from.status === fresh.status ? c : undefined));
-  }
-
   return (
-    <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-      <Typography variant="h6" component="h2">
-        상태
-      </Typography>
-      {run.isError && <WorkError error={run.error} />}
-      <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-        <TextField
-          select
-          size="small"
-          label="상태"
-          value={next}
-          onChange={(e) => {
-            const status = e.target.value as ProjectStatus;
-            setChoice(status === project.status ? undefined : { status, from: project });
-          }}
-          disabled={run.isPending}
-          sx={{ minWidth: 160 }}
-        >
-          {PROJECT_STATUSES.map((s) => (
-            <MenuItem key={s.value} value={s.value}>
-              {s.label}
-            </MenuItem>
-          ))}
-        </TextField>
-        <SaveButton
-          type="button"
-          variant="outlined"
-          busy={run.isPending}
-          disabled={next === project.status}
-          error={run.error}
-          onReload={() => void reload()}
-          onClick={() => run.mutate()}
-        >
-          상태 바꾸기
-        </SaveButton>
-      </Stack>
-      <Typography variant="body2" color="text.secondary">
-        {STATUS_HELP[next]}
-      </Typography>
-    </Stack>
+    <ConfirmDialog
+      open={open}
+      title={`${project.projectName} 상태 바꾸기`}
+      confirmLabel="상태 바꾸기"
+      closeLabel="취소"
+      pending={run.isPending}
+      error={run.error}
+      dirty={status !== project.status}
+      confirmDisabled={status === project.status}
+      check={null}
+      onConfirm={() => run.mutate()}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있다. 버전 충돌이면 이것이 최신 내용을 읽는다.
+        if (run.isError) void afterProjectChange(queryClient, project.id!);
+      }}
+    >
+      <TextField
+        select
+        label="상태"
+        value={status}
+        onChange={(e) => setStatus(e.target.value as ProjectStatus)}
+        disabled={run.isPending}
+        helperText={STATUS_HELP[status]}
+      >
+        {PROJECT_STATUSES.map((s) => (
+          <MenuItem key={s.value} value={s.value}>
+            {s.label}
+          </MenuItem>
+        ))}
+      </TextField>
+    </ConfirmDialog>
   );
 }
 
@@ -423,7 +410,6 @@ function DeleteDialog({
 }) {
   const queryClient = useQueryClient();
   const notify = useNotice();
-  // 고치던 이름·메모는 프로젝트와 함께 지운다. 묻지 않고 온 곳으로 간다.
   const leave = useLeaveDeleted(PROJECTS_PATH);
   const release = useLeaveGuard(false);
   const [project] = useState(latest);

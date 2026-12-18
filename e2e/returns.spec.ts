@@ -146,13 +146,14 @@ test("S-64 고객 반품, S-67 교체해 주기·취소, S-65 공급사 반품",
   await expect(dialog).toContainText("교체는 묶음 전체만 취소합니다");
   await dialog.getByLabel("취소 사유").fill("E2E 교체 취소");
   await dialog.getByRole("button", { name: "처리 취소" }).click();
-  await expect(detail(page, "유형")).toHaveText("취소");
+  await expect(detail(page, "유형")).toHaveText("처리 취소");
   await page.goto(`/equipment?serialNo=${serial}`);
   await expect(page.getByRole("row", { name: new RegExp(serial) })).toContainText("납품");
 
   // S-33 → S-65: 남은 정상 케이블 1개를 교환 요청으로 돌려보낸다.
   await page.goto(`/trade-documents/${purchase.id}`);
-  await page.getByRole("link", { name: `발주서 ${purchaseNo} 공급사 반품` }).click();
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "공급사 반품" }).click();
   const send = page.getByRole("form", { name: "공급사 반품" });
   await expect(send).toContainText(`E2E 반품 공급사 ${tag}`);
   const line = entryLine(send, "1번 줄");

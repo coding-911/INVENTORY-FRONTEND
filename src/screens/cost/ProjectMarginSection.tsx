@@ -13,7 +13,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
@@ -32,7 +32,7 @@ import {
   type ProductMargin,
   type ProjectMargin,
 } from "./margins";
-import { formatAmount } from "./prices";
+import { formatAmount, linePricePath } from "./prices";
 
 const won = (value: string | undefined) => (value ? `${formatAmount(value)}원` : "—");
 
@@ -55,8 +55,8 @@ export function ProjectMarginSection({ project }: { project: Project }) {
 }
 
 function MarginBody({ margin }: { margin: ProjectMargin }) {
-  const groups = groupWarnings(margin.warnings ?? []);
   const products = margin.products ?? [];
+  const groups = groupWarnings(margin.warnings ?? [], products);
   const missing = products.map(missingOf);
   // 매입 단가가 없는 수량은 서버가 원가 모름에 이미 센다. 여기서는 매출 단가만 센다.
   const plannedMissing = sum(missing.map((m) => m.sales));
@@ -82,7 +82,13 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
                 <strong>
                   {product?.itemCode} {product?.productName}
                 </strong>
-                : {details.join(" · ")}
+                :{" "}
+                {details.map((detail, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && " · "}
+                    {detail}
+                  </Fragment>
+                ))}
               </li>
             ))}
           </Box>
@@ -97,16 +103,45 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
   );
 }
 
-/** 경고를 제품마다 한 줄로 묶는다. 단가 없음은 문구에 이미 "단가 없음"이 들어 있다. */
-function groupWarnings(warnings: MarginWarning[]) {
-  const groups = new Map<string, { product: MarginWarning["product"]; details: string[] }>();
+/**
+ * 경고를 제품마다 한 줄로 묶는다. 단가 없음은 문구에 이미 "단가 없음"이 들어 있고, 문구 속 "SO-1 3번 품목"은 그 품목의 금액
+ * 줄로 가는 링크로 바꾼다(N0-1). 짚을 품목은 이 제품의 문서 품목 중 단가가 없는 것에서 찾는다.
+ */
+function groupWarnings(warnings: MarginWarning[], products: ProductMargin[]) {
+  const groups = new Map<string, { product: MarginWarning["product"]; details: ReactNode[] }>();
   for (const w of warnings) {
     const key = w.product?.id ?? "";
     const group = groups.get(key) ?? { product: w.product, details: [] };
-    group.details.push(w.type === "COST_UNKNOWN" ? `원가 모름(${w.detail})` : (w.detail ?? ""));
+    group.details.push(
+      w.type === "COST_UNKNOWN"
+        ? `원가 모름(${w.detail})`
+        : priceMissingDetail(
+            w.detail ?? "",
+            products.find((p) => p.product?.id === key),
+          ),
+    );
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+/** "매출 SO-1 3번 품목 단가 없음"의 품목 부분을 그 품목의 금액 줄 링크로. 못 찾으면 글자 그대로. */
+function priceMissingDetail(detail: string, product: ProductMargin | undefined): ReactNode {
+  const lines = [...(product?.sales?.lines ?? []), ...(product?.purchase?.lines ?? [])];
+  for (const l of lines) {
+    if (l.unitPriceKrw || !l.documentId || !l.tradeLineId) continue;
+    const label = `${l.documentNo ?? "번호 없는 문서"} ${l.lineNo}번 품목`;
+    const at = detail.indexOf(label);
+    if (at < 0) continue;
+    return (
+      <>
+        {detail.slice(0, at)}
+        <Link to={linePricePath(l.documentId, l.tradeLineId)}>{label}</Link>
+        {detail.slice(at + label.length)}
+      </>
+    );
+  }
+  return detail;
 }
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);

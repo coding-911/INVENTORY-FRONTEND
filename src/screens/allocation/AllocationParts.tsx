@@ -64,14 +64,17 @@ export function AllocationSummaryLine({ summary }: { summary?: AllocationSummary
 
 export type ReleasedAllocation = components["schemas"]["ReleasedAllocationRef"];
 
-/** 처리·잔량 마감으로 자동으로 풀린 배정 (규칙 #88, 배정한 사람에게는 알림도 간다). */
+/**
+ * 처리·잔량 마감으로 자동으로 풀린 배정 (규칙 #88, 배정한 사람에게는 알림도 간다). 응답에는 프로젝트만 있어, 프로젝트가 없는
+ * 배정(차입 상환)은 "차입 상환"으로 보인다(AL9).
+ */
 export function ReleasedAllocationsTable({ released }: { released: ReleasedAllocation[] }) {
   return (
     <TableContainer>
       <Table size="small" aria-label="풀린 배정" sx={{ whiteSpace: "nowrap" }}>
         <TableHead>
           <TableRow>
-            <TableCell>프로젝트</TableCell>
+            <TableCell>배정 대상</TableCell>
             <TableCell>Item Code</TableCell>
             <TableCell>제품명</TableCell>
             <TableCell align="right">푼 수량</TableCell>
@@ -81,7 +84,7 @@ export function ReleasedAllocationsTable({ released }: { released: ReleasedAlloc
           {released.map((r) => (
             <TableRow key={r.id}>
               <TableCell>
-                <Link to={allocationPath(r.id!)}>{projectLabel(r.project)}</Link>
+                <Link to={allocationPath(r.id!)}>{projectLabel(r.project) || "차입 상환"}</Link>
               </TableCell>
               <TableCell>{r.product?.itemCode}</TableCell>
               <TableCell>{r.product?.productName}</TableCell>

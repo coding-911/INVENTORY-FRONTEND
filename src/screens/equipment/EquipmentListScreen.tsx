@@ -6,6 +6,7 @@ import {
   ListItemText,
   MenuItem,
   Select,
+  Stack,
   TableCell,
   TextField,
 } from "@mui/material";
@@ -18,15 +19,23 @@ import {
   useListSort,
 } from "../common/lists";
 import { ownerLabel } from "../inventory/inventory";
+import { PartnerPicker } from "../partner/PartnerPicker";
+import { usePartner } from "../partner/partners";
+import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
+import { ProjectPicker } from "../project/ProjectPicker";
+import { useProject } from "../project/projects";
+import { LocationPicker } from "../warehouse/LocationPicker";
 import {
   EQUIPMENT_PATH,
   EQUIPMENT_STATUSES,
   equipmentStatusLabel,
+  equipmentStatusHelp,
   equipmentStatusTone,
   MIN_SERIAL_SEARCH,
-  serialLabel,
   toEquipmentQuery,
   useEquipmentList,
+  useLocationOf,
   useSerialSearch,
 } from "./equipment";
 import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
@@ -45,7 +54,9 @@ const COLUMNS: ListColumn[] = [
 ];
 
 /**
- * S-45 장비 목록. 시리얼 일부(3자 이상, 대소문자 무시)와 상태로 장비를 찾는다. 조건은 주소에 담는다.
+ * S-45 장비 목록. 시리얼 일부(3자 이상, 대소문자 무시)·상태·제품·위치·납품처·프로젝트로 장비를 찾는다. 조건은 주소에 담고,
+ * 다른 화면이 건 조건(제품 상세의 productId, 거래처 상세의 deliveredPartnerId 등)도 고르기 칸에 이름으로 보인다. 시리얼을 모르는
+ * 장비는 "미확인" 칩과 "장비 보기" 링크로 보인다.
  */
 export function EquipmentListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -54,6 +65,11 @@ export function EquipmentListScreen() {
   const serialNo = useSerialSearch();
   const statuses = query.status ?? [];
   const sort = useListSort(COLUMNS, "itemCode,asc", serialNo.changes);
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const product = useProduct(query.productId ?? "", !!query.productId);
+  const location = useLocationOf(query.locationId);
+  const partner = usePartner(query.deliveredPartnerId ?? "", !!query.deliveredPartnerId);
+  const project = useProject(query.projectId ?? "");
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
@@ -110,6 +126,29 @@ export function EquipmentListScreen() {
             <MenuItem value="UNKNOWN">미확인</MenuItem>
           </Select>
         </FormControl>
+        <ProductPicker
+          includeInactive
+          value={query.productId ? (product.data ?? { id: query.productId }) : null}
+          onChange={(p) => update({ productId: p?.id })}
+        />
+        <LocationPicker
+          label="위치"
+          value={query.locationId ? (location.data ?? { id: query.locationId }) : null}
+          onChange={(l) => update({ locationId: l?.id })}
+        />
+        <PartnerPicker
+          label="납품처"
+          preferRole="CUSTOMER"
+          value={
+            query.deliveredPartnerId ? (partner.data ?? { id: query.deliveredPartnerId }) : null
+          }
+          onChange={(p) => update({ deliveredPartnerId: p?.id })}
+        />
+        <ProjectPicker
+          anyStatus
+          value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
+          onChange={(p) => update({ projectId: p?.id })}
+        />
       </FilterBar>
 
       <ListTable
@@ -129,12 +168,20 @@ export function EquipmentListScreen() {
         {list.data?.items?.map((e) => (
           <ListRow key={e.id} to={`${EQUIPMENT_PATH}/${e.id}`}>
             <TableCell>
-              <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{serialLabel(e.serialNo)}</Link>
+              {e.serialNo ? (
+                <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{e.serialNo}</Link>
+              ) : (
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <StatusChip label="미확인" tone="warning" />
+                  <Link to={`${EQUIPMENT_PATH}/${e.id}`}>장비 보기</Link>
+                </Stack>
+              )}
             </TableCell>
             <TableCell>
               <StatusChip
                 label={equipmentStatusLabel(e.status)}
                 tone={equipmentStatusTone(e.status)}
+                description={equipmentStatusHelp(e.status)}
               />
             </TableCell>
             <TableCell>{e.product?.itemCode}</TableCell>

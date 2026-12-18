@@ -45,6 +45,9 @@ test("S-34 품목 단가 넣기·고치기·비우기, S-84-cost 초기 단가",
 
   await page.goto(`/trade-documents/${po.id}`);
   const title = `발주서 PO-${tag}`;
+  // 단가는 품목 표의 "금액" 보기에 있다(U5-6).
+  await page.getByRole("button", { name: "금액", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=amount/);
   const prices = page.getByRole("table", { name: "품목 단가" });
   await expect(prices).toContainText("단가 없음");
 

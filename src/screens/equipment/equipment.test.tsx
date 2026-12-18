@@ -106,6 +106,11 @@ const server = setupServer(
     urls.push(new URL(request.url));
     return page([ALLOCATION]);
   }),
+  // 장비 목록 필터의 고르기 칸(제품·위치·납품처·프로젝트).
+  http.get("*/api/v1/product", () => page([])),
+  http.get("*/api/v1/warehouse/location", () => page([])),
+  http.get("*/api/v1/partner", () => page([])),
+  http.get("*/api/v1/project", () => page([])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -126,11 +131,13 @@ function open(path: string) {
 }
 
 describe("S-45 장비 목록", () => {
-  it("권한이 없어도 보고, 미확인 시리얼은 미확인으로 보인다", async () => {
+  it("권한이 없어도 보고, 미확인 시리얼은 미확인 칩과 장비 보기 링크로 보인다", async () => {
     open("/equipment");
     const table = await screen.findByRole("table", { name: "장비 목록" });
     expect(await within(table).findByRole("link", { name: "SN-001" })).toBeInTheDocument();
-    expect(within(table).getByRole("link", { name: "미확인" })).toHaveAttribute(
+    const unknown = within(table).getAllByRole("row")[2]!;
+    expect(within(unknown).getByText("미확인")).toBeInTheDocument();
+    expect(within(unknown).getByRole("link", { name: "장비 보기" })).toHaveAttribute(
       "href",
       `/equipment/${E2.id}`,
     );

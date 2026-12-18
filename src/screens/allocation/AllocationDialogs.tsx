@@ -32,7 +32,7 @@ import {
 } from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
-import { allocationPath, usedWord, type Allocation } from "./allocations";
+import { allocationPath, onlyShrinks, usedWord, type Allocation } from "./allocations";
 
 // S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트·차입 상환으로 옮기기, 해제. 활성 배정만 된다.
 // 사유는 이력에 남는다(비워도 된다). 화면이 열 때마다 새로 그리고, 모두 중복 요청 키와 연 때의 version을 보낸다.
@@ -142,7 +142,8 @@ function ReasonField({ value, onChange }: { value: string; onChange: (v: string)
 
 /**
  * 수량·비고 바꾸기. 소진된 수량보다 적게 줄일 수 없고(INV-37), 소진된 수량과 같아지면 소진으로 끝난다. 늘리면
- * 배정 가능 수량을 넘을 수 없고 보유 재고 배정만 늘린다. 장비 배정은 수량이 1로 고정이라 비고만 바꾼다.
+ * 배정 가능 수량을 넘을 수 없고 보유 재고 배정만 늘린다. 검수 대기·발주 예정 배정은 줄이기만 되므로 큰 값은 보내기 전에
+ * 칸에서 막는다(U5-19). 장비 배정은 수량이 1로 고정이라 비고만 바꾼다.
  */
 export function ChangeDialog({
   open,
@@ -169,14 +170,24 @@ export function ChangeDialog({
   const byEquipment = !!allocation.equipment;
   const consumed = allocation.consumedQuantity ?? 0;
   const used = usedWord(allocation.sourceType);
+  const shrinkOnly = onlyShrinks(allocation.sourceType);
   const quantityChanged = !byEquipment && quantity !== base.quantity;
   const noteChanged = note.trim() !== base.note;
+  // 줄이기만 되는 배정을 늘리면 넣는 즉시 알린다(저장한 뒤 서버 오류로 알게 하지 않는다).
+  const grows =
+    shrinkOnly &&
+    quantityChanged &&
+    !quantityProblem(quantity) &&
+    Number(quantity) > Number(base.quantity);
   const quantityError = quantityChanged
     ? (quantityProblem(quantity) ??
       (Number(quantity) < consumed
         ? `${used}된 수량(${formatQuantity(consumed)})보다 적게 줄일 수 없습니다`
-        : undefined))
+        : grows
+          ? "줄이기만 됩니다. 더 필요하면 새로 배정해 주세요"
+          : undefined))
     : undefined;
+  const ends = quantityChanged && !quantityError && Number(quantity) === consumed;
 
   const change = useMutation({
     mutationFn: async () =>
@@ -225,13 +236,15 @@ export function ChangeDialog({
         value={quantity}
         disabled={byEquipment}
         onChange={(e) => setQuantity(e.target.value)}
-        error={checked && !!quantityError}
+        error={(checked || grows) && !!quantityError}
         helperText={
           byEquipment
             ? "장비 배정은 수량을 바꿀 수 없습니다"
-            : checked && quantityError
+            : (checked || grows) && quantityError
               ? quantityError
-              : `${used} ${formatQuantity(consumed)}`
+              : ends
+                ? `저장하면 이 배정은 끝납니다(${used} ${formatQuantity(consumed)})`
+                : `${used} ${formatQuantity(consumed)}${shrinkOnly ? " · 줄이기만 됩니다" : ""}`
         }
       />
       <TextField
@@ -292,6 +305,8 @@ export function MoveDialog({
         (Number(quantity) > remaining
           ? `남은 수량(${formatQuantity(remaining)})보다 많이 옮길 수 없습니다`
           : undefined));
+  // 옮긴 뒤 이 배정에 남는 수량. 비우면(장비 배정은 늘) 남은 전부를 옮긴다.
+  const left = quantity === "" || quantityError ? 0 : remaining - Number(quantity);
 
   const move = useMutation({
     mutationFn: async () =>
@@ -382,12 +397,22 @@ export function MoveDialog({
           }
         />
       )}
+      {!quantityError && (
+        <DialogContentText aria-live="polite">
+          {left > 0
+            ? `옮긴 뒤 이 배정에 남는 수량 ${formatQuantity(left)}개`
+            : "이 배정은 옮김으로 끝납니다"}
+        </DialogContentText>
+      )}
       <ReasonField value={reason} onChange={setReason} />
     </ActionDialog>
   );
 }
 
-/** 해제. 남은 수량을 풀고, 소진된 수량은 그대로 남는다. 되돌릴 수 없다(다시 배정한다). */
+/**
+ * 해제. 남은 수량을 풀고, 소진된 수량은 그대로 남는다. 되돌릴 수 없다(다시 배정한다). 풀린 물건이 어떻게 되는지는 출처마다
+ * 다르다(U5-19): 보유 재고는 배정 가능 수량으로, 검수 대기는 검수 대기 재고로 남고, 발주 예정은 발주 잔량이 그대로다.
+ */
 export function ReleaseDialog({
   open,
   allocation: current,
@@ -435,10 +460,20 @@ export function ReleaseDialog({
       onSubmit={() => release.mutate()}
     >
       <DialogContentText>
-        남은 {formatQuantity(allocation.remainingQuantity)}개를 풀어 배정 가능 수량으로 돌립니다.{" "}
+        남은 {formatQuantity(allocation.remainingQuantity)}개를 풉니다. {releaseResult(allocation)}{" "}
         {usedWord(allocation.sourceType)}된 수량은 그대로 남고, 해제는 되돌릴 수 없습니다.
       </DialogContentText>
       <ReasonField value={reason} onChange={setReason} />
     </ActionDialog>
   );
+}
+
+/** 해제한 뒤 풀린 수량이 어떻게 되는지(출처별). */
+function releaseResult(a: Allocation): string {
+  if (a.sourceType === "RECEIVED") return "물건은 검수 대기 재고로 남습니다.";
+  if (a.sourceType === "PLANNED") {
+    const whose = a.target?.type === "LOAN_REPAY" ? "이 차입 상환" : "이 프로젝트";
+    return `발주 잔량은 그대로이고 ${whose} 몫만 풉니다.`;
+  }
+  return "배정 가능 수량으로 돌아갑니다.";
 }

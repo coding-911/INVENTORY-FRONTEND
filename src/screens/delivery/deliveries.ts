@@ -70,6 +70,8 @@ export function toDeliveryQuery(search: URLSearchParams): DeliveryListQuery {
   return {
     projectId: search.get("projectId") || undefined,
     salesDocumentId: search.get("salesDocumentId") || undefined,
+    purchaseDocumentId: search.get("purchaseDocumentId") || undefined,
+    productId: search.get("productId") || undefined,
     customerId: search.get("customerId") || undefined,
     route: DELIVERY_ROUTES.find((r) => r.value === route)?.value,
     status: status.length ? status : DEFAULT_DELIVERY_STATUSES,

@@ -19,17 +19,30 @@ import { QueryNotice } from "../common/QueryState";
 import { today } from "../common/work";
 import { EQUIPMENT_PATH, serialLabel } from "./equipment";
 import { WarrantyDialog } from "./WarrantyDialog";
-import { basisLabel, useWarranty, warrantyState, type WarrantyChange } from "./warranties";
+import {
+  basisLabel,
+  useWarranty,
+  warrantyState,
+  type WarrantyChange,
+  type WarrantyHolder,
+} from "./warranties";
 
 /**
  * S-46 장비 상세의 보증. 시작일·만료일·시작 기준·이어받은 장비와 날짜 변경 이력(최근 것부터)을 보이고,
- * STOCK_OPERATE면 넣거나 고친다. 보증 기록이 없는 장비는 미확인으로 보인다.
+ * STOCK_OPERATE면 넣거나 고친다. 보증 기록이 없는 장비는 미확인으로 보인다. 칩은 장비(holder)를 따라, 보증을 다른
+ * 장비가 이어받았거나 고객에게 없는 장비면 날짜와 상관없이 회색으로 그 사실을 보인다(만료 임박 경고 없음).
  */
-export function WarrantySection({ equipmentId }: { equipmentId: string }) {
+export function WarrantySection({
+  equipmentId,
+  holder,
+}: {
+  equipmentId: string;
+  holder: WarrantyHolder;
+}) {
   const warranty = useWarranty(equipmentId);
   const [dialog, setDialog] = useState({ open: false, key: 0 });
   const w = warranty.data;
-  const state = w ? warrantyState(w, today()) : undefined;
+  const state = w ? warrantyState(w, today(), holder) : undefined;
 
   return (
     <Box component="section" aria-label="보증" sx={{ mb: 3 }}>

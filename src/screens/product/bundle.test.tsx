@@ -326,11 +326,15 @@ describe("S-24 넣던 값을 두고 떠나기", () => {
 });
 
 describe("S-24 구성 묶음 상세", () => {
-  it("권한이 없으면 보기만 한다", async () => {
+  it("권한이 없으면 입력 칸 없이 정보와 읽기 전용 구성품 표로 본다(MS7)", async () => {
     open(`/bundles/${B1}`);
     expect(await screen.findByRole("heading", { name: "GXE3" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/묶음명/)).toBeDisabled();
-    expect(screen.getByText("01230850 UPS 10kVA")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    const info = screen.getByLabelText("구성 묶음 정보");
+    expect(within(info).getByText("묶음명")).toBeInTheDocument();
+    const components = screen.getByRole("table", { name: "구성품" });
+    expect(within(components).getByRole("link", { name: "01230850" })).toBeInTheDocument();
+    expect(within(components).getByText("UPS 10kVA")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "GXE3 삭제" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "구성품 추가" })).not.toBeInTheDocument();

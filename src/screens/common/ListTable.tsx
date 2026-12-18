@@ -14,6 +14,7 @@ import {
   TableRow,
   TableSortLabel,
   TextField,
+  Tooltip,
   Typography,
   type TableCellProps,
   type TableRowProps,
@@ -30,6 +31,7 @@ import {
 } from "react";
 import { useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { HiddenText } from "./HiddenText";
+import { HintLabel, HINT_UNDERLINE } from "./HintLabel";
 import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort } from "./lists";
 import { QueryNotice } from "./QueryState";
 
@@ -253,17 +255,7 @@ export function ListTable({
                   align={col.numeric ? "right" : undefined}
                   sortDirection={sort && sort.field === col.sort ? sort.dir : false}
                 >
-                  {sort && col.sort ? (
-                    <TableSortLabel
-                      active={sort.field === col.sort}
-                      direction={sort.field === col.sort ? sort.dir : "asc"}
-                      onClick={() => sort.onSort(col.sort!)}
-                    >
-                      {col.label}
-                    </TableSortLabel>
-                  ) : (
-                    col.label || <HiddenText>동작</HiddenText>
-                  )}
+                  <HeadLabel column={col} sort={sort} />
                 </TableCell>
               ))}
             </TableRow>
@@ -282,6 +274,40 @@ export function ListTable({
       </TableContainer>
       {pagination && known && <ListPager {...pagination} />}
     </Box>
+  );
+}
+
+/**
+ * 열 머리 글자. 뜻(hint)은 이름이 글자인 열에만 그린다(이름을 직접 그린 열은 뜻도 스스로 그린다). 정렬 머리면 정렬 단추
+ * 자체가 뜻을 설명으로 갖는다. 단추 안에 포커스 받는 것을 하나 더 두지 않는다.
+ */
+function HeadLabel({ column: col, sort }: { column: ListColumn; sort?: ListSort }) {
+  const hint = typeof col.label === "string" ? col.hint : undefined;
+  if (!sort || !col.sort) {
+    if (hint) return <HintLabel label={col.label} hint={hint} />;
+    return col.label || <HiddenText>동작</HiddenText>;
+  }
+  const label = (
+    <TableSortLabel
+      active={sort.field === col.sort}
+      direction={sort.field === col.sort ? sort.dir : "asc"}
+      onClick={() => sort.onSort(col.sort!)}
+    >
+      {hint ? (
+        <Box component="span" sx={HINT_UNDERLINE}>
+          {col.label}
+        </Box>
+      ) : (
+        col.label
+      )}
+    </TableSortLabel>
+  );
+  return hint ? (
+    <Tooltip title={hint} describeChild>
+      {label}
+    </Tooltip>
+  ) : (
+    label
   );
 }
 

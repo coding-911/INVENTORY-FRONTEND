@@ -289,3 +289,52 @@ describe("목록 표의 머리와 줄", () => {
     expect(await screen.findByText("품목 상세")).toBeInTheDocument();
   });
 });
+
+describe("열의 뜻", () => {
+  function Hinted({ onSort }: { onSort: (field: string) => void }) {
+    return (
+      <ListTable
+        label="재고"
+        columns={[
+          { label: "제품", sort: "name", hint: "Item Code 순입니다." },
+          { label: "배정 가능", numeric: true, hint: "새로 배정할 수 있는 수량입니다." },
+          { label: <b>직접 그린 머리</b>, key: "직접", hint: "그리지 않는 뜻" },
+          { label: "합계", numeric: true },
+        ]}
+        rowCount={0}
+        empty={EMPTY}
+        sort={{ field: "name", dir: "asc", onSort }}
+      >
+        {null}
+      </ListTable>
+    );
+  }
+
+  it("뜻이 있는 머리는 이름 그대로 읽히고 뜻은 설명이다. 정렬 머리는 정렬 단추가 뜻을 갖는다", async () => {
+    const onSort = vi.fn();
+    const router = createMemoryRouter([{ path: "/", element: <Hinted onSort={onSort} /> }]);
+    render(<RouterProvider router={router} />);
+    const ui = userEvent.setup();
+
+    const sortButton = screen.getByRole("button", { name: "제품" });
+    expect(sortButton).toHaveAccessibleDescription("Item Code 순입니다.");
+    await ui.click(sortButton);
+    expect(onSort).toHaveBeenCalledWith("name");
+
+    const head = screen.getByRole("columnheader", { name: "배정 가능" });
+    expect(within(head).getByText("배정 가능")).toHaveAccessibleDescription(
+      "새로 배정할 수 있는 수량입니다.",
+    );
+    await ui.hover(within(head).getByText("배정 가능"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("새로 배정할 수 있는 수량입니다.");
+
+    // 이름을 직접 그린 열은 뜻을 스스로 그린다. 겹쳐 달지 않는다.
+    expect(screen.getByText("직접 그린 머리")).not.toHaveAccessibleDescription();
+    expect(
+      screen.getByRole("columnheader", { name: "직접 그린 머리" }).querySelector("[title]"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("columnheader", { name: "합계" }).querySelector("[tabindex]"),
+    ).toBeNull();
+  });
+});

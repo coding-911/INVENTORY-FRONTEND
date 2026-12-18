@@ -5,7 +5,12 @@ import { warrantyKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
 import { booleanOf, pageOf } from "../common/lists";
-import { EQUIPMENT_STATUSES, MIN_SERIAL_SEARCH, type EquipmentStatus } from "./equipment";
+import {
+  AT_CUSTOMER,
+  EQUIPMENT_STATUSES,
+  MIN_SERIAL_SEARCH,
+  type EquipmentStatus,
+} from "./equipment";
 
 export type Warranty = components["schemas"]["WarrantyResponse"];
 export type WarrantyChange = components["schemas"]["WarrantyChange"];
@@ -41,23 +46,76 @@ export function warrantyStatusLabel(status: string | undefined): string {
 }
 
 /**
+ * 보증을 가진 장비. 장비를 아는 화면은 넘긴다. status는 장비 상태, replacedBy는 이 장비를 대신한 장비의 시리얼(모르면 "")이고
+ * 대신한 장비가 없으면 넘기지 않는다.
+ */
+export interface WarrantyHolder {
+  status?: string;
+  replacedBy?: string;
+}
+
+/** 보증을 다른 장비가 이어받았으면(교체) "SN-B가 이어받음". */
+function inheritedLabel(holder: WarrantyHolder | undefined): string | undefined {
+  if (holder?.replacedBy === undefined && holder?.status !== "REPLACED") return undefined;
+  return `${holder.replacedBy || "새 장비"}가 이어받음`;
+}
+
+/** 교체로 보증을 넘겼거나 고객에게 없는 장비(재고·폐기 등)면 그 사실. 고객에게 있거나 장비를 모르면 없다. */
+function awayLabel(holder: WarrantyHolder | undefined): string | undefined {
+  const inherited = inheritedLabel(holder);
+  if (inherited) return inherited;
+  return holder && !AT_CUSTOMER.includes(holder.status ?? "") ? "고객에게 없음" : undefined;
+}
+
+/**
  * 보증 표시 상태. 만료일이 지났으면 만료, 오늘부터 30일 안이면 만료 임박(만료 알림과 같은 기간), 날짜를 모르면
- * 미확인.
+ * 미확인. 장비(holder)를 주면 보증을 다른 장비가 이어받은(교체) 장비는 그 사실만 보인다. 고객에게 없는 장비(재고·폐기
+ * 등)는 보증 중·만료 임박 대신 회색 "고객에게 없음"이다(만료 임박 경고를 내지 않는다). 미확인·만료는 보증 기록의
+ * 사실이라 그대로 보인다(보증 목록의 보증 필터와 칩이 맞는다).
  */
 export function warrantyState(
   w: Pick<Warranty, "status" | "endDate">,
   today: string,
+  holder?: WarrantyHolder,
 ): { label: string; tone: Tone } {
+  const inherited = inheritedLabel(holder);
+  if (inherited) return { label: inherited, tone: "neutral" };
   if (w.status !== "CONFIRMED" || !w.endDate) return { label: "미확인", tone: "warning" };
   if (w.endDate < today) return { label: "만료", tone: "neutral" };
+  const away = awayLabel(holder);
+  if (away) return { label: away, tone: "neutral" };
   if (w.endDate <= addDays(today, NOTICE_DAYS)) return { label: "만료 임박", tone: "negative" };
   return { label: "보증 중", tone: "positive" };
+}
+
+/**
+ * 장비 상세 머리 보조 줄의 보증 한 마디. "보증 중 ~2027-03-03(445일 남음)", "만료 2025-03-03", "보증 미확인", 고객에게
+ * 없거나 이어받았으면 "보증 ~2027-03-03 · 고객에게 없음".
+ */
+export function warrantyBrief(
+  w: Pick<Warranty, "status" | "endDate"> | undefined,
+  today: string,
+  holder: WarrantyHolder,
+): string {
+  const summary = w ?? {};
+  const known = summary.status === "CONFIRMED" && !!summary.endDate;
+  const away = awayLabel(holder);
+  if (away) return `${known ? `보증 ~${summary.endDate}` : "보증 미확인"} · ${away}`;
+  const state = warrantyState(summary, today, holder);
+  if (!known) return "보증 미확인";
+  if (state.label === "만료") return `보증 만료 ${summary.endDate}`;
+  return `${state.label} ~${summary.endDate}(${daysBetween(today, summary.endDate!)}일 남음)`;
 }
 
 function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+/** from부터 to까지의 날수(같은 날이면 0). */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 /** 주소의 검색 조건 → 보증 목록 쿼리. 시리얼 검색어가 3자보다 짧으면 넣지 않는다. */
@@ -77,6 +135,7 @@ export function toWarrantyQuery(search: URLSearchParams): WarrantyQuery {
       .getAll("equipmentStatus")
       .filter((s): s is EquipmentStatus => EQUIPMENT_STATUSES.some((e) => e.value === s)),
     projectId: search.get("projectId") || undefined,
+    deliveredPartnerId: search.get("deliveredPartnerId") || undefined,
     inherited: booleanOf(search.get("inherited")),
     ...pageOf(search),
     sort: sort ? [sort] : undefined,

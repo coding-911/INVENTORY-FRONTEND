@@ -27,12 +27,15 @@ import {
 import { FilterBar, ListRow, ListTable, LongCell, type ListColumn } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
+import { PartnerPicker } from "../partner/PartnerPicker";
+import { usePartner } from "../partner/partners";
 import { ProjectPicker } from "../project/ProjectPicker";
 import { useProject } from "../project/projects";
 import {
   EQUIPMENT_PATH,
   EQUIPMENT_STATUSES,
   equipmentStatusLabel,
+  equipmentStatusHelp,
   equipmentStatusTone,
   MIN_SERIAL_SEARCH,
   serialLabel,
@@ -68,7 +71,8 @@ const COLUMNS: ListColumn[] = [
 /**
  * S-47 보증 목록. 만료일이 다가오거나 보증이 미확인인 장비를 찾는다. 보증 기록이 없는 장비도 미확인으로 나온다.
  * 기본 정렬은 만료일이 이른 것부터(만료일 모름은 뒤). "만료 임박 30일"은 만료 알림과 같은 목록(납품 완료·임시
- * 설치 장비)이고, 여러 대를 알린 만료 알림이 이 조건으로 연다. 행을 누르면 장비 상세(S-46)의 보증으로 간다.
+ * 설치 장비)이고, 여러 대를 알린 만료 알림이 이 조건으로 연다. 납품처·프로젝트로도 찾는다. 보증 칩은 고객에게 있는 장비만
+ * 보증 중·만료 임박으로 보이고, 고객에게 없거나 교체된 장비는 회색이다(미확인·만료는 그대로). 행을 누르면 장비 상세(S-46)의 보증으로 간다.
  * STOCK_OPERATE면 장비를 골라 같은 보증을 한 번에 넣는다(행마다 상세로 들어가지 않게). 고른 것은 쪽을 넘겨도 남고,
  * 장비 상세에 다녀와도("← "·뒤로 가기) 남는다. 메뉴 등으로 새로 열면 비운다.
  */
@@ -77,6 +81,7 @@ export function WarrantyListScreen() {
   const query = toWarrantyQuery(search);
   const list = useWarrantyList(query);
   const project = useProject(query.projectId ?? "");
+  const partner = usePartner(query.deliveredPartnerId ?? "", !!query.deliveredPartnerId);
   const serialNo = useSerialSearch();
   const statuses = query.equipmentStatus ?? [];
   const sort = useListSort(COLUMNS, "endDate,asc", serialNo.changes);
@@ -234,6 +239,14 @@ export function WarrantyListScreen() {
             ))}
           </Select>
         </FormControl>
+        <PartnerPicker
+          label="납품처"
+          preferRole="CUSTOMER"
+          value={
+            query.deliveredPartnerId ? (partner.data ?? { id: query.deliveredPartnerId }) : null
+          }
+          onChange={(p) => update({ deliveredPartnerId: p?.id })}
+        />
         <ProjectPicker
           anyStatus
           noStock
@@ -278,7 +291,8 @@ export function WarrantyListScreen() {
       >
         {list.data?.items?.map((w) => {
           const e = w.equipment;
-          const state = warrantyState(w, now);
+          // 고객에게 없는 장비·교체된 장비는 만료 임박을 알리지 않는다. 미확인·만료는 보증 필터와 맞게 그대로 보인다(장비 상세와 같다).
+          const state = warrantyState(w, now, { status: e?.status });
           return (
             <ListRow key={e?.id} to={`${EQUIPMENT_PATH}/${e?.id}`}>
               {canEdit && (
@@ -313,6 +327,7 @@ export function WarrantyListScreen() {
                 <StatusChip
                   label={equipmentStatusLabel(e?.status)}
                   tone={equipmentStatusTone(e?.status)}
+                  description={equipmentStatusHelp(e?.status)}
                 />
               </TableCell>
               <TableCell>{e?.deliveredPartner?.partnerName ?? ""}</TableCell>

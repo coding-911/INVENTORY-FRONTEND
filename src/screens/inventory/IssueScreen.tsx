@@ -182,7 +182,10 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   }
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="출고" />
+      <PageHeader
+        title="출고"
+        meta="확정된 매출서의 창고 경유 품목을 창고 재고에서 고객사로 내보냅니다. 구성 묶음을 세트로 내보낼 때는 구성 묶음, 공급사가 고객사로 바로 보낸 것은 현장 직납에서 기록합니다."
+      />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
       {done.result ? (
         <IssueDone result={done.result} again={done.again} />
