@@ -33,6 +33,7 @@ import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
   CLOSING_PATH,
   closingActionLabel,
+  closingPath,
   periodStatusLabel,
   usePeriodClosing,
   type PeriodClosing,
@@ -233,6 +234,8 @@ function ClosingDialog({
             <WorkError
               error={mutation.error}
               fieldLabel={sentLineLabel([], { reason: "해제 사유" })}
+              // 마감은 처리 이력에 남지 않는다.
+              check={{ label: "마감 상세", to: closingPath(period) }}
             />
           )}
           {reopen ? (

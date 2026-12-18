@@ -11,7 +11,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/errors";
 import { dialogClose } from "./dialog";
 import { focusInvalidSoon } from "./focus";
-import { WorkError } from "./work";
+import { WorkError, type CheckPlace } from "./work";
 
 /**
  * 확인·사유 대화상자 (docs/screens/components.md). 설명(children)을 보이고, reason을 주면 사유 칸을 둔다.
@@ -37,6 +37,7 @@ export function ConfirmDialog({
   onInvalid,
   confirmDisabled = false,
   maxWidth = "sm",
+  check,
   onConfirm,
   onClose,
   children,
@@ -58,6 +59,8 @@ export function ConfirmDialog({
   onInvalid?: () => void;
   confirmDisabled?: boolean;
   maxWidth?: "xs" | "sm" | "md";
+  /** 처리됐는지 모를 때 확인할 곳(WorkError). 처리 이력에 남지 않는 동작이면 준다. */
+  check?: CheckPlace | null;
   onConfirm: (reason: string) => void;
   onClose: () => void;
   children?: ReactNode;
@@ -98,7 +101,7 @@ export function ConfirmDialog({
       <DialogTitle id={titleId}>{title}</DialogTitle>
       <DialogContent>
         <Stack ref={box} spacing={2} sx={{ pt: 1 }}>
-          {error !== undefined && error !== null && <WorkError error={error} />}
+          {error !== undefined && error !== null && <WorkError error={error} check={check} />}
           {children}
           {reason && (
             <TextField

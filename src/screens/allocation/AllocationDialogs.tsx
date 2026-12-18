@@ -32,7 +32,7 @@ import {
 } from "../common/work";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
-import { usedWord, type Allocation } from "./allocations";
+import { allocationPath, usedWord, type Allocation } from "./allocations";
 
 // S-50 배정 상세의 동작(STOCK_OPERATE): 수량·비고 바꾸기, 다른 프로젝트·차입 상환으로 옮기기, 해제. 활성 배정만 된다.
 // 사유는 이력에 남는다(비워도 된다). 화면이 열 때마다 새로 그리고, 모두 중복 요청 키와 연 때의 version을 보낸다.
@@ -45,6 +45,7 @@ const fieldLabel = sentLineLabel(undefined, { loanDocumentId: "차입 문서", n
 
 /** 대화상자 틀. 다른 사람이 먼저 고쳤으면(VERSION_CONFLICT) 보내기 대신 다시 불러오기(닫는 것과 같다)를 보여 준다. */
 function ActionDialog({
+  allocationId,
   open,
   title,
   action,
@@ -73,6 +74,7 @@ function ActionDialog({
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   children: ReactNode;
+  allocationId: string;
 }) {
   const queryClient = useQueryClient();
 
@@ -100,7 +102,12 @@ function ActionDialog({
         <DialogContent>
           {!!error && (
             <Box sx={{ mb: 2 }}>
-              <WorkError error={error} fieldLabel={fieldLabel} />
+              {/* 배정은 처리 이력에 남지 않는다. 바꾼 것은 배정 상세의 이력에 보인다. */}
+              <WorkError
+                error={error}
+                fieldLabel={fieldLabel}
+                check={{ label: "배정 상세", to: allocationPath(allocationId) }}
+              />
             </Box>
           )}
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -196,6 +203,7 @@ export function ChangeDialog({
 
   return (
     <ActionDialog
+      allocationId={allocation.id!}
       open={open}
       title="배정 수량·비고 바꾸기"
       action="저장"
@@ -310,6 +318,7 @@ export function MoveDialog({
 
   return (
     <ActionDialog
+      allocationId={allocation.id!}
       open={open}
       title="다른 대상으로 옮기기"
       action="옮기기"
@@ -413,6 +422,7 @@ export function ReleaseDialog({
 
   return (
     <ActionDialog
+      allocationId={allocation.id!}
       open={open}
       title="배정 해제"
       action="해제"

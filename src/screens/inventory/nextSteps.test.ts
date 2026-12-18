@@ -108,10 +108,9 @@ describe("nextStepsFor", () => {
     }
   });
 
-  it("승인을 기다리는 폐기 요청은 버튼 없이 안내만, 그 밖의 유형은 아무것도 없다", () => {
+  it("승인을 기다리는 폐기 요청과 그 밖의 유형은 버튼이 없다(승인 안내는 처리 상세의 승인 대기 알림이 한다)", () => {
     expect(nextStepsFor(tx({ transactionType: "DISPOSAL", status: "DRAFT" }))).toEqual({
       steps: [],
-      note: "승인되면 재고에서 빠집니다.",
     });
     expect(nextStepsFor(tx({ transactionType: "DISPOSAL" }))).toEqual({ steps: [] });
     expect(nextStepsFor(tx({ transactionType: "ISSUE" }))).toEqual({ steps: [] });

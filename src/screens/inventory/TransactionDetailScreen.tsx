@@ -98,11 +98,7 @@ function sourceLinks(t: StockTransaction) {
 }
 
 function JustDone({ message, plan }: { message: string; plan: NextPlan }) {
-  return (
-    <NextSteps message={message} steps={plan.steps}>
-      {plan.note}
-    </NextSteps>
-  );
+  return <NextSteps message={message} steps={plan.steps} />;
 }
 
 /**

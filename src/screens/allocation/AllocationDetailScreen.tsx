@@ -242,6 +242,9 @@ function nextStepsOf(a: Allocation): NextStep[] {
       primary: true,
     },
     { label: "프로젝트 배정 현황", to: targetPath(a.target) },
-    ...(a.sourceType === "STOCK" ? [{ label: "출고하기", to: ISSUE_PATH }] : []),
+    // 전체 출고 대기 목록에서는 이 프로젝트 문서를 다시 찾아야 한다.
+    ...(a.sourceType === "STOCK"
+      ? [{ label: "출고하기", to: `${ISSUE_PATH}?projectId=${a.target?.project?.id}` }]
+      : []),
   ];
 }

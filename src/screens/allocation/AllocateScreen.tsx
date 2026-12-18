@@ -31,6 +31,7 @@ import { NumberField, quantityProblem } from "../common/numbers";
 import { useCancelTo } from "../common/trail";
 import {
   preventEnterSubmit,
+  type CheckPlace,
   sentLineLabel,
   SubmitButton,
   useIdempotencyKey,
@@ -67,6 +68,18 @@ const fieldLabel = sentLineLabel(undefined, {
 });
 
 const CHECK_ALLOCATIONS = "배정 현황에서 이미 배정됐는지 확인해 주세요";
+
+/** 응답을 잃은 배정을 확인할 곳. 배정은 처리 이력에 남지 않아 보낸 대상·제품으로 필터한 배정 현황을 연다. */
+function allocationsOf(sent: {
+  target: { projectId?: string; loanDocumentId?: string };
+  productId: string;
+}): CheckPlace {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...sent.target, productId: sent.productId })) {
+    if (value) search.set(name, value);
+  }
+  return { label: "배정 현황", to: `${ALLOCATIONS_PATH}?${search}` };
+}
 
 /**
  * S-51 배정하기 (STOCK_OPERATE). 제품을 고르면 소유별 배정 가능 수량(자사 창고 정상 재고 − 활성 배정)과 배정할 수
@@ -165,13 +178,14 @@ export function AllocateScreen() {
     projectError ?? productError ?? ownerError ?? candidateError ?? equipmentError ?? quantityError;
 
   const allocate = useMutation({
-    mutationFn: async () =>
+    // sent: 보낸 대상·제품. 응답을 잃으면 그 배정 현황에서 확인하게 한다(폼을 고쳐도 보낸 것을 가리킨다).
+    mutationFn: async (sent: { target: typeof target; productId: string }) =>
       planned
         ? unwrap(
             await api.POST("/api/v1/allocation/planned", {
               params: { header: { "Idempotency-Key": idempotency.key } },
               body: {
-                ...target,
+                ...sent.target,
                 sourceTradeLineId: chosenCandidate!.tradeLine!.id!,
                 quantity: Number(quantity),
                 note: note.trim() || undefined,
@@ -183,14 +197,14 @@ export function AllocateScreen() {
               params: { header: { "Idempotency-Key": idempotency.key } },
               body: equipmentMode
                 ? {
-                    ...target,
-                    productId: product!.id!,
+                    ...sent.target,
+                    productId: sent.productId,
                     equipmentId: equipment!.equipment!.id!,
                     note: note.trim() || undefined,
                   }
                 : {
-                    ...target,
-                    productId: product!.id!,
+                    ...sent.target,
+                    productId: sent.productId,
                     ownerType: chosenOwner!.ownerType,
                     ownerPartnerId: chosenOwner!.ownerPartner?.id,
                     quantity: Number(quantity),
@@ -235,7 +249,7 @@ export function AllocateScreen() {
     event.preventDefault();
     setChecked(true);
     if (invalid) onInvalid(undefined, event);
-    else allocate.mutate();
+    else allocate.mutate({ target, productId: product!.id! });
   }
 
   function changeProduct(next: ProductChoice | null) {
@@ -252,7 +266,11 @@ export function AllocateScreen() {
       <PageHeader back={back} title="배정하기" />
       {!!allocate.error && (
         <Box sx={{ mb: 2 }}>
-          <WorkError error={allocate.error} fieldLabel={fieldLabel} />
+          <WorkError
+            error={allocate.error}
+            fieldLabel={fieldLabel}
+            check={allocate.variables ? allocationsOf(allocate.variables) : null}
+          />
         </Box>
       )}
       <Paper sx={{ p: 2 }}>
