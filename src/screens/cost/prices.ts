@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { priceKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 
 export type TradeDocumentPrices = components["schemas"]["TradeDocumentPricesResponse"];
 export type LinePrice = components["schemas"]["LinePriceResponse"];
@@ -10,6 +11,13 @@ export type OpeningCost = components["schemas"]["OpeningCostResponse"];
 export type TaxType = NonNullable<LinePrice["taxType"]>;
 export type LinePriceBasis = NonNullable<LinePrice["attributionBasis"]>;
 export type OpeningCostBasis = NonNullable<OpeningCost["attributionBasis"]>;
+
+/** 품목 금액 줄의 주소 조각(id). 그 줄의 행에 단다. */
+export const priceAnchor = (lineId: string) => `price-${lineId}`;
+
+/** 거래 문서 상세를 금액 보기로 열고 그 품목 줄로 스크롤해 강조하는 주소 (U5-6). 마진 경고가 쓴다. */
+export const linePricePath = (documentId: string, lineId: string) =>
+  `${TRADE_DOCUMENTS_PATH}/${documentId}#${priceAnchor(lineId)}`;
 
 /** S-84-cost 초기 단가 주소. */
 export const OPENING_COSTS_PATH = "/admin/opening/costs";

@@ -83,14 +83,24 @@ function ReasonDialog({
 
 /**
  * 확정 → 취소 (DOCUMENT_MANAGE). 처리된 것(마감한 품목 포함)이나 배정이 있으면 서버가
- * TRADE_DOCUMENT_HAS_PROCESSING으로 막는다. 화면은 처리가 없을 때만 버튼을 보여 준다.
+ * TRADE_DOCUMENT_HAS_PROCESSING으로 막는다. 화면은 처리가 없을 때만 "더 보기"에 둔다. 화면이 열 때마다 새로 그린다(key).
  */
-export function CancelButton({ document, title }: { document: TradeDocument; title: string }) {
+export function CancelDialog({
+  document,
+  title,
+  open,
+  onClose,
+}: {
+  document: TradeDocument;
+  title: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const notify = useNotice();
   const idempotency = useIdempotencyKey();
-  const [open, setOpen] = useState(false);
-  const [openedVersion, setOpenedVersion] = useState(document.version!);
+  // 연 때의 version. 마운트 때가 연 때다.
+  const [openedVersion] = useState(document.version!);
   const cancel = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -102,41 +112,27 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
     onSuccess: async () => {
       idempotency.renew();
       await afterTradeDocumentChange(queryClient, document.id);
-      setOpen(false);
+      onClose();
       notify({ message: `${title} 문서를 취소했습니다` });
     },
     onError: idempotency.afterError,
   });
 
   return (
-    <>
-      <Button
-        color="error"
-        variant="outlined"
-        onClick={() => {
-          cancel.reset();
-          setOpenedVersion(document.version!);
-          setOpen(true);
-        }}
-        aria-label={`${title} 취소`}
-      >
-        취소
-      </Button>
-      <ReasonDialog
-        document={document}
-        open={open}
-        title={`${title} 취소`}
-        text="취소한 문서는 입고·출고에 쓸 수 없고 되돌릴 수 없습니다. 문서와 품목은 이력으로 남습니다."
-        action="문서 취소"
-        onClose={() => {
-          setOpen(false);
-          if (cancel.isError) void afterTradeDocumentChange(queryClient, document.id);
-        }}
-        onSubmit={(reason) => cancel.mutate(reason)}
-        pending={cancel.isPending}
-        error={cancel.error}
-      />
-    </>
+    <ReasonDialog
+      document={document}
+      open={open}
+      title={`${title} 취소`}
+      text="취소한 문서는 입고·출고에 쓸 수 없고 되돌릴 수 없습니다. 문서와 품목은 이력으로 남습니다."
+      action="문서 취소"
+      onClose={() => {
+        onClose();
+        if (cancel.isError) void afterTradeDocumentChange(queryClient, document.id);
+      }}
+      onSubmit={(reason) => cancel.mutate(reason)}
+      pending={cancel.isPending}
+      error={cancel.error}
+    />
   );
 }
 
@@ -218,18 +214,27 @@ export function CloseLineButton({
 
 /**
  * 발주서·선발주 → 새 매출서(작성 중)로 복사 (DOCUMENT_MANAGE). 수량은 마감한 수량을 뺀 값, 경로는
- * 그대로 복사된다. 거래처는 프로젝트 고객사를 먼저 넣는다. 성공하면 새 문서로 간다.
+ * 그대로 복사된다. 거래처는 프로젝트 고객사를 먼저 넣는다. 성공하면 새 문서로 간다. 화면이 열 때마다 새로 그린다(key).
  */
-export function CopyToSalesButton({ document, title }: { document: TradeDocument; title: string }) {
+export function CopyToSalesDialog({
+  document,
+  title,
+  open,
+  onClose,
+}: {
+  document: TradeDocument;
+  title: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const notify = useNotice();
-  const [open, setOpen] = useState(false);
   const [partner, setPartner] = useState<PartnerChoice | null>(null);
   const [documentNo, setDocumentNo] = useState("");
-  const [documentDate, setDocumentDate] = useState(today());
+  const [documentDate, setDocumentDate] = useState(today);
   // 연 때의 문서일. 문서일을 바꾸면 넣은 것으로 본다.
-  const [openedDate, setOpenedDate] = useState(documentDate);
+  const [openedDate] = useState(documentDate);
   const [touched, setTouched] = useState(false);
   const project = useProject(open ? (document.project?.id ?? "") : "");
   const customer = project.data?.customer;
@@ -250,33 +255,19 @@ export function CopyToSalesButton({ document, title }: { document: TradeDocument
       ),
     onSuccess: async (created) => {
       await afterTradeDocumentChange(queryClient, document.id);
-      setOpen(false);
+      onClose();
       notify({ message: `${title} 문서를 매출서로 복사했습니다` });
       void navigate(`${TRADE_DOCUMENTS_PATH}/${created?.id}`);
     },
   });
 
-  function start() {
-    copy.reset();
-    setPartner(null);
-    setDocumentNo("");
-    const date = today();
-    setDocumentDate(date);
-    setOpenedDate(date);
-    setTouched(false);
-    setOpen(true);
-  }
-
   function close() {
-    setOpen(false);
+    onClose();
     if (copy.isError) void afterTradeDocumentChange(queryClient, document.id);
   }
 
   return (
     <>
-      <Button variant="outlined" onClick={start} aria-label={`${title} 매출서로 복사`}>
-        매출서로 복사
-      </Button>
       <Dialog
         open={open}
         onClose={dialogClose(close, {
