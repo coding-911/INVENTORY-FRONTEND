@@ -58,7 +58,7 @@ export function ReviewDetailScreen() {
         <Box sx={{ maxWidth: 900 }}>
           <PageHeader
             back={{ to: REVIEWS_PATH, label: "승인·확인 대기함" }}
-            title={`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)} 요청`}
+            title={`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)}`}
             status={
               <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
             }
@@ -168,7 +168,7 @@ function DecisionDialog({
     },
     onSuccess: async (decided) => {
       idempotency.renew();
-      await afterReviewDecision(queryClient, id, decided?.requestType);
+      await afterReviewDecision(queryClient, id, decided?.requestType, decided?.target?.id);
       notify({ message: `요청을 ${spec.title}했습니다` });
       onClose();
     },
@@ -193,7 +193,8 @@ function DecisionDialog({
       onClose={() => {
         onClose();
         // 오류로 끝났어도 반영됐을 수 있다.
-        if (decide.isError) void afterReviewDecision(queryClient, id, review.requestType);
+        if (decide.isError)
+          void afterReviewDecision(queryClient, id, review.requestType, review.target?.id);
       }}
     />
   );

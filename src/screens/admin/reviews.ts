@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { notificationKeys, reviewKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import { useCan } from "../../auth/can";
 import { allocationPath } from "../allocation/allocations";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
@@ -25,11 +26,12 @@ type TargetRef = components["schemas"]["TargetRef"];
 /** S-90 승인·확인 대기함(상세는 /{id}). */
 export const REVIEWS_PATH = "/admin/review";
 
+/** 상태는 "~됨"으로 써서 구분(승인 요청)·버튼(승인)과 같은 말이 되지 않게 한다(CP8). */
 const STATUS_LABELS: Record<ReviewStatus, string> = {
   PENDING: "대기",
-  APPROVED: "승인",
-  REJECTED: "반려",
-  CONFIRMED: "확인",
+  APPROVED: "승인됨",
+  REJECTED: "반려됨",
+  CONFIRMED: "확인됨",
 };
 export const REVIEW_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]) => ({
   value: value as ReviewStatus,
@@ -47,7 +49,7 @@ export const reviewStatusTone = (v: string | undefined): Tone =>
   STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
-  { value: "APPROVAL", label: "승인" },
+  { value: "APPROVAL", label: "승인 요청" },
   { value: "CONFIRM", label: "사후 확인" },
 ];
 export const reviewKindLabel = (v: string | undefined) =>
@@ -139,6 +141,35 @@ export function usePendingReviews() {
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
     refetchInterval: NOTIFICATION_REFRESH_MS,
   });
+}
+
+/** 건수만 받는 조회(size=1의 totalCount). */
+const COUNT_QUERIES = {
+  approval: { status: ["PENDING"], kind: "APPROVAL", page: 1, size: 1 },
+  confirm: { status: ["PENDING"], kind: "CONFIRM", page: 1, size: 1 },
+  mine: { status: ["PENDING"], mine: true, page: 1, size: 1 },
+} satisfies Record<string, ReviewQuery>;
+
+function useReviewCount(query: ReviewQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: reviewKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
+    select: (page) => page.totalCount,
+    enabled,
+    refetchInterval: NOTIFICATION_REFRESH_MS,
+  });
+}
+
+/**
+ * 대기함 위 보기 전환의 건수: 기다리는 승인 요청·사후 확인과 내가 낸 대기 요청. `APPROVE`가 있을 때만 센다(없으면 내
+ * 요청만 오므로 셋이 같은 수가 된다). 캐시 키가 목록 아래라 승인·반려·확인하면 다시 센다. 못 셌으면 undefined.
+ */
+export function useReviewCounts(): { approval?: number; confirm?: number; mine?: number } {
+  const canApprove = useCan("APPROVE");
+  const approval = useReviewCount(COUNT_QUERIES.approval, canApprove);
+  const confirm = useReviewCount(COUNT_QUERIES.confirm, canApprove);
+  const mine = useReviewCount(COUNT_QUERIES.mine, canApprove);
+  return { approval: approval.data, confirm: confirm.data, mine: mine.data };
 }
 
 export function useReview(id: string) {

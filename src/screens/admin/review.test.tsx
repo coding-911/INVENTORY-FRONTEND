@@ -172,7 +172,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.type(within(dialog).getByLabelText("메모 (선택)"), "실물 확인함");
     await ui.click(within(dialog).getByRole("button", { name: "확인" }));
 
-    expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(await screen.findByText("확인됨", { selector: ".MuiChip-label" })).toBeInTheDocument();
     expect(await screen.findByText("요청을 확인했습니다")).toBeInTheDocument();
     expect(posts).toEqual([
       { path: `${CONFIRM_ID}/confirm`, body: { version: 0, note: "실물 확인함" }, key: null },
@@ -209,7 +209,7 @@ describe("S-90 승인·확인 대기함", () => {
     expect(await within(dialog).findByText("이미 처리된 승인·확인 요청입니다")).toBeInTheDocument();
     expect(screen.getByText("대기", { selector: ".MuiChip-label" })).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
-    expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(await screen.findByText("확인됨", { selector: ".MuiChip-label" })).toBeInTheDocument();
   });
 
   it.each(["승인", "반려"])(
@@ -257,7 +257,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.type(within(dialog).getByLabelText(/반려 사유/), "수량 다시 세기");
     await ui.click(within(dialog).getByRole("button", { name: "반려" }));
 
-    expect(await screen.findByText("반려", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(await screen.findByText("반려됨", { selector: ".MuiChip-label" })).toBeInTheDocument();
     expect(posts[0]).toMatchObject({
       path: `${APPROVAL_ID}/reject`,
       body: { version: 3, reason: "수량 다시 세기" },
@@ -288,7 +288,7 @@ describe("S-90 승인·확인 대기함", () => {
     await within(dialog).findByText(/처리됐는지 알 수 없습니다/);
     focusManager.setFocused(false);
     focusManager.setFocused(true);
-    expect(await screen.findByText("승인", { selector: ".MuiChip-label" })).toBeInTheDocument();
+    expect(await screen.findByText("승인됨", { selector: ".MuiChip-label" })).toBeInTheDocument();
     focusManager.setFocused(undefined);
     await ui.click(submit);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
