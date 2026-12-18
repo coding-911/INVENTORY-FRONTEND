@@ -170,7 +170,10 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="반품·교체" />
+      <PageHeader
+        title="반품·교체"
+        meta="고객사에 납품한 장비를 회수하고 같은 제품의 다른 장비를 보내 주는 것을 한 번에 기록합니다. 회수한 장비는 검수 대기로 들어오고, 매출 문서와 납품 회차는 바뀌지 않습니다."
+      />
       <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       <Stack
         component="form"

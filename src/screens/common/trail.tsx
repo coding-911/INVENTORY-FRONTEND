@@ -26,7 +26,7 @@ import { listTitle } from "./menu";
 interface DetailType {
   kind: string;
   path: string;
-  /** 제목만으로 무엇인지 안다("발주서 PO-1"). "← " 링크에 종류를 또 붙이지 않는다. */
+  /** 제목만으로 무엇인지 안다("발주서 PO-1", "처리 취소 ST-1"). "← " 링크에 종류를 또 붙이지 않는다. */
   selfNamed?: boolean;
   /** 돌아갈 곳은 되지만 최근 본 것에는 남기지 않는다. 대기함처럼 지나가며 처리하는 것이라 다시 찾을 일이 적다. */
   passing?: boolean;
@@ -38,7 +38,7 @@ const DETAILS: DetailType[] = [
   { kind: "거래 문서", path: TRADE_DOCUMENTS_PATH, selfNamed: true },
   { kind: "대차", path: LOANS_PATH, selfNamed: true },
   { kind: "장비", path: EQUIPMENT_PATH },
-  { kind: "처리", path: TRANSACTIONS_PATH },
+  { kind: "처리", path: TRANSACTIONS_PATH, selfNamed: true },
   { kind: "실사", path: STOCK_COUNTS_PATH, selfNamed: true },
   { kind: "제품", path: PRODUCTS_PATH },
   { kind: "거래처", path: PARTNERS_PATH },

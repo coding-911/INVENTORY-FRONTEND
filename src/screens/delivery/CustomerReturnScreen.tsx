@@ -245,7 +245,10 @@ function CustomerReturnForm({
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="반품·교체" />
+      <PageHeader
+        title="반품·교체"
+        meta="고객사에 납품한 물건을 돌려받아 검수 대기로 넣습니다. 납품 회차의 반품 수량이 늘고 매출 처리 수량이 줄어듭니다. 대신할 장비를 바로 보내 줄 때는 교체해 주기에서 합니다."
+      />
       <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       {delivery && (
         <Alert severity={left ? "info" : "warning"} sx={{ mb: 2 }}>

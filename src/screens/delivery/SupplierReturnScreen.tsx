@@ -314,7 +314,10 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   const reasonHelp = SUPPLIER_RETURN_REASONS.find((r) => r.value === reasonCode)?.help;
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="반품·교체" />
+      <PageHeader
+        title="반품·교체"
+        meta="발주로 받은 물건이나 발주 없이 입고한 물건을 교환 요청 또는 반품 환불로 공급사에 돌려보냅니다. 고객사가 돌려준 물건은 고객 반품에서 받습니다."
+      />
       <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       <Stack
         component="form"

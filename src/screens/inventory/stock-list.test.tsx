@@ -224,6 +224,85 @@ describe("S-40 재고 제품별 보기 (U5-9)", () => {
     await userEvent.setup().hover(within(table).getByText("검수 대기"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(/검수 판정 전인 재고/);
   });
+
+  it("노트북 폭에서도 보이게 배정·배정 가능을 제품 바로 뒤에 두고 제품명은 200px까지 보인다", async () => {
+    open("/stock");
+    const table = await screen.findByRole("table", { name: "재고 목록" });
+    const heads = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(heads).toEqual([
+      "동작",
+      "Item Code",
+      "제품명",
+      "배정",
+      "배정 가능",
+      "정상",
+      "검수 대기",
+      "불량",
+      "수리 중",
+      "합계",
+    ]);
+    const name = await within(table).findByRole("cell", { name: "UPS 3kVA" });
+    expect(name).toHaveStyle({ maxWidth: "200px" });
+    // 줄의 값도 머리와 같은 차례다: 배정 4, 배정 가능 2, 정상 6, 검수 대기 0, 불량 2, 수리 중 1, 합계 9.
+    const cells = within(name.closest("tr")!).getAllByRole("cell");
+    expect(cells.slice(3).map((c) => c.textContent)).toEqual(["4", "2", "6", "0", "2", "1", "9"]);
+  });
+});
+
+describe("S-40 재고 한 제품 조건", () => {
+  const NOTICE = "한 제품(01230850 UPS 3kVA)만 보고 있습니다.";
+  const lastStock = () => urls.filter((u) => u.pathname.endsWith("/inventory/stock")).at(-1)!;
+
+  it("제품 상세에서 연 조건을 보이고, 조건 빼기로 푼다", async () => {
+    const router = open(`/stock?productId=${UPS.id}`);
+    const notice = await screen.findByText(NOTICE);
+    expect(notice.closest(".MuiAlert-root")).toBeVisible();
+    expect(lastStock().searchParams.get("productId")).toBe(UPS.id);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "조건 빼기" }));
+    expect(router.state.location.search).toBe("");
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    await waitFor(() => expect(lastStock().searchParams.has("productId")).toBe(false));
+  });
+
+  it("검색어를 바꿔 검색하면 숨은 제품 조건을 뺀다", async () => {
+    const router = open(`/stock?productId=${UPS.id}&keyword=UPS`);
+    await screen.findByText(NOTICE);
+    const ui = userEvent.setup();
+    const keyword = screen.getByRole("textbox", { name: "Item Code·제품명" });
+    await ui.clear(keyword);
+    await ui.type(keyword, "RU5S60944");
+    await ui.click(screen.getByRole("button", { name: "검색" }));
+
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("keyword")).toBe("RU5S60944");
+    expect(search.has("productId")).toBe(false);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    await waitFor(() => expect(lastStock().searchParams.get("keyword")).toBe("RU5S60944"));
+    expect(lastStock().searchParams.has("productId")).toBe(false);
+  });
+
+  it("검색어를 그대로 두고 다른 필터를 바꾸면 제품 조건은 남는다", async () => {
+    const router = open(`/stock?productId=${UPS.id}&keyword=UPS`);
+    await screen.findByText(NOTICE);
+    await userEvent.setup().click(screen.getByRole("checkbox", { name: "0개도 보기" }));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("includeZero")).toBe("true");
+    expect(search.get("productId")).toBe(UPS.id);
+    expect(screen.getByText(NOTICE)).toBeVisible();
+  });
+
+  it("위치별 보기로 바꿔도 제품 조건을 알린다", async () => {
+    const router = open(`/stock?productId=${UPS.id}`);
+    await screen.findByText(NOTICE);
+    await userEvent.setup().click(screen.getByRole("button", { name: "위치별" }));
+    expect(new URLSearchParams(router.state.location.search).get("groupBy")).toBe("LOCATION");
+    expect(screen.getByText(NOTICE)).toBeVisible();
+    await waitFor(() => expect(lastStock().searchParams.get("groupBy")).toBe("LOCATION"));
+    expect(lastStock().searchParams.get("productId")).toBe(UPS.id);
+  });
 });
 
 describe("stockRows", () => {
