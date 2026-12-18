@@ -140,14 +140,8 @@ export function PartnerErrorAlert({ error }: { error: unknown }) {
   );
 }
 
-/** 거래처 칸들. readOnly면 보기만 한다(PARTNER_MANAGE 없는 사람의 상세). */
-export function PartnerFormFields({
-  form,
-  readOnly = false,
-}: {
-  form: UseFormReturn<PartnerForm>;
-  readOnly?: boolean;
-}) {
+/** 거래처 칸들(등록·수정). 권한 없는 사람의 상세는 이 칸 대신 상세 칸으로 보인다(PartnerDetailScreen). */
+export function PartnerFormFields({ form }: { form: UseFormReturn<PartnerForm> }) {
   const { errors } = form.formState;
   const text = (
     name: Exclude<keyof PartnerForm, "roles">,
@@ -156,11 +150,10 @@ export function PartnerFormFields({
   ) => (
     <TextField
       label={label}
-      required={name === "partnerName" && !readOnly}
+      required={name === "partnerName"}
       autoComplete="off"
       multiline={extra.multiline}
       minRows={extra.multiline ? 2 : undefined}
-      disabled={readOnly}
       {...form.register(name)}
       error={!!errors[name]}
       helperText={errors[name]?.message ?? extra.helper}
@@ -177,7 +170,7 @@ export function PartnerFormFields({
         control={form.control}
         name="roles"
         render={({ field }) => (
-          <FormControl component="fieldset" disabled={readOnly}>
+          <FormControl component="fieldset">
             <FormLabel component="legend">구분</FormLabel>
             <FormGroup row>
               {ROLES.map((role) => (

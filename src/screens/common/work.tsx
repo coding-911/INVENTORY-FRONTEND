@@ -123,13 +123,15 @@ const DAY_LIMIT = 7;
 
 /**
  * 업무 날짜 선택기. 미래 날짜는 막고, 오늘부터 7일 전까지만 고르게 한다. RECORD_CORRECT가 있거나
- * STOCK_ADJUST 동작(noDayLimit)이면 앞쪽 제한이 없다. 마감된 달은 서버가 막는다(PERIOD_CLOSED).
+ * STOCK_ADJUST 동작(noDayLimit)이면 앞쪽 제한이 없다. notBefore를 주면 그날보다 앞은 고를 수 없다(장비의 마지막
+ * 처리일 등). 마감된 달은 서버가 막는다(PERIOD_CLOSED).
  */
 export function BusinessDateField({
   label = "처리 날짜",
   value,
   onChange,
   noDayLimit = false,
+  notBefore,
   required,
   error,
   helperText,
@@ -138,13 +140,15 @@ export function BusinessDateField({
   value: string;
   onChange: (value: string) => void;
   noDayLimit?: boolean;
+  notBefore?: string;
   required?: boolean;
   error?: boolean;
   helperText?: string;
 }) {
   const canCorrect = useCan("RECORD_CORRECT");
   const max = today();
-  const min = noDayLimit || canCorrect ? undefined : daysBefore(max, DAY_LIMIT);
+  const limit = noDayLimit || canCorrect ? undefined : daysBefore(max, DAY_LIMIT);
+  const min = notBefore && (!limit || notBefore > limit) ? notBefore : limit;
   return (
     <TextField
       type="date"
