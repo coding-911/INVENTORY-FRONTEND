@@ -1,4 +1,5 @@
 import {
+  Box,
   Button,
   Stack,
   Table,
@@ -10,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -30,6 +31,7 @@ import {
   LINE_PRICE_BASES,
   periodLabel,
   plainAmount,
+  priceAnchor,
   taxTypeLabel,
   useLinePrices,
   type LinePrice,
@@ -53,13 +55,34 @@ function initialOf(price: LinePrice | undefined): PriceValues {
   };
 }
 
+/** 단가 아래 작은 글자: 외화면 환율과 원화 단가, 과세 구분. */
+function priceDetail(price: LinePrice): string {
+  const parts: string[] = [];
+  if (price.currency !== KRW) {
+    parts.push(
+      `환율 ${formatAmount(price.exchangeRate)} (${price.exchangeRateDate ?? ""})`,
+      `원화 ${formatAmount(price.unitPriceKrw)}`,
+    );
+  }
+  if (price.taxType) parts.push(taxTypeLabel(price.taxType));
+  return parts.join(" · ");
+}
+
 /**
- * S-34 품목 단가 (COST_VIEW, 가이드 K1). 품목마다 원래 통화 단가·원화 환산 금액·귀속월을 보고, DOCUMENT_MANAGE 그리고
- * COST_EDIT이면 넣고 고치고 비운다. 작성 중·확정·완료 문서에서 되고 취소 문서는 보기만 한다(#73, INV-67). 귀속월이
+ * S-34 품목 표의 금액 보기 (COST_VIEW, 가이드 K1, U5-6). 품목마다 원래 통화 단가·귀속월·원화 금액을 보고, DOCUMENT_MANAGE
+ * 그리고 COST_EDIT이면 넣고 고치고 비운다. 작성 중·확정·완료 문서에서 되고 취소 문서는 보기만 한다(#73, INV-67). 귀속월이
  * 마감된 단가는 바꿀 수 없어 버튼 자리에 "잠김"과 까닭을 보인다(#103, INV-85). 단가는 거래 문서 응답에 없고 이 칸에서만
- * 읽는다(INV-83).
+ * 읽는다(INV-83). focusLineId가 있으면 그 줄로 스크롤해 강조한다.
  */
-export function LinePriceSection({ document, title }: { document: TradeDocument; title: string }) {
+export function LinePriceSection({
+  document,
+  title,
+  focusLineId,
+}: {
+  document: TradeDocument;
+  title: string;
+  focusLineId?: string;
+}) {
   const prices = useLinePrices(document.id!);
   const canEdit = useCan(["DOCUMENT_MANAGE", "COST_EDIT"]) && document.status !== "CANCELLED";
   const queryClient = useQueryClient();
@@ -69,6 +92,15 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
   const initial = useMemo(() => initialOf(target?.price), [target]);
   const lines = new Map((document.lines ?? []).map((line) => [line.id, line]));
   const hasPrice = !!target?.price?.unitPrice;
+  const loaded = !!prices.data;
+
+  // 주소로 짚은 줄은 표를 그린 뒤 한 번 화면 가운데로 옮긴다.
+  useEffect(() => {
+    if (!loaded || !focusLineId) return;
+    globalThis.document
+      .getElementById(priceAnchor(focusLineId))
+      ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [loaded, focusLineId]);
 
   async function save(values: PriceValues, clear: boolean) {
     const price = target!.price;
@@ -97,11 +129,8 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
   }
 
   return (
-    <section aria-label="단가">
-      <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          단가
-        </Typography>
+    <Box component="section" aria-label="단가">
+      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2, flexWrap: "wrap" }}>
         {prices.data && (
           <Typography color="text.secondary">
             합계 {formatAmount(prices.data.totalAmountKrw)}원
@@ -121,12 +150,8 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                 <TableCell>제품</TableCell>
                 <TableCell align="right">수량</TableCell>
                 <TableCell align="right">단가</TableCell>
-                <TableCell>통화</TableCell>
-                <TableCell align="right">환율</TableCell>
-                <TableCell align="right">원화 단가</TableCell>
-                <TableCell align="right">금액 (원)</TableCell>
-                <TableCell>과세</TableCell>
                 <TableCell>귀속월</TableCell>
+                <TableCell align="right">금액 (원)</TableCell>
                 {canEdit && (
                   <TableCell>
                     <HiddenText>동작</HiddenText>
@@ -138,27 +163,31 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
               {(prices.data.lines ?? []).map((price) => {
                 const line = lines.get(price.tradeLineId);
                 const priced = !!price.unitPrice;
+                const detail = priced ? priceDetail(price) : "";
                 return (
-                  <TableRow key={price.tradeLineId}>
+                  <TableRow
+                    key={price.tradeLineId}
+                    id={price.tradeLineId ? priceAnchor(price.tradeLineId) : undefined}
+                    selected={!!focusLineId && price.tradeLineId === focusLineId}
+                  >
                     <TableCell>{price.lineNo}</TableCell>
                     <TableCell>{productLabel(line?.product)}</TableCell>
                     <TableCell align="right">{formatQuantity(line?.quantity)}</TableCell>
                     {priced ? (
                       <>
-                        <TableCell align="right">{formatAmount(price.unitPrice)}</TableCell>
-                        <TableCell>{price.currency}</TableCell>
                         <TableCell align="right">
-                          {price.currency === KRW
-                            ? ""
-                            : `${formatAmount(price.exchangeRate)} (${price.exchangeRateDate})`}
+                          <span>{formatAmount(price.unitPrice)}</span> {price.currency}
+                          {detail && (
+                            <Typography component="div" variant="caption" color="text.secondary">
+                              {detail}
+                            </Typography>
+                          )}
                         </TableCell>
-                        <TableCell align="right">{formatAmount(price.unitPriceKrw)}</TableCell>
-                        <TableCell align="right">{formatAmount(price.amountKrw)}</TableCell>
-                        <TableCell>{taxTypeLabel(price.taxType)}</TableCell>
                         <TableCell>{periodLabel(price)}</TableCell>
+                        <TableCell align="right">{formatAmount(price.amountKrw)}</TableCell>
                       </>
                     ) : (
-                      <TableCell colSpan={7} sx={{ color: "text.secondary" }}>
+                      <TableCell colSpan={3} sx={{ color: "text.secondary" }}>
                         단가 없음
                       </TableCell>
                     )}
@@ -176,7 +205,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                               }}
                               aria-label={`${title} ${price.lineNo}번 단가 ${priced ? "고치기" : "넣기"}`}
                             >
-                              {priced ? "고치기" : "넣기"}
+                              {priced ? "단가 고치기" : "단가 넣기"}
                             </Button>
                           )
                         )}
@@ -187,7 +216,7 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
               })}
               {(prices.data.lines ?? []).length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={canEdit ? 11 : 10}>품목이 없습니다.</TableCell>
+                  <TableCell colSpan={canEdit ? 7 : 6}>품목이 없습니다.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -213,6 +242,6 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
         onReload={() => afterLinePriceChange(queryClient, document.id!)}
         onClose={() => setOpen(false)}
       />
-    </section>
+    </Box>
   );
 }

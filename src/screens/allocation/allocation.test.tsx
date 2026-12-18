@@ -1188,14 +1188,15 @@ describe("S-51 발주 예정 배정 (#88)", () => {
 });
 
 describe("S-31 프로젝트 상세의 배정", () => {
-  it("그 프로젝트의 활성 배정을 보이고, STOCK_OPERATE면 배정하기로 간다", async () => {
+  it("제품마다 활성 배정의 남은 합과 단계별 수를 보이고, 펼치면 배정 하나하나로 간다", async () => {
     loginWith("STOCK_OPERATE");
     const router = open(`/projects/${P1.id}`);
-    const table = await screen.findByRole("table", { name: "활성 배정" });
-    expect(await within(table).findByRole("link", { name: "01230850" })).toHaveAttribute(
-      "href",
-      `/allocations/${A1.id}`,
-    );
+    const table = await screen.findByRole("table", { name: "제품별 배정" });
+    // 펼친 안쪽은 머리 줄 아래 따로 줄이 있다.
+    const row = (itemCode: string) => within(table).getByText(itemCode).closest("tr");
+    await within(table).findByText("01230850");
+    expect(row("01230850")).toHaveTextContent("01230850UPS 3kVA3보유 3");
+    expect(row("02000001")).toHaveTextContent("02000001랙 PDU4예정 4");
     const query = allocationUrls()[0]!.searchParams;
     expect(query.get("projectId")).toBe(P1.id);
     expect(query.getAll("status")).toEqual(["ACTIVE"]);
@@ -1203,8 +1204,64 @@ describe("S-31 프로젝트 상세의 배정", () => {
       "href",
       `/allocations/new?projectId=${P1.id}`,
     );
-    // 줄 어디를 눌러도 그 배정으로 간다.
-    await userEvent.setup().click(within(table).getAllByRole("row")[1]!.lastElementChild!);
+    expect(screen.getByRole("link", { name: "서울 데이터센터 배정 현황" })).toHaveAttribute(
+      "href",
+      `/allocations?projectId=${P1.id}&status=ACTIVE`,
+    );
+
+    const ui = userEvent.setup();
+    const expand = within(table).getByRole("button", { name: "01230850 배정 1건" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    await ui.click(expand);
+    const inner = await screen.findByRole("table", { name: "01230850 배정" });
+    expect(
+      within(inner).getByRole("button", { name: "01230850 보유 재고 배정 3개 옮기기" }),
+    ).toBeInTheDocument();
+    expect(
+      within(inner).getByRole("button", { name: "01230850 보유 재고 배정 3개 해제" }),
+    ).toBeInTheDocument();
+    await ui.click(within(inner).getByRole("link", { name: "보유 재고" }));
     expect(router.state.location.pathname).toBe(`/allocations/${A1.id}`);
+  });
+
+  it("예정 배정은 발주 문서 품목으로 가는 길을 보이고, 권한이 없으면 옮기기·해제가 없다", async () => {
+    open(`/projects/${P1.id}`);
+    const table = await screen.findByRole("table", { name: "제품별 배정" });
+    await userEvent
+      .setup()
+      .click(await within(table).findByRole("button", { name: "02000001 배정 1건" }));
+    const inner = await screen.findByRole("table", { name: "02000001 배정" });
+    expect(within(inner).getByRole("link", { name: /PO-7/ })).toHaveAttribute(
+      "href",
+      `/trade-documents/${PO_DOC}`,
+    );
+    expect(within(inner).queryByRole("button", { name: /옮기기|해제/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /배정하기/ })).not.toBeInTheDocument();
+  });
+
+  it("끝난 것 포함을 고르면 주소에 담고 모든 상태를 불러 상태 칩을 보인다", async () => {
+    const router = open(`/projects/${P1.id}`);
+    await screen.findByRole("table", { name: "제품별 배정" });
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("button", { name: "끝난 것 포함" }));
+    expect(router.state.location.search).toBe("?allocations=all");
+    await waitFor(() =>
+      expect(allocationUrls().at(-1)!.searchParams.getAll("status").length).toBeGreaterThan(1),
+    );
+    expect(screen.getByRole("link", { name: "서울 데이터센터 배정 현황" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("status=CONSUMED"),
+    );
+    await ui.click(
+      within(screen.getByRole("table", { name: "제품별 배정" })).getByRole("button", {
+        name: "01230850 배정 1건",
+      }),
+    );
+    const inner = await screen.findByRole("table", { name: "01230850 배정" });
+    expect(
+      within(inner)
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toContain("상태");
   });
 });

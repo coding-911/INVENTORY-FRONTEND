@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControl,
   FormControlLabel,
   InputLabel,
@@ -17,6 +16,7 @@ import {
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
+import { GLOSSARY } from "../common/glossary";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
@@ -28,6 +28,7 @@ import {
 } from "../common/lists";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import {
+  PROJECT_STATUS_HELP,
   PROJECT_STATUSES,
   projectStatusLabel,
   PROJECTS_PATH,
@@ -185,12 +186,17 @@ export function ProjectListScreen() {
             <TableCell>{project.projectCode}</TableCell>
             <LongCell text={project.projectName}>
               <Link to={`${PROJECTS_PATH}/${project.id}`}>{project.projectName}</Link>
-              {project.isStock && <Chip label="스탁" sx={{ ml: 1 }} />}
+              {project.isStock && (
+                <Box component="span" sx={{ ml: 1 }}>
+                  <StatusChip label="스탁" tone="neutral" description={GLOSSARY.stockProject} />
+                </Box>
+              )}
             </LongCell>
             <TableCell>
               <StatusChip
                 label={projectStatusLabel(project.status)}
                 tone={projectStatusTone(project.status)}
+                description={project.status ? PROJECT_STATUS_HELP[project.status] : undefined}
               />
             </TableCell>
             <TableCell>{project.customer?.partnerName ?? ""}</TableCell>

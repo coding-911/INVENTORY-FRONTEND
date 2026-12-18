@@ -3,10 +3,14 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { comparisonKeys, projectKeys, tradeDocumentKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { booleanOf, pageOf } from "../common/lists";
+import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 import type { Tone } from "../common/DetailList";
+import { GLOSSARY } from "../common/glossary";
 
 export type Project = components["schemas"]["ProjectResponse"];
+export type ProjectProgress = components["schemas"]["ProjectProgressResponse"];
+export type ProgressItem = components["schemas"]["ProgressItem"];
+export type ProgressState = NonNullable<ProgressItem["state"]>;
 export type ProjectStatus = NonNullable<Project["status"]>;
 export type ProjectListQuery = NonNullable<operations["projectList"]["parameters"]["query"]>;
 export type TradeDocument = components["schemas"]["TradeDocumentResponse"];
@@ -61,6 +65,63 @@ export const ROUTES: { value: TradeRoute; label: string }[] = [
   { value: "WAREHOUSE", label: "창고 경유" },
   { value: "DIRECT", label: "현장 직납" },
 ];
+
+/** 상태·구분·경로의 뜻 (도움말, conventions 5절). 선발주는 원장 규칙 #64. */
+export const PROJECT_STATUS_HELP: Record<ProjectStatus, string> = {
+  ACTIVE: "진행 중인 프로젝트입니다. 거래 문서를 넣을 수 있습니다.",
+  COMPLETED: "끝난 프로젝트입니다. 모든 문서가 완료·취소됐을 때 완료할 수 있습니다.",
+  CANCELLED: "진행하지 않은 프로젝트입니다. 모든 문서가 취소됐을 때 취소할 수 있습니다.",
+};
+
+export const DOCUMENT_STATUS_HELP: Record<TradeDocumentStatus, string> = {
+  DRAFT: "아직 확정하지 않은 문서입니다. 입고·출고에 쓸 수 없고 진행표 숫자에 넣지 않습니다.",
+  CONFIRMED: "확정한 문서입니다. 입고·출고·직납에 쓸 수 있습니다.",
+  COMPLETED: "모든 품목을 처리했거나 잔량을 마감한 문서입니다.",
+  CANCELLED: "취소한 문서입니다. 처리에 쓸 수 없고 기록으로만 남습니다.",
+};
+
+export const TRADE_TYPE_HELP: Record<TradeType, string> = {
+  PURCHASE: "공급사에 내는 발주입니다. 창고로 입고하거나 현장으로 직납받습니다.",
+  SALES: "고객에게 파는 문서입니다. 창고에서 출고하거나 현장으로 직납합니다.",
+  PRE_ORDER:
+    "고객 주문이 확정되기 전에 공급사에 먼저 내는 발주입니다. 입고·잔량·마감은 발주서와 같고, 고객이 정해지면 매출서를 만들어 연결합니다.",
+};
+
+export const ROUTE_HELP: Record<TradeRoute, string> = {
+  WAREHOUSE: "우리 창고로 입고하고, 창고에서 출고합니다.",
+  DIRECT: GLOSSARY.direct,
+};
+
+/** 진행표 확인 칸의 뜻. 모자람·발주 잔량은 수량을 함께 보인다. */
+export const PROGRESS_STATE_HELP: Record<ProgressState, string> = {
+  DONE: "매출 수량을 모두 납품했고 남은 발주도 없습니다.",
+  IN_PROGRESS:
+    "납품할 것이 남았고, 남은 수량은 이 프로젝트의 배정과 남은 직납 발주로 채워져 있습니다.",
+  SHORT:
+    "남은 납품을 채울 것이 모자랍니다. 창고 경유는 남은 납품에서 이 프로젝트의 배정(보유·검수 대기·예정)을, 직납은 남은 직납에서 남은 직납 발주를 빼서 셉니다.",
+  PURCHASE_LEFT:
+    "납품은 끝났지만 발주에서 아직 받지 않은 수량이 있습니다. 더 받지 않을 것이면 잔량을 마감하세요.",
+  NO_SALES: "이 제품의 확정한 매출서가 없습니다. 발주·배정만 있습니다.",
+};
+
+/** 진행표 확인 칸의 칩 글자와 뜻. */
+export function progressStateChip(item: ProgressItem): { label: string; tone: Tone } {
+  switch (item.state) {
+    case "DONE":
+      return { label: "완료", tone: "positive" };
+    case "SHORT":
+      return { label: `모자람 ${formatQuantity(item.shortage)}`, tone: "warning" };
+    case "PURCHASE_LEFT":
+      return {
+        label: `발주 잔량 ${formatQuantity(item.purchase?.remaining)}`,
+        tone: "warning",
+      };
+    case "NO_SALES":
+      return { label: "매출 없음", tone: "neutral" };
+    default:
+      return { label: "진행", tone: "active" };
+  }
+}
 
 function labelOf<T extends string>(list: { value: T; label: string }[], value: T | undefined) {
   return list.find((x) => x.value === value)?.label ?? value ?? "";
@@ -215,6 +276,30 @@ export function useTradeDocument(id: string, enabled = true) {
     retry: false,
     enabled: enabled && !!id,
   });
+}
+
+/**
+ * S-31 진행표: 제품별 발주·입고·매출·납품·배정과 모자람 (API "프로젝트 진행", Q1·Q2). 확정·완료 문서만 세고 작성 중 문서는
+ * 개수만 온다. documents는 문서별 수량·처리 합으로 문서 표의 "처리" 열에 쓴다. 금액은 없어 누구나 본다.
+ */
+export function useProjectProgress(projectId: string) {
+  return useQuery({
+    queryKey: projectKeys.progress(projectId),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/dashboard/project/{projectId}/progress", {
+          params: { path: { projectId } },
+        }),
+      ),
+    enabled: !!projectId,
+  });
+}
+
+/** 거래 문서 목록 주소: 한 프로젝트의 한 제품, 고른 구분. 진행표 숫자가 연다. */
+export function documentsOf(projectId: string, productId: string, types: TradeType[]): string {
+  const search = new URLSearchParams({ projectId, productId });
+  for (const t of types) search.append("tradeType", t);
+  return `${TRADE_DOCUMENTS_PATH}?${search}`;
 }
 
 /** S-35 매입·매출 비교. 수량은 잔량 마감한 수량을 뺀 값이다. */

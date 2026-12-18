@@ -322,6 +322,8 @@ export function afterStockMove(queryClient: QueryClient, opening = false) {
     opening ? queryClient.invalidateQueries({ queryKey: inventoryKeys.cutover }) : undefined,
     // 초기 재고 단가 목록(줄이 생기거나 취소된다)과 품목 단가의 마지막 처리일 귀속월.
     queryClient.invalidateQueries({ queryKey: priceKeys.all }),
+    // 프로젝트 진행표의 입고·납품·배정 단계(검수 판정은 검수 대기 배정을 보유로 바꾼다).
+    queryClient.invalidateQueries({ queryKey: projectKeys.progressAll }),
   ]);
 }
 
@@ -467,13 +469,14 @@ export const allocationKeys = {
 
 /**
  * 배정하기·수량 바꾸기·옮기기·해제: 배정 목록·상세·배정 가능 수량(프로젝트 상세의 배정도 이 목록이다), 재고
- * 목록(배정·배정 가능 수량), 프로젝트 마진(배정 재고가 예정 원가다). 장부는 바뀌지 않는다.
+ * 목록(배정·배정 가능 수량), 프로젝트 마진(배정 재고가 예정 원가다), 프로젝트 진행표(배정·모자람). 장부는 바뀌지 않는다.
  */
 export function afterAllocationChange(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: allocationKeys.all }),
     queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
     queryClient.invalidateQueries({ queryKey: marginKeys.all }),
+    queryClient.invalidateQueries({ queryKey: projectKeys.progressAll }),
   ]);
 }
 
@@ -481,6 +484,9 @@ export const projectKeys = {
   lists: ["project", "list"] as const,
   list: (params: object) => ["project", "list", params] as const,
   detail: (id: string) => ["project", "detail", id] as const,
+  /** S-31 진행표(제품별 발주·입고·매출·납품·배정). 문서·재고 처리·배정이 모두 숫자를 바꾼다. */
+  progressAll: ["project", "progress"] as const,
+  progress: (id: string) => ["project", "progress", id] as const,
 };
 
 export const tradeDocumentKeys = {
@@ -506,6 +512,7 @@ export function afterProjectChange(queryClient: QueryClient, id: string) {
 /** 프로젝트 삭제: 프로젝트 목록. 지운 프로젝트의 상세는 버린다. */
 export function afterProjectDelete(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: projectKeys.detail(id) });
+  queryClient.removeQueries({ queryKey: projectKeys.progress(id) });
   return queryClient.invalidateQueries({ queryKey: projectKeys.lists });
 }
 
@@ -518,8 +525,8 @@ export const comparisonKeys = {
 
 /**
  * 거래 문서 만들기·수정·확정·삭제·취소·잔량 마감·매출서로 복사·복구: 거래 문서 목록과 그 상세, 프로젝트
- * 목록(문서 구분·거래처 조건)과 상세(문서 목록), 매입·매출 비교. 프로젝트를 옮기면 두 프로젝트가
- * 바뀌므로 프로젝트 상세·비교는 모두.
+ * 목록(문서 구분·거래처 조건)과 상세(문서 목록), 진행표, 매입·매출 비교. 프로젝트를 옮기면 두 프로젝트가
+ * 바뀌므로 프로젝트 상세·진행표·비교는 모두.
  */
 export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) {
   return Promise.all([
@@ -527,6 +534,7 @@ export function afterTradeDocumentChange(queryClient: QueryClient, id?: string) 
     id ? queryClient.invalidateQueries({ queryKey: tradeDocumentKeys.detail(id) }) : undefined,
     queryClient.invalidateQueries({ queryKey: ["project", "list"] }),
     queryClient.invalidateQueries({ queryKey: ["project", "detail"] }),
+    queryClient.invalidateQueries({ queryKey: projectKeys.progressAll }),
     queryClient.invalidateQueries({ queryKey: comparisonKeys.all }),
     // 문서 일자·품목이 단가의 귀속월·단가 없는 품목 수를 바꾼다.
     id ? queryClient.invalidateQueries({ queryKey: priceKeys.document(id) }) : undefined,
@@ -661,7 +669,7 @@ const CONFIRM_TARGET_DETAIL: Record<string, (targetId?: string) => readonly unkn
   LOAN_DUE_CHANGE: (t) => (t ? loanKeys.detail(t) : ["loan", "detail"]),
 };
 
-/** 첨부 목록(대상마다). 올리기·떼기 뒤 그 대상의 목록만 다시 읽는다. */
+/** 첨부 목록(대상마다). 올리기·삭제 뒤 그 대상의 목록만 다시 읽는다. */
 export const attachmentKeys = {
   all: ["importing", "attachment"] as const,
   target: (targetId: string) => ["importing", "attachment", targetId] as const,
@@ -669,7 +677,7 @@ export const attachmentKeys = {
     ["importing", "attachment", targetId, params] as const,
 };
 
-/** 첨부 올리기·떼기: 그 대상의 첨부 목록. 같은 내용 경고는 서버가 그때 찾으므로 다른 캐시는 없다. */
+/** 첨부 올리기·삭제: 그 대상의 첨부 목록. 같은 내용 경고는 서버가 그때 찾으므로 다른 캐시는 없다. */
 export function afterAttachmentChange(queryClient: QueryClient, targetId: string) {
   return queryClient.invalidateQueries({ queryKey: attachmentKeys.target(targetId) });
 }

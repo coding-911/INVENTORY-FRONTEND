@@ -2,17 +2,20 @@ import {
   Alert,
   Box,
   Button,
+  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -20,9 +23,11 @@ import { afterTradeDocumentChange } from "../../api/invalidation";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { HiddenText } from "../common/HiddenText";
+import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
+import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
 import { changesOf } from "../admin/changes";
 import { PageHeader } from "../common/PageHeader";
@@ -30,38 +35,46 @@ import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
 import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { ISSUE_PATH, RECEIPT_PATH } from "../inventory/inventory";
+import { PARTNERS_PATH } from "../partner/partners";
 import { productLabel } from "../product/ProductPicker";
+import { PRODUCTS_PATH } from "../product/products";
 import {
   comparisonPath,
+  DOCUMENT_STATUS_HELP,
   documentStatusLabel,
+  documentStatusTone,
   processedOf,
   PROJECTS_PATH,
   projectLabel,
+  ROUTE_HELP,
   routeLabel,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useTradeDocument,
   type TradeDocument,
-  documentStatusTone,
 } from "./projects";
 import {
-  CancelButton,
+  CancelDialog,
   CloseLineButton,
-  CopyToSalesButton,
+  CopyToSalesDialog,
   documentCheck,
   RestoreButton,
 } from "./TradeDocumentActions";
+import { TradeDocumentRecords } from "./TradeDocumentRecords";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { GLOSSARY } from "../common/glossary";
 import { useLeaveDeleted } from "../common/trail";
 import { ReleasedAllocationsDialog, type ReleasedAllocation } from "../allocation/AllocationParts";
 import { LinePriceSection } from "../cost/LinePriceSection";
 import { AttachmentSection } from "../importing/AttachmentSection";
 
 /**
- * S-34 거래 문서 상세. 누구나 품목·잔량을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출서로
- * 복사하고, CLOSING은 품목 잔량을 마감한다. COST_VIEW는 품목 단가를 보고, DOCUMENT_MANAGE 그리고 COST_EDIT은
- * 넣고 고친다(LinePriceSection). 증빙 파일을 붙인다(AttachmentSection). 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과
+ * S-34 거래 문서 상세. 누구나 품목·잔량·처리 기록을 보고, DOCUMENT_MANAGE는 고치고 확정·취소·삭제하고 매출서로
+ * 복사하고, CLOSING은 품목 잔량을 마감한다. COST_VIEW는 품목 표를 금액 보기로 바꿔 단가를 보고, DOCUMENT_MANAGE 그리고
+ * COST_EDIT은 넣고 고친다(LinePriceSection). 증빙 파일을 붙인다(AttachmentSection). 삭제된 문서도 보여 주고 되살릴 수 있다(S-96과
  * 같은 동작). 삭제된 문서의 단가는 보이지 않는다.
+ *
+ * 화면 머리(U5-5): 주 동작 하나(작성 중 → 확정, 확정 매입 → 입고, 확정 매출 → 출고), 보조(수정, 현장 직납), 나머지는 "더 보기".
  */
 export function TradeDocumentDetailScreen() {
   const { id = "" } = useParams();
@@ -78,12 +91,19 @@ export function TradeDocumentDetailScreen() {
   );
 }
 
+type DialogKind = "cancel" | "delete" | "copy";
+/** 품목 표의 보기: 수량(기본) | 금액(COST_VIEW). 주소의 view, 없으면 #price-{줄}이 금액 보기로 연다. */
+type LineView = "quantity" | "amount";
+
 function DocumentDetail({ document }: { document: TradeDocument }) {
   const deleted = !!document.deletedAt;
   const lines = document.lines ?? [];
   const processing = lines.some((line) => processedOf(line) > 0);
   const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
   const closingRole = useCan(["CLOSING"]);
+  const canManage = useCan("DOCUMENT_MANAGE");
+  const canStock = useCan("STOCK_OPERATE");
+  const costView = useCan("COST_VIEW") && !deleted;
   const canClose = closingRole && !deleted && document.status === "CONFIRMED";
   // 잔량이 남은 확정 문서인데 CLOSING이 없으면 마감 버튼 열이 없다. 누가 하는지 품목 위에 적는다(U4-13).
   const closeByOthers =
@@ -92,7 +112,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     document.status === "CONFIRMED" &&
     lines.some((line) => (line.remainingQuantity ?? 0) > 0);
   const copied = document.copiedFromDocument;
-  // 매출서로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
+  // 매출서로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 메뉴에 두지 않는다.
   const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
   // 잔량 마감으로 풀린 예정 배정. 마감하면 그 줄의 버튼이 사라지므로 여기서 들고 있다. 닫히는 동안 내용이
   // 비지 않게 열림 상태와 따로 둔다.
@@ -101,6 +121,22 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     items: [],
   });
   const [releasedOpen, setReleasedOpen] = useState(false);
+  const [dialog, setDialog] = useState<{ kind?: DialogKind; open: boolean; key: number }>({
+    open: false,
+    key: 0,
+  });
+  const openDialog = (kind: DialogKind) => setDialog((d) => ({ kind, open: true, key: d.key + 1 }));
+  const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
+
+  const [search, setSearch] = useSearchParams();
+  const { hash } = useLocation();
+  const focusLineId = costView && hash.startsWith("#price-") ? hash.slice(7) : undefined;
+  const asked = search.get("view");
+  const view: LineView =
+    costView && (asked === "amount" || (asked !== "quantity" && focusLineId))
+      ? "amount"
+      : "quantity";
+
   const stockWork =
     !deleted &&
     document.status === "CONFIRMED" &&
@@ -115,6 +151,10 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     document.status === "CONFIRMED" &&
     document.tradeType === "SALES" &&
     lines.some((line) => line.route === "DIRECT" && (line.remainingQuantity ?? 0) > 0);
+  // 주 동작은 하나: 작성 중이면 확정, 확정이면 입고·출고(창고 잔량이 없고 직납만 남았으면 현장 직납).
+  const confirmFirst = !deleted && canManage && document.status === "DRAFT";
+  const stockPrimary = !confirmFirst && canStock && stockWork;
+  const directPrimary = !confirmFirst && !stockPrimary && canStock && directWork;
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -125,62 +165,46 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           <StatusChip
             label={documentStatusLabel(document.status)}
             tone={documentStatusTone(document.status)}
+            description={document.status ? DOCUMENT_STATUS_HELP[document.status] : undefined}
           />
         }
         meta={`만든 때 ${formatDateTime(document.createdAt)} · 마지막 수정 ${formatDateTime(document.updatedAt)}`}
         actions={
           <>
-            {stockWork && (
-              <Can need="STOCK_OPERATE">
-                {document.tradeType === "SALES" ? (
+            {!deleted && (
+              <>
+                {confirmFirst && <ConfirmButton document={document} title={title} />}
+                {stockPrimary &&
+                  (document.tradeType === "SALES" ? (
+                    <Button
+                      variant="contained"
+                      component={Link}
+                      to={`${ISSUE_PATH}?documentId=${document.id}`}
+                      aria-label={`${title} 출고`}
+                    >
+                      출고
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="contained"
+                      component={Link}
+                      to={`${RECEIPT_PATH}?documentId=${document.id}`}
+                      aria-label={`${title} 입고`}
+                    >
+                      입고
+                    </Button>
+                  ))}
+                {canStock && directWork && (
                   <Button
-                    variant="contained"
+                    variant={directPrimary ? "contained" : "outlined"}
                     component={Link}
-                    to={`${ISSUE_PATH}?documentId=${document.id}`}
-                    aria-label={`${title} 출고`}
+                    to={`${DIRECT_DELIVERY_PATH}?documentId=${document.id}`}
+                    aria-label={`${title} 현장 직납`}
                   >
-                    출고
-                  </Button>
-                ) : (
-                  <Button
-                    variant="contained"
-                    component={Link}
-                    to={`${RECEIPT_PATH}?documentId=${document.id}`}
-                    aria-label={`${title} 입고`}
-                  >
-                    입고
+                    현장 직납
                   </Button>
                 )}
-              </Can>
-            )}
-            {supplierReturn && (
-              <Can need="STOCK_OPERATE">
-                <Button
-                  variant="outlined"
-                  component={Link}
-                  to={`${SUPPLIER_RETURN_PATH}?purchase=${document.id}`}
-                  aria-label={`${title} 공급사 반품`}
-                >
-                  공급사 반품
-                </Button>
-              </Can>
-            )}
-            {directWork && (
-              <Can need="STOCK_OPERATE">
-                <Button
-                  variant={stockWork ? "outlined" : "contained"}
-                  component={Link}
-                  to={`${DIRECT_DELIVERY_PATH}?documentId=${document.id}`}
-                  aria-label={`${title} 현장 직납`}
-                >
-                  현장 직납
-                </Button>
-              </Can>
-            )}
-            {!deleted && (
-              <Can need="DOCUMENT_MANAGE">
-                {document.status === "DRAFT" && <ConfirmButton document={document} title={title} />}
-                {document.status !== "CANCELLED" && (
+                {canManage && document.status !== "CANCELLED" && (
                   <Button
                     variant="outlined"
                     component={Link}
@@ -190,26 +214,44 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     수정
                   </Button>
                 )}
-                {document.tradeType !== "SALES" && document.status !== "CANCELLED" && copyable && (
-                  <CopyToSalesButton document={document} title={title} />
-                )}
-                {document.status === "CONFIRMED" && !processing && (
-                  <CancelButton document={document} title={title} />
-                )}
-                {(document.status === "DRAFT" || document.status === "CONFIRMED") &&
-                  !processing && <DeleteButton document={document} title={title} />}
-              </Can>
+              </>
             )}
-            <Can need="AUDIT_VIEW">
-              <Button
-                variant="text"
-                component={Link}
-                to={changesOf(document.id!)}
-                aria-label={`${title} 변경 이력`}
-              >
-                변경 이력
-              </Button>
-            </Can>
+            <MoreActions
+              items={[
+                !deleted &&
+                  document.tradeType !== "SALES" &&
+                  document.status !== "CANCELLED" &&
+                  copyable && {
+                    label: "매출서로 복사",
+                    need: "DOCUMENT_MANAGE",
+                    onClick: () => openDialog("copy"),
+                  },
+                !deleted &&
+                  supplierReturn && {
+                    label: "공급사 반품",
+                    need: "STOCK_OPERATE",
+                    to: `${SUPPLIER_RETURN_PATH}?purchase=${document.id}`,
+                  },
+                { label: "매입·매출 비교", to: comparisonPath(document.project?.id ?? "") },
+                { label: "변경 이력", need: "AUDIT_VIEW", to: changesOf(document.id!) },
+                !deleted &&
+                  document.status === "CONFIRMED" &&
+                  !processing && {
+                    label: "문서 취소",
+                    need: "DOCUMENT_MANAGE",
+                    danger: true,
+                    onClick: () => openDialog("cancel"),
+                  },
+                !deleted &&
+                  (document.status === "DRAFT" || document.status === "CONFIRMED") &&
+                  !processing && {
+                    label: "삭제",
+                    need: "DOCUMENT_MANAGE",
+                    danger: true,
+                    onClick: () => openDialog("delete"),
+                  },
+              ]}
+            />
           </>
         }
       />
@@ -233,10 +275,14 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
             {projectLabel(document.project)}
           </Link>
-          {" · "}
-          <Link to={comparisonPath(document.project?.id ?? "")}>매입·매출 비교</Link>
         </DetailItem>
-        <DetailItem label="거래처">{document.partner?.partnerName}</DetailItem>
+        <DetailItem label="거래처">
+          {document.partner?.id && (
+            <Link to={`${PARTNERS_PATH}/${document.partner.id}`}>
+              {document.partner.partnerName}
+            </Link>
+          )}
+        </DetailItem>
         {document.tradeType === "SALES" && document.status !== "DRAFT" && (
           <DetailItem label="납품">
             <Link to={`${DELIVERIES_PATH}?salesDocumentId=${document.id}`}>납품 현황</Link>
@@ -257,78 +303,117 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
         </DetailItem>
       </DetailList>
 
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        품목
-      </Typography>
-      {closeByOthers && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
+      <Stack direction="row" sx={{ alignItems: "center", mb: 1, gap: 2 }}>
+        <Typography variant="h6" component="h2">
+          품목
         </Typography>
-      )}
-      <TableContainer>
-        <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>번호</TableCell>
-              <TableCell>제품</TableCell>
-              <TableCell>경로</TableCell>
-              <TableCell align="right">수량</TableCell>
-              <TableCell align="right">기준일 이전 처리</TableCell>
-              <TableCell align="right">처리</TableCell>
-              <TableCell align="right">마감</TableCell>
-              <TableCell align="right">잔량</TableCell>
-              <TableCell>마감 사유</TableCell>
-              <TableCell>메모</TableCell>
-              {canClose && (
-                <TableCell>
-                  <HiddenText>동작</HiddenText>
-                </TableCell>
-              )}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {lines.map((line) => (
-              <TableRow key={line.id}>
-                <TableCell>{line.lineNo}</TableCell>
-                <TableCell>{productLabel(line.product)}</TableCell>
-                <TableCell>{routeLabel(line.route)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.openingFulfilledQuantity)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.fulfilledQuantity)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
-                <LongCell text={line.closedReason} />
-                <LongCell text={line.note} />
-                {canClose && (
+        {costView && (
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={view}
+            aria-label="품목 보기"
+            onChange={(_, value: LineView | null) => {
+              if (!value) return;
+              const next = new URLSearchParams(search);
+              next.set("view", value);
+              // 주소의 #price-는 버린다(보기를 고른 것이 이긴다).
+              setSearch(next, { replace: true });
+            }}
+          >
+            <ToggleButton value="quantity">수량</ToggleButton>
+            <ToggleButton value="amount">금액</ToggleButton>
+          </ToggleButtonGroup>
+        )}
+      </Stack>
+      {view === "amount" ? (
+        <LinePriceSection document={document} title={title} focusLineId={focusLineId} />
+      ) : (
+        <>
+          {closeByOthers && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
+            </Typography>
+          )}
+          <TableContainer>
+            <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>번호</TableCell>
+                  <TableCell>제품</TableCell>
                   <TableCell>
-                    {(line.remainingQuantity ?? 0) > 0 && (
-                      <CloseLineButton
-                        document={document}
-                        line={line}
-                        title={title}
-                        onReleased={(label, items) => {
-                          setReleased({ label, items });
-                          setReleasedOpen(true);
-                        }}
-                      />
-                    )}
+                    <HintLabel
+                      label="경로"
+                      hint={`창고 경유: ${ROUTE_HELP.WAREHOUSE} 현장 직납: ${ROUTE_HELP.DIRECT}`}
+                    />
                   </TableCell>
+                  <TableCell align="right">수량</TableCell>
+                  <TableCell align="right">기준일 이전 처리</TableCell>
+                  <TableCell align="right">처리</TableCell>
+                  <TableCell align="right">
+                    <HintLabel label="마감" hint={GLOSSARY.closeRemaining} />
+                  </TableCell>
+                  <TableCell align="right">잔량</TableCell>
+                  <TableCell>마감 사유</TableCell>
+                  <TableCell>메모</TableCell>
+                  {canClose && (
+                    <TableCell>
+                      <HiddenText>동작</HiddenText>
+                    </TableCell>
+                  )}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {lines.map((line) => (
+                  <TableRow key={line.id}>
+                    <TableCell>{line.lineNo}</TableCell>
+                    <TableCell>
+                      {line.product?.id ? (
+                        <Link to={`${PRODUCTS_PATH}/${line.product.id}`}>
+                          {productLabel(line.product)}
+                        </Link>
+                      ) : (
+                        productLabel(line.product)
+                      )}
+                    </TableCell>
+                    <TableCell>{routeLabel(line.route)}</TableCell>
+                    <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
+                    <TableCell align="right">
+                      {formatQuantity(line.openingFulfilledQuantity)}
+                    </TableCell>
+                    <TableCell align="right">{formatQuantity(line.fulfilledQuantity)}</TableCell>
+                    <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
+                    <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
+                    <LongCell text={line.closedReason} />
+                    <LongCell text={line.note} />
+                    {canClose && (
+                      <TableCell>
+                        {(line.remainingQuantity ?? 0) > 0 && (
+                          <CloseLineButton
+                            document={document}
+                            line={line}
+                            title={title}
+                            onReleased={(label, items) => {
+                              setReleased({ label, items });
+                              setReleasedOpen(true);
+                            }}
+                          />
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+                {lines.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={canClose ? 11 : 10}>품목이 없습니다.</TableCell>
+                  </TableRow>
                 )}
-              </TableRow>
-            ))}
-            {lines.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={canClose ? 11 : 10}>품목이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      {!deleted && (
-        <Can need="COST_VIEW">
-          <LinePriceSection document={document} title={title} />
-        </Can>
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </>
       )}
+      {!deleted && document.status !== "DRAFT" && <TradeDocumentRecords document={document} />}
       {!deleted && <AttachmentSection targetType="TRADE_DOCUMENT" targetId={document.id!} />}
       <ReleasedAllocationsDialog
         open={releasedOpen}
@@ -336,6 +421,33 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
         text={`${released.label}을 마감해 아래 예정 배정이 풀렸습니다. 배정한 사람에게 알림이 갔습니다.`}
         onClose={() => setReleasedOpen(false)}
       />
+      {dialog.kind === "cancel" && (
+        <CancelDialog
+          key={dialog.key}
+          open={dialog.open}
+          document={document}
+          title={title}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "copy" && (
+        <CopyToSalesDialog
+          key={dialog.key}
+          open={dialog.open}
+          document={document}
+          title={title}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "delete" && (
+        <DeleteDialog
+          key={dialog.key}
+          open={dialog.open}
+          document={document}
+          title={title}
+          onClose={closeDialog}
+        />
+      )}
     </Box>
   );
 }
@@ -399,15 +511,27 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
   );
 }
 
-/** 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 지운 문서는 S-96에서 되살린다. */
-function DeleteButton({ document, title }: { document: TradeDocument; title: string }) {
+/**
+ * 문서 삭제 (DOCUMENT_MANAGE). 처리가 있는 문서는 지울 수 없다. 지운 문서는 S-96에서 되살린다. 화면이 열 때마다 새로
+ * 그린다(key): 마운트 때의 version을 보낸다.
+ */
+function DeleteDialog({
+  document,
+  title,
+  open,
+  onClose,
+}: {
+  document: TradeDocument;
+  title: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const notify = useNotice();
   // 넣던 단가는 문서와 함께 지운다. 묻지 않고 온 곳으로 간다.
   const leave = useLeaveDeleted(TRADE_DOCUMENTS_PATH);
   const release = useLeaveGuard(false);
-  const [open, setOpen] = useState(false);
-  const [openedVersion, setOpenedVersion] = useState(document.version!);
+  const [openedVersion] = useState(document.version!);
   const remove = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -418,42 +542,31 @@ function DeleteButton({ document, title }: { document: TradeDocument; title: str
       ),
     onSuccess: async () => {
       await afterTradeDocumentChange(queryClient, document.id);
-      setOpen(false);
+      onClose();
       notify({ message: `${title} 문서를 삭제했습니다` });
       release();
       leave();
     },
   });
 
-  function start() {
-    remove.reset();
-    setOpenedVersion(document.version!);
-    setOpen(true);
-  }
-
   return (
-    <>
-      <Button color="error" variant="outlined" onClick={start} aria-label={`${title} 삭제`}>
-        삭제
-      </Button>
-      <ConfirmDialog
-        open={open}
-        title={`${title} 삭제`}
-        confirmLabel="삭제"
-        destructive
-        pending={remove.isPending}
-        error={remove.error}
-        onConfirm={() => remove.mutate()}
-        onClose={() => {
-          setOpen(false);
-          if (remove.isError) void afterTradeDocumentChange(queryClient, document.id);
-        }}
-      >
-        <Typography>
-          문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸 수
-          없습니다.
-        </Typography>
-      </ConfirmDialog>
-    </>
+    <ConfirmDialog
+      open={open}
+      title={`${title} 삭제`}
+      confirmLabel="삭제"
+      destructive
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() => remove.mutate()}
+      onClose={() => {
+        onClose();
+        if (remove.isError) void afterTradeDocumentChange(queryClient, document.id);
+      }}
+    >
+      <Typography>
+        문서를 지웁니다. 지운 문서는 목록에 나오지 않고, 그 문서번호는 같은 거래처에서 다시 쓸 수
+        없습니다.
+      </Typography>
+    </ConfirmDialog>
   );
 }

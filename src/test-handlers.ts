@@ -14,6 +14,43 @@ export const layoutHandlers = [
       data: { items: [], page: 1, size: 20, totalCount: 0 },
     }),
   ),
+  // S-31 진행표. 기본은 문서가 없다(진행표 테스트는 projectProgress.test.tsx).
+  http.get("*/api/v1/dashboard/project/:projectId/progress", ({ params }) =>
+    HttpResponse.json({
+      status: 200,
+      code: "OK",
+      message: "",
+      data: {
+        project: { id: params.projectId, projectCode: "", projectName: "", isStock: false },
+        draftDocumentCount: 0,
+        documents: [],
+        items: [],
+      },
+    }),
+  ),
+  // S-34 처리 기록(최근 5건). 기본은 기록이 없다. 다른 조건의 처리 이력·납품 목록은 화면 테스트가 답하게 넘긴다.
+  http.get("*/api/v1/inventory/stock-transaction", ({ request }) => {
+    const url = new URL(request.url);
+    if (!url.searchParams.get("sourceId") || url.searchParams.get("size") !== "5") return;
+    return HttpResponse.json({
+      status: 200,
+      code: "OK",
+      message: "",
+      data: { items: [], page: 1, size: 5, totalCount: 0 },
+    });
+  }),
+  http.get("*/api/v1/delivery", ({ request }) => {
+    const url = new URL(request.url);
+    const byDocument =
+      url.searchParams.get("salesDocumentId") || url.searchParams.get("purchaseDocumentId");
+    if (!byDocument || url.searchParams.get("size") !== "5") return;
+    return HttpResponse.json({
+      status: 200,
+      code: "OK",
+      message: "",
+      data: { items: [], page: 1, size: 5, totalCount: 0 },
+    });
+  }),
   // 알림은 쪽으로 더 받는다(page·size). 기본은 알림이 없다.
   http.get("*/api/v1/admin/notification", ({ request }) => {
     const url = new URL(request.url);

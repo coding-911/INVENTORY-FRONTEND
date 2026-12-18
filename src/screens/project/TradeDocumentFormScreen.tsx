@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  ListItemText,
   MenuItem,
   Paper,
   Skeleton,
@@ -38,8 +39,11 @@ import {
   preferredRole,
   processedOf,
   PROJECTS_PATH,
+  ROUTE_HELP,
+  routeLabel,
   ROUTES,
   TRADE_DOCUMENTS_PATH,
+  TRADE_TYPE_HELP,
   TRADE_TYPES,
   tradeTypeLabel,
   useProject,
@@ -351,12 +355,30 @@ function DocumentFormBody(props: {
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value as TradeType)}
                   error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
+                  helperText={fieldState.error?.message ?? "등록한 뒤에는 바꿀 수 없습니다"}
                   sx={{ minWidth: 140 }}
+                  slotProps={{
+                    select: { renderValue: (v) => tradeTypeLabel(v as TradeType) },
+                  }}
                 >
                   {TRADE_TYPES.map((t) => (
-                    <MenuItem key={t.value} value={t.value}>
-                      {t.label}
+                    <MenuItem
+                      key={t.value}
+                      value={t.value}
+                      aria-label={t.label}
+                      aria-describedby={`trade-type-help-${t.value}`}
+                      sx={{ maxWidth: 480 }}
+                    >
+                      <ListItemText
+                        primary={t.label}
+                        secondary={TRADE_TYPE_HELP[t.value]}
+                        slotProps={{
+                          secondary: {
+                            id: `trade-type-help-${t.value}`,
+                            sx: { whiteSpace: "normal" },
+                          },
+                        }}
+                      />
                     </MenuItem>
                   ))}
                 </TextField>
@@ -613,10 +635,26 @@ function LineFields({
               onChange={(e) => field.onChange(e.target.value as TradeRoute)}
               disabled={readOnly}
               sx={{ minWidth: 130 }}
+              slotProps={{ select: { renderValue: (v) => routeLabel(v as TradeRoute) } }}
             >
               {ROUTES.map((r) => (
-                <MenuItem key={r.value} value={r.value}>
-                  {r.label}
+                <MenuItem
+                  key={r.value}
+                  value={r.value}
+                  aria-label={r.label}
+                  aria-describedby={`route-help-${index}-${r.value}`}
+                  sx={{ maxWidth: 480 }}
+                >
+                  <ListItemText
+                    primary={r.label}
+                    secondary={ROUTE_HELP[r.value]}
+                    slotProps={{
+                      secondary: {
+                        id: `route-help-${index}-${r.value}`,
+                        sx: { whiteSpace: "normal" },
+                      },
+                    }}
+                  />
                 </MenuItem>
               ))}
             </TextField>

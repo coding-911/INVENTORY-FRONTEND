@@ -209,6 +209,12 @@ const headers = (table: HTMLElement) =>
     .getAllByRole("columnheader")
     .map((cell) => cell.textContent);
 
+/** 화면 머리의 "더 보기"를 열고 그 항목을 누른다. */
+async function openMenuItem(ui: ReturnType<typeof userEvent.setup>, item: string) {
+  await ui.click(await screen.findByRole("button", { name: "더 보기" }));
+  await ui.click(await screen.findByRole("menuitem", { name: item }));
+}
+
 async function pick(
   ui: ReturnType<typeof userEvent.setup>,
   box: HTMLElement,
@@ -226,6 +232,16 @@ describe("S-30 프로젝트 목록", () => {
     expect(await within(table).findByText("서울 데이터센터")).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: "스탁" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "프로젝트 만들기" })).not.toBeInTheDocument();
+  });
+
+  it("스탁 프로젝트 칩과 상태 칩에 뜻이 있다", async () => {
+    open("/projects");
+    const table = await screen.findByRole("table", { name: "프로젝트 목록" });
+    const stock = await within(table).findByText("스탁", { selector: ".MuiChip-label" });
+    expect(stock.closest(".MuiChip-root")).toHaveAccessibleDescription(/남는 재고/);
+    expect(
+      within(table).getAllByText("진행 중")[0]!.closest(".MuiChip-root"),
+    ).toHaveAccessibleDescription(/.+/);
   });
 
   it("줄을 누르면 상세로 간다", async () => {
@@ -365,97 +381,186 @@ describe("S-27 거래처로 프로젝트 찾기", () => {
 
 describe("S-31 프로젝트 상세", () => {
   it("권한이 없으면 보기만 하고 문서 목록을 본다", async () => {
+    const ui = userEvent.setup();
     open(`/projects/${PJ}`);
     expect(await screen.findByRole("heading", { name: "서울 데이터센터" })).toBeInTheDocument();
     const documents = screen.getByRole("table", { name: "거래 문서" });
-    expect(headers(documents)).toEqual(["문서번호", "상태", "구분", "거래처", "문서일"]);
+    expect(headers(documents)).toEqual(["문서번호", "상태", "구분", "거래처", "문서일", "처리"]);
     expect(within(documents).getAllByRole("row")[1]).toHaveTextContent(
-      "PO-1확정발주서버티브코리아2026-12-01",
+      "PO-1확정발주서버티브코리아2026-12-01—",
     );
-    expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "서울 데이터센터 삭제" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /정보 수정/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "상태 바꾸기" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /거래 문서 만들기/ })).not.toBeInTheDocument();
+    // 정보는 아래 칸에서 본다.
+    const info = screen.getByRole("region", { name: "정보" });
+    expect(within(info).getByRole("link", { name: "한빛전자" })).toHaveAttribute(
+      "href",
+      `/partners/${CUSTOMER.id}`,
+    );
+    expect(within(info).getByText("1차")).toBeInTheDocument();
+    // 더 보기에는 보는 것만 있고 삭제가 없다.
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    expect(await screen.findByRole("menuitem", { name: "매입·매출 비교" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "납품 현황" })).toHaveAttribute(
+      "href",
+      `/deliveries?projectId=${PJ}`,
+    );
+    expect(screen.queryByRole("menuitem", { name: "삭제" })).not.toBeInTheDocument();
   });
 
-  it("바꾼 칸만 보낸다", async () => {
+  it("DOCUMENT_MANAGE: 주 동작은 거래 문서 만들기, 보조는 상태 바꾸기, 삭제는 더 보기 맨 아래에 있다", async () => {
+    me = MANAGER;
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    expect(
+      await screen.findByRole("link", { name: "서울 데이터센터 거래 문서 만들기" }),
+    ).toHaveAttribute("href", `/trade-documents/new?projectId=${PJ}`);
+    expect(screen.getByRole("button", { name: "상태 바꾸기" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+    expect(items).toEqual(["매입·매출 비교", "납품 현황", "대차", "삭제"]);
+  });
+
+  it("진행표·거래 문서·배정·정보 순으로 보인다", async () => {
+    open(`/projects/${PJ}`);
+    await screen.findByRole("heading", { name: "서울 데이터센터" });
+    const order = screen
+      .getAllByRole("region")
+      .map((r) => r.getAttribute("aria-label"))
+      .filter((label) => ["진행", "거래 문서", "배정", "정보"].includes(label ?? ""));
+    expect(order).toEqual(["진행", "거래 문서", "배정", "정보"]);
+  });
+
+  it("정보 수정은 대화상자에서 바꾼 칸만 보낸다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/:id");
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    const form = await screen.findByRole("form", { name: "프로젝트 정보" });
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    const dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    const form = within(dialog).getByRole("form", { name: "프로젝트 정보" });
     await ui.clear(within(form).getByLabelText("메모"));
-    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ version: 2, note: "" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("서울 데이터센터 프로젝트를 저장했습니다")).toBeInTheDocument();
   });
 
-  it("넣던 값이 있으면 다시 읽어 와도 그대로 두고, 폼을 채운 때의 version으로 저장해 충돌로 안다", async () => {
+  it("정보 수정은 연 채 다시 읽어 와도 넣던 값과 연 때의 version을 보내 충돌로 알고, 최신 내용 다시 보기는 닫고 다시 읽는다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/:id", () => fail(409, "VERSION_CONFLICT"));
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    const form = await screen.findByRole("form", { name: "프로젝트 정보" });
-    await ui.type(within(form).getByLabelText("메모"), " 공사");
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    const dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    await ui.type(within(dialog).getByLabelText("메모"), " 공사");
 
     // 다른 사람이 이름을 고쳤고, 화면에 돌아와 다시 받아 온다.
     currentProject = project({ projectName: "대전 데이터센터", version: 3 });
     comeBack();
-    expect(await screen.findByRole("heading", { name: "대전 데이터센터" })).toBeInTheDocument();
-    expect(within(form).getByLabelText("메모")).toHaveValue("1차 공사");
-    expect(within(form).getByLabelText(/^프로젝트명/)).toHaveValue("서울 데이터센터");
-
-    await ui.click(within(form).getByRole("button", { name: "저장" }));
-    const reload = await within(form).findByRole("button", { name: "최신 내용 다시 보기" });
-    // 다시 보내도 같은 충돌이라 저장 자리에 다시 보기만 둔다.
-    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
-    await ui.click(reload);
-    expect(sent[0]!.body).toEqual({ version: 2, note: "1차 공사" });
     await waitFor(() =>
-      expect(within(form).getByLabelText(/^프로젝트명/)).toHaveValue("대전 데이터센터"),
+      expect(
+        within(screen.getByRole("region", { hidden: true, name: "정보" })).getByText(
+          "대전 데이터센터",
+        ),
+      ).toBeInTheDocument(),
     );
-    expect(within(form).getByLabelText("메모")).toHaveValue("1차");
-    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(within(dialog).getByLabelText("메모")).toHaveValue("1차 공사");
+    expect(within(dialog).getByLabelText(/^프로젝트명/)).toHaveValue("서울 데이터센터");
+
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    const reload = await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" });
+    expect(sent[0]!.body).toEqual({ version: 2, note: "1차 공사" });
+    await ui.click(reload);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // 다시 열면 새 내용으로 채운다.
+    await ui.click(screen.getByRole("button", { name: "대전 데이터센터 정보 수정" }));
+    const again = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    expect(within(again).getByLabelText(/^프로젝트명/)).toHaveValue("대전 데이터센터");
+    expect(within(again).getByLabelText("메모")).toHaveValue("1차");
+    expect(within(again).getByRole("button", { name: "저장" })).toBeDisabled();
   });
 
-  it("고른 사이 다른 사람이 상태를 바꿨으면 고를 때의 version을 보내고, 최신 내용 다시 보기로 지금 상태를 보인다", async () => {
+  it("정보 수정의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
     me = MANAGER;
-    capture("patch", "*/api/v1/project/:id", () => fail(409, "VERSION_CONFLICT"));
+    capture("patch", "*/api/v1/project/:id", () => HttpResponse.error());
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await screen.findByRole("heading", { name: "서울 데이터센터" });
-    await ui.click(screen.getByRole("combobox", { name: "상태" }));
-    await ui.click(await screen.findByRole("option", { name: "완료" }));
-    currentProject = project({ projectName: "대전 데이터센터", status: "CANCELLED", version: 3 });
-    comeBack();
-    await screen.findByRole("heading", { name: "대전 데이터센터" });
-    expect(screen.getByRole("combobox", { name: "상태" })).toHaveTextContent("완료");
-    await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
-    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
-    expect(sent[0]!.body).toEqual({ version: 2, status: "COMPLETED" });
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "상태" })).toHaveTextContent("취소"),
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    const dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    await ui.type(within(dialog).getByLabelText("메모"), " 수정");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요",
     );
-    expect(screen.getByRole("button", { name: "상태 바꾸기" })).toBeDisabled();
   });
 
-  it("상태를 바꾼 뒤 다시 읽기 전에 이름을 저장해도 새 version을 보낸다", async () => {
+  it("정보를 고치다 취소를 누르면 버릴지 묻고, 넣은 것이 없으면 바로 닫는다", async () => {
+    me = MANAGER;
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    let dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(screen.getByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    await ui.type(within(dialog).getByLabelText("메모"), " 수정");
+    await ui.keyboard("{Escape}");
+    // 넣은 것이 있으면 Esc로 닫지 않는다.
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("상태 바꾸기는 대화상자에서 고르고, 바꾸지 않으면 보낼 수 없다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/:id", () =>
+      ok(project({ status: "COMPLETED", version: 3 })),
+    );
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "상태 바꾸기" }));
+    const dialog = await screen.findByRole("dialog", { name: "서울 데이터센터 상태 바꾸기" });
+    expect(within(dialog).getByRole("button", { name: "상태 바꾸기" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "취소" })).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "완료" }));
+    expect(
+      within(dialog).getByText("모든 문서가 완료·취소됐을 때 완료할 수 있습니다."),
+    ).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
+    expect(
+      await screen.findByText("서울 데이터센터 프로젝트의 상태를 바꿨습니다"),
+    ).toBeInTheDocument();
+    expect(sent[0]!.body).toEqual({ version: 2, status: "COMPLETED" });
+  });
+
+  it("상태를 바꾼 뒤 다시 읽기 전에 정보를 저장해도 새 version을 보낸다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/:id", () =>
       ok(project({ status: "COMPLETED", version: 3 + sent.length - 1 })),
     );
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    const form = await screen.findByRole("form", { name: "프로젝트 정보" });
+    await screen.findByRole("heading", { name: "서울 데이터센터" });
     // 상태를 바꾼 뒤의 다시 읽기는 답이 오지 않는다.
     server.use(http.get("*/api/v1/project/:id", () => new Promise<never>(() => undefined)));
-    await ui.click(screen.getByRole("combobox", { name: "상태" }));
-    await ui.click(await screen.findByRole("option", { name: "완료" }));
     await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    let dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "완료" }));
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
     expect(
       await screen.findByText("서울 데이터센터 프로젝트의 상태를 바꿨습니다"),
     ).toBeInTheDocument();
-    await ui.type(within(form).getByLabelText(/^프로젝트명/), " 2차");
-    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await ui.click(screen.getByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    await ui.type(within(dialog).getByLabelText(/^프로젝트명/), " 2차");
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.body).toEqual({ version: 3, projectName: "서울 데이터센터 2차" });
   });
@@ -467,52 +572,62 @@ describe("S-31 프로젝트 상세", () => {
     );
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await screen.findByRole("heading", { name: "서울 데이터센터" });
-    await ui.click(screen.getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("button", { name: "상태 바꾸기" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
     await ui.click(await screen.findByRole("option", { name: "완료" }));
-    await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
     expect(
-      await screen.findByText("작성 중이거나 확정된 문서가 있어 완료할 수 없습니다"),
+      await within(dialog).findByText("작성 중이거나 확정된 문서가 있어 완료할 수 없습니다"),
     ).toBeInTheDocument();
     expect(sent[0]!.body).toEqual({ version: 2, status: "COMPLETED" });
   });
 
-  it("수정·상태 바꾸기의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
-    me = MANAGER;
-    capture("patch", "*/api/v1/project/:id", () => HttpResponse.error());
-    const ui = userEvent.setup();
-    open(`/projects/${PJ}`);
-    const form = await screen.findByRole("form", { name: "프로젝트 정보" });
-    await ui.type(within(form).getByLabelText("메모"), " 수정");
-    await ui.click(within(form).getByRole("button", { name: "저장" }));
-    const lost =
-      "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";
-    expect(await within(form).findByRole("alert")).toHaveTextContent(lost);
-
-    await ui.click(screen.getByRole("combobox", { name: "상태" }));
-    await ui.click(await screen.findByRole("option", { name: "완료" }));
-    await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
-    await waitFor(() => expect(screen.getAllByText(lost)).toHaveLength(2));
-  });
-
-  it("상태 바꾸기가 충돌하면 최신 내용을 다시 받아 새 version으로 보낸다", async () => {
+  it("상태 바꾸기는 연 때의 version을 보내고, 충돌하면 최신 내용 다시 보기로 닫고 다시 열면 새 version으로 보낸다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/:id", () => {
       if (sent.length > 1) return ok(currentProject);
-      currentProject = project({ projectName: "대전 데이터센터", version: 3 });
       return fail(409, "VERSION_CONFLICT");
     });
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await screen.findByRole("heading", { name: "서울 데이터센터" });
-    await ui.click(screen.getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("button", { name: "상태 바꾸기" }));
+    let dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
     await ui.click(await screen.findByRole("option", { name: "완료" }));
+    // 연 사이 다른 사람이 이름을 고쳤다.
+    currentProject = project({ projectName: "대전 데이터센터", version: 3 });
+    comeBack();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { hidden: true, name: "대전 데이터센터" })).toBeTruthy(),
+    );
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
+    await ui.click(await within(dialog).findByRole("button", { name: "최신 내용 다시 보기" }));
+    expect(sent[0]!.body).toEqual({ version: 2, status: "COMPLETED" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
     await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
-    await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
-    expect(await screen.findByRole("heading", { name: "대전 데이터센터" })).toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "상태 바꾸기" }));
+    dialog = await screen.findByRole("dialog", { name: "대전 데이터센터 상태 바꾸기" });
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "완료" }));
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.body).toEqual({ version: 3, status: "COMPLETED" });
+  });
+
+  it("상태 바꾸기의 응답을 못 받으면 실패라고 하지 않고 먼저 확인하게 한다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/:id", () => HttpResponse.error());
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "상태 바꾸기" }));
+    const dialog = await screen.findByRole("dialog");
+    await ui.click(within(dialog).getByRole("combobox", { name: "상태" }));
+    await ui.click(await screen.findByRole("option", { name: "완료" }));
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요",
+    );
   });
 
   it("삭제의 응답을 못 받으면 대화상자를 닫을 때 다시 읽어 없는 프로젝트로 보인다", async () => {
@@ -523,8 +638,8 @@ describe("S-31 프로젝트 상세", () => {
     });
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 삭제" }));
-    const dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "삭제");
+    const dialog = await screen.findByRole("dialog", { name: "서울 데이터센터 삭제" });
     await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
@@ -540,12 +655,14 @@ describe("S-31 프로젝트 상세", () => {
     });
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 삭제" }));
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
+    await openMenuItem(ui, "삭제");
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
     await ui.click(await screen.findByRole("button", { name: "최신 내용 다시 보기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await ui.click(await screen.findByRole("button", { name: "대전 데이터센터 삭제" }));
-    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
+    await screen.findByRole("heading", { name: "대전 데이터센터" });
+    await openMenuItem(ui, "삭제");
+    const dialog = await screen.findByRole("dialog", { name: "대전 데이터센터 삭제" });
+    await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.body).toEqual({ version: 3 });
   });
@@ -555,32 +672,39 @@ describe("S-31 프로젝트 상세", () => {
     capture("delete", "*/api/v1/project/:id", () => fail(409, "VERSION_CONFLICT"));
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
-    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 삭제" }));
-    let dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "삭제");
+    let dialog = await screen.findByRole("dialog");
     currentProject = project({ note: "2차", version: 3 });
     comeBack();
-    await waitFor(() => expect(screen.getByLabelText("메모")).toHaveValue("2차"));
+    await waitFor(() => expect(screen.getByText("2차")).toBeInTheDocument());
     await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
     expect(sent[0]!.body).toEqual({ version: 2 });
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await ui.click(screen.getByRole("button", { name: "서울 데이터센터 삭제" }));
-    dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "삭제");
+    dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.body).toEqual({ version: 3 });
   });
 
-  it("스탁 프로젝트는 상태 바꾸기·삭제가 없다 (INV-65)", async () => {
+  it("스탁 프로젝트는 상태 바꾸기·삭제가 없고, 스탁이라는 뜻을 보인다 (INV-65)", async () => {
     me = MANAGER;
+    const ui = userEvent.setup();
     open(`/projects/${STOCK}`);
     expect(await screen.findByRole("heading", { name: "스탁" })).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "프로젝트 정보" })).toBeInTheDocument();
+    expect(
+      screen.getByText("남는 재고를 모아 두는 프로젝트입니다. 쓸 곳이 정해지면 배정을 옮기세요."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "스탁 정보 수정" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "상태 바꾸기" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "스탁 삭제" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    await screen.findByRole("menuitem", { name: "매입·매출 비교" });
+    expect(screen.queryByRole("menuitem", { name: "삭제" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "납품 현황" })).not.toBeInTheDocument();
   });
 });
 
@@ -934,10 +1058,12 @@ describe("S-34 거래 문서 상세", () => {
     expect(screen.queryByRole("link", { name: /변경 이력$/ })).not.toBeInTheDocument();
   });
 
-  it("AUDIT_VIEW는 이 문서의 변경 이력(S-94)으로 간다", async () => {
+  it("AUDIT_VIEW는 더 보기에서 이 문서의 변경 이력(S-94)으로 간다", async () => {
     me = { ...ME, permissions: ["AUDIT_VIEW"] };
+    const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
-    expect(await screen.findByRole("link", { name: "발주서 PO-1 변경 이력" })).toHaveAttribute(
+    await ui.click(await screen.findByRole("button", { name: "더 보기" }));
+    expect(await screen.findByRole("menuitem", { name: "변경 이력" })).toHaveAttribute(
       "href",
       `/admin/changes?targetId=${DOC}`,
     );
@@ -976,12 +1102,15 @@ describe("S-34 거래 문서 상세", () => {
     expect(within(dialog).queryByRole("link", { name: /처리 이력 새 탭/ })).not.toBeInTheDocument();
   });
 
-  it("처리가 있는 확정 문서는 삭제 버튼이 없다", async () => {
+  it("처리가 있는 확정 문서는 더 보기에 삭제가 없다", async () => {
     me = MANAGER;
+    const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     expect(await screen.findByRole("link", { name: "발주서 PO-1 수정" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "발주서 PO-1 확정" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "발주서 PO-1 삭제" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    await screen.findByRole("menuitem", { name: "매입·매출 비교" });
+    expect(screen.queryByRole("menuitem", { name: "삭제" })).not.toBeInTheDocument();
   });
 
   it("삭제된 문서는 지운 사람을 보여 주고 고칠 수 없다", async () => {
@@ -1001,8 +1130,8 @@ describe("S-34 거래 문서 상세", () => {
     capture("post", "*/api/v1/project/trade-document/:id/cancel");
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
-    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 취소" }));
-    const dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "문서 취소");
+    const dialog = await screen.findByRole("dialog", { name: "발주서 PO-1 취소" });
     await ui.click(within(dialog).getByRole("button", { name: "문서 취소" }));
     expect(within(dialog).getByText("사유를 넣어 주세요")).toBeInTheDocument();
     await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "고객 취소");
@@ -1013,11 +1142,15 @@ describe("S-34 거래 문서 상세", () => {
     expect(await screen.findByText("발주서 PO-1 문서를 취소했습니다")).toBeInTheDocument();
   });
 
-  it("처리가 있으면 취소 버튼이 없고, 잔량 마감은 CLOSING만 한다", async () => {
+  it("처리가 있으면 문서 취소가 없고, 잔량 마감은 CLOSING만 한다", async () => {
     me = MANAGER;
+    const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     await screen.findByRole("link", { name: "발주서 PO-1 수정" });
-    expect(screen.queryByRole("button", { name: "발주서 PO-1 취소" })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    await screen.findByRole("menuitem", { name: "매입·매출 비교" });
+    expect(screen.queryByRole("menuitem", { name: "문서 취소" })).not.toBeInTheDocument();
+    await ui.keyboard("{Escape}");
     expect(screen.queryByRole("button", { name: /잔량 마감$/ })).not.toBeInTheDocument();
     // 버튼 대신 누가 하는지 품목 위에 적는다(U4-13).
     expect(screen.getByText(/잔량 마감은 마감 권한자가 합니다/)).toBeInTheDocument();
@@ -1091,8 +1224,8 @@ describe("S-34 거래 문서 상세", () => {
     );
     const ui = userEvent.setup();
     const router = open(`/trade-documents/${DOC}`);
-    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출서로 복사" }));
-    const dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "매출서로 복사");
+    const dialog = await screen.findByRole("dialog");
     await waitFor(() =>
       expect(within(dialog).getByRole("combobox", { name: "거래처" })).toHaveValue("한빛전자"),
     );
@@ -1109,6 +1242,8 @@ describe("S-34 거래 문서 상세", () => {
 
   const ACTIONS: {
     button: string;
+    /** 더 보기 메뉴에 있으면 그 항목 이름 */
+    menu?: string;
     confirm: string;
     path: string;
     method?: "post" | "delete";
@@ -1116,9 +1251,9 @@ describe("S-34 거래 문서 상세", () => {
     extra?: Record<string, unknown>;
   }[] = [
     { button: "확정", confirm: "확정", path: "/confirm", extra: { status: "DRAFT" } },
-    { button: "취소", confirm: "문서 취소", path: "/cancel", reason: true },
-    { button: "삭제", confirm: "삭제", path: "", method: "delete" },
-    { button: "매출서로 복사", confirm: "복사", path: "/copy-to-sales" },
+    { button: "취소", menu: "문서 취소", confirm: "문서 취소", path: "/cancel", reason: true },
+    { button: "삭제", menu: "삭제", confirm: "삭제", path: "", method: "delete" },
+    { button: "매출서로 복사", menu: "매출서로 복사", confirm: "복사", path: "/copy-to-sales" },
     {
       button: "되살리기",
       confirm: "되살리기",
@@ -1136,7 +1271,7 @@ describe("S-34 거래 문서 상세", () => {
   // 매출서로 복사는 version을 보내지 않는다.
   it.each(ACTIONS.filter((a) => a.button !== "매출서로 복사"))(
     "$button: 연 동안 다른 사람이 고친 것을 다시 읽어 와도 연 때의 version을 보내 충돌로 알고, 다시 열면 새 version을 보낸다",
-    async ({ button, confirm, path, method = "post", reason = false, extra = {} }) => {
+    async ({ button, menu, confirm, path, method = "post", reason = false, extra = {} }) => {
       me = { ...ME, permissions: ["DOCUMENT_MANAGE", "CLOSING"] };
       currentDocument = document({ lines: [line(L2, 1, PDU)], ...extra });
       capture(method, `*/api/v1/project/trade-document/:id${path}`, () =>
@@ -1145,8 +1280,9 @@ describe("S-34 거래 문서 상세", () => {
       const ui = userEvent.setup();
       open(`/trade-documents/${DOC}`);
       const send = async (whileOpen = () => Promise.resolve()) => {
-        await ui.click(await screen.findByRole("button", { name: `발주서 PO-1 ${button}` }));
-        const dialog = screen.getByRole("dialog");
+        if (menu) await openMenuItem(ui, menu);
+        else await ui.click(await screen.findByRole("button", { name: `발주서 PO-1 ${button}` }));
+        const dialog = await screen.findByRole("dialog");
         await whileOpen();
         if (reason) await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "사유");
         await ui.click(within(dialog).getByRole("button", { name: confirm }));
@@ -1167,7 +1303,7 @@ describe("S-34 거래 문서 상세", () => {
 
   it.each(ACTIONS)(
     "$button: 보내는 중에는 닫을 수 없고, 응답을 못 받으면 닫을 때 문서를 다시 읽는다. 연 동안에는 읽지 않는다",
-    async ({ button, confirm, path, method = "post", reason = false, extra = {} }) => {
+    async ({ button, menu, confirm, path, method = "post", reason = false, extra = {} }) => {
       me = { ...ME, permissions: ["DOCUMENT_MANAGE", "CLOSING"] };
       currentDocument = document({ lines: [line(L2, 1, PDU)], ...extra });
       let reply = () => {};
@@ -1179,8 +1315,9 @@ describe("S-34 거래 문서 상세", () => {
       });
       const ui = userEvent.setup();
       open(`/trade-documents/${DOC}`);
-      await ui.click(await screen.findByRole("button", { name: `발주서 PO-1 ${button}` }));
-      const dialog = screen.getByRole("dialog");
+      if (menu) await openMenuItem(ui, menu);
+      else await ui.click(await screen.findByRole("button", { name: `발주서 PO-1 ${button}` }));
+      const dialog = await screen.findByRole("dialog");
       if (reason) await ui.type(within(dialog).getByRole("textbox", { name: "사유" }), "사유");
       if (confirm === "복사") {
         await waitFor(() =>
@@ -1206,8 +1343,8 @@ describe("S-34 거래 문서 상세", () => {
     me = MANAGER;
     const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
-    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 매출서로 복사" }));
-    const dialog = screen.getByRole("dialog");
+    await openMenuItem(ui, "매출서로 복사");
+    const dialog = await screen.findByRole("dialog");
     const date = within(dialog).getByLabelText("문서일");
     await ui.clear(date);
     await ui.type(date, "2020-01-02");
@@ -1230,12 +1367,15 @@ describe("S-34 거래 문서 상세", () => {
         status: "CONFIRMED",
       },
     });
+    const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     expect(await screen.findByRole("link", { name: "발주서 PO-7" })).toHaveAttribute(
       "href",
       `/trade-documents/${DOC2}`,
     );
-    expect(screen.queryByRole("button", { name: /매출서로 복사$/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    await screen.findByRole("menuitem", { name: "매입·매출 비교" });
+    expect(screen.queryByRole("menuitem", { name: "매출서로 복사" })).not.toBeInTheDocument();
   });
 
   it("모든 품목을 마감해 복사할 수량이 없으면 매출서로 복사가 없다", async () => {
@@ -1244,9 +1384,12 @@ describe("S-34 거래 문서 상세", () => {
       status: "COMPLETED",
       lines: [line(L1, 1, UPS, { closedQuantity: 10, remainingQuantity: 0 })],
     });
+    const ui = userEvent.setup();
     open(`/trade-documents/${DOC}`);
     expect(await screen.findByRole("link", { name: "발주서 PO-1 수정" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /매출서로 복사$/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    await screen.findByRole("menuitem", { name: "매입·매출 비교" });
+    expect(screen.queryByRole("menuitem", { name: "매출서로 복사" })).not.toBeInTheDocument();
   });
 
   it("삭제된 문서를 되살린다", async () => {
