@@ -1,5 +1,7 @@
 import {
+  Alert,
   Box,
+  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
@@ -26,7 +28,8 @@ import {
   useSearchText,
 } from "../common/lists";
 import { CategoryPicker } from "../product/CategoryPicker";
-import { PRODUCTS_PATH } from "../product/products";
+import { productLabel } from "../product/ProductPicker";
+import { PRODUCTS_PATH, useProduct } from "../product/products";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import {
   conditionLabel,
@@ -69,13 +72,14 @@ const conditionCells: Column[] = STOCK_CONDITIONS.map((c) => ({
   cell: (row) => formatQuantity(row.conditionQuantities?.[c.value] ?? 0),
 }));
 
-/** 보기마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). */
+/**
+ * 보기마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). 제품별은 결론인 배정·배정 가능을 제품 바로 뒤에 두고 제품명을
+ * 200px로 줄여, 왼쪽 메뉴가 있는 1280 폭에서 모든 열이, 1024 폭에서도 배정 가능까지 가로 스크롤 없이 보이게 한다.
+ */
 const COLUMNS: Record<View, Column[]> = {
   PRODUCT: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", long: 320, cell: (r) => r.product?.productName },
-    ...conditionCells,
-    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
+    { label: "제품명", sort: "productName", long: 200, cell: (r) => r.product?.productName },
     {
       label: "배정",
       hint: "아직 나가지 않은 보유 배정 수량입니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
@@ -95,6 +99,8 @@ const COLUMNS: Record<View, Column[]> = {
       numeric: true,
       cell: (r) => formatQuantity(r.allocatableQuantity),
     },
+    ...conditionCells,
+    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
   ],
   LOCATION: [
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
@@ -143,17 +149,24 @@ export function StockListScreen() {
   const stockQuery = { ...query, groupBy: view };
   const list = useStockList(stockQuery);
   const keyword = useSearchText("keyword");
+  // 제품 상세의 사용 현황·펼친 행의 "위치별 보기에서 모두 보기"가 거는 제품 조건. 필터 칸이 없어 표 위에 알린다.
+  const product = useProduct(query.productId ?? "", !!query.productId);
   const conditions = query.stockCondition ?? [];
+  // 칸의 글자를 주소에 거는 변경. 검색어를 바꿔 찾으면(검색·필터·정렬 머리 모두) 다른 제품을 찾는 것이라 보이지 않는
+  // 제품 조건을 뺀다. 두면 있는 재고를 없다고 보인다.
+  const searchesAnother = keyword.changes.keyword !== (query.keyword || undefined);
+  const keywordChanges = searchesAnother
+    ? { ...keyword.changes, productId: undefined }
+    : keyword.changes;
   const sort = useListSort(
     columns,
     view === "LOCATION" ? "locationCode,asc" : "itemCode,asc",
-    keyword.changes,
+    keywordChanges,
   );
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    setSearch(
-      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...changes }, keepPage),
-    );
+    // 쪽을 넘길 때는 치던 글자를 걸지 않으므로 제품 조건도 그대로 둔다.
+    setSearch(nextSearch(search, keepPage ? changes : { ...keywordChanges, ...changes }, keepPage));
   }
 
   return (
@@ -173,6 +186,20 @@ export function StockListScreen() {
         <ToggleButton value="PRODUCT">제품별</ToggleButton>
         <ToggleButton value="LOCATION">위치별</ToggleButton>
       </ToggleButtonGroup>
+
+      {query.productId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" onClick={() => update({ productId: undefined })}>
+              조건 빼기
+            </Button>
+          }
+        >
+          {product.data ? `한 제품(${productLabel(product.data)})만` : "한 제품만"} 보고 있습니다.
+        </Alert>
+      )}
 
       <FilterBar
         onSubmit={() => update({})}

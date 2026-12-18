@@ -144,7 +144,10 @@ export function DirectDeliveryScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="출고" />
+      <PageHeader
+        title="출고"
+        meta="공급사가 고객사로 바로 보낸 물건을 확정된 매출서의 직납 품목에 기록합니다. 창고 재고는 바뀌지 않습니다. 창고에서 내보낸 것은 창고 출고에서 기록합니다."
+      />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
       {done ? (
         <DirectDone delivery={done} />

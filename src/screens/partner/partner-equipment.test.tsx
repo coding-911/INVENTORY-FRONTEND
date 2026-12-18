@@ -120,6 +120,55 @@ describe("S-27 거래처 상세의 납품한 장비", () => {
     );
   });
 
+  it("교체로 보증을 넘긴 장비는 이어받음이고, 다시 납품해 고객에게 있으면 제 보증이다(보증 목록과 같다)", async () => {
+    const warranty = { status: "CONFIRMED", endDate: "2099-01-01" };
+    equipment = {
+      items: [
+        {
+          ...EQUIPMENT,
+          serialNo: "SN-OLD1",
+          status: "INSPECTION",
+          replacedByEquipmentId: "equipment-9",
+          replacedBySerialNo: "SN-NEW",
+          warranty,
+        },
+        {
+          ...EQUIPMENT,
+          id: "equipment-2",
+          serialNo: "SN-OLD2",
+          status: "DELIVERED",
+          replacedByEquipmentId: "equipment-9",
+          replacedBySerialNo: "SN-NEW",
+          warranty,
+        },
+      ],
+      totalCount: 2,
+    };
+    open(`/partners/${CUSTOMER.id}`);
+    const table = await screen.findByRole("table", { name: "납품한 장비" });
+    const rows = within(table).getAllByRole("row");
+    const warrantyCell = (row: HTMLElement) => within(row).getAllByRole("cell")[4]!;
+    expect(within(rows[1]!).getByRole("link", { name: "SN-OLD1" })).toBeInTheDocument();
+    expect(within(warrantyCell(rows[1]!)).getByText("SN-NEW가 이어받음")).toBeInTheDocument();
+    expect(within(rows[2]!).getByRole("link", { name: "SN-OLD2" })).toBeInTheDocument();
+    expect(within(warrantyCell(rows[2]!)).getByText("보증 중")).toBeInTheDocument();
+    expect(within(table).queryByText("고객에게 없음")).not.toBeInTheDocument();
+  });
+
+  it("납품한 장비 표는 720 칸 밖에서 본문 폭을 쓰고, 수정 폼은 720 칸에 둔다", async () => {
+    equipment = { items: [EQUIPMENT], totalCount: 1 };
+    open(`/partners/${CUSTOMER.id}`);
+    const table = await screen.findByRole("table", { name: "납품한 장비" });
+    const capped = (el: HTMLElement) => {
+      for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+        if (getComputedStyle(node).maxWidth === "720px") return true;
+      }
+      return false;
+    };
+    expect(capped(screen.getByLabelText("거래처 정보"))).toBe(true);
+    expect(capped(table)).toBe(false);
+  });
+
   it("고객사는 납품한 장비가 없다고 알린다", async () => {
     open(`/partners/${CUSTOMER.id}`);
     expect(await screen.findByText("이 거래처에 납품한 장비가 없습니다.")).toBeInTheDocument();

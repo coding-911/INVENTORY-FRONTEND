@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Link } from "react-router";
+import { LongCell } from "../common/ListTable";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import {
@@ -115,7 +116,7 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
                     </TableCell>
                     <TableCell>{documentStatusLabel(doc.status)}</TableCell>
                     <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
-                    <TableCell>{projectLabel(doc.project)}</TableCell>
+                    <LongCell text={projectLabel(doc.project)} maxWidth={200} />
                     <TableCell>{doc.documentDate}</TableCell>
                   </TableRow>
                 ))}

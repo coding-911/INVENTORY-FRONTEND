@@ -13,6 +13,7 @@ import {
 import { Link } from "react-router";
 import { StatusChip } from "../common/DetailList";
 import { formatQuantity } from "../common/lists";
+import { LongCell } from "../common/ListTable";
 import { QueryNotice } from "../common/QueryState";
 import { today } from "../common/work";
 import {
@@ -22,14 +23,17 @@ import {
   equipmentStatusTone,
   useEquipmentList,
 } from "../equipment/equipment";
-import { warrantyState } from "../equipment/warranties";
+import { warrantyHolder, warrantyState } from "../equipment/warranties";
 import { projectLabel } from "../project/projects";
 
 const PREVIEW_SIZE = 10;
+/** 제품·프로젝트 칸의 최대 폭. 줄여 보여 보증·마지막 처리일까지 보통 폭(1280)에 들어오게 한다. */
+const LONG_WIDTH = 200;
 
 /**
  * S-27 거래처 상세 안의 "납품한 장비". 이 거래처를 납품처로 둔 장비를 마지막 처리일이 최근인 것부터 10대 보이고, 전체는 이
- * 납품처 조건의 장비 목록(S-45)으로 넘긴다. 보증 칩은 장비 상세와 같다(고객에게 없는 장비는 회색). 고객사가 아니고 납품한
+ * 납품처 조건의 장비 목록(S-45)으로 넘긴다. 보증 칩은 장비 상세·보증 목록과 같다(고객에게 없는 장비는 회색, 교체로 보증을
+ * 넘긴 장비는 이어받음). 고객사가 아니고 납품한
  * 장비도 없으면 그리지 않는다.
  */
 export function PartnerEquipment({
@@ -78,7 +82,7 @@ export function PartnerEquipment({
             </TableHead>
             <TableBody>
               {list.data.items?.map((e) => {
-                const warranty = warrantyState(e.warranty ?? {}, now, { status: e.status });
+                const warranty = warrantyState(e.warranty ?? {}, now, warrantyHolder(e));
                 return (
                   <TableRow key={e.id}>
                     <TableCell>
@@ -93,10 +97,11 @@ export function PartnerEquipment({
                         description={equipmentStatusHelp(e.status)}
                       />
                     </TableCell>
-                    <TableCell>
-                      {`${e.product?.itemCode ?? ""} ${e.product?.productName ?? ""}`.trim()}
-                    </TableCell>
-                    <TableCell>{projectLabel(e.project)}</TableCell>
+                    <LongCell
+                      maxWidth={LONG_WIDTH}
+                      text={`${e.product?.itemCode ?? ""} ${e.product?.productName ?? ""}`.trim()}
+                    />
+                    <LongCell maxWidth={LONG_WIDTH} text={projectLabel(e.project)} />
                     <TableCell>
                       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                         <StatusChip label={warranty.label} tone={warranty.tone} />

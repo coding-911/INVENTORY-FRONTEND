@@ -30,9 +30,15 @@ function toForm(project: Project): ProjectForm {
   };
 }
 
+/** 고객사가 있던 프로젝트는 고객사를 비울 수 없다(서버가 null을 "안 바꿈"으로 본다). 저장 전에 칸 오류로 막는다. */
+const keepCustomerSchema = projectSchema.refine((values) => !!values.customer, {
+  path: ["customer"],
+  message: "고객사는 비울 수 없습니다. 다른 고객사를 고르세요",
+});
+
 /**
  * 바꾼 칸만 담은 요청 본문. 비운 메모는 빈 문자열로 보내 서버가 비운다(API 명세서 1.9). 고객사는 고를
- * 수만 있고 비울 수 없다(서버가 null을 "안 바꿈"으로 본다).
+ * 수만 있고 비울 수 없다(keepCustomerSchema).
  */
 function changedFields(original: ProjectForm, values: ProjectForm, version: number): UpdateBody {
   const body: UpdateBody = { version };
@@ -63,8 +69,9 @@ export function ProjectInfoDialog({
   // 연 때의 프로젝트. 마운트 때가 연 때다.
   const [project] = useState(latest);
   const [original] = useState(() => toForm(project));
+  const customerRequired = !!original.customer;
   const form = useForm<ProjectForm>({
-    resolver: zodResolver(projectSchema),
+    resolver: zodResolver(customerRequired ? keepCustomerSchema : projectSchema),
     defaultValues: original,
   });
   const { isDirty } = form.formState;
@@ -115,7 +122,7 @@ export function ProjectInfoDialog({
           onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
         >
           {save.isError && <WorkError error={save.error} />}
-          <ProjectFields form={form} />
+          <ProjectFields form={form} customerRequired={customerRequired} />
         </Stack>
       </DialogContent>
       <DialogActions>

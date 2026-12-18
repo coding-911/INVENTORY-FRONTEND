@@ -335,6 +335,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
               잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
             </Typography>
           )}
+          {/* 잔량 마감은 잔량 바로 뒤에 둔다: 긴 마감 사유·메모가 있어도 노트북 폭(1280)에서 가로로 밀지 않고 누른다. */}
           <TableContainer>
             <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
               <TableHead>
@@ -354,20 +355,20 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     <HintLabel label="마감" hint={GLOSSARY.closeRemaining} />
                   </TableCell>
                   <TableCell align="right">잔량</TableCell>
-                  <TableCell>마감 사유</TableCell>
-                  <TableCell>메모</TableCell>
                   {canClose && (
                     <TableCell>
                       <HiddenText>동작</HiddenText>
                     </TableCell>
                   )}
+                  <TableCell>마감 사유</TableCell>
+                  <TableCell>메모</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {lines.map((line) => (
                   <TableRow key={line.id}>
                     <TableCell>{line.lineNo}</TableCell>
-                    <TableCell>
+                    <LongCell text={productLabel(line.product)} maxWidth={200}>
                       {line.product?.id ? (
                         <Link to={`${PRODUCTS_PATH}/${line.product.id}`}>
                           {productLabel(line.product)}
@@ -375,7 +376,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                       ) : (
                         productLabel(line.product)
                       )}
-                    </TableCell>
+                    </LongCell>
                     <TableCell>{routeLabel(line.route)}</TableCell>
                     <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
                     <TableCell align="right">
@@ -384,8 +385,6 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     <TableCell align="right">{formatQuantity(line.fulfilledQuantity)}</TableCell>
                     <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
                     <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
-                    <LongCell text={line.closedReason} />
-                    <LongCell text={line.note} />
                     {canClose && (
                       <TableCell>
                         {(line.remainingQuantity ?? 0) > 0 && (
@@ -401,6 +400,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                         )}
                       </TableCell>
                     )}
+                    <LongCell text={line.closedReason} maxWidth={200} />
+                    <LongCell text={line.note} maxWidth={200} />
                   </TableRow>
                 ))}
                 {lines.length === 0 && (

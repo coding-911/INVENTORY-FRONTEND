@@ -105,18 +105,23 @@ function open() {
 }
 
 describe("S-31 진행표", () => {
-  it("제품마다 발주·입고·매출·납품·남은 납품·배정·확인을 한 줄로 보인다", async () => {
+  // 결론인 확인 칩은 제품 바로 뒤에 둔다: 태블릿 폭에서 뒤 열이 가려져도 확인은 보인다.
+  it("제품마다 확인·발주·입고·매출·납품·남은 납품·배정을 한 줄로 보인다", async () => {
     open();
     const table = await screen.findByRole("table", { name: "제품별 진행" });
     expect(
       within(table)
         .getAllByRole("columnheader")
         .map((c) => c.textContent),
-    ).toEqual(["제품", "발주", "입고", "매출", "납품", "남은 납품", "배정", "확인"]);
+    ).toEqual(["제품", "확인", "발주", "입고", "매출", "납품", "남은 납품", "배정"]);
     const [, ups, pdu] = within(table).getAllByRole("row");
-    expect(ups).toHaveTextContent("0123 UPS1061037보유 3 · 예정 4진행");
+    expect(ups).toHaveTextContent("0123 UPS진행1061037보유 3 · 예정 4");
     // 직납은 따로 적고, 모자라면 모자란 수를 칩에 쓴다.
-    expect(pdu).toHaveTextContent("0456 PDU00 · 직납 2523 (직납 3)—모자람 3");
+    expect(pdu).toHaveTextContent("0456 PDU모자람 300 · 직납 2523 (직납 3)—");
+    // 긴 제품명은 칸 폭을 넘지 않게 줄이고 마우스를 올리면 전체를 보인다.
+    const product = within(ups!).getAllByRole("cell")[0]!;
+    expect(product).toHaveAttribute("title", "0123 UPS");
+    expect(product).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
   });
 
   // 진행표는 확정·완료 문서만 세므로(Q2) 문서 목록도 그 상태로 연다.
@@ -155,8 +160,12 @@ describe("S-31 진행표", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       /남은 납품을 채울 것이 모자랍니다/,
     );
+    // 매출은 이미 마감을 뺀 수량이므로 남은 납품은 매출 − 납품이다(마감을 두 번 빼지 않는다).
+    expect(within(table).getByText("매출")).toHaveAccessibleDescription(
+      "매출서 수량입니다. 잔량을 마감한 수량은 뺍니다.",
+    );
     expect(within(table).getByText("남은 납품")).toHaveAccessibleDescription(
-      /매출 수량에서 납품과 마감을 뺀 수량입니다/,
+      '매출 수량(마감을 이미 뺀 수량)에서 납품을 뺀 수량입니다. 그중 현장 직납으로 보낼 것은 "직납 n"으로 적습니다.',
     );
   });
 

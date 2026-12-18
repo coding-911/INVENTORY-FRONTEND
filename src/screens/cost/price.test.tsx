@@ -196,6 +196,37 @@ describe("S-34 품목 단가", () => {
     expect(screen.queryByRole("button", { name: /단가 (넣기|고치기)/ })).not.toBeInTheDocument();
   });
 
+  // 노트북 폭(1280)에서 맨 오른쪽 단가 고치기가 가로로 밀리지 않게, 외화 단가 줄은 조각 사이에서 줄을 바꾸고 제품 칸은 줄인다.
+  it("외화 단가 아래 환율·원화·과세는 조각 사이에서만 줄을 바꾸고, 제품 칸은 줄여 전체를 마우스로 보인다", async () => {
+    currentPrices = prices(
+      {},
+      {
+        unitPrice: "12345.6700",
+        currency: "USD",
+        exchangeRate: "1450.250000",
+        exchangeRateDate: "2026-12-02",
+        unitPriceKrw: "17904308.9700",
+      },
+    );
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    const table = await screen.findByRole("table", { name: "품목 단가" });
+    const row = within(table).getAllByRole("row")[1]!;
+    const detail = within(row).getByText("환율 1,450.25 (2026-12-02)").parentElement!;
+    expect(detail).toHaveTextContent("환율 1,450.25 (2026-12-02) · 원화 17,904,308.97 · 과세");
+    expect(detail).toHaveStyle({ whiteSpace: "normal", maxWidth: "220px" });
+    for (const part of ["환율 1,450.25 (2026-12-02)", "원화 17,904,308.97", "과세"]) {
+      expect(within(detail).getByText(part)).toHaveStyle({ whiteSpace: "nowrap" });
+    }
+    const product = within(row).getAllByRole("cell")[1]!;
+    expect(product).toHaveAttribute("title", "0123 UPS");
+    expect(product).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    expect(
+      within(within(row).getAllByRole("cell").at(-1)!).getByRole("button", {
+        name: "발주서 PO-1 1번 단가 고치기",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("단가를 못 읽으면 그 칸에서 다시 시도한다", async () => {
     server.use(
       http.get("*/api/v1/cost/trade-document/:id/line-price", () => failure(500, "INTERNAL_ERROR")),

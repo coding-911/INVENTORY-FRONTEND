@@ -47,17 +47,36 @@ export function warrantyStatusLabel(status: string | undefined): string {
 
 /**
  * 보증을 가진 장비. 장비를 아는 화면은 넘긴다. status는 장비 상태, replacedBy는 이 장비를 대신한 장비의 시리얼(모르면 "")이고
- * 대신한 장비가 없으면 넘기지 않는다.
+ * 대신한 장비가 없으면 넘기지 않는다. 장비 응답에서는 {@link warrantyHolder}로 만든다.
  */
 export interface WarrantyHolder {
   status?: string;
   replacedBy?: string;
 }
 
+/** 장비 응답(장비 목록·상세, 보증 목록의 equipment)의 상태와 대신한 장비로 만든 {@link WarrantyHolder}. */
+export function warrantyHolder(
+  e: { status?: string; replacedByEquipmentId?: string; replacedBySerialNo?: string } | undefined,
+): WarrantyHolder {
+  return {
+    status: e?.status,
+    replacedBy: e?.replacedByEquipmentId ? (e.replacedBySerialNo ?? "") : undefined,
+  };
+}
+
+/**
+ * 교체로 보증을 다른 장비에 넘긴 채인지. 교체로 회수한 장비를 다시 납품해 지금 고객에게 있으면 대신한 장비가 남아 있어도
+ * 넘긴 것으로 보지 않는다(그 고객에게 간 장비의 보증으로 본다). 장비 상세·보증 목록·거래처 상세가 이 판정 하나를 쓴다.
+ */
+export function warrantyPassedOn(holder: WarrantyHolder | undefined): boolean {
+  if (!holder || AT_CUSTOMER.includes(holder.status ?? "")) return false;
+  return holder.replacedBy !== undefined || holder.status === "REPLACED";
+}
+
 /** 보증을 다른 장비가 이어받았으면(교체) "SN-B가 이어받음". */
 function inheritedLabel(holder: WarrantyHolder | undefined): string | undefined {
-  if (holder?.replacedBy === undefined && holder?.status !== "REPLACED") return undefined;
-  return `${holder.replacedBy || "새 장비"}가 이어받음`;
+  if (!warrantyPassedOn(holder)) return undefined;
+  return `${holder?.replacedBy || "새 장비"}가 이어받음`;
 }
 
 /** 교체로 보증을 넘겼거나 고객에게 없는 장비(재고·폐기 등)면 그 사실. 고객에게 있거나 장비를 모르면 없다. */
@@ -69,7 +88,7 @@ function awayLabel(holder: WarrantyHolder | undefined): string | undefined {
 
 /**
  * 보증 표시 상태. 만료일이 지났으면 만료, 오늘부터 30일 안이면 만료 임박(만료 알림과 같은 기간), 날짜를 모르면
- * 미확인. 장비(holder)를 주면 보증을 다른 장비가 이어받은(교체) 장비는 그 사실만 보인다. 고객에게 없는 장비(재고·폐기
+ * 미확인. 장비(holder)를 주면 보증을 다른 장비가 이어받은(교체, 지금 고객에게 있으면 아님) 장비는 그 사실만 보인다. 고객에게 없는 장비(재고·폐기
  * 등)는 보증 중·만료 임박 대신 회색 "고객에게 없음"이다(만료 임박 경고를 내지 않는다). 미확인·만료는 보증 기록의
  * 사실이라 그대로 보인다(보증 목록의 보증 필터와 칩이 맞는다).
  */
