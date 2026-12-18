@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +13,15 @@ const ITEMS = [
 ];
 type Item = (typeof ITEMS)[number];
 
-function Pane({ items = ITEMS, selectedId }: { items?: Item[]; selectedId?: string }) {
+function Pane({
+  items = ITEMS,
+  selectedId,
+  focusId,
+}: {
+  items?: Item[];
+  selectedId?: string;
+  focusId?: string;
+}) {
   return (
     <QueuePane
       label="요청 목록"
@@ -30,6 +38,7 @@ function Pane({ items = ITEMS, selectedId }: { items?: Item[]; selectedId?: stri
       )}
       empty="처리할 요청이 없습니다"
       listFooter={<p>쪽 번호</p>}
+      focusId={focusId}
     />
   );
 }
@@ -122,6 +131,42 @@ describe("QueuePane", () => {
     open(<Pane />);
     expect(screen.getByRole("list", { name: "요청 목록" })).toBeInTheDocument();
     expect(screen.queryByText("목록에서 고르세요.")).not.toBeInTheDocument();
+  });
+
+  it("한 단에서 상세에서 목록으로 돌아오면 방금 본 줄을 보이고 그 줄로 포커스를 옮긴다(한 번만)", async () => {
+    setWidth(700);
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const { rerender } = open(<Pane selectedId="c" />);
+      expect(screen.queryByRole("list", { name: "요청 목록" })).not.toBeInTheDocument();
+      rerender(
+        <MemoryRouter>
+          <Pane focusId="c" />
+        </MemoryRouter>,
+      );
+      const row = within(screen.getByRole("list", { name: "요청 목록" })).getByRole("link", {
+        name: "대여 출고 LN-3",
+      });
+      expect(row).toHaveFocus();
+      await waitFor(() => expect(scrolled).toEqual([row]));
+
+      // 목록을 다시 읽어 와도 사용자가 옮긴 포커스를 빼앗지 않는다.
+      const first = screen.getByRole("link", { name: "폐기 ST-1" });
+      first.focus();
+      rerender(
+        <MemoryRouter>
+          <Pane items={[...ITEMS]} focusId="c" />
+        </MemoryRouter>,
+      );
+      expect(first).toHaveFocus();
+      expect(scrolled).toHaveLength(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it("넓고 좁음이 바뀌어도 상세를 다시 만들지 않아 넣던 값이 남는다", async () => {

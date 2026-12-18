@@ -11,10 +11,10 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { DetailItem, DetailList } from "../common/DetailList";
-import { formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity } from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import { reasonCodeLabel, signed, useTransaction, type LedgerLine } from "../inventory/inventory";
 import {
@@ -29,9 +29,9 @@ import { requestTypeLabel, targetPath, type ReviewRequest } from "./reviews";
 /**
  * S-90 승인 상세 맨 위의 "승인할 내용"(확인 종류는 "확인할 내용"). 대상 화면을 오가지 않고 판단하게 유형마다 대상 상세에서
  * 승인할 것만 보인다: 폐기는 처리할 줄과 사유, 발주 없이 입고는 입고 줄·업체·사유, 대여 출고는 대차 품목·업체·기한, 동급
- * 정산은 승인 대기 정산 줄(원래 제품 → 대체 제품), 실사 차이는 차이 있는 줄과 시리얼 차이. 시리얼·기한 변경은 요청 요약에
- * 이미 "전 → 후"가 있어 그 글을 크게 보인다(기한 변경은 대차 변경 이력의 사유를 덧붙인다). 대상을 못 읽으면(권한·삭제)
- * 요약 한 줄로 물러선다. 대상 상세 조회는 대상 화면과 같은 캐시를 쓴다.
+ * 정산은 승인 대기 정산 줄(원래 제품 → 대체 제품), 실사 차이는 차이 있는 줄과 그 아래 시리얼 차이. 시리얼 변경은 요청
+ * 요약의 "전 → 후"를 크게 보이고, 기한 변경은 이 요청이 확인할 기한 변경(대차 변경 이력)을 모두와 지금 기한을 보인다.
+ * 대상을 못 읽으면(권한·삭제) 요약 한 줄로 물러선다. 대상 상세 조회는 대상 화면과 같은 캐시를 쓴다.
  */
 export function ReviewTargetSummary({ review }: { review: ReviewRequest }) {
   const title = review.kind === "CONFIRM" ? "확인할 내용" : "승인할 내용";
@@ -115,31 +115,104 @@ function ChangeText({ review }: { review: ReviewRequest }) {
 const product = (code: string | undefined, name: string | undefined) =>
   [code, name].filter(Boolean).join(" ");
 
-/** 숫자 열(수량·장부·실물·차이)은 머리와 본문을 오른쪽으로 맞춘다. */
-const NUMERIC = new Set(["수량", "장부", "실물", "차이"]);
+/**
+ * 표의 열. code·number는 줄바꿈하지 않고(number는 오른쪽 맞춤), 나머지(제품명·위치·시리얼·사유)는 어디서든 줄바꿈해서 상세
+ * 칸(1280 폭에서 약 590px)에 가로 스크롤 없이 들어가게 한다. decorative는 뜻 없는 칸(→)이라 세로로 놓을 때 감춘다.
+ */
+interface Column {
+  label: string;
+  kind?: "code" | "number" | "text" | "decorative";
+}
+
+interface SummaryRow {
+  key: string | number;
+  cells: ReactNode[];
+  /** 그 줄 아래 한 줄로 보일 것(예: 실사의 시리얼 차이). 열로 두면 표가 넓어진다. */
+  below?: ReactNode;
+}
+
+const CELL = {
+  code: { whiteSpace: "nowrap" },
+  number: { whiteSpace: "nowrap" },
+  decorative: { whiteSpace: "nowrap", px: 0.5 },
+  text: { overflowWrap: "anywhere", minWidth: 80 },
+} as const;
+
+/** 자리가 이보다 좁으면(한 단의 좁은 창) 줄마다 "열 이름 값"을 세로로 놓는다. */
+const STACKED = "@container (max-width: 479.98px)";
 
 function SummaryTable({
   label,
-  head,
-  children,
+  columns,
+  rows,
 }: {
   label: string;
-  head: string[];
-  children: ReactNode;
+  columns: Column[];
+  rows: SummaryRow[];
 }) {
+  const align = (c: Column) => (c.kind === "number" ? "right" : undefined);
   return (
-    <TableContainer>
-      <Table size="small" aria-label={label} sx={{ whiteSpace: "nowrap" }}>
+    <TableContainer sx={{ containerType: "inline-size" }}>
+      <Table
+        size="small"
+        aria-label={label}
+        sx={{
+          [STACKED]: {
+            "& thead": { display: "none" },
+            "& tbody, & tr": { display: "block" },
+            "& tbody > tr": { py: 0.5, borderBottom: 1, borderColor: "divider" },
+            "& tbody > tr.below-parent": { borderBottom: 0, pb: 0 },
+            "& td": { display: "flex", gap: 1, border: 0, px: 0, py: 0.25, textAlign: "left" },
+            "& td[data-label]::before": {
+              content: "attr(data-label)",
+              color: "text.secondary",
+              flex: "0 0 6em",
+            },
+            "& td[aria-hidden]": { display: "none" },
+          },
+        }}
+      >
         <TableHead>
           <TableRow>
-            {head.map((cell, index) => (
-              <TableCell key={index} align={NUMERIC.has(cell) ? "right" : undefined}>
-                {cell}
+            {columns.map((c, index) => (
+              <TableCell key={index} align={align(c)} sx={CELL[c.kind ?? "text"]}>
+                {c.label}
               </TableCell>
             ))}
           </TableRow>
         </TableHead>
-        <TableBody>{children}</TableBody>
+        <TableBody>
+          {rows.map((row) => (
+            <Fragment key={row.key}>
+              <TableRow
+                className={row.below ? "below-parent" : undefined}
+                sx={row.below ? { "& > td": { borderBottom: 0 } } : undefined}
+              >
+                {row.cells.map((cell, index) => {
+                  const c = columns[index]!;
+                  return (
+                    <TableCell
+                      key={index}
+                      align={align(c)}
+                      data-label={c.kind === "decorative" ? undefined : c.label}
+                      aria-hidden={c.kind === "decorative" || undefined}
+                      sx={CELL[c.kind ?? "text"]}
+                    >
+                      {cell}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+              {row.below && (
+                <TableRow>
+                  <TableCell colSpan={columns.length} sx={{ pt: 0, overflowWrap: "anywhere" }}>
+                    {row.below}
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
+          ))}
+        </TableBody>
       </Table>
     </TableContainer>
   );
@@ -168,20 +241,27 @@ function TransactionContent({ review, id }: { review: ReviewRequest; id: string 
 
 function LedgerLines({ label, lines }: { label: string; lines: LedgerLine[] }) {
   return (
-    <SummaryTable label={label} head={["Item Code", "제품명", "수량", "시리얼", "위치"]}>
-      {lines.map((line) => (
-        <TableRow key={line.id ?? line.lineNo}>
-          <TableCell>{line.itemCodeSnapshot ?? line.product?.itemCode}</TableCell>
-          <TableCell>{line.productNameSnapshot ?? line.product?.productName}</TableCell>
-          {/* 폐기 줄은 음수로 오지만 "폐기할 수량"으로 읽힌다. */}
-          <TableCell align="right">{formatQuantity(Math.abs(line.quantityDelta ?? 0))}</TableCell>
-          <TableCell>{line.equipment ? serialLabel(line.equipment.serialNo) : ""}</TableCell>
-          <TableCell>
-            {[line.location?.locationCode, line.location?.locationName].filter(Boolean).join(" ")}
-          </TableCell>
-        </TableRow>
-      ))}
-    </SummaryTable>
+    <SummaryTable
+      label={label}
+      columns={[
+        { label: "Item Code", kind: "code" },
+        { label: "제품명" },
+        { label: "수량", kind: "number" },
+        { label: "시리얼" },
+        { label: "위치" },
+      ]}
+      rows={lines.map((line) => ({
+        key: line.id ?? line.lineNo ?? 0,
+        cells: [
+          line.itemCodeSnapshot ?? line.product?.itemCode,
+          line.productNameSnapshot ?? line.product?.productName,
+          // 폐기 줄은 음수로 오지만 "폐기할 수량"으로 읽힌다.
+          formatQuantity(Math.abs(line.quantityDelta ?? 0)),
+          line.equipment ? serialLabel(line.equipment.serialNo) : "",
+          [line.location?.locationCode, line.location?.locationName].filter(Boolean).join(" "),
+        ],
+      }))}
+    />
   );
 }
 
@@ -201,15 +281,18 @@ function LoanContent({ review, id }: { review: ReviewRequest; id: string }) {
         <DetailItem label="기한">{loan.dueDate ?? "없음"}</DetailItem>
         {loan.project && <DetailItem label="프로젝트">{loan.project.projectName}</DetailItem>}
       </DetailList>
-      <SummaryTable label="대여할 품목" head={["Item Code", "제품명", "수량"]}>
-        {(loan.lines ?? []).map((line) => (
-          <TableRow key={line.id ?? line.lineNo}>
-            <TableCell>{line.product?.itemCode}</TableCell>
-            <TableCell>{line.product?.productName}</TableCell>
-            <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
-          </TableRow>
-        ))}
-      </SummaryTable>
+      <SummaryTable
+        label="대여할 품목"
+        columns={[
+          { label: "Item Code", kind: "code" },
+          { label: "제품명" },
+          { label: "수량", kind: "number" },
+        ]}
+        rows={(loan.lines ?? []).map((line) => ({
+          key: line.id ?? line.lineNo ?? 0,
+          cells: [line.product?.itemCode, line.product?.productName, formatQuantity(line.quantity)],
+        }))}
+      />
     </Stack>
   );
 }
@@ -228,52 +311,111 @@ function EquivalentSettlements({ review, loan }: { review: ReviewRequest; loan: 
       <DetailList label="요청 내용">
         <DetailItem label="업체">{loan.partner?.partnerName}</DetailItem>
       </DetailList>
-      <SummaryTable label="승인할 정산" head={["원래 제품", "", "대체 제품", "수량", "시리얼"]}>
-        {pending.map((s) => {
+      <SummaryTable
+        label="승인할 정산"
+        columns={[
+          { label: "원래 제품" },
+          { label: "", kind: "decorative" },
+          { label: "대체 제품" },
+          { label: "수량", kind: "number" },
+          { label: "시리얼" },
+        ]}
+        rows={pending.map((s) => {
           const from = original(s.lineNo);
-          return (
-            <TableRow key={s.id}>
-              <TableCell>{product(from?.itemCode, from?.productName)}</TableCell>
-              <TableCell aria-hidden>→</TableCell>
-              <TableCell>{product(s.product?.itemCode, s.product?.productName)}</TableCell>
-              <TableCell align="right">{formatQuantity(s.quantity)}</TableCell>
-              <TableCell>{s.equipment ? serialLabel(s.equipment.serialNo) : ""}</TableCell>
-            </TableRow>
-          );
+          return {
+            key: s.id ?? "",
+            cells: [
+              product(from?.itemCode, from?.productName),
+              "→",
+              product(s.product?.itemCode, s.product?.productName),
+              formatQuantity(s.quantity),
+              s.equipment ? serialLabel(s.equipment.serialNo) : "",
+            ],
+          };
         })}
-      </SummaryTable>
+      />
     </Stack>
   );
 }
 
-/** 기한 변경: 요약("기한 전 → 후")과 변경 이력의 사유(가장 최근 기한 변경). 대차를 못 읽으면 요약만. */
+type LoanChange = NonNullable<Loan["changes"]>[number];
+
+const time = (value: string | undefined) => (value ? Date.parse(value) : NaN);
+
+/**
+ * 이 확인 요청이 다루는 기한 변경들(오래된 순). 확인 전인 요청이 있는 동안 기한을 또 바꾸면 서버는 새 요청을 만들지 않고 그
+ * 요청을 그대로 두므로(요약은 첫 변경의 "전 → 후"), 요청을 만든 변경부터 처리 전까지의 변경을 모두 이 요청이 확인한다.
+ * 요청을 만든 변경은 요약의 "전 → 후"와 같은 변경 중 요청 시각에 가장 가까운 것이고(서버 시계가 조금 달라도 맞게), 요약을
+ * 읽지 못하면 요청 시각 뒤의 첫 변경이다.
+ */
+function dueChanges(review: ReviewRequest, changes: readonly LoanChange[]): LoanChange[] {
+  const due = changes
+    .filter((c) => c.field === "dueDate")
+    .sort((a, b) => time(a.changedAt) - time(b.changedAt));
+  const requested = time(review.requestedAt);
+  const range = /기한 (\S+) → (\S+)$/.exec(review.summary ?? "");
+  let start = -1;
+  let nearest = Infinity;
+  if (range) {
+    due.forEach((c, index) => {
+      if ((c.oldValue ?? "없음") !== range[1] || c.newValue !== range[2]) return;
+      const gap = Math.abs(time(c.changedAt) - requested);
+      if (gap < nearest) {
+        nearest = gap;
+        start = index;
+      }
+    });
+  }
+  if (start === -1) start = due.findIndex((c) => time(c.changedAt) >= requested);
+  if (start === -1) return [];
+  const decided = review.decidedAt ? time(review.decidedAt) : Infinity;
+  return due.slice(start).filter((c, index) => index === 0 || time(c.changedAt) <= decided);
+}
+
+/**
+ * 기한 변경: 처음 기한 → 마지막으로 바꾼 기한을 크게, 그 아래 이 요청이 확인할 기한 변경마다 전 → 후·사유·바꾼 사람, 지금
+ * 기한. 대차를 못 읽었거나 변경 이력에서 찾지 못하면 요약만.
+ */
 function DueChangeContent({ review, id }: { review: ReviewRequest; id: string }) {
   const query = useLoan(id);
-  const change = (query.data?.changes ?? [])
-    .filter((c) => c.field === "dueDate")
-    .reduce<NonNullable<Loan["changes"]>[number] | undefined>(
-      (latest, c) => (!latest || (c.changedAt ?? "") > (latest.changedAt ?? "") ? c : latest),
-      undefined,
-    );
-  return (
-    <Stack spacing={1}>
-      <ChangeText review={review} />
-      {query.isPending ? (
+  if (query.isPending) {
+    return (
+      <Stack spacing={1}>
+        <ChangeText review={review} />
         <Skeleton variant="text" width={240} />
-      ) : (
-        change?.reason && (
-          <DetailList label="요청 내용">
-            <DetailItem label="사유" wide>
-              {change.reason}
-            </DetailItem>
-          </DetailList>
-        )
-      )}
+      </Stack>
+    );
+  }
+  const loan = query.data;
+  const changes = loan ? dueChanges(review, loan.changes ?? []) : [];
+  if (!loan || changes.length === 0) return <ChangeText review={review} />;
+  const first = changes[0]!;
+  const last = changes.at(-1)!;
+  return (
+    <Stack spacing={1.5}>
+      <Typography variant="h6" component="p" sx={{ overflowWrap: "anywhere" }}>
+        {`${loan.loanNo ?? ""} 기한 ${first.oldValue ?? "없음"} → ${last.newValue ?? "없음"}`}
+      </Typography>
+      <SummaryTable
+        label="기한 변경"
+        columns={[{ label: "기한", kind: "code" }, { label: "사유" }, { label: "바꾼 사람" }]}
+        rows={changes.map((c, index) => ({
+          key: `${c.changedAt ?? ""}-${index}`,
+          cells: [
+            `${c.oldValue ?? "없음"} → ${c.newValue ?? "없음"}`,
+            c.reason,
+            [c.changedBy?.name, formatDateTime(c.changedAt)].filter(Boolean).join(" · "),
+          ],
+        }))}
+      />
+      <DetailList label="지금 대차">
+        <DetailItem label="지금 기한">{loan.dueDate ?? "없음"}</DetailItem>
+      </DetailList>
     </Stack>
   );
 }
 
-/** 실사 차이: 차이가 있는 품목과 어긋난 시리얼만. */
+/** 실사 차이: 차이가 있는 품목과 어긋난 시리얼만. 시리얼 차이는 그 줄 아래 한 줄로. */
 function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
   const query = useStockCount(id);
   if (query.isPending) return <Loading />;
@@ -285,20 +427,30 @@ function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
   return (
     <SummaryTable
       label="차이가 있는 품목"
-      head={["Item Code", "제품명", "위치", "장부", "실물", "차이", "시리얼 차이"]}
-    >
-      {lines.map((line) => (
-        <TableRow key={line.id}>
-          <TableCell>{line.product?.itemCode}</TableCell>
-          <TableCell>{line.product?.productName}</TableCell>
-          <TableCell>{line.location?.locationCode}</TableCell>
-          <TableCell align="right">{formatQuantity(line.bookQuantity)}</TableCell>
-          <TableCell align="right">{formatQuantity(line.countedQuantity)}</TableCell>
-          <TableCell align="right">{signed(line.difference)}</TableCell>
-          <TableCell sx={{ whiteSpace: "normal", minWidth: 200 }}>{serialText(line)}</TableCell>
-        </TableRow>
-      ))}
-    </SummaryTable>
+      columns={[
+        { label: "Item Code", kind: "code" },
+        { label: "제품명" },
+        { label: "위치" },
+        { label: "장부", kind: "number" },
+        { label: "실물", kind: "number" },
+        { label: "차이", kind: "number" },
+      ]}
+      rows={lines.map((line) => {
+        const serials = serialText(line);
+        return {
+          key: line.id ?? "",
+          cells: [
+            line.product?.itemCode,
+            line.product?.productName,
+            line.location?.locationCode,
+            formatQuantity(line.bookQuantity),
+            formatQuantity(line.countedQuantity),
+            signed(line.difference),
+          ],
+          below: serials ? `시리얼 차이: ${serials}` : undefined,
+        };
+      })}
+    />
   );
 }
 
