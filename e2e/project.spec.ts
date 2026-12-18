@@ -63,7 +63,9 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
     page.getByRole("table", { name: "품목", exact: true }).getByRole("row").nth(1),
   ).toContainText("7");
 
-  await page.getByRole("button", { name: `${title} 삭제` }).click();
+  // 삭제는 화면 머리 "더 보기" 맨 아래에 있다(U5-5).
+  await page.getByRole("button", { name: "더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "삭제" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   // 프로젝트에서 만든 문서라 지우면 그 프로젝트로 돌아간다.
   await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
@@ -72,9 +74,12 @@ test("S-30 프로젝트부터 S-34 거래 문서 확정·수정·삭제까지", 
 
   await page.goto(`/projects?keyword=${tag}`);
   await page.getByRole("link", { name: projectName }).click();
-  await page.getByRole("combobox", { name: "상태" }).click();
-  await page.getByRole("option", { name: "취소" }).click();
+  // 상태는 화면 머리의 "상태 바꾸기" 대화상자에서 바꾼다(U5-2).
   await page.getByRole("button", { name: "상태 바꾸기" }).click();
-  await expect(page.getByRole("button", { name: "상태 바꾸기" })).toBeDisabled();
+  const status = page.getByRole("dialog");
+  await status.getByRole("combobox", { name: "상태" }).click();
+  await page.getByRole("option", { name: "취소" }).click();
+  await status.getByRole("button", { name: "상태 바꾸기" }).click();
+  await expect(status).toBeHidden();
   await expect(page.getByText("취소", { exact: true }).first()).toBeVisible();
 });

@@ -80,9 +80,9 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
 
   // S-49: 검수 대기로 들어가고 관련 발주로 이어진다.
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
-  await expect(detail(page, "유형")).toHaveText("발주 외 입고");
+  await expect(detail(page, "유형")).toHaveText("발주 없이 입고");
   await expect(detail(page, "거래처")).toHaveText(`${supplierName}`);
-  await expect(page.getByRole("link", { name: "관련 발주 보기" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: `관련 발주 ${documentNo}` })).toHaveAttribute(
     "href",
     `/trade-documents/${document.id}`,
   );
@@ -141,5 +141,5 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await expect(status).toHaveText("확인됨");
   await expect(detail(page, "처리 사유·메모")).toHaveText("E2E 실물 확인");
   await page.getByRole("link", { name: "대상 보기" }).click();
-  await expect(detail(page, "유형")).toHaveText("발주 외 입고");
+  await expect(detail(page, "유형")).toHaveText("발주 없이 입고");
 });

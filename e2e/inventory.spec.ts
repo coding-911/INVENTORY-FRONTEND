@@ -82,7 +82,7 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   lines = page.getByRole("table", { name: "원장 줄" });
   await expect(lines).toContainText("−1");
   await expect(lines).toContainText("+1");
-  await expect(detail(page, "유형")).toHaveText("이동");
+  await expect(detail(page, "유형")).toHaveText("위치 옮기기");
 
   // S-46: 옮긴 장비는 B 위치에 있고 이력이 두 줄이다. 처리 이력은 이 장비 조건으로 연다.
   await lines.getByRole("link", { name: serial }).first().click();
@@ -97,8 +97,8 @@ test("S-84 초기 재고부터 S-43 위치 옮기기·처리 이력·장비까�
   await page.getByRole("button", { name: "검색" }).click();
   await expect(page.getByRole("table", { name: "장비 목록" })).toContainText(serial);
 
-  // S-40: A에 1대, B에 1대
-  await page.goto(`/stock?keyword=${itemCode}`);
+  // S-40: A에 1대, B에 1대 (위치별 보기. 기본 제품별 보기는 제품 행을 펼쳐야 위치가 보인다)
+  await page.goto(`/stock?keyword=${itemCode}&groupBy=LOCATION`);
   const stock = page.getByRole("table", { name: "재고 목록" });
   await expect(stock.getByRole("row").filter({ hasText: `E2E-A${tag}` })).toContainText("1");
   await expect(stock.getByRole("row").filter({ hasText: `E2E-B${tag}` })).toContainText("1");

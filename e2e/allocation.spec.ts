@@ -120,7 +120,7 @@ test("S-51 배정하기 → S-50 수량 바꾸기·옮기기·해제", async ({ 
 
   // B 프로젝트에는 옮긴 1개가 활성으로 남는다.
   await page.goto(`/projects/${second.id}`);
-  await expect(page.getByRole("table", { name: "활성 배정" })).toContainText(cable);
+  await expect(page.getByRole("table", { name: "제품별 배정" })).toContainText(cable);
   await page.goto(`/allocations?productId=${product.id}&status=ACTIVE&status=RELEASED`);
   await expect(page.getByRole("table", { name: "배정 목록" }).getByRole("row")).toHaveCount(3);
 });

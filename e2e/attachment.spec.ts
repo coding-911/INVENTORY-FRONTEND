@@ -3,9 +3,9 @@ import { call } from "./helpers";
 import { login } from "./login";
 
 // ㉖ 첨부 스모크: 작성 중 발주서(S-34)에 PDF를 올리고 → 같은 파일을 다시 올려 같은 내용 경고를 보고 → 확인해 따로
-// 올린다 → 열기·내려받기로 같은 내용을 받고 → 둘 다 뗀다. 끝나면 발주서는 지우고 프로젝트는 완료한다. 코드·이름·파일
+// 올린다 → 열기·내려받기로 같은 내용을 받고 → 둘 다 삭제한다. 끝나면 발주서는 지우고 프로젝트는 완료한다. 코드·이름·파일
 // 내용은 매번 새로 만든다.
-test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 떼기", async ({ page }) => {
+test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 삭제", async ({ page }) => {
   const tag = Date.now().toString().slice(-8);
 
   await login(page);
@@ -32,8 +32,10 @@ test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 
   });
 
   await page.goto(`/trade-documents/${po.id}`);
+  // 붙은 파일이 없으면 표 대신 "첨부 없음" 한 줄과 올리기만 보인다.
+  const section = page.getByRole("region", { name: "증빙 첨부" });
   const table = page.getByRole("table", { name: "증빙 첨부" });
-  await expect(table.getByText("붙은 파일이 없습니다.")).toBeVisible();
+  await expect(section.getByText("첨부 없음")).toBeVisible();
   const file = {
     name: `견적서-${tag}.pdf`,
     mimeType: "application/pdf",
@@ -75,15 +77,15 @@ test("S-34 증빙 첨부 올리기, 같은 내용 경고, 열기·내려받기, 
 
   for (let left = 2; left > 0; left -= 1) {
     await table
-      .getByRole("button", { name: `${file.name} 떼기` })
+      .getByRole("button", { name: `${file.name} 삭제` })
       .first()
       .click();
-    dialog = page.getByRole("dialog", { name: "첨부 떼기" });
-    await dialog.getByRole("button", { name: "떼기" }).click();
+    dialog = page.getByRole("dialog", { name: "첨부 삭제" });
+    await dialog.getByRole("button", { name: "삭제" }).click();
     await expect(dialog).toBeHidden();
-    await expect(table.getByText(file.name)).toHaveCount(left - 1);
+    await expect(section.getByText(file.name)).toHaveCount(left - 1);
   }
-  await expect(table.getByText("붙은 파일이 없습니다.")).toBeVisible();
+  await expect(section.getByText("첨부 없음")).toBeVisible();
 
   const latest = await page.evaluate(
     async (url) => (await (await fetch(url)).json()).data,

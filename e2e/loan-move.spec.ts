@@ -110,7 +110,7 @@ test("S-72 차입 받기 → S-51 차입 상환 배정 → 처리 취소", async
   const dialog = page.getByRole("dialog", { name: "처리 취소" });
   await dialog.getByLabel(/취소 사유/).fill("E2E 정리");
   await dialog.getByRole("button", { name: "처리 취소" }).click();
-  await expect(detail(page, "유형")).toHaveText("취소");
+  await expect(detail(page, "유형")).toHaveText("처리 취소");
 
   await page.goto(`/stock/loans/${loan.id}`);
   await page.getByRole("button", { name: `${title} 삭제` }).click();

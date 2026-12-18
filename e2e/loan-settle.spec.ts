@@ -114,14 +114,14 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
   await expect(dialog).toContainText("대차 정산은 묶음 전체만 취소합니다");
   await dialog.getByLabel(/취소 사유/).fill("E2E 정리");
   await dialog.getByRole("button", { name: "처리 취소" }).click();
-  await expect(detail(page, "유형")).toHaveText("취소");
+  await expect(detail(page, "유형")).toHaveText("처리 취소");
 
   await page.goto(`/stock/transactions/${receipt.id}`);
   await page.getByRole("button", { name: "처리 취소" }).click();
   dialog = page.getByRole("dialog", { name: "처리 취소" });
   await dialog.getByLabel(/취소 사유/).fill("E2E 정리");
   await dialog.getByRole("button", { name: "처리 취소" }).click();
-  await expect(detail(page, "유형")).toHaveText("취소");
+  await expect(detail(page, "유형")).toHaveText("처리 취소");
 
   await page.goto(`/stock/loans/${loan.id}`);
   await page.getByRole("button", { name: `${title} 삭제` }).click();
