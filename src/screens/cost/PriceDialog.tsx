@@ -14,12 +14,19 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { z } from "zod";
-import { ApiError, errorMessage } from "../../api/errors";
+import { ApiError } from "../../api/errors";
 import { KRW, useCurrencies } from "./currencies";
 import { TAX_TYPES } from "./prices";
+import {
+  attributionHelp,
+  basisLabelOf,
+  closedMonthMessage,
+  MonthCheckNotice,
+  useAttributionMonth,
+} from "./attribution";
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
@@ -32,7 +39,6 @@ import {
   sentLineLabel,
   WorkError,
 } from "../common/work";
-import { useClosedMonth } from "../inventory/closing";
 
 // 단가는 0 이상, 정수 15자리·소수 4자리, 환율은 0보다 크고 정수 12자리·소수 6자리 (요청 검사와 같다).
 export const AMOUNT = /^\d{1,15}(\.\d{1,4})?$/;
@@ -113,18 +119,6 @@ function fieldOf(field: string, values: PriceValues): Path<PriceValues> | undefi
   return name in values ? (name as Path<PriceValues>) : undefined;
 }
 
-const NOTICE_DELAY_MS = 500;
-
-/** 잠깐 뒤에 보인다. 금방 끝나는 조회에서 안내가 깜박이지 않게 한다. */
-function Delayed({ children }: { children: ReactNode }) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), NOTICE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return shown ? children : null;
-}
-
 /**
  * 단가 넣기·고치기·비우기 대화상자 (S-34 품목 단가, S-84-cost 초기 단가, S-72 대여료). 원래 통화 단가와 통화, 외화면 환율과
  * 환율 기준일(#94), 귀속 기준(#103)을 넣는다. 보낸 값이 그 단가의 전체라(빠진 칸은 비운다) 지금 값으로 채워 연다.
@@ -135,9 +129,11 @@ function Delayed({ children }: { children: ReactNode }) {
  * 부른 화면이 다시 읽는다. 버전 충돌이면 저장 대신 "최신 내용 다시 보기"를 둔다. `initial`은 연 때의 값이어야 한다
  * (다시 읽어도 넣던 값이 바뀌지 않게).
  *
- * `attributionDates`(귀속 기준 → 그 날짜)를 주면 처음 넣는 단가의 귀속월이 마감됐는지 본다. 서버는 처음 넣는 단가를
- * 마감된 달에도 받지만 넣자마자 잠기므로(INV-85), 경고하고 "확인했습니다"를 골라야 저장한다. 직접 고름은 귀속일로 본다.
- * 열 때와 보내기 직전에 새로 읽는다. 읽는 중이거나 못 읽으면 알리고, 알 때까지 저장하지 않는다.
+ * `attributionDates`(귀속 기준 → 그 날짜)로 고르는 칸에 기준마다 날짜와 마감 여부를, 칸 아래에 귀속월을 늘 보인다. 고른
+ * 귀속월이 마감됐으면 서버 규칙(INV-85)대로 미리 막는다: 넣은 값을 고칠 때(`hasPrice`)와 처음 넣어도 받지 않는 금액
+ * (`blockNew`, 대여료)은 저장하지 않고 칸 아래에 까닭을 보인다. 처음 넣는 단가는 서버가 받지만 넣자마자 잠기므로 경고하고
+ * "확인했습니다"를 골라야 저장한다. 직접 고름은 귀속일로 본다. 열 때와 보내기 직전에 새로 읽는다. 읽는 중이거나 못 읽으면
+ * 알리고, 알 때까지 저장하지 않는다.
  */
 export function PriceDialog({
   open,
@@ -150,6 +146,7 @@ export function PriceDialog({
   bases,
   extra,
   attributionDates,
+  blockNew = false,
   onSave,
   onReload,
   onClose,
@@ -163,7 +160,8 @@ export function PriceDialog({
   reasonRequired: boolean;
   bases: { value: string; label: string }[];
   extra?: "taxType" | "note";
-  attributionDates?: Partial<Record<string, string>>;
+  attributionDates: Partial<Record<string, string>>;
+  blockNew?: boolean;
   onSave: (values: PriceValues, clear: boolean) => Promise<unknown>;
   onReload: () => unknown;
   onClose: () => void;
@@ -197,18 +195,26 @@ export function PriceDialog({
   const exchangeRate = useWatch({ control: form.control, name: "exchangeRate" });
   const basis = useWatch({ control: form.control, name: "attributionBasis" });
   const manualDate = useWatch({ control: form.control, name: "attributionDate" });
-  const attributedOn = basis === "MANUAL" ? manualDate : attributionDates?.[basis];
+  const attributedOn = basis === "MANUAL" ? manualDate : attributionDates[basis];
   // 닫혀 있으면 읽지 않는다. 열 때마다 새로 읽는다(화면을 띄워 둔 사이 마감됐을 수 있다).
-  const month = useClosedMonth(
-    open && attributionDates && !hasPrice ? attributedOn || undefined : undefined,
-  );
-  const locksNow = month.closed;
-  // 다시 읽는 동안에는 전에 읽은 값으로 저장하지 않는다.
-  const checking = month.isPending || month.isFetching || month.isPaused;
-  // 못 읽은 달은 열린 달로 보지 않는다(마감됐으면 넣자마자 잠긴다).
-  const lockUnknown = !checking && !!month.error;
+  // 다시 읽는 동안(checking)에는 전에 읽은 값으로 저장하지 않고, 못 읽은 달(unknown)은 열린 달로 보지 않는다.
+  const month = useAttributionMonth(open ? attributedOn : undefined);
+  const lockedMonth = month.period;
+  // 넣은 값을 고치거나 처음에도 받지 않는 금액이면 마감된 달은 막고, 처음 넣는 단가면 경고하고 확인받는다.
+  const blocks = hasPrice || blockNew;
+  const locksNow = month.closed && !blocks;
+  const original =
+    initial.attributionBasis === "MANUAL"
+      ? initial.attributionDate
+      : attributionDates[initial.attributionBasis];
+  const blocked =
+    month.closed && blocks && lockedMonth
+      ? closedMonthMessage(
+          lockedMonth,
+          !hasPrice ? "new" : original?.slice(0, 7) === lockedMonth ? "edit" : "move",
+        )
+      : undefined;
   // 확인은 저장할 값에 걸린다. 귀속월·금액·통화·환율 가운데 하나라도 바뀌면 다시 확인한다.
-  const lockedMonth = attributedOn?.slice(0, 7);
   const lockKey = [lockedMonth, amount, currency, currency === KRW ? "" : exchangeRate].join("|");
   const [ackedKey, setAckedKey] = useState<string | null>(null);
   const lockAck = ackedKey === lockKey;
@@ -230,9 +236,9 @@ export function PriceDialog({
 
   async function submit(values: PriceValues) {
     const opened = turn.current;
-    // 연 뒤에 마감됐을 수 있다. 못 읽었거나 확인받지 않은 마감 달이면 보내지 않고 아래 안내를 보인다.
+    // 연 뒤에 마감됐을 수 있다. 못 읽었거나, 막는 마감 달이거나, 확인받지 않은 마감 달이면 보내지 않고 안내를 보인다.
     const closed = await month.recheck();
-    if (opened !== turn.current || closed === undefined || (closed && !lockAck)) return;
+    if (opened !== turn.current || closed === undefined || (closed && (blocks || !lockAck))) return;
     save.mutate({ values, clear: false });
   }
 
@@ -360,16 +366,17 @@ export function PriceDialog({
                   select
                   label="귀속 기준"
                   {...field}
-                  error={!!errors.attributionBasis}
+                  error={!!errors.attributionBasis || (!!blocked && basis !== "MANUAL")}
                   helperText={
                     errors.attributionBasis?.message ??
-                    "금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                    (basis !== "MANUAL" ? blocked : undefined) ??
+                    attributionHelp(month)
                   }
                   sx={{ flex: 1 }}
                 >
                   {bases.map((b) => (
                     <MenuItem key={b.value} value={b.value}>
-                      {b.label}
+                      {basisLabelOf(b, attributionDates)}
                     </MenuItem>
                   ))}
                 </TextField>
@@ -382,8 +389,8 @@ export function PriceDialog({
                 type="date"
                 {...form.register("attributionDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
-                error={!!errors.attributionDate}
-                helperText={errors.attributionDate?.message}
+                error={!!errors.attributionDate || !!blocked}
+                helperText={errors.attributionDate?.message ?? blocked}
                 sx={{ flex: 1 }}
               />
             )}
@@ -404,38 +411,7 @@ export function PriceDialog({
               />
             </Alert>
           )}
-          {month.isPaused ? (
-            <Alert severity="warning">
-              네트워크가 끊겨 귀속월({lockedMonth})이 마감됐는지 확인하지 못하고 있습니다. 연결되면
-              다시 확인합니다.
-            </Alert>
-          ) : (
-            checking && (
-              <Delayed>
-                <Typography variant="body2" color="text.secondary" role="status">
-                  귀속월({lockedMonth})이 마감됐는지 확인하는 중입니다.
-                </Typography>
-              </Delayed>
-            )
-          )}
-          {lockUnknown && (
-            <Alert
-              severity="error"
-              action={
-                <Button
-                  color="inherit"
-                  size="small"
-                  sx={{ whiteSpace: "nowrap" }}
-                  onClick={() => void month.refetch()}
-                >
-                  다시 확인
-                </Button>
-              }
-            >
-              귀속월({lockedMonth})이 마감됐는지 확인하지 못해 저장할 수 없습니다.{" "}
-              {errorMessage(month.error)}
-            </Alert>
-          )}
+          <MonthCheckNotice month={month} />
           {askReason && (
             <TextField
               label="사유"
@@ -470,7 +446,7 @@ export function PriceDialog({
           error={save.error}
           onReload={close}
           busy={save.isPending}
-          disabled={checking || lockUnknown || (locksNow && !lockAck)}
+          disabled={month.checking || month.unknown || !!blocked || (locksNow && !lockAck)}
         >
           저장
         </SaveButton>

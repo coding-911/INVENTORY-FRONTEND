@@ -1,4 +1,16 @@
-import { Alert, Box, Button, TableCell, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Menu,
+  MenuItem,
+  Stack,
+  TableCell,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   DEFAULT_PAGE_SIZE,
@@ -11,12 +23,14 @@ import {
 import { DateFilter } from "../common/DateFilter";
 import { FilterBar, ListRow, ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
-import { today } from "../common/work";
+import { daysBefore, today } from "../common/work";
+import { periodStatusLabel, usePeriodClosing } from "../inventory/closing";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
+import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
-import { formatAmount } from "./prices";
-import { toValuationQuery, useStockValuation } from "./valuation";
+import { formatAmount, OPENING_COSTS_PATH } from "./prices";
+import { toValuationQuery, useStockValuation, type ValuationItem } from "./valuation";
 
 const COLUMNS = [
   { label: "Item Code" },
@@ -32,6 +46,9 @@ const COLUMNS = [
  * S-86 창고 재고 평가액 (COST_VIEW, 가이드 K3, 재고 원장 처리 규칙 14절). 자사 소유 재고(대여처·수리처 포함, 빌려 온
  * 재고 제외)를 제품별 이동평균 단가로 평가한다. 단가를 모르는 수량은 평가액에 넣지 않고 따로 센다. 창고를 고르면 그
  * 창고 수량만 회사 전체 평균으로 평가한다. 합계는 모든 페이지의 것이다.
+ *
+ * 기준일 옆에 그 달이 마감됐는지와 "오늘·지난달 말" 빠른 버튼을 둔다. 단가 모름 수량을 누르면 단가를 넣을 곳(초기 단가, 이
+ * 제품의 발주 문서)으로 간다.
  */
 export function StockValuationScreen() {
   const [search, setSearch] = useSearchParams();
@@ -48,6 +65,9 @@ export function StockValuationScreen() {
     );
   }
 
+  const asOfDate = query.asOfDate ?? today();
+  // 지난달 말: 이번 달 1일의 하루 전.
+  const lastMonthEnd = daysBefore(`${today().slice(0, 8)}01`, 1);
   const data = future ? undefined : valuation.data;
   const items = data?.items ?? [];
   const unknown = data?.unknownQuantity ?? 0;
@@ -67,6 +87,23 @@ export function StockValuationScreen() {
           error={future}
           helperText={future ? "기준일은 오늘까지 고릅니다" : undefined}
         />
+        <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+          {!future && <MonthChip date={asOfDate} />}
+          <Button
+            size="small"
+            onClick={() => update({ asOfDate: undefined })}
+            aria-label="기준일 오늘"
+          >
+            오늘
+          </Button>
+          <Button
+            size="small"
+            onClick={() => update({ asOfDate: lastMonthEnd })}
+            aria-label="기준일 지난달 말"
+          >
+            지난달 말
+          </Button>
+        </Stack>
         <TextField
           label="Item Code·제품명"
           value={keyword.text}
@@ -109,7 +146,8 @@ export function StockValuationScreen() {
           {unknown > 0 && (
             <Alert severity="warning" sx={{ mt: 1 }}>
               단가를 모르는 재고 {formatQuantity(unknown)}개는 평가액에 넣지 않았습니다. 발주 품목
-              단가·초기 재고 단가를 넣으면 반영됩니다.
+              단가·초기 단가를 넣으면 반영됩니다. 발주 없이 입고한 재고는 지금 단가를 넣을 곳이
+              없습니다.
             </Alert>
           )}
         </Box>
@@ -151,11 +189,60 @@ export function StockValuationScreen() {
               {item.movingAverageKrw ? formatAmount(item.amountKrw) : "—"}
             </TableCell>
             <TableCell align="right">
-              {item.unknownQuantity ? formatQuantity(item.unknownQuantity) : ""}
+              {item.unknownQuantity ? <UnknownMenu item={item} /> : ""}
             </TableCell>
           </ListRow>
         ))}
       </ListTable>
     </Box>
+  );
+}
+
+/** 기준일이 든 달이 마감됐는지("2026-11 마감"/"2026-11 열림"). 범위 밖 달(기준일 전)이거나 못 읽으면 보이지 않는다. */
+function MonthChip({ date }: { date: string }) {
+  const period = date.slice(0, 7);
+  const closing = usePeriodClosing(period);
+  if (!closing.data) return null;
+  const closed = closing.data.status === "CLOSED";
+  return (
+    <Chip
+      size="small"
+      color={closed ? "default" : "info"}
+      variant="outlined"
+      label={`${period} ${periodStatusLabel(closing.data.status)}`}
+      aria-label={`기준일의 달 ${period} ${closed ? "마감됨" : "열림"}`}
+    />
+  );
+}
+
+/**
+ * 단가 모름 수량. 누르면 단가를 넣을 곳을 고른다: 초기 단가(그 제품의 단가 없는 줄), 이 제품의 발주 문서(품목 단가).
+ * 발주 없이 입고한 재고는 단가를 넣을 곳이 없다(위 안내).
+ */
+function UnknownMenu({ item }: { item: ValuationItem }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const product = item.product;
+  const openings = new URLSearchParams({ keyword: product?.itemCode ?? "", missing: "true" });
+  const documents = new URLSearchParams({ tradeType: "PURCHASE", productId: product?.id ?? "" });
+  return (
+    <>
+      <Button
+        size="small"
+        onClick={(event) => setAnchor(event.currentTarget)}
+        aria-haspopup="menu"
+        aria-expanded={anchor ? "true" : undefined}
+        aria-label={`${product?.itemCode ?? ""} 단가 모름 ${formatQuantity(item.unknownQuantity)}개 단가 넣을 곳`}
+      >
+        {formatQuantity(item.unknownQuantity)}
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        <MenuItem component={Link} to={`${OPENING_COSTS_PATH}?${openings}`}>
+          초기 단가
+        </MenuItem>
+        <MenuItem component={Link} to={`${TRADE_DOCUMENTS_PATH}?${documents}`}>
+          이 제품의 발주 문서
+        </MenuItem>
+      </Menu>
+    </>
   );
 }
