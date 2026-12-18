@@ -1,6 +1,6 @@
 import { TextField } from "@mui/material";
 import { useState, type ReactNode } from "react";
-import { useCan } from "../../auth/can";
+import { useCan, type Permission } from "../../auth/can";
 import type { Equipment } from "../equipment/equipment";
 import type { Location } from "../warehouse/warehouses";
 import {
@@ -178,11 +178,13 @@ export function correctable(t: StockTransaction): boolean {
   }
 }
 
-/** 초기 재고 정정은 STOCK_ADJUST, 나머지는 STOCK_OPERATE (권한 매트릭스). */
+/** 정정에 필요한 권한. 초기 재고 정정은 STOCK_ADJUST, 나머지는 STOCK_OPERATE (권한 매트릭스). */
+export function correctionPermission(t: StockTransaction | undefined): Permission {
+  return t?.transactionType === "OPENING" ? "STOCK_ADJUST" : "STOCK_OPERATE";
+}
+
 export function useCanCorrect(t: StockTransaction | undefined): boolean {
-  const canAdjust = useCan("STOCK_ADJUST");
-  const canOperate = useCan("STOCK_OPERATE");
-  return t?.transactionType === "OPENING" ? canAdjust : canOperate;
+  return useCan(correctionPermission(t));
 }
 
 /** 정정 사유 칸. 입력 화면의 다른 칸과 따로 검사한다(정정일 때만 있다). */

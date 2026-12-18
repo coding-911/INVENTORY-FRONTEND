@@ -114,6 +114,40 @@ function numericCells(columns: ListColumn[]) {
   );
 }
 
+/**
+ * 보던 쪽의 마지막 줄을 처리했거나 다른 사람이 처리해 쪽이 없어졌으면 마지막 쪽으로 옮긴다(목록 표·대기열이 함께 쓴다).
+ * 다 읽은 뒤에만 정한다. 옮기는 중(없어진 쪽)이면 true라 빈 목록 문구를 감출 수 있다.
+ */
+export function useLastPageWhenGone({
+  query,
+  rowCount,
+  pagination,
+}: {
+  query?: QueryLike;
+  rowCount: number;
+  pagination?: {
+    count: number;
+    page: number;
+    size: number;
+    onChange: (changes: { page?: string }) => void;
+  };
+}): boolean {
+  const [search, setSearch] = useSearchParams();
+  const known = !query || (!query.isPending && query.data !== undefined);
+  const settled = known && !query?.isFetching && !query?.isError && !query?.isPlaceholderData;
+
+  const lastPage = pagination ? Math.ceil(pagination.count / pagination.size) : 0;
+  const pastEnd = !!pagination && rowCount === 0 && lastPage > 0 && pagination.page > lastPage;
+  useEffect(() => {
+    if (!settled || !pastEnd) return;
+    const page = String(lastPage);
+    // 기록을 쌓으면 뒤로 가기가 없어진 쪽과 마지막 쪽 사이에 갇힌다. 쪽을 주소에 두지 않는 작은 목록만 onChange로 옮긴다.
+    if (search.has("page")) setSearch(nextSearch(search, { page }, true), { replace: true });
+    else pagination?.onChange({ page });
+  }, [settled, pastEnd, lastPage, search, setSearch, pagination]);
+  return pastEnd;
+}
+
 /** 조회 상태. TanStack Query 결과를 그대로 넘긴다. */
 interface QueryLike {
   isPending: boolean;
@@ -163,20 +197,10 @@ export function ListTable({
   };
   children: ReactNode;
 }) {
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
   const box = useRef<HTMLDivElement>(null);
   const known = !query || (!query.isPending && query.data !== undefined);
-  const settled = known && !query?.isFetching && !query?.isError && !query?.isPlaceholderData;
-
-  const lastPage = pagination ? Math.ceil(pagination.count / pagination.size) : 0;
-  const pastEnd = !!pagination && rowCount === 0 && lastPage > 0 && pagination.page > lastPage;
-  useEffect(() => {
-    if (!settled || !pastEnd) return;
-    const page = String(lastPage);
-    // 기록을 쌓으면 뒤로 가기가 없어진 쪽과 마지막 쪽 사이에 갇힌다. 쪽을 주소에 두지 않는 작은 목록만 onChange로 옮긴다.
-    if (search.has("page")) setSearch(nextSearch(search, { page }, true), { replace: true });
-    else pagination?.onChange({ page });
-  }, [settled, pastEnd, lastPage, search, setSearch, pagination]);
+  const pastEnd = useLastPageWhenGone({ query, rowCount, pagination });
 
   const fits = useFits(box);
 

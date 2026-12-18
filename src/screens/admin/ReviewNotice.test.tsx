@@ -31,13 +31,17 @@ const REJECTED: ReviewSummary = {
   decisionReason: "수량을 다시 확인해 주세요",
 };
 
-function open(reviews: ReviewSummary[] | undefined, permissions: string[] = []) {
+function open(
+  reviews: ReviewSummary[] | undefined,
+  permissions: string[] = [],
+  follow?: (r: ReviewSummary) => string | undefined,
+) {
   const queryClient = createQueryClient();
   queryClient.setQueryData(ME_KEY, { id: ME, name: "김조회", permissions });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <ReviewNotice reviews={reviews} />
+        <ReviewNotice reviews={reviews} follow={follow} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -50,6 +54,14 @@ it("대기면 승인자를 보이고, APPROVE면 그 요청으로 가는 링크�
     "href",
     `/admin/review/${REQ}`,
   );
+});
+
+it("대상 화면이 덧붙인 문장은 그 요청 줄 아래에 보인다", () => {
+  open([PENDING], [], (r) => (r.status === "PENDING" ? "승인되면 내보낼 수 있습니다." : undefined));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "폐기 승인 대기 · 승인자 박승인승인되면 내보낼 수 있습니다.",
+  );
+  expect(screen.getByText("승인되면 내보낼 수 있습니다.")).toBeVisible();
 });
 
 it("반려면 사유·결정한 사람·때를 보인다", () => {

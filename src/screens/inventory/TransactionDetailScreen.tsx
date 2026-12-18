@@ -19,6 +19,7 @@ import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
+import type { ReviewSummary } from "../admin/reviews";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
@@ -97,6 +98,23 @@ function sourceLinks(t: StockTransaction) {
     </Stack>
   );
 }
+
+/**
+ * 처리가 승인 대기·반려이고 그 승인 요청이 같은 상태면 그 요청. 처리 상태 안내를 따로 두지 않고 요청 줄에 합친다(실사 상세와
+ * 같다). 요청이 없거나 상태가 어긋나면(옛 자료) 처리 상태 안내를 그대로 보인다.
+ */
+function mergedApproval(t: StockTransaction): ReviewSummary | undefined {
+  const review = t.reviews?.find((r) => r.kind === "APPROVAL");
+  if (t.status === "DRAFT" && review?.status === "PENDING") return review;
+  if (t.status === "REJECTED" && review?.status === "REJECTED") return review;
+  return undefined;
+}
+
+/** 승인 요청 줄에 덧붙이는 재고 반영 안내(처리 상태별). */
+const APPROVAL_NEXT: Record<string, string> = {
+  DRAFT: "승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한 줄입니다.",
+  REJECTED: "재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.",
+};
 
 function JustDone({ message, plan }: { message: string; plan: NextPlan }) {
   return <NextSteps message={message} steps={plan.steps} />;
@@ -189,14 +207,17 @@ export function TransactionDetailScreen() {
           />
           {justDone && <JustDone message={justDone} plan={nextStepsFor(t, sourceDocument.data)} />}
           {/* 폐기·발주 없이 입고의 승인·확인 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). */}
-          <ReviewNotice reviews={t.reviews} />
-          {t.status === "DRAFT" && (
+          <ReviewNotice
+            reviews={t.reviews}
+            follow={(r) => (r === mergedApproval(t) ? APPROVAL_NEXT[t.status ?? ""] : undefined)}
+          />
+          {t.status === "DRAFT" && !mergedApproval(t) && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               승인 대기 중입니다. 승인자가 승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한
               줄입니다.
             </Alert>
           )}
-          {t.status === "REJECTED" && (
+          {t.status === "REJECTED" && !mergedApproval(t) && (
             <Alert severity="info" sx={{ mb: 2 }}>
               반려된 요청입니다. 재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.
             </Alert>

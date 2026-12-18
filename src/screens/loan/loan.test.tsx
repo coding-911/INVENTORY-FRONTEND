@@ -462,6 +462,33 @@ describe("S-72 대차 문서 상세", () => {
     );
   });
 
+  it("대여 출고 승인 요청이 문서의 승인 상태와 같으면 안내를 요청 줄 하나로 합친다", async () => {
+    const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+    me = OPERATOR;
+    current = loan({
+      approval: { status: "REJECTED" },
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c2",
+          requestType: "LOAN_OUT",
+          kind: "APPROVAL",
+          status: "REJECTED",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T01:00:00+09:00",
+          reviewer: approver,
+          decidedBy: approver,
+          decidedAt: "2026-12-09T15:04:00+09:00",
+          decisionReason: "기한이 너무 깁니다",
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}`);
+    const out = await screen.findByText(/^대여 출고 반려됨 · 사유: 기한이 너무 깁니다/);
+    expect(out).toHaveTextContent("문서를 고치거나 승인을 다시 요청해 주세요.");
+    expect(screen.queryByText(/승인이 반려됐습니다/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/반려/, { selector: ".MuiAlert-message" })).toHaveLength(1);
+  });
+
   it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
     me = OPERATOR;
     open(`/stock/loans/${LOAN}`);

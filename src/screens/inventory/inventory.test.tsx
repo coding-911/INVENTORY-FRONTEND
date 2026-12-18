@@ -1090,6 +1090,36 @@ describe("S-49 처리 상세", () => {
     expect(within(table).getByRole("cell", { name: "3" })).toBeInTheDocument();
   });
 
+  it("승인 대기 처리의 상태 안내는 승인 요청 줄 하나로 합친다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/:id", () =>
+        ok({
+          ...TX_DETAIL,
+          status: "DRAFT",
+          reviews: [
+            {
+              id: "0195f0b2-0000-7000-8000-0000000009b1",
+              requestType: "DISPOSAL",
+              kind: "APPROVAL",
+              status: "PENDING",
+              requestedBy: { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" },
+              requestedAt: "2026-12-01T09:00:00+09:00",
+              reviewer: { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" },
+            },
+          ],
+        }),
+      ),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/transactions/${TX}`);
+    const notice = await screen.findByText("폐기 승인 대기 · 승인자 박승인");
+    expect(notice).toHaveTextContent(
+      "승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한 줄입니다.",
+    );
+    expect(screen.queryByText(/승인 대기 중입니다/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/승인하면|승인되면/)).toHaveLength(1);
+  });
+
   it("승인 요청이 있으면 상태와 누가·언제·왜를 맨 위에 보이고, 요청은 APPROVE나 요청자만 연다 (U4-5)", async () => {
     const REQ = "0195f0b2-0000-7000-8000-0000000009b1";
     const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };

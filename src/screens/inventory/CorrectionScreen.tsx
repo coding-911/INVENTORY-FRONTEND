@@ -1,14 +1,15 @@
-import { Alert, Box, Typography } from "@mui/material";
+import { Alert, Box } from "@mui/material";
 import { useQueries } from "@tanstack/react-query";
 import { useReducer } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { productKeys } from "../../api/invalidation";
+import { NoPermission } from "../common/ErrorScreens";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import type { ProductChoice } from "../product/ProductPicker";
-import { correctable, CorrectionHeader, useCanCorrect } from "./correction";
+import { correctable, correctionPermission, CorrectionHeader, useCanCorrect } from "./correction";
 import { InspectionDialog } from "./InspectionScreen";
 import { TRANSACTIONS_PATH, useTransaction, type StockTransaction } from "./inventory";
 import { IssueScreen } from "./IssueScreen";
@@ -16,8 +17,6 @@ import { OpeningCorrection } from "./OpeningScreen";
 import { ReceiptScreen } from "./ReceiptScreen";
 import { reversibleLines } from "./ReversalDialog";
 import { TransferScreen } from "./TransferScreen";
-
-const noPermission = <Typography>이 처리를 정정할 권한이 없습니다.</Typography>;
 
 /** 정정 화면 (/stock/transactions/{id}/correction). 처리 유형에 맞는 입력 화면을 연다. */
 export function CorrectionScreen() {
@@ -66,24 +65,23 @@ export function CorrectionScreen() {
     >
       {(now) => (
         <>
-          {!entry && (
+          {/* 정정 권한은 처리 유형마다 달라(라우터가 막지 못한다) 처리를 읽은 뒤 권한 없는 화면을 보인다(U4-15). */}
+          {!allowed && <NoPermission screen="처리 정정" need={correctionPermission(now)} />}
+          {allowed && !entry && (
             <PageHeader
               back={{ to: `${TRANSACTIONS_PATH}/${id}`, label: "처리 상세" }}
               title={`처리 정정 · ${now.transactionNo}`}
             />
           )}
-          {!can &&
-            (allowed ? (
-              <Box sx={{ mb: 2 }}>
-                <Alert severity="info" sx={{ mb: 1 }}>
-                  정정할 수 없는 처리입니다. 취소 처리, 모두 취소된 처리, 화면에서 넣지 않는 유형은
-                  정정하지 않습니다.
-                </Alert>
-                <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
-              </Box>
-            ) : (
-              noPermission
-            ))}
+          {allowed && !can && (
+            <Box sx={{ mb: 2 }}>
+              <Alert severity="info" sx={{ mb: 1 }}>
+                정정할 수 없는 처리입니다. 취소 처리, 모두 취소된 처리, 화면에서 넣지 않는 유형은
+                정정하지 않습니다.
+              </Alert>
+              <Link to={`${TRANSACTIONS_PATH}/${id}`}>처리 상세로</Link>
+            </Box>
+          )}
           {entry && (
             <ReopenGuard key={key} changed={partlyReversed} onReopen={reopen}>
               <CorrectionEntry

@@ -1,6 +1,6 @@
 import { Box, Button, Link as MuiLink, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, type To } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -44,18 +44,30 @@ export function whoDecides(r: ReviewRequest): string {
  * S-90 대기열 오른쪽의 승인·확인 요청 상세. 맨 위에 승인할 내용(대상 요약)을 두고 바로 아래에 처리 버튼을 둬서 대상 화면을
  * 오가지 않고 처리한다. 대기 중이면 APPROVE 권한자가 승인 종류는 승인·반려, 확인 종류는 확인한다. 고른 승인자가 아니어도
  * APPROVE 권한자면 처리한다. 반려하면 요청자에게 알림이 간다. 처리에 성공하면 onDecided로 알려 대기열이 다음 건을 연다.
- * listTo는 좁은 자리(한 단)에서 목록으로 돌아갈 주소다.
+ * listTo는 좁은 자리(한 단)에서 목록으로 돌아갈 주소다. focusTitle이면(처리 뒤 연 다음 건) 읽어 온 뒤 제목으로 포커스를 옮긴다.
+ * 처리한 건의 대화상자와 그것을 연 버튼이 함께 없어져 포커스가 화면 처음으로 가지 않게 한다.
  */
 export function ReviewDetail({
   id,
   listTo,
   onDecided,
+  focusTitle = false,
 }: {
   id: string;
   listTo: To;
   onDecided?: (id: string) => void;
+  focusTitle?: boolean;
 }) {
   const review = useReview(id);
+  const title = useRef<HTMLHeadingElement>(null);
+  const focused = useRef(false);
+  const loaded = review.data !== undefined;
+  useEffect(() => {
+    // 한 번만 옮긴다(다시 읽어 와도 보던 자리를 빼앗지 않게).
+    if (!focusTitle || !loaded || focused.current) return;
+    focused.current = true;
+    title.current?.focus();
+  }, [focusTitle, loaded]);
   const canApprove = useCan("APPROVE");
   const [decision, setDecision] = useState<{ open: boolean; kind: Decision; key: number }>({
     open: false,
@@ -90,7 +102,13 @@ export function ReviewDetail({
               spacing={1}
               sx={{ alignItems: "center", flexWrap: "wrap", mb: 1.5 }}
             >
-              <Typography variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>
+              <Typography
+                ref={title}
+                tabIndex={-1}
+                variant="h6"
+                component="h2"
+                sx={{ overflowWrap: "anywhere" }}
+              >
                 {`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)}`}
               </Typography>
               <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />

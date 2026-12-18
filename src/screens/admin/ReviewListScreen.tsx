@@ -14,12 +14,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { reviewKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { StatusChip } from "../common/DetailList";
-import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
+import { FilterBar, ListPager, ListTotal, useLastPageWhenGone } from "../common/ListTable";
 import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
@@ -65,6 +65,19 @@ const APPROVAL_TYPES = new Set([
 ]);
 const ALL_STATUSES = REVIEW_STATUSES.map((s) => s.value);
 
+/** 요청 유형이 그 구분(승인·사후 확인)에 드는지. 구분을 정하지 않았으면 다 든다. */
+function fitsKind(requestType: string, kind: string | undefined): boolean {
+  if (!kind) return true;
+  return APPROVAL_TYPES.has(requestType) === (kind === "APPROVAL");
+}
+
+/** 보기의 구분. "내 요청"은 보기를 바꿀 때 구분 필터를 풀므로 정하지 않는다. */
+function kindOfView(view: View): string | undefined {
+  if (view === "approval") return "APPROVAL";
+  if (view === "confirm") return "CONFIRM";
+  return undefined;
+}
+
 const SORTS = [
   { value: "requestedAt,asc", label: "오래된 요청부터" },
   { value: "requestedAt,desc", label: "최근 요청부터" },
@@ -99,6 +112,8 @@ export function ReviewListScreen() {
   const { id } = useParams();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
+  // 처리한 뒤 옮겨 온 것(다음 건의 제목, 남은 건이 없으면 목록으로 포커스를 옮긴다).
+  const afterDecision = (useLocation().state as { decided?: boolean } | null)?.decided === true;
   const canApprove = useCan("APPROVE");
   const me = useMe().data;
   // 상세가 읽어 온 요청(같은 캐시). 보기를 정하는 데만 쓰고 여기서 따로 읽지 않는다.
@@ -117,17 +132,30 @@ export function ReviewListScreen() {
       ? ALL_STATUSES
       : ["PENDING"];
   const sort = search.get("sort") ?? (requester ? "requestedAt,desc" : "requestedAt,asc");
+  const kind = requester ? base.kind : view === "confirm" ? "CONFIRM" : "APPROVAL";
   const query: ReviewQuery = {
     ...base,
     // 고르지 않았으면 대기만(서버 기본값). 요청자 보기는 끝난 요청도 본다.
     status: base.status?.length ? base.status : requester ? ALL_STATUSES : undefined,
-    kind: requester ? base.kind : view === "confirm" ? "CONFIRM" : "APPROVAL",
+    kind,
+    // 구분에 들지 않는 요청 유형(옛 주소 등)은 늘 0건이라 쓰지 않는다.
+    requestType:
+      base.requestType && fitsKind(base.requestType, kind) ? base.requestType : undefined,
     mine: canApprove && view === "mine" ? true : undefined,
     assignedToMe: requester ? undefined : base.assignedToMe,
     sort: [sort],
   };
   const list = useReviewList(query);
   const items = list.data?.items ?? [];
+  const typeOptions = REQUEST_TYPES.filter((t) => fitsKind(t.value, kind));
+  const pagination = {
+    count: list.data?.totalCount ?? 0,
+    page: query.page ?? 1,
+    size: query.size ?? DEFAULT_PAGE_SIZE,
+    onChange: (changes: { page?: string; size?: string }) => update(changes, !!changes.page),
+  };
+  // 보던 쪽의 마지막 건을 처리해(다른 승인자가 처리해도) 쪽이 없어지면 마지막 쪽으로 옮긴다.
+  const pastEnd = useLastPageWhenGone({ query: list, rowCount: items.length, pagination });
   const pendingOnly = statuses.length === 1 && statuses[0] === "PENDING";
   // 줄·다음 건 주소에는 보기를 적어 둔다(연 요청에 따라 보기가 바뀌지 않게).
   const kept = canApprove ? nextSearch(search, { view }, true) : search;
@@ -146,7 +174,7 @@ export function ReviewListScreen() {
     if (!pendingOnly) return;
     const ids = items.map((r) => r.id ?? "");
     const next = nextAfter(ids, decidedId);
-    void navigate(next ? detailTo(next) : listTo);
+    void navigate(next ? detailTo(next) : listTo, { state: { decided: true } });
   }
 
   const counted = (v: View) => {
@@ -170,13 +198,15 @@ export function ReviewListScreen() {
             aria-label="보기"
             onChange={(_, next: View | null) => {
               if (!next) return;
-              // 다른 대기열로 가면 보던 요청은 그 목록에 없으므로 고른 것을 푼다.
+              // 다른 대기열로 가면 보던 요청은 그 목록에 없으므로 고른 것을 푼다. 새 구분에 들지 않는 요청 유형 필터도 푼다.
+              const type = search.get("requestType");
               void navigate({
                 pathname: REVIEWS_PATH,
                 search: nextSearch(search, {
                   view: next,
                   kind: undefined,
                   mine: undefined,
+                  requestType: type && fitsKind(type, kindOfView(next)) ? type : undefined,
                 }).toString(),
               });
             }}
@@ -224,7 +254,14 @@ export function ReviewListScreen() {
                 labelId="review-kind-filter"
                 label="구분"
                 value={query.kind ?? ""}
-                onChange={(e) => update({ kind: e.target.value || undefined })}
+                onChange={(e) => {
+                  const next = e.target.value || undefined;
+                  const type = query.requestType;
+                  update({
+                    kind: next,
+                    requestType: type && fitsKind(type, next) ? type : undefined,
+                  });
+                }}
               >
                 <MenuItem value="">전체</MenuItem>
                 {REVIEW_KINDS.map((k) => (
@@ -244,7 +281,7 @@ export function ReviewListScreen() {
               onChange={(e) => update({ requestType: e.target.value || undefined })}
             >
               <MenuItem value="">전체</MenuItem>
-              {REQUEST_TYPES.map((t) => (
+              {typeOptions.map((t) => (
                 <MenuItem key={t.value} value={t.value}>
                   {t.label}
                 </MenuItem>
@@ -296,10 +333,16 @@ export function ReviewListScreen() {
           />
         )}
         renderDetail={(selectedId) => (
-          <ReviewDetail key={selectedId} id={selectedId} listTo={listTo} onDecided={decided} />
+          <ReviewDetail
+            key={selectedId}
+            id={selectedId}
+            listTo={listTo}
+            onDecided={decided}
+            focusTitle={afterDecision}
+          />
         )}
         empty={
-          list.isPending
+          list.isPending || pastEnd
             ? "불러오는 중…"
             : list.isError
               ? "목록을 불러오지 못했습니다."
@@ -307,14 +350,8 @@ export function ReviewListScreen() {
                 ? "처리할 요청이 없습니다"
                 : "조건에 맞는 요청이 없습니다."
         }
-        listFooter={
-          <ListPager
-            count={list.data?.totalCount ?? 0}
-            page={query.page ?? 1}
-            size={query.size ?? DEFAULT_PAGE_SIZE}
-            onChange={(changes) => update(changes, !!changes.page)}
-          />
-        }
+        listFooter={<ListPager {...pagination} />}
+        focusList={afterDecision && !id}
       />
     </Box>
   );

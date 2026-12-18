@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -280,9 +280,9 @@ describe("S-90 승인·확인 대기함", () => {
       expect(router.state.location.pathname).toBe(`/admin/review/${DISPOSAL_ID}`),
     );
     expect(await screen.findByText("요청을 승인했습니다")).toBeInTheDocument();
-    expect(
-      await screen.findByRole("heading", { name: "폐기 승인 요청", level: 2 }),
-    ).toBeInTheDocument();
+    // 처리한 건의 대화상자와 승인 버튼이 없어지므로 다음 건의 제목으로 포커스를 옮긴다.
+    const next = await screen.findByRole("heading", { name: "폐기 승인 요청", level: 2 });
+    await waitFor(() => expect(next).toHaveFocus());
     await waitFor(async () => expect(within(await queue()).getAllByRole("link")).toHaveLength(1));
 
     await ui.click(screen.getByRole("button", { name: "반려" }));
@@ -290,8 +290,63 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.type(within(dialog).getByLabelText(/반려 사유/), "사진 없음");
     await ui.click(within(dialog).getByRole("button", { name: "반려" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/review"));
-    expect(await screen.findByText("처리할 요청이 없습니다")).toBeInTheDocument();
+    const none = await screen.findByText("처리할 요청이 없습니다");
+    // 남은 건이 없으면 목록 자리로 포커스를 옮긴다.
+    await waitFor(() => expect(document.activeElement).toContainElement(none));
     expect(posts.map((p) => p.path)).toEqual([`${APPROVAL_ID}/approve`, `${DISPOSAL_ID}/reject`]);
+  });
+
+  it("보던 쪽의 마지막 건이 빠져 쪽이 없어지면 마지막 쪽으로 옮긴다", async () => {
+    me = withPermissions("APPROVE");
+    requests = { [APPROVAL_ID]: APPROVAL_REQUEST };
+    // 서버처럼 쪽을 나눈다(한 쪽 50건). 2쪽은 비어 있다.
+    server.use(
+      http.get("*/api/v1/admin/review", ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") ?? "1");
+        const found = Object.values(requests).filter((r) => r.status === "PENDING");
+        if (url.searchParams.get("size") !== "5" && url.searchParams.get("size") !== "1")
+          urls.push(url);
+        return ok({
+          items: page === 1 ? found : [],
+          page,
+          size: 50,
+          totalCount: found.length,
+        });
+      }),
+    );
+    const router = open("/admin/review?view=approval&page=2");
+    expect(
+      await within(await queue()).findByRole("link", { name: /SC-20261201-001/ }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).not.toContain("page=2");
+    expect(urls.at(-1)!.searchParams.get("page") ?? "1").toBe("1");
+    expect(screen.queryByText("처리할 요청이 없습니다")).not.toBeInTheDocument();
+  });
+
+  it("보기를 바꾸면 그 구분에 없는 요청 유형 필터를 풀고, 요청 유형 칸에는 그 구분의 유형만 보인다", async () => {
+    me = withPermissions("APPROVE");
+    const router = open("/admin/review?view=approval&requestType=DISPOSAL");
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("requestType")).toBe("DISPOSAL"));
+    const ui = userEvent.setup();
+
+    await ui.click(screen.getByRole("combobox", { name: "요청 유형" }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual(["전체", "폐기", "대여 출고", "동급 모델 정산", "실사 차이"]);
+    await ui.keyboard("{Escape}");
+
+    const views = screen.getByRole("group", { name: "보기" });
+    await ui.click(within(views).getByRole("button", { name: /사후 확인/ }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("kind")).toBe("CONFIRM"));
+    expect(urls.at(-1)!.searchParams.has("requestType")).toBe(false);
+    expect(router.state.location.search).toBe("?view=confirm");
+
+    // 옛 주소처럼 구분에 맞지 않는 유형이 남아 있어도 늘 0건이 되지 않게 쓰지 않는다.
+    cleanup();
+    urls = [];
+    open("/admin/review?view=approval&requestType=SERIAL_CHANGE");
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("kind")).toBe("APPROVAL"));
+    expect(urls.at(-1)!.searchParams.has("requestType")).toBe(false);
   });
 
   it("끝난 것도 보는 목록에서는 처리해도 그 요청에 머문다", async () => {

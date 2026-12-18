@@ -1,5 +1,12 @@
 import { Box, List, ListItem, ListItemButton, Typography } from "@mui/material";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link as RouterLink, type To } from "react-router";
 
 /**
@@ -41,7 +48,8 @@ export function nextAfter(ids: readonly string[], id: string): string | undefine
  * 대기열 두 단(공통 부품 "대기열"). 왼쪽은 좁은 목록(고른 줄 강조), 오른쪽은 고른 건의 상세다. 줄은 상세 주소로 가는
  * 링크라 키보드·새 탭·뒤로 가기가 되고, 고른 건은 주소(selectedId)로 정한다. 자리가 좁으면 한 단으로 고른 건이 있으면
  * 상세만, 없으면 목록만 보인다. 넓고 좁음이 바뀌어도 상세는 다시 만들지 않는다(넣던 사유가 남는다).
- * renderRow 안에는 링크·버튼을 넣지 않는다(줄 전체가 링크다).
+ * renderRow 안에는 링크·버튼을 넣지 않는다(줄 전체가 링크다). focusList면(마지막 건을 처리해 남은 건이 없을 때) 목록 자리로
+ * 포커스를 옮긴다.
  */
 export function QueuePane<T>({
   label,
@@ -54,6 +62,7 @@ export function QueuePane<T>({
   empty,
   placeholder = "목록에서 고르세요.",
   listFooter,
+  focusList = false,
 }: {
   /** 목록의 이름(화면 읽기 프로그램·테스트가 찾는다). */
   label: string;
@@ -70,10 +79,16 @@ export function QueuePane<T>({
   placeholder?: ReactNode;
   /** 목록 아래(쪽 번호 등). */
   listFooter?: ReactNode;
+  /** 목록 자리(줄 또는 빈 목록 글)로 포커스를 옮긴다. */
+  focusList?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const listBox = useRef<HTMLDivElement>(null);
   const wide = useTwoColumns(box);
   const showList = wide || !selectedId;
+  useEffect(() => {
+    if (focusList && showList) listBox.current?.focus();
+  }, [focusList, showList]);
   const showDetail = wide ? selectedId !== undefined || items.length > 0 : !!selectedId;
 
   return (
@@ -91,7 +106,7 @@ export function QueuePane<T>({
       }
     >
       {showList && (
-        <Box key="list" sx={{ minWidth: 0 }}>
+        <Box key="list" ref={listBox} tabIndex={-1} sx={{ minWidth: 0 }}>
           {items.length === 0 ? (
             <Typography color="text.secondary" sx={{ py: 2 }}>
               {empty}
