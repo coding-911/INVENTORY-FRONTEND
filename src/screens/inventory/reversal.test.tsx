@@ -136,7 +136,7 @@ describe("S-49 처리 취소", () => {
   it("STOCK_OPERATE가 없으면 취소 버튼이 없다", async () => {
     open();
     expect(
-      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+      await screen.findByRole("heading", { name: "위치 옮기기 ST-20261201-000001" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
   });

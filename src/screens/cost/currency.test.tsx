@@ -81,14 +81,18 @@ describe("S-93 통화 관리", () => {
     expect(listCalls).toBe(0);
   });
 
-  it("모든 통화를 보여 주고, 원화에는 끄기가 없다", async () => {
+  it("모든 통화를 보여 주고, 상태는 사용·사용 중지이고, 원화에는 사용 중지가 없다", async () => {
     open();
     const table = await screen.findByRole("table", { name: "통화 목록" });
     expect(await within(table).findByText("미국 달러")).toBeInTheDocument();
     expect(within(table).getByText("원화")).toBeInTheDocument();
-    expect(within(table).getByText("원화는 끌 수 없습니다")).toBeInTheDocument();
-    expect(within(table).queryByRole("button", { name: "KRW 끄기" })).not.toBeInTheDocument();
-    expect(within(table).getByRole("button", { name: "USD 켜기" })).toBeInTheDocument();
+    expect(within(within(table).getByText("KRW").closest("tr")!).getByText("사용")).toBeVisible();
+    expect(
+      within(within(table).getByText("USD").closest("tr")!).getByText("사용 중지"),
+    ).toBeVisible();
+    expect(within(table).getByText("원화는 사용 중지할 수 없습니다")).toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: "KRW 사용 중지" })).not.toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "USD 다시 사용" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "통화" })).toHaveAttribute("aria-current", "page");
   });
 
@@ -106,7 +110,7 @@ describe("S-93 통화 관리", () => {
     const form = screen.getByRole("form", { name: "통화 등록" });
     await ui.type(within(form).getByLabelText("통화 코드 *"), "eur");
     await ui.type(within(form).getByLabelText("이름 *"), "유로");
-    await ui.click(within(form).getByLabelText("바로 켜기"));
+    await ui.click(within(form).getByLabelText("바로 사용"));
     await ui.click(screen.getByRole("button", { name: "등록" }));
 
     await waitFor(() =>
@@ -143,7 +147,7 @@ describe("S-93 통화 관리", () => {
     expect(await within(form).findByText("이미 있는 통화입니다")).toBeInTheDocument();
   });
 
-  it("등록·이름 바꾸기·켜기의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
+  it("등록·이름 바꾸기·다시 사용의 응답을 못 받으면 먼저 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
     server.use(
       http.post("*/api/v1/cost/currency", () => HttpResponse.error()),
       http.patch("*/api/v1/cost/currency/:code", () => HttpResponse.error()),
@@ -179,18 +183,18 @@ describe("S-93 통화 관리", () => {
     );
     await loseAndClose("저장", "취소");
 
-    await ui.click(screen.getByRole("button", { name: "USD 켜기" }));
-    await loseAndClose("켜기", "닫기");
+    await ui.click(screen.getByRole("button", { name: "USD 다시 사용" }));
+    await loseAndClose("다시 사용", "닫기");
   });
 
-  it("외화를 켤 때 한 번 더 묻고, 켜기만 보낸다", async () => {
+  it("외화를 다시 사용할 때 한 번 더 묻고, 사용 여부만 보낸다", async () => {
     capturePatch();
     open();
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "USD 켜기" }));
-    const dialog = screen.getByRole("dialog", { name: "USD(미국 달러) 켜기" });
+    await ui.click(await screen.findByRole("button", { name: "USD 다시 사용" }));
+    const dialog = screen.getByRole("dialog", { name: "USD(미국 달러) 다시 사용" });
     expect(within(dialog).getByText(/통화·환율 칸이 보입니다/)).toBeInTheDocument();
-    await ui.click(within(dialog).getByRole("button", { name: "켜기" }));
+    await ui.click(within(dialog).getByRole("button", { name: "다시 사용" }));
 
     await waitFor(() => expect(lastBody).toEqual({ isActive: true }));
     expect(lastPath).toBe("USD");

@@ -158,7 +158,14 @@ export function InspectionScreen() {
 
   return (
     <Box sx={stickyAction}>
-      <PageHeader title="검수 판정" />
+      <PageHeader
+        title="검수 판정"
+        meta={
+          from === "INSPECTION"
+            ? "검수 대기 재고를 정상·불량으로 판정합니다. 정상이 돼야 배정·출고할 수 있습니다."
+            : "보관 중 고장 난 정상 재고를 사유와 함께 불량으로 바꿉니다. 같은 위치에서 상태만 바뀝니다."
+        }
+      />
       <ToggleButtonGroup
         exclusive
         size="small"

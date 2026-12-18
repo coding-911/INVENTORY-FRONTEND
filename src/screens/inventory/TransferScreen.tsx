@@ -206,9 +206,10 @@ export function TransferScreen({
       {correcting ? (
         <CorrectionHeader transaction={correcting} title="위치 옮기기" />
       ) : (
-        <>
-          <PageHeader title="위치 옮기기" />
-        </>
+        <PageHeader
+          title="위치 옮기기"
+          meta="자사 창고 안에서 재고를 다른 위치로 옮깁니다. 상태·소유와 배정은 그대로입니다. 수리처·대여처·고객사로 보내는 것은 그 처리 화면에서 합니다."
+        />
       )}
       <Stack
         component="form"

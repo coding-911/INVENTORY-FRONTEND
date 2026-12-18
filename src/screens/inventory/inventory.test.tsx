@@ -984,7 +984,7 @@ describe("S-48 처리 이력", () => {
   it("처리 묶음과 품목별 줄을 탭으로 보고, 묶음 상세로 간다", async () => {
     const router = open("/stock/transactions");
     const table = await screen.findByRole("table", { name: "처리 묶음 목록" });
-    expect(await within(table).findByText("이동")).toBeInTheDocument();
+    expect(await within(table).findByText("위치 옮기기")).toBeInTheDocument();
     expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("page")).toBe("1");
     const ui = userEvent.setup();
 
@@ -1044,7 +1044,7 @@ describe("S-49 처리 상세", () => {
   it("묶음 정보와 원장 줄(나가는 줄·들어오는 줄)을 보여 준다", async () => {
     open(`/stock/transactions/${TX}`);
     expect(
-      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+      await screen.findByRole("heading", { name: "위치 옮기기 ST-20261201-000001" }),
     ).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "원장 줄" });
     expect(within(table).getByText("−1")).toBeInTheDocument();

@@ -24,6 +24,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
+import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { doneState } from "../common/NextSteps";
@@ -68,6 +69,18 @@ const fieldLabel = sentLineLabel(undefined, {
 });
 
 const CHECK_ALLOCATIONS = "배정 현황에서 이미 배정됐는지 확인해 주세요";
+
+/** 배정 출처마다 하는 일(규칙 #88). 출처 라디오 아래에 고른 것의 뜻을 늘 보인다. */
+const SOURCE_HELP = {
+  stock:
+    "지금 자사 창고에 있는 정상 재고를 잡아 둡니다. 배정한 만큼은 다른 곳에 배정·출고되지 않습니다.",
+  planned:
+    "아직 받지 않은 확정 발주 품목(창고 경유)에 미리 잡아 둡니다. 입고하면 보유 재고 배정(검수 대기로 받으면 검수 대기 배정)이 되고, 불량으로 받으면 받은 수량만큼 풀립니다.",
+};
+
+/** 소유 열의 뜻. 타사 소유는 차입으로 빌려 온 재고다(원장 규칙 13절). */
+const OWNER_HINT =
+  "재고가 누구 것인지입니다. 타사(업체)는 그 업체에서 빌려 온 물건으로, 원물 반환으로 빌린 것은 납품할 수 없고 임시 설치만 됩니다. 차입 상환에는 자사 재고만 씁니다.";
 
 /** 응답을 잃은 배정을 확인할 곳. 배정은 처리 이력에 남지 않아 보낸 대상·제품으로 필터한 배정 현황을 연다. */
 function allocationsOf(sent: {
@@ -263,7 +276,11 @@ export function AllocateScreen() {
 
   return (
     <Box component="form" noValidate onSubmit={submit} onKeyDown={preventEnterSubmit}>
-      <PageHeader back={back} title="배정하기" />
+      <PageHeader
+        back={back}
+        title="배정하기"
+        meta="재고나 아직 받지 않은 발주 물량을 프로젝트(또는 차입 상환) 몫으로 잡아 둡니다. 배정한 만큼은 다른 프로젝트가 배정·출고할 수 없습니다."
+      />
       {!!allocate.error && (
         <Box sx={{ mb: 2 }}>
           <WorkError
@@ -311,7 +328,11 @@ export function AllocateScreen() {
                 value={project}
                 onChange={setProjectChoice}
                 error={checked && !!projectError}
-                helperText={checked ? projectError : "진행 중인 프로젝트에만 배정합니다"}
+                helperText={
+                  checked && projectError
+                    ? projectError
+                    : "진행 중인 프로젝트에만 배정합니다. 스탁은 고를 수 없습니다"
+                }
               />
             )}
             <ProductPicker
@@ -329,15 +350,21 @@ export function AllocateScreen() {
           <QueryNotice query={available} />
           {available.data && (
             <>
-              <RadioGroup
-                row
-                value={planned ? "planned" : "stock"}
-                onChange={(e) => setPlanned(e.target.value === "planned")}
-                aria-label="배정 출처"
-              >
-                <FormControlLabel value="stock" control={<Radio />} label="보유 재고에서" />
-                <FormControlLabel value="planned" control={<Radio />} label="발주 예정으로" />
-              </RadioGroup>
+              <Box>
+                <RadioGroup
+                  row
+                  value={planned ? "planned" : "stock"}
+                  onChange={(e) => setPlanned(e.target.value === "planned")}
+                  aria-label="배정 출처"
+                  aria-describedby="allocate-source-help"
+                >
+                  <FormControlLabel value="stock" control={<Radio />} label="보유 재고에서" />
+                  <FormControlLabel value="planned" control={<Radio />} label="발주 예정으로" />
+                </RadioGroup>
+                <Typography id="allocate-source-help" variant="body2" color="text.secondary">
+                  {planned ? SOURCE_HELP.planned : SOURCE_HELP.stock}
+                </Typography>
+              </Box>
               {planned ? (
                 <>
                   <TableContainer>
@@ -400,9 +427,6 @@ export function AllocateScreen() {
                     </Table>
                   </TableContainer>
                   {checked && candidateError && <Alert severity="error">{candidateError}</Alert>}
-                  <Typography variant="body2" color="text.secondary">
-                    입고하면 보유 재고 배정(검수 대기로 받으면 검수 대기 배정)으로 바뀝니다.
-                  </Typography>
                 </>
               ) : (
                 <Typography>
@@ -452,7 +476,9 @@ export function AllocateScreen() {
                               <TableCell padding="checkbox">
                                 <HiddenText>고르기</HiddenText>
                               </TableCell>
-                              <TableCell>소유</TableCell>
+                              <TableCell>
+                                <HintLabel label="소유" hint={OWNER_HINT} />
+                              </TableCell>
                               <TableCell align="right">정상 재고</TableCell>
                               <TableCell align="right">배정됨</TableCell>
                               <TableCell align="right">배정 가능</TableCell>

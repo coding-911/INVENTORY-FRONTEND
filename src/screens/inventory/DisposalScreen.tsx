@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
@@ -145,10 +145,10 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="폐기 요청" />
-      <Alert severity="info" sx={{ mb: 2 }}>
-        자사 창고의 불량 재고만 폐기합니다. 승인자가 승인한 날에 재고가 줄고 장비는 폐기로 끝납니다.
-      </Alert>
+      <PageHeader
+        title="폐기 요청"
+        meta="자사 창고의 자사 소유 불량 재고를 폐기해 달라고 승인자에게 요청합니다. 승인한 날에 재고가 줄고 장비는 폐기로 끝납니다."
+      />
       <Stack
         component="form"
         onKeyDown={preventEnterSubmit}
