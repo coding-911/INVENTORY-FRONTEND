@@ -460,7 +460,7 @@ const DIRECT_COLUMNS = [
   { key: "ordered", header: "주문", align: "right" as const },
   { key: "remaining", header: "잔량", align: "right" as const },
   { key: "source", header: "받은 곳", minWidth: 200 },
-  { key: "sourceLine", header: "발주·대차 품목", minWidth: 300 },
+  { key: "sourceLine", header: "발주·대차 품목", minWidth: 240 },
   { key: "quantity", header: "받은 수량", align: "right" as const, minWidth: 130 },
 ];
 

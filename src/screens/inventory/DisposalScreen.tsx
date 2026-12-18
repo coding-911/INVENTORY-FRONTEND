@@ -218,8 +218,8 @@ type FormApi = UseFormReturn<Form>;
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const COLUMNS: LineColumn[] = [
-  { key: "product", header: "제품", minWidth: 260 },
-  { key: "location", header: "위치", minWidth: 260 },
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "location", header: "위치", minWidth: 200 },
   { key: "quantity", header: "불량 수량", align: "right" },
 ];
 /** 폐기는 자사 소유 불량 재고만이라 위치마다 그 수를 보인다. */
