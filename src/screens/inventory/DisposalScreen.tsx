@@ -137,7 +137,7 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
       release();
       void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, {
         replace: true,
-        state: doneState("폐기를 요청했습니다. 승인되면 재고에서 빠집니다"),
+        state: doneState("폐기를 요청했습니다"),
       });
     },
     onError: idempotency.afterError,

@@ -55,6 +55,7 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "../inventory/inventory";
+import { useOverStock } from "../inventory/lineParts";
 import { reversibleLines } from "../inventory/ReversalDialog";
 import { useProduct } from "../product/products";
 import {
@@ -648,13 +649,12 @@ function supplierReturnLine({
       quantity: line.serial ? (
         `${formatQuantity(picked)}대`
       ) : (
-        <NumberField
-          label="수량"
-          required
-          sx={{ width: 110 }}
-          {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={errors?.quantity?.message}
+        <ReturnQuantityField
+          form={form}
+          index={index}
+          productId={candidate?.productId}
+          line={line}
+          error={errors?.quantity?.message}
         />
       ),
       remove: onRemove ? (
@@ -685,6 +685,39 @@ function supplierReturnLine({
       />
     ),
   };
+}
+
+/** 수량 칸. 넣은 수가 고른 위치의 그 상태 자사 재고보다 많으면 보내기 전에 칸에 알린다. */
+function ReturnQuantityField({
+  form,
+  index,
+  productId,
+  line,
+  error,
+}: {
+  form: UseFormReturn<Form>;
+  index: number;
+  productId: string | undefined;
+  line: Line;
+  error: string | undefined;
+}) {
+  const over = useOverStock({
+    productId,
+    stockCondition: line.stockCondition,
+    owner: { ownerType: "OWN" },
+    locationId: line.location?.id,
+    quantity: line.quantity,
+  });
+  return (
+    <NumberField
+      label="수량"
+      required
+      sx={{ width: 110 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!over}
+      helperText={error ?? over}
+    />
+  );
 }
 
 type DocumentChoice = Pick<TradeDocument, "id" | "documentNo" | "tradeType" | "partner">;

@@ -11,10 +11,9 @@ import {
   type TransactionType,
 } from "./inventory";
 
-/** 처리 직후 처리 상세(S-49)에 보일 다음 할 일. 버튼이 없으면 note만 보인다. */
+/** 처리 직후 처리 상세(S-49)에 보일 다음 할 일. 버튼이 없으면 알림만 보인다. */
 export interface NextPlan {
   steps: NextStep[];
-  note?: string;
 }
 
 /** 들어온 재고가 검수 대기로 남는 처리. 검수 대기 줄이 있으면 검수로 보낸다. */
@@ -72,8 +71,6 @@ export function nextStepsFor(
 ): NextPlan {
   const type = transaction.transactionType;
   if (!type) return { steps: [] };
-  if (type === "DISPOSAL" && transaction.status === "DRAFT")
-    return { steps: [], note: "승인되면 재고에서 빠집니다." };
   const steps: NextStep[] = [];
   if (INSPECTED_AFTER.includes(type)) {
     const inspect = inspectionStep(transaction);

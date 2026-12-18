@@ -42,6 +42,7 @@ import { productLabel } from "../product/ProductPicker";
 import { useTradeDocument, useTradeDocumentList, type TradeDocument } from "../project/projects";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
+import { loanCheck } from "./LoanActions";
 import { Actions, dateProblem, filledValues, LoanMoveFrame, useEdited } from "./LoanMoveScreens";
 import {
   LOANS_PATH,
@@ -186,7 +187,7 @@ function MethodForm({
     ]),
   );
 
-  const change = useMutation<unknown, Error, string[]>({
+  const change = useMutation<unknown, Error, { names: string[]; delivered: boolean }>({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/settlement-method", {
@@ -237,13 +238,15 @@ function MethodForm({
         e.preventDefault();
         setChecked(true);
         if (invalid) onInvalid(undefined, e);
-        else change.mutate(rowLabels);
+        else change.mutate({ names: rowLabels, delivered: hasDelivery });
       }}
     >
       {change.isError && (
         <WorkError
           error={change.error}
-          fieldLabel={sentLineLabel(change.variables, FIELD_LABELS)}
+          fieldLabel={sentLineLabel(change.variables?.names, FIELD_LABELS)}
+          // 방식만 바꾸면 처리 묶음이 없다. 임시 설치분을 납품으로 바꿨으면 그 납품이 처리 이력에 남는다.
+          check={change.variables?.delivered ? undefined : loanCheck(loan.id!)}
         />
       )}
       <Typography>

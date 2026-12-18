@@ -19,7 +19,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
 import { ListTable } from "../common/ListTable";
 import { useNotice } from "../common/notice";
-import { useIdempotencyKey } from "../common/work";
+import { useIdempotencyKey, type CheckPlace } from "../common/work";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ATTACHMENT_ACCEPT,
@@ -35,6 +35,11 @@ import {
   MAX_ATTACHMENT_NOTE,
   useAttachments,
 } from "./attachments";
+
+/** 올리기·떼기는 처리 이력에 남지 않는다. 응답을 잃으면 붙은 문서의 첨부 목록에서 본다. */
+const TARGET_CHECK: Record<AttachmentTargetType, (id: string) => CheckPlace> = {
+  TRADE_DOCUMENT: (id) => ({ label: "거래 문서", to: `${TRADE_DOCUMENTS_PATH}/${id}` }),
+};
 
 /**
  * 증빙 첨부 칸 (규칙 #104, API 명세서 1.15). 이름·크기·올린 사람은 문서를 보는 사람 모두에게 보인다. 열기·내려받기는
@@ -222,6 +227,7 @@ export function AttachmentSection({
       <DetachDialog
         open={detaching.open}
         attachment={detaching.target}
+        targetType={targetType}
         targetId={targetId}
         onClose={() => setDetaching((d) => ({ ...d, open: false }))}
         onDetached={() => {
@@ -237,12 +243,14 @@ export function AttachmentSection({
 function DetachDialog({
   open,
   attachment,
+  targetType,
   targetId,
   onClose,
   onDetached,
 }: {
   open: boolean;
   attachment: Attachment | undefined;
+  targetType: AttachmentTargetType;
   targetId: string;
   onClose: () => void;
   onDetached: () => void;
@@ -268,6 +276,7 @@ function DetachDialog({
       destructive
       pending={detach.isPending}
       error={detach.error}
+      check={TARGET_CHECK[targetType](targetId)}
       onConfirm={() => attachment && detach.mutate(attachment.id!)}
       onClose={() => {
         // 오류로 끝났어도 반영됐을 수 있어 목록을 다시 읽는다.
@@ -357,6 +366,7 @@ function UploadDialog({
       reason={{ label: "메모" }}
       pending={upload.isPending}
       error={duplicatesOf(upload.error) ? undefined : upload.error}
+      check={TARGET_CHECK[targetType](targetId)}
       dirty={!!file}
       confirmDisabled={!file || !!problem}
       onConfirm={(note) => {

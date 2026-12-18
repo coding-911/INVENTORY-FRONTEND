@@ -56,6 +56,10 @@ const ADJUSTMENT = "/stock/transactions/tx-1/adjustment";
 const row = (ordered: number, left: number) =>
   new RegExp(`1\\. 0999 케이블${ordered}${left}(?!\\d)`);
 
+/** 출고 줄은 품목 아래에 이 프로젝트 출고 가능 수를 보인다(배정 가능 수량 조회가 비어 0). */
+const issueRow = (ordered: number, left: number) =>
+  new RegExp(`1\\. 0999 케이블이 프로젝트 출고 가능 0${ordered}${left}(?!\\d)`);
+
 startServer();
 
 rereadFails([
@@ -146,9 +150,9 @@ opensFresh([
     name: "S-60 출고",
     path: ISSUE,
     old: tradeWith(SALES, { remainingQuantity: 2 }),
-    before: row(5, 2),
+    before: issueRow(5, 2),
     later: doc(SALES),
-    after: row(5, 5),
+    after: issueRow(5, 5),
   },
   {
     name: "S-49 정정",
@@ -294,7 +298,7 @@ rereadShows([
     answers: doc(SALES),
     field: /^내보낼 수량/,
     later: doc({ ...SALES, lines: [tradeLine(2, CABLE, { remainingQuantity: 4 })] }),
-    shows: row(0, 0),
+    shows: issueRow(0, 0),
   },
 ]);
 
@@ -330,7 +334,7 @@ leftGrows([
     submit: "출고",
     over: /잔량\(2\)보다 많습니다/,
     error: /보다 많습니다/,
-    after: row(5, 5),
+    after: issueRow(5, 5),
   },
 ]);
 

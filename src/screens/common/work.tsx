@@ -73,8 +73,26 @@ export function useIdempotencyKey() {
   };
 }
 
-const LOST_WITH_KEY =
-  "응답을 받지 못해 처리됐는지 알 수 없습니다. 처리 이력이나 대상 화면에서 반영됐는지 먼저 확인해 주세요. 반영되지 않았으면 내용을 고치지 말고 같은 버튼을 다시 누르세요. 같은 요청은 두 번 처리되지 않습니다";
+/** 응답을 잃었을 때 반영됐는지 확인할 곳. label은 안내 글과 새 탭 링크 이름에 쓴다. */
+export interface CheckPlace {
+  label: string;
+  to: string;
+}
+
+/** 재고 처리는 처리 묶음이 남아 처리 이력에서 확인한다. */
+const HISTORY: CheckPlace = { label: "처리 이력", to: TRANSACTIONS_PATH };
+
+/** 안내 글의 "…에서 확인해 주세요" 자리. 처리 이력에는 처리한 화면(대상)도 함께 든다. */
+function whereOf(check: CheckPlace | null): string {
+  if (!check) return "대상 화면";
+  return check === HISTORY ? "처리 이력이나 대상 화면" : check.label;
+}
+
+const lostWithKeyText = (where: string) =>
+  `응답을 받지 못해 처리됐는지 알 수 없습니다. ${where}에서 반영됐는지 먼저 확인해 주세요. 반영되지 않았으면 내용을 고치지 말고 같은 버튼을 다시 누르세요. 같은 요청은 두 번 처리되지 않습니다`;
+// errors.ts의 REQUEST_KEY_REUSED 문구에서 확인할 곳만 화면마다 바꾼다.
+const keyReusedText = (where: string) =>
+  `앞서 보낸 처리가 이미 반영됐을 수 있습니다. ${where}에서 먼저 확인해 주세요`;
 const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";
 
 /**
@@ -243,16 +261,22 @@ export function SaveButton({
  * 다르거나(실사처럼 고친 줄만 보냄) 화면에서 달리 부르는 칸이 있으면 fieldLabel로 이름을 준다(sentLineLabel). 폼이
  * 칸별 오류를 칸 옆에 보이면(setFieldErrors) 붙이지 못한 것만 나열한다. 화면이 스스로 다 보이면 listFields를 끈다.
  *
+ * 처리됐는지 알 수 없으면 반영됐는지 확인할 곳(check)을 새 탭으로 여는 링크를 둔다. 중복 요청 키를 붙여 보내는 업무는 재고
+ * 처리라 처리 이력이 기본이다. 처리 이력에 남지 않는 업무(배정·마감 등)는 확인할 곳을 주고, 링크로 열 곳이 없으면 null을
+ * 준다. 키 없이 보내는 기준 정보 저장은 처리 이력에 남지 않아 링크를 두지 않는다.
+ *
  * 나타나면 서버가 짚은 칸이나 이 알림이 보이게 스크롤한다.
  */
 export function WorkError({
   error,
   fieldLabel = lineLabel,
   listFields = true,
+  check = HISTORY,
 }: {
   error: unknown;
   fieldLabel?: (field: string) => string;
   listFields?: boolean;
+  check?: CheckPlace | null;
 }) {
   const [renewedFor, setRenewedFor] = useState<unknown>(null);
   const alert = useRef<HTMLDivElement>(null);
@@ -269,11 +293,17 @@ export function WorkError({
   if (renew && renewedFor === error) {
     return <Alert severity="info">이제 처리 버튼을 누르면 새 요청으로 보냅니다</Alert>;
   }
-  const message = lost
-    ? typeof error === "object" && error !== null && lostWithKey.has(error)
-      ? LOST_WITH_KEY
-      : LOST
-    : errorMessage(error);
+  const keyed =
+    !!renew || (lost && typeof error === "object" && error !== null && lostWithKey.has(error));
+  const message = renew
+    ? keyReusedText(whereOf(check))
+    : lost
+      ? keyed
+        ? lostWithKeyText(whereOf(check))
+        : LOST
+      : errorMessage(error);
+  // 키 없이 보낸 저장은 처리 이력과 상관없다.
+  const place = keyed || check !== HISTORY ? check : null;
   return (
     <Alert
       ref={alert}
@@ -295,12 +325,12 @@ export function WorkError({
       }
     >
       {message}
-      {(lost || renew) && (
+      {(lost || renew) && place && (
         <>
           {" "}
           {/* 같은 탭에서 보러 가면 넣던 폼이 사라진다. */}
-          <Link href={TRANSACTIONS_PATH} target="_blank" rel="noopener" color="inherit">
-            처리 이력 새 탭으로 열기
+          <Link href={place.to} target="_blank" rel="noopener" color="inherit">
+            {place.label} 새 탭으로 열기
           </Link>
         </>
       )}

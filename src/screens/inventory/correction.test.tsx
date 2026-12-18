@@ -215,9 +215,8 @@ describe("S-43 위치 옮기기 정정", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
     );
-    expect(router.state.location.state).toEqual({
-      done: { message: "위치 옮기기를 정정했습니다" },
-    });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("위치 옮기기를 정정했습니다")).toBeInTheDocument();
     expect(posts[0]!.url).toBe(`/api/v1/inventory/transfer/${TX}/correction`);
     expect(posts[0]!.body).toMatchObject({
       reason: "수량 잘못 넣음",
@@ -282,7 +281,8 @@ describe("S-84 초기 재고 정정", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
     );
-    expect(router.state.location.state).toEqual({ done: { message: "초기 재고를 정정했습니다" } });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("초기 재고를 정정했습니다")).toBeInTheDocument();
     expect(posts[0]!.url).toBe(`/api/v1/inventory/opening/${TX}/correction`);
     expect(posts[0]!.body).toMatchObject({
       reason: "위치 잘못 넣음",

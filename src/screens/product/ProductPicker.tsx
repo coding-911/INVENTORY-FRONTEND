@@ -59,6 +59,7 @@ export function ProductPicker({
     size: 20,
     sort: ["itemCode,asc"],
   });
+  const { onOpen, ...listProps } = pickerList(list, "맞는 제품이 없습니다");
   const exactEnter = useExactEnter({
     input,
     keyword,
@@ -66,6 +67,7 @@ export function ProductPicker({
     list,
     codeOf: (product: ProductChoice) => product.itemCode,
     onPick: onChange,
+    onOpen,
   });
 
   return (
@@ -74,14 +76,14 @@ export function ProductPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
-      // Item Code를 끝까지 치고 Enter를 누르면 똑같은 제품 하나를 고른다.
-      onKeyDown={exactEnter}
       options={list.data?.items ?? []}
       // 검색은 서버가 한다.
       filterOptions={(options) => options}
       getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      {...pickerList(list, "맞는 제품이 없습니다")}
+      {...listProps}
+      // Item Code를 끝까지 치고 Enter를 누르면 똑같은 제품 하나를 고른다.
+      {...exactEnter}
       disabled={disabled}
       sx={{ minWidth: 260 }}
       renderInput={(params) => (

@@ -20,6 +20,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  type Theme,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -156,7 +157,7 @@ export function InspectionScreen() {
   ].filter(Boolean);
 
   return (
-    <Box>
+    <Box sx={stickyAction}>
       <PageHeader title="검수 판정" />
       <ToggleButtonGroup
         exclusive
@@ -297,9 +298,10 @@ export function InspectionScreen() {
           );
         })}
       </ListTable>
+      {/* 두 대화상자는 형제라 key가 겹치면 React가 둘을 섞어 닫히지 않는다. */}
       {dialog.target && (
         <InspectionDialog
-          key={dialog.key}
+          key={`one-${dialog.key}`}
           open={dialog.open}
           from={from}
           stock={dialog.target}
@@ -312,7 +314,7 @@ export function InspectionScreen() {
       )}
       {batch.key > 0 && (
         <BatchInspectionDialog
-          key={batch.key}
+          key={`batch-${batch.key}`}
           open={batch.open}
           from={from}
           rows={batch.rows}
@@ -329,6 +331,22 @@ export function InspectionScreen() {
     </Box>
   );
 }
+
+/**
+ * 태블릿 폭(왼쪽 메뉴를 뺀 본문이 표보다 좁다)에서는 판정 칸을 오른쪽에 붙여 둔다. 터치 기기는 스크롤 막대가 안 보여
+ * 옆으로 밀어야 버튼이 나온다는 것을 알 수 없다. 표가 다 들어가는 넓은 화면은 그대로 둔다.
+ */
+const stickyAction = (theme: Theme) => ({
+  [theme.breakpoints.down("lg")]: {
+    "& thead th:last-of-type, & tbody td:last-of-type:not([colspan])": {
+      position: "sticky",
+      right: 0,
+      backgroundColor: theme.palette.background.paper,
+      boxShadow: `inset 1px 0 0 ${theme.palette.divider}`,
+    },
+    "& tbody td:last-of-type:not([colspan])": { zIndex: 1 },
+  },
+});
 
 /** 재고 줄 하나: 제품 × 위치 × 소유. */
 const stockKey = (row: StockBalance) =>

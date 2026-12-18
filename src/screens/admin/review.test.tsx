@@ -200,6 +200,10 @@ describe("S-90 승인·확인 대기함", () => {
       await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
     ).toBeInTheDocument();
     expect(within(dialog).queryByText(/같은 버튼을 다시 누르세요/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "요청 상세 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/admin/review/${CONFIRM_ID}`,
+    );
 
     await ui.click(within(dialog).getByRole("button", { name: "확인" }));
     expect(await within(dialog).findByText("이미 처리된 승인·확인 요청입니다")).toBeInTheDocument();
@@ -207,6 +211,32 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
     expect(await screen.findByText("확인", { selector: ".MuiChip-label" })).toBeInTheDocument();
   });
+
+  it.each(["승인", "반려"])(
+    "%s의 응답을 못 받으면 처리 이력이 아닌 요청 상세에서 반영됐는지 보게 한다",
+    async (decision) => {
+      me = withPermissions("APPROVE");
+      requests = { [APPROVAL_ID]: APPROVAL_REQUEST };
+      server.use(
+        http.post(`*/api/v1/admin/review/:id/${decision === "승인" ? "approve" : "reject"}`, () =>
+          HttpResponse.error(),
+        ),
+      );
+      open(`/admin/review/${APPROVAL_ID}`);
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("button", { name: decision }));
+      const dialog = await screen.findByRole("dialog");
+      if (decision === "반려") await ui.type(within(dialog).getByLabelText(/반려 사유/), "다시 셈");
+      await ui.click(within(dialog).getByRole("button", { name: decision }));
+      expect(
+        await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 요청 상세에서 반영됐는지/),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("link", { name: "요청 상세 새 탭으로 열기" }),
+      ).toHaveAttribute("href", `/admin/review/${APPROVAL_ID}`);
+      expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+    },
+  );
 
   it("승인 요청의 반려는 사유가 필요하고 중복 요청 키를 보낸다", async () => {
     me = withPermissions("APPROVE");

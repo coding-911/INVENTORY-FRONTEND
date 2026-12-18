@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, detail, pick } from "./helpers";
+import { call, detail, pick, entryLine } from "./helpers";
 import { login } from "./login";
 
 type Line = { id: string };
@@ -155,7 +155,7 @@ test("S-64 고객 반품, S-67 교체해 주기·취소, S-65 공급사 반품",
   await page.getByRole("link", { name: `발주서 ${purchaseNo} 공급사 반품` }).click();
   const send = page.getByRole("form", { name: "공급사 반품" });
   await expect(send).toContainText(`E2E 반품 공급사 ${tag}`);
-  const line = send.getByRole("rowgroup", { name: "1번 줄" });
+  const line = entryLine(send, "1번 줄");
   await line.getByRole("combobox", { name: "품목" }).click();
   await page.getByRole("option", { name: /1번 · E2RC/ }).click();
   await pick(page, line, "보낼 위치", location);

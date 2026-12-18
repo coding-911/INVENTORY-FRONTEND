@@ -47,6 +47,7 @@ import {
   type TradeLinePrefill,
 } from "./correction";
 import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
+import { useOverStock } from "./lineParts";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -488,10 +489,7 @@ function IssueEntry({
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const watched = useWatch({ control: form.control, name: "lines" });
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
-  const allocated = useProjectAllocated(
-    document.project?.id,
-    lines.map((line) => line.product?.id ?? ""),
-  );
+  const projectStock = useProjectStock(document.project?.id, lines, prefill, watched);
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   // 위치를 바꾸면 비울 장비가 있을 때 먼저 묻는다(장비는 위치에 딸려 새 위치에서 다시 고른다).
   const { confirm, dialog } = useConfirm();
@@ -601,7 +599,12 @@ function IssueEntry({
       await afterIssue(queryClient, document.id!, bundle?.bundle.id);
       onDone(result!);
     },
-    onError: idempotency.afterError,
+    onError: (error) => {
+      idempotency.afterError(error);
+      // 그새 바뀐 배정으로 줄의 출고 가능 수를 다시 읽는다.
+      if (error instanceof ApiError && error.code === "ALLOCATED_TO_OTHER_PROJECT")
+        void queryClient.invalidateQueries({ queryKey: allocationKeys.all });
+    },
   });
   // 수량·잔량은 새로 읽은 문서를 따른다. 보내는 중이거나 보냈으면 그대로 둔다(보낸 것이 빠진 잔량으로 검사하지 않게).
   const sending = issue.isPending || issue.isSuccess;
@@ -621,9 +624,8 @@ function IssueEntry({
   const sent = sentByProduct(watched);
   const entryLines: EntryLine[] = fields.fields.map((item, index) => {
     const values = watched[index] ?? form.getValues(`lines.${index}`);
-    const errors = form.formState.errors.lines?.[index];
-    const over = overHint(values, sent);
-    const assigned = allocated(values.productId);
+    const stock = projectStock(values.productId);
+    const over = overHint(values, sent, stock.issuable);
     return {
       key: item.id,
       name: `${values.lineNo}번 품목`,
@@ -634,7 +636,10 @@ function IssueEntry({
               {values.lineNo}. {values.product}
             </Typography>
             {values.serialManaged && <Note>시리얼 관리</Note>}
-            {assigned > 0 && <Note>이 프로젝트 배정 {formatQuantity(assigned)}</Note>}
+            {stock.allocated > 0 && <Note>이 프로젝트 배정 {formatQuantity(stock.allocated)}</Note>}
+            {stock.issuable !== undefined && (
+              <Note>이 프로젝트 출고 가능 {formatQuantity(stock.issuable)}</Note>
+            )}
           </Box>
         ),
         ordered: formatQuantity(values.ordered),
@@ -645,12 +650,12 @@ function IssueEntry({
             {over && <Note error>{over}</Note>}
           </Box>
         ) : (
-          <NumberField
-            label="내보낼 수량"
-            sx={{ width: 120 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!errors?.quantity || !!over}
-            helperText={errors?.quantity?.message ?? over}
+          <IssueQuantityField
+            form={form}
+            index={index}
+            line={values}
+            over={over}
+            correcting={!!correcting}
           />
         ),
         location: (
@@ -806,34 +811,136 @@ function Note({ error, children }: { error?: boolean; children: ReactNode }) {
 
 const codeOf = (location: Location | null | undefined) => location?.locationCode ?? "빈 위치";
 
-/** 누르기 전에 바로 보이는 넘침: 이번 수가 잔량을, 구성 묶음이면 그 제품 합계가 세트 수량을 넘는다. */
-function overHint(line: IssueFormLine, sent: Map<string, number>): string | undefined {
+/**
+ * 누르기 전에 바로 보이는 넘침: 이번 수가 잔량을, 구성 묶음이면 그 제품 합계가 세트 수량을, 그 제품 합계가 이 프로젝트 출고 가능
+ * 수를 넘는다. 출고 가능 수는 막지 않는다(그새 배정이 바뀌었을 수 있어 마지막 검사는 서버가 한다).
+ */
+function overHint(
+  line: IssueFormLine,
+  sent: Map<string, number>,
+  issuable: number | undefined,
+): string | undefined {
   const quantity = issuedQuantity(line);
   if (quantity > line.remaining)
     return `${formatQuantity(quantity)} / 잔량 ${formatQuantity(line.remaining)}`;
   const total = sent.get(line.productId) ?? 0;
   if (line.expected !== null && quantity > 0 && total > line.expected)
     return `${formatQuantity(total)} / 세트 ${formatQuantity(line.expected)}`;
+  if (issuable !== undefined && quantity > 0 && total > issuable)
+    return `${formatQuantity(total)} / 출고 가능 ${formatQuantity(issuable)}`;
   return undefined;
 }
 
 /**
- * 문서 프로젝트에 제품마다 남은 보유 재고 배정 수(배정 목록 summary.stockQuantity: 활성 배정의 남은 수량 합).
- * 출고는 보유 재고에서 나가니 검수 대기·발주 예정 배정은 세지 않는다. 프로젝트가 없으면 0이다.
+ * 수량 품목의 내보낼 수량 칸. 넘침이 없으면 고른 위치의 자사 정상 재고보다 많은지 본다. 정정은 원래 출고를 되돌린 재고로 다시
+ * 내므로 지금 재고로 보지 않는다.
  */
-function useProjectAllocated(projectId: string | undefined, productIds: string[]) {
-  const ids = projectId ? [...new Set(productIds.filter(Boolean))] : [];
-  const queries = useQueries({
+function IssueQuantityField({
+  form,
+  index,
+  line,
+  over,
+  correcting,
+}: {
+  form: UseFormReturn<IssueForm>;
+  index: number;
+  line: IssueFormLine;
+  over: string | undefined;
+  correcting: boolean;
+}) {
+  const error = form.formState.errors.lines?.[index]?.quantity;
+  const short = useOverStock({
+    productId: correcting ? undefined : line.productId,
+    stockCondition: "AVAILABLE",
+    locationId: line.location?.id,
+    quantity: line.quantity,
+  });
+  const hint = over ?? short;
+  return (
+    <NumberField
+      label="내보낼 수량"
+      sx={{ width: 120 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!hint}
+      helperText={error?.message ?? hint}
+    />
+  );
+}
+
+/** 프로젝트·제품 하나의 활성 배정을 한 번에 읽는 수(서버 최대 페이지). 넘으면 summary로 어림한다. */
+const ALLOCATION_ROWS = 200;
+
+/**
+ * 문서 프로젝트가 제품마다 출고할 수 있는 수(INV-35). 서버는 이 프로젝트의 배정을 먼저 소진한 뒤, 그 제품의 자사 창고 정상
+ * 재고(모든 위치)가 남은 활성 보유 배정보다 적어지면 ALLOCATED_TO_OTHER_PROJECT로 막는다. 장비 배정은 그 장비를 낼 때만,
+ * 수량 배정(장비 없음)은 수량으로 소진한다. 그래서 출고 가능 = 자사 정상 재고 − 자사 보유 배정 전체 + 이 프로젝트의 수량 배정 +
+ * 고른 장비 중 이 프로젝트에 배정된 것이다. 위치마다의 재고는 수량 칸이 따로 본다. 정정은 원래 출고를 되돌린 수만큼 더 낼 수 있다.
+ * allocated는 줄 머리의 "이 프로젝트 배정"(소유 전체 보유 배정, summary.stockQuantity). 프로젝트가 없으면 둘 다 보이지 않는다.
+ */
+function useProjectStock(
+  projectId: string | undefined,
+  lines: TradeLine[],
+  prefill: Map<string, TradeLinePrefill>,
+  picked: IssueFormLine[],
+) {
+  const ids = projectId
+    ? [...new Set(lines.map((line) => line.product?.id ?? "").filter(Boolean))]
+    : [];
+  const lists = useQueries({
     queries: ids.map((productId) => {
-      const query = { projectId, productId, status: ["ACTIVE" as const], page: 1, size: 1 };
+      const query = {
+        projectId,
+        productId,
+        status: ["ACTIVE" as const],
+        page: 1,
+        size: ALLOCATION_ROWS,
+      };
       return {
         queryKey: allocationKeys.list(query),
         queryFn: async () => unwrap(await api.GET("/api/v1/allocation", { params: { query } })),
       };
     }),
   });
-  const counts = new Map(ids.map((id, i) => [id, queries[i]?.data?.summary?.stockQuantity ?? 0]));
-  return (productId: string) => counts.get(productId) ?? 0;
+  const available = useQueries({
+    queries: ids.map((productId) => ({
+      queryKey: allocationKeys.available(productId),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/allocation/available", { params: { query: { productId } } })),
+    })),
+  });
+  const returned = new Map<string, number>();
+  for (const line of lines) {
+    const id = line.product?.id ?? "";
+    returned.set(id, (returned.get(id) ?? 0) + (prefill.get(line.id ?? "")?.quantity ?? 0));
+  }
+  const pickedIds = new Set(picked.flatMap((line) => line.equipment.flatMap((e) => e.id ?? [])));
+  const byProduct = new Map(
+    ids.map((id, i) => {
+      const list = lists[i]?.data;
+      const own = available[i]?.data?.owners?.find((o) => o.ownerType === "OWN");
+      const items = list?.items ?? [];
+      // 창고 출고는 자사 재고만 내고 자사 보유 배정만 소진한다. 장비 배정은 고른 장비만 소진된다.
+      // 한 페이지를 넘으면 장비 배정을 가려낼 수 없어 summary(전체)로 어림한다.
+      const ours =
+        items.length >= (list?.totalCount ?? 0)
+          ? items
+              .filter(
+                (a) =>
+                  a.sourceType === "STOCK" &&
+                  a.ownerType === "OWN" &&
+                  (!a.equipment || pickedIds.has(a.equipment.id ?? "")),
+              )
+              .reduce((n, a) => n + (a.remainingQuantity ?? 0), 0)
+          : (list?.summary?.stockQuantity ?? 0);
+      const issuable =
+        list && available[i]?.data
+          ? Math.max(0, (own?.stockQuantity ?? 0) - (own?.allocatedQuantity ?? 0) + ours) +
+            (returned.get(id) ?? 0)
+          : undefined;
+      return [id, { allocated: list?.summary?.stockQuantity ?? 0, issuable }] as const;
+    }),
+  );
+  return (productId: string) => byProduct.get(productId) ?? { allocated: 0, issuable: undefined };
 }
 
 function expectedOf(bundle: BundleIssue | undefined, productId: string | undefined): number | null {
@@ -943,7 +1050,18 @@ interface ExceedsDetails {
   requested?: number;
 }
 
-/** 잔량 초과는 어느 품목인지 함께 알린다(API "창고 출고"). */
+/**
+ * 다른 프로젝트 배정(INV-35). 장비면 그 장비, 수량이면 제품·소유마다 바뀐 뒤 자사 정상 재고(availableQuantity)와 이 프로젝트
+ * 배정을 소진하고 남은 보유 배정(allocatedQuantity).
+ */
+interface AllocatedDetails {
+  equipmentId?: string;
+  productId?: string;
+  availableQuantity?: number;
+  allocatedQuantity?: number;
+}
+
+/** 잔량 초과·다른 프로젝트 배정은 어느 품목인지와 몇 개까지 되는지 함께 알린다(API "창고 출고"). */
 function IssueError({ error, sent }: { error: unknown; sent: IssueForm | undefined }) {
   if (error instanceof ApiError && error.code === "DELIVERY_EXCEEDS_REMAINING") {
     const d = (error.details ?? {}) as ExceedsDetails;
@@ -954,7 +1072,34 @@ function IssueError({ error, sent }: { error: unknown; sent: IssueForm | undefin
       </Alert>
     );
   }
-  const names = sent?.lines.filter(isIssued).map((line) => `${line.lineNo}번 품목`);
+  const issued = sent?.lines.filter(isIssued) ?? [];
+  if (error instanceof ApiError && error.code === "ALLOCATED_TO_OTHER_PROJECT") {
+    const d = (error.details ?? {}) as AllocatedDetails;
+    const withEquipment = issued.find((l) => l.equipment.some((e) => e.id === d.equipmentId));
+    if (d.equipmentId && withEquipment) {
+      const serial = withEquipment.equipment.find((e) => e.id === d.equipmentId)?.serialNo;
+      return (
+        <Alert severity="error">
+          {withEquipment.lineNo}번 품목 {withEquipment.product}: 장비 {serial}은(는) 다른 프로젝트에
+          배정돼 있습니다. 그 장비를 빼고 다시 골라 주세요.
+        </Alert>
+      );
+    }
+    const mine = issued.filter((l) => l.productId === d.productId);
+    if (mine.length > 0 && d.availableQuantity !== undefined && d.allocatedQuantity !== undefined) {
+      const requested = mine.reduce((n, l) => n + issuedQuantity(l), 0);
+      // 보내기 전 자사 정상 재고 − 이번에 소진되지 않고 남는 보유 배정. 줄의 "출고 가능"과 같은 수다.
+      const possible = Math.max(0, d.availableQuantity + requested - d.allocatedQuantity);
+      return (
+        <Alert severity="error">
+          {mine.map((l) => `${l.lineNo}번`).join(", ")} 품목 {mine[0]!.product}: 다른 프로젝트에
+          배정된 재고를 빼면 이 프로젝트는 {formatQuantity(possible)}개까지 출고할 수 있습니다(
+          {formatQuantity(requested)}개를 내보내려 했습니다). 수량을 줄여 주세요.
+        </Alert>
+      );
+    }
+  }
+  const names = issued.map((line) => `${line.lineNo}번 품목`);
   return <WorkError error={error} fieldLabel={sentLineLabel(names, FIELD_NAMES)} />;
 }
 

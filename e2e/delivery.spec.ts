@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, headerStatus, pick } from "./helpers";
+import { call, headerStatus, pick, entryLine } from "./helpers";
 import { login } from "./login";
 
 // ⑯-1 스모크: 직납 경로 발주·매출서를 API로 확정하고, S-34 매출서에서 S-61 현장 직납으로 UPS 1대를
@@ -56,7 +56,7 @@ test("S-61 현장 직납 → S-62 납품 현황·직납 취소", async ({ page }
   await page.getByRole("link", { name: `매출서 ${salesNo} 현장 직납` }).click();
   const form = page.getByRole("form", { name: "현장 직납" });
   await form.getByLabel("납품 장소").fill("E2E 현장");
-  const line = form.getByRole("rowgroup", { name: "1번 품목" });
+  const line = entryLine(form, "1번 품목");
   await pick(page, line, "발주 문서", purchaseNo);
   await expect(line.getByText(`${purchaseNo} 1번 품목 · 발주 잔량 1`)).toBeVisible();
   await line.getByLabel("받은 수량").fill("1");

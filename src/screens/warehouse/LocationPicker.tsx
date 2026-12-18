@@ -50,6 +50,7 @@ export function LocationPicker({
     size: 20,
     sort: ["locationCode,asc"],
   });
+  const { onOpen, ...listProps } = pickerList(list, "맞는 위치가 없습니다");
   const exactEnter = useExactEnter({
     input,
     keyword,
@@ -57,6 +58,7 @@ export function LocationPicker({
     list,
     codeOf: (location: Location) => location.locationCode,
     onPick: onChange,
+    onOpen,
   });
 
   return (
@@ -65,13 +67,13 @@ export function LocationPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
-      // 위치 코드를 끝까지 치고 Enter를 누르면 똑같은 위치 하나를 고른다.
-      onKeyDown={exactEnter}
       options={list.data?.items ?? []}
       filterOptions={(options) => options}
       getOptionLabel={locationLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
-      {...pickerList(list, "맞는 위치가 없습니다")}
+      {...listProps}
+      // 위치 코드를 끝까지 치고 Enter를 누르면 똑같은 위치 하나를 고른다.
+      {...exactEnter}
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
         <TextField

@@ -48,6 +48,7 @@ import {
   CancelButton,
   CloseLineButton,
   CopyToSalesButton,
+  documentCheck,
   RestoreButton,
 } from "./TradeDocumentActions";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
@@ -369,6 +370,7 @@ function ConfirmButton({ document, title }: { document: TradeDocument; title: st
         confirmLabel="확정"
         pending={confirm.isPending}
         error={confirm.error}
+        check={documentCheck(document)}
         onConfirm={() => confirm.mutate()}
         onClose={() => {
           setOpen(false);

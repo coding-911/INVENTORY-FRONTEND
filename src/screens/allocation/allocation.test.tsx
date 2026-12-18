@@ -577,7 +577,16 @@ describe("S-50 배정 상세", () => {
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(close).toBeDisabled();
       reply();
-      expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+      expect(
+        await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 배정 상세에서 반영됐는지/),
+      ).toBeInTheDocument();
+      // 배정은 처리 이력에 남지 않는다. 이력이 보이는 배정 상세를 새 탭으로 연다.
+      expect(
+        within(dialog).getByRole("link", { name: "배정 상세 새 탭으로 열기" }),
+      ).toHaveAttribute("href", `/allocations/${A1.id}`);
+      expect(
+        within(dialog).queryByRole("link", { name: /처리 이력 새 탭/ }),
+      ).not.toBeInTheDocument();
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(screen.queryByText("반영된 배정")).not.toBeInTheDocument();
       await ui.click(close);
@@ -737,7 +746,7 @@ describe("S-51 배정하기", () => {
     ).toEqual([
       ["같은 프로젝트에 더 배정", `/allocations/new?projectId=${P1.id}`],
       ["프로젝트 배정 현황", `/projects/${P1.id}`],
-      ["출고하기", "/stock/issue"],
+      ["출고하기", `/stock/issue?projectId=${P1.id}`],
     ]);
     // 같은 프로젝트에 이어 배정하면 프로젝트를 채워 연다.
     await ui.click(within(done).getByRole("link", { name: "같은 프로젝트에 더 배정" }));
@@ -900,7 +909,13 @@ describe("S-51 배정하기", () => {
     );
     await ui.type(screen.getByRole("textbox", { name: "수량" }), "3");
     await ui.click(screen.getByRole("button", { name: "배정" }));
-    await screen.findByText(/처리됐는지 알 수 없습니다/);
+    await screen.findByText(/처리됐는지 알 수 없습니다\. 배정 현황에서 반영됐는지/);
+    // 배정은 처리 이력에 남지 않는다. 보낸 프로젝트·제품으로 필터한 배정 현황을 새 탭으로 연다.
+    expect(screen.getByRole("link", { name: "배정 현황 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/allocations?projectId=${P1.id}&productId=${UPS.id}`,
+    );
+    expect(screen.queryByRole("link", { name: /처리 이력 새 탭/ })).not.toBeInTheDocument();
     focusManager.setFocused(false);
     focusManager.setFocused(true);
     await waitFor(() => expect(within(owners).getByLabelText("자사 고르기")).toBeDisabled());

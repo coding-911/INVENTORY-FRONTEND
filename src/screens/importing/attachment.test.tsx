@@ -249,7 +249,7 @@ describe("S-34 증빙 첨부", () => {
     expect(screen.getByText("견적서-1.pdf 파일을 뗐습니다")).toBeInTheDocument();
   });
 
-  it("떼기의 응답을 못 받으면 대화상자를 닫을 때 목록을 다시 읽는다", async () => {
+  it("떼기의 응답을 못 받으면 처리 이력이 아닌 이 문서를 새 탭으로 열게 하고, 닫을 때 목록을 다시 읽는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     server.use(
       http.delete("*/api/v1/importing/attachment/:id", () => {
@@ -264,6 +264,11 @@ describe("S-34 증빙 첨부", () => {
     const dialog = await screen.findByRole("dialog", { name: "첨부 떼기" });
     await ui.click(within(dialog).getByRole("button", { name: "떼기" }));
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "거래 문서 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC}`,
+    );
+    expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
     expect(await within(table).findByText("붙은 파일이 없습니다.")).toBeInTheDocument();
   });
@@ -305,7 +310,7 @@ describe("S-34 증빙 첨부", () => {
     expect(await within(table).findByText("견적서-2.pdf")).toBeInTheDocument();
   });
 
-  it("올리기의 응답을 못 받으면 대화상자를 닫을 때 목록을 다시 읽는다", async () => {
+  it("올리기의 응답을 못 받으면 처리 이력이 아닌 이 문서에서 확인하게 하고, 닫을 때 목록을 다시 읽는다", async () => {
     me = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
     respond = () => {
       total += 1;
@@ -317,7 +322,14 @@ describe("S-34 증빙 첨부", () => {
     const dialog = await screen.findByRole("dialog", { name: "파일 올리기" });
     await ui.upload(within(dialog).getByLabelText("올릴 파일"), pdf());
     await ui.click(within(dialog).getByRole("button", { name: "올리기" }));
-    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 거래 문서에서 반영됐는지/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "거래 문서 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC}`,
+    );
+    expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
     const table = screen.getByRole("table", { name: "증빙 첨부", hidden: true });
     expect(within(table).queryByText("견적서-2.pdf")).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "취소" }));

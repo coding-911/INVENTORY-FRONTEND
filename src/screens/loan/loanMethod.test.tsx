@@ -340,6 +340,45 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     expect((sent[0]?.body as { businessDate?: string }).businessDate).toBeTruthy();
   });
 
+  it("방식만 바꾼 응답을 못 받으면 처리 이력이 아닌 대차 상세를 새 탭으로 열게 한다", async () => {
+    me = CORRECTOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    server.use(http.post("*/api/v1/loan/:id/settlement-method", () => HttpResponse.error()));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^거래 전환/ }));
+    await ui.type(within(form).getByLabelText(/사유/), "고객이 사기로 함");
+    await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
+    expect(
+      await within(form).findByText(/처리됐는지 알 수 없습니다\. 대차 상세에서 반영됐는지/),
+    ).toBeInTheDocument();
+    expect(within(form).getByRole("link", { name: "대차 상세 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}`,
+    );
+    expect(within(form).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+  });
+
+  it("임시 설치분을 납품으로 바꾼 응답을 못 받으면 그 납품이 남는 처리 이력을 열게 한다", async () => {
+    me = CORRECTOR;
+    server.use(http.post("*/api/v1/loan/:id/settlement-method", () => HttpResponse.error()));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settlement-method`);
+    const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
+    await ui.click(within(form).getByRole("radio", { name: /^현물/ }));
+    await ui.type(within(form).getByLabelText(/사유/), "고객이 계속 씀");
+    const group = await within(form).findByRole("group", { name: "0123 UPS 임시 설치 장비" });
+    await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
+    await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
+    expect(await within(group).findByText("1번 · 잔량 5")).toBeVisible();
+    await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
+    expect(
+      await within(form).findByRole("link", { name: "처리 이력 새 탭으로 열기" }),
+    ).toHaveAttribute("href", "/stock/transactions");
+    expect(within(form).queryByRole("link", { name: /대차 상세/ })).not.toBeInTheDocument();
+  });
+
   it("임시 설치 장비를 못 읽었으면 없다고 하지 않고, 다시 시도하면 보인다", async () => {
     me = CORRECTOR;
     current = loan({ lines: [line(L1, 1, UPS)] });

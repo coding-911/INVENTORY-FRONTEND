@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, detail, pick } from "./helpers";
+import { call, detail, pick, entryLine } from "./helpers";
 import { login, openMenu } from "./login";
 
 const dayBefore = (date: string) => {
@@ -80,8 +80,8 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   await page.getByRole("link", { name: `발주서 ${documentNo} 입고` }).click();
   const receipt = page.getByRole("form", { name: "발주 입고" });
   await pick(page, receipt, "모든 품목 위치", location);
-  await receipt.getByRole("rowgroup", { name: "1번 품목" }).getByLabel("받은 수량").fill("3");
-  const upsLine = receipt.getByRole("rowgroup", { name: "2번 품목" });
+  await entryLine(receipt, "1번 품목").getByLabel("받은 수량").fill("3");
+  const upsLine = entryLine(receipt, "2번 품목");
   await upsLine.getByLabel("받은 수량").fill("1");
   await upsLine.getByLabel("시리얼 (한 줄에 하나)").fill(serial);
   await receipt.getByRole("button", { name: "입고" }).click();
