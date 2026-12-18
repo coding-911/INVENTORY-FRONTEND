@@ -18,9 +18,11 @@ import { ALLOCATIONS_PATH } from "../allocation/allocations";
 import { StatusChip } from "../common/DetailList";
 import { GLOSSARY } from "../common/glossary";
 import { HintLabel } from "../common/HintLabel";
+import { LongCell } from "../common/ListTable";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
+import { productLabel } from "../product/ProductPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import {
   documentsOf,
@@ -33,9 +35,13 @@ import {
   type ProjectProgress as Progress,
 } from "./projects";
 
-/** 열 이름과 뜻. 숫자의 계산 기준은 API "프로젝트 진행"과 같다. */
+/**
+ * 열 이름과 뜻. 숫자의 계산 기준은 API "프로젝트 진행"과 같다(매출·발주는 이미 마감을 뺀 수량, 남은 납품 = 매출 − 납품).
+ * 결론인 확인 칩은 제품 바로 뒤에 두어 태블릿 폭(본문 약 750px)에서도 가로로 밀지 않고 보인다.
+ */
 const COLUMNS: { label: string; hint?: string; numeric?: boolean }[] = [
   { label: "제품" },
+  { label: "확인" },
   {
     label: "발주",
     hint: "발주서·선발주 수량입니다. 잔량을 마감한 수량은 뺍니다.",
@@ -54,11 +60,10 @@ const COLUMNS: { label: string; hint?: string; numeric?: boolean }[] = [
   },
   {
     label: "남은 납품",
-    hint: '매출 수량에서 납품과 마감을 뺀 수량입니다. 그중 현장 직납으로 보낼 것은 "직납 n"으로 적습니다.',
+    hint: '매출 수량(마감을 이미 뺀 수량)에서 납품을 뺀 수량입니다. 그중 현장 직납으로 보낼 것은 "직납 n"으로 적습니다.',
     numeric: true,
   },
   { label: "배정", hint: GLOSSARY.allocation },
-  { label: "확인" },
 ];
 
 /**
@@ -153,9 +158,16 @@ function ProgressRow({ projectId, item }: { projectId: string; item: ProgressIte
   const anyAllocated = allocated.some(([, n]) => (n ?? 0) > 0);
   return (
     <TableRow>
-      <TableCell>
+      <LongCell text={productLabel(item.product)} maxWidth={200}>
         <Link to={`${PRODUCTS_PATH}/${productId}`}>{item.product?.itemCode}</Link>{" "}
         {item.product?.productName}
+      </LongCell>
+      <TableCell>
+        <StatusChip
+          label={chip.label}
+          tone={chip.tone}
+          description={item.state ? PROGRESS_STATE_HELP[item.state] : undefined}
+        />
       </TableCell>
       <TableCell align="right">
         <Count
@@ -197,13 +209,6 @@ function ProgressRow({ projectId, item }: { projectId: string; item: ProgressIte
         ) : (
           "—"
         )}
-      </TableCell>
-      <TableCell>
-        <StatusChip
-          label={chip.label}
-          tone={chip.tone}
-          description={item.state ? PROGRESS_STATE_HELP[item.state] : undefined}
-        />
       </TableCell>
     </TableRow>
   );

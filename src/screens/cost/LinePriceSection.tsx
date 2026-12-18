@@ -11,13 +11,14 @@ import {
   Typography,
 } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { HiddenText } from "../common/HiddenText";
+import { LongCell } from "../common/ListTable";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -55,8 +56,8 @@ function initialOf(price: LinePrice | undefined): PriceValues {
   };
 }
 
-/** 단가 아래 작은 글자: 외화면 환율과 원화 단가, 과세 구분. */
-function priceDetail(price: LinePrice): string {
+/** 단가 아래 작은 글자의 조각: 외화면 환율과 원화 단가, 과세 구분. */
+function priceDetail(price: LinePrice): string[] {
   const parts: string[] = [];
   if (price.currency !== KRW) {
     parts.push(
@@ -65,7 +66,31 @@ function priceDetail(price: LinePrice): string {
     );
   }
   if (price.taxType) parts.push(taxTypeLabel(price.taxType));
-  return parts.join(" · ");
+  return parts;
+}
+
+/**
+ * 단가 아래 줄. 조각 사이에서만 줄을 바꿔(조각 안은 붙여 둔다) 외화 단가 줄이 단가 칸을 넓히지 않게 한다. 그래서 노트북 폭(1280)에서도
+ * 맨 오른쪽 단가 고치기가 가로로 밀지 않고 보인다.
+ */
+function PriceDetail({ parts }: { parts: string[] }) {
+  return (
+    <Typography
+      component="div"
+      variant="caption"
+      color="text.secondary"
+      sx={{ whiteSpace: "normal", maxWidth: 220, ml: "auto" }}
+    >
+      {parts.map((part, i) => (
+        <Fragment key={part}>
+          {i > 0 && " · "}
+          <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+            {part}
+          </Box>
+        </Fragment>
+      ))}
+    </Typography>
+  );
 }
 
 /**
@@ -163,7 +188,7 @@ export function LinePriceSection({
               {(prices.data.lines ?? []).map((price) => {
                 const line = lines.get(price.tradeLineId);
                 const priced = !!price.unitPrice;
-                const detail = priced ? priceDetail(price) : "";
+                const detail = priced ? priceDetail(price) : [];
                 return (
                   <TableRow
                     key={price.tradeLineId}
@@ -171,17 +196,13 @@ export function LinePriceSection({
                     selected={!!focusLineId && price.tradeLineId === focusLineId}
                   >
                     <TableCell>{price.lineNo}</TableCell>
-                    <TableCell>{productLabel(line?.product)}</TableCell>
+                    <LongCell text={productLabel(line?.product)} maxWidth={200} />
                     <TableCell align="right">{formatQuantity(line?.quantity)}</TableCell>
                     {priced ? (
                       <>
                         <TableCell align="right">
                           <span>{formatAmount(price.unitPrice)}</span> {price.currency}
-                          {detail && (
-                            <Typography component="div" variant="caption" color="text.secondary">
-                              {detail}
-                            </Typography>
-                          )}
+                          {detail.length > 0 && <PriceDetail parts={detail} />}
                         </TableCell>
                         <TableCell>{periodLabel(price)}</TableCell>
                         <TableCell align="right">{formatAmount(price.amountKrw)}</TableCell>

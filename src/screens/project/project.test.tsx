@@ -448,6 +448,41 @@ describe("S-31 프로젝트 상세", () => {
     expect(screen.getByText("서울 데이터센터 프로젝트를 저장했습니다")).toBeInTheDocument();
   });
 
+  // 서버는 고객사 null을 "안 바꿈"으로 본다. 비운 채 저장해 성공 알림만 뜨고 그대로 남지 않게, 보내기 전에 칸 오류로 막는다.
+  it("정보 수정에서 있던 고객사를 비우면 보내지 않고 칸에 비울 수 없다고 알린다", async () => {
+    me = MANAGER;
+    capture("patch", "*/api/v1/project/:id");
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    const dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    const customer = within(dialog).getByRole("combobox", { name: "고객사" });
+    expect(customer).toBeRequired();
+    await ui.clear(customer);
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(
+      await within(dialog).findByText("고객사는 비울 수 없습니다. 다른 고객사를 고르세요"),
+    ).toBeInTheDocument();
+    expect(customer).toHaveAttribute("aria-invalid", "true");
+    expect(sent).toHaveLength(0);
+    expect(screen.queryByText(/프로젝트를 저장했습니다/)).not.toBeInTheDocument();
+  });
+
+  it("고객사가 없던 프로젝트는 정보 수정에서 고객사를 비워 둔 채 저장한다", async () => {
+    me = MANAGER;
+    currentProject = project({ customer: undefined });
+    capture("patch", "*/api/v1/project/:id");
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "서울 데이터센터 정보 수정" }));
+    const dialog = await screen.findByRole("dialog", { name: "프로젝트 정보 수정" });
+    expect(within(dialog).getByRole("combobox", { name: "고객사" })).not.toBeRequired();
+    await ui.clear(within(dialog).getByLabelText("메모"));
+    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ version: 2, note: "" });
+  });
+
   it("정보 수정은 연 채 다시 읽어 와도 넣던 값과 연 때의 version을 보내 충돌로 알고, 최신 내용 다시 보기는 닫고 다시 읽는다", async () => {
     me = MANAGER;
     capture("patch", "*/api/v1/project/:id", () => fail(409, "VERSION_CONFLICT"));

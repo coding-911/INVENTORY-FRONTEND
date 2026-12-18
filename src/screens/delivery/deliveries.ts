@@ -111,3 +111,7 @@ export function deliveryItemsLabel(lines: DeliveryLine[] | undefined): string {
 
 export const deliveryQuantity = (lines: DeliveryLine[] | undefined) =>
   (lines ?? []).reduce((sum, l) => sum + (l.quantity ?? 0), 0);
+
+/** 회차 줄에서 고객이 돌려준 수량의 합. 진행표의 "납품"은 보낸 수량에서 이것을 뺀다. */
+export const deliveryReturned = (lines: DeliveryLine[] | undefined) =>
+  (lines ?? []).reduce((sum, l) => sum + (l.returnedQuantity ?? 0), 0);
