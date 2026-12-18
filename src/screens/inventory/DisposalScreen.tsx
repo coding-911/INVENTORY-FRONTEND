@@ -1,26 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  FormHelperText,
-  IconButton,
-  Paper,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterDisposalRequest } from "../../api/invalidation";
+import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import {
@@ -34,10 +26,18 @@ import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPick
 import type { Equipment } from "../equipment/equipment";
 import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
-import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { STOCK_PATH, TRANSACTIONS_PATH } from "./inventory";
+import {
+  askBeforeClear,
+  clearsEquipment,
+  PickedCount,
+  removeColumn,
+  RemoveLineButton,
+  useOverStock,
+} from "./lineParts";
 import { locationOfEquipment, productOfEquipment, WithPrefillEquipment } from "./RepairScreens";
+import { StockLocationPicker } from "./StockLocationPicker";
 
 const lineSchema = z
   .object({
@@ -101,10 +101,11 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const cancelTo = useCancelTo(STOCK_PATH);
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
+  const { confirm, dialog } = useConfirm();
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: defaults(equipment) });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
   const errors = form.formState.errors;
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
@@ -133,9 +134,11 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
     onSuccess: async (result) => {
       idempotency.renew();
       await afterDisposalRequest(queryClient);
-      notify({ message: "폐기를 요청했습니다. 승인되면 재고에서 빠집니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, {
+        replace: true,
+        state: doneState("폐기를 요청했습니다. 승인되면 재고에서 빠집니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -162,14 +165,21 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
             )}
           />
         )}
-        {lines.fields.map((item, index) => (
-          <DisposalLineFields
-            key={item.id}
-            form={form}
-            index={index}
-            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-          />
-        ))}
+        <LineEntryTable
+          label="폐기할 품목"
+          columns={[...COLUMNS, ...removeColumn(lines.fields.length)]}
+          lines={lines.fields.map((item, index) => ({
+            ...disposalLine(
+              form,
+              index,
+              watched?.[index],
+              confirm,
+              lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+            ),
+            key: item.id,
+          }))}
+        />
+        {dialog}
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
@@ -204,102 +214,173 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
   );
 }
 
-function DisposalLineFields({
+type FormApi = UseFormReturn<Form>;
+type Confirm = ReturnType<typeof useConfirm>["confirm"];
+
+const COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 260 },
+  { key: "location", header: "위치", minWidth: 260 },
+  { key: "quantity", header: "불량 수량", align: "right" },
+];
+/** 폐기는 자사 소유 불량 재고만이라 위치마다 그 수를 보인다. */
+const OWN = { ownerType: "OWN" } as const;
+
+function disposalLine(
+  form: FormApi,
+  index: number,
+  line: LineForm | undefined,
+  confirm: Confirm,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: <ProductCell form={form} index={index} confirm={confirm} />,
+      location: <LocationCell form={form} index={index} confirm={confirm} />,
+      quantity: <QuantityCell form={form} index={index} />,
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail: line?.product?.serialManaged ? <EquipmentCell form={form} index={index} /> : undefined,
+  };
+}
+
+/** 제품·위치가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다. 고른 장비가 있으면 먼저 묻는다. */
+function lineChanger(form: FormApi, index: number, confirm: Confirm) {
+  return (title: string, from: string | undefined, to: string | undefined, apply: () => void) =>
+    askBeforeClear(confirm, {
+      title,
+      from,
+      to,
+      clears: clearsEquipment(form.getValues(`lines.${index}.equipment`).length),
+      apply: () => {
+        apply();
+        form.setValue(`lines.${index}.equipment`, []);
+      },
+    });
+}
+
+function ProductCell({ form, index, confirm }: { form: FormApi; index: number; confirm: Confirm }) {
+  const change = lineChanger(form, index, confirm);
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.product`}
+      render={({ field, fieldState }) => (
+        <ProductPicker
+          required
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("제품 바꾸기", productLabel(field.value), productLabel(next), () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+function LocationCell({
   form,
   index,
-  onRemove,
+  confirm,
 }: {
-  form: UseFormReturn<Form>;
+  form: FormApi;
   index: number;
-  onRemove?: () => void;
+  confirm: Confirm;
 }) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const location = form.watch(`lines.${index}.location`);
-  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
-
+  const change = lineChanger(form, index, confirm);
+  const product = useWatch({ control: form.control, name: `lines.${index}.product` });
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
+    <Controller
+      control={form.control}
+      name={`lines.${index}.location`}
+      render={({ field, fieldState }) => (
+        <StockLocationPicker
+          label="위치"
+          required
+          productId={product?.id}
+          stockCondition="DEFECTIVE"
+          owner={OWN}
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("위치 바꾸기", field.value?.locationCode, next?.locationCode, () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.location`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="위치"
-              required
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        {product?.serialManaged ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="폐기할 장비"
-                  required
-                  productId={product.id}
-                  locationId={location?.id}
-                  stockCondition="DEFECTIVE"
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>
-                  {formatQuantity(field.value.length)}대 · 불량 장비만
-                </FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="불량 수량"
+      )}
+    />
+  );
+}
+
+function QuantityCell({ form, index }: { form: FormApi; index: number }) {
+  const [product, location, quantity, equipment] = useWatch({
+    control: form.control,
+    name: [
+      `lines.${index}.product`,
+      `lines.${index}.location`,
+      `lines.${index}.quantity`,
+      `lines.${index}.equipment`,
+    ],
+  });
+  const serial = !!product?.serialManaged;
+  const over = useOverStock({
+    productId: serial ? undefined : product?.id,
+    stockCondition: "DEFECTIVE",
+    owner: OWN,
+    locationId: location?.id,
+    quantity,
+  });
+  if (serial) return <PickedCount count={equipment.length} />;
+  const error = form.formState.errors.lines?.[index]?.quantity;
+  return (
+    <NumberField
+      label="불량 수량"
+      required
+      sx={{ width: 120 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!over}
+      helperText={error?.message ?? over}
+    />
+  );
+}
+
+function EquipmentCell({ form, index }: { form: FormApi; index: number }) {
+  const [product, location] = useWatch({
+    control: form.control,
+    name: [`lines.${index}.product`, `lines.${index}.location`],
+  });
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.equipment`}
+      render={({ field, fieldState }) => (
+        <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>
+          <EquipmentPicker
+            label="폐기할 장비"
             required
-            sx={{ width: 120 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!form.formState.errors.lines?.[index]?.quantity}
-            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
+            productId={product?.id}
+            locationId={location?.id}
+            stockCondition="DEFECTIVE"
+            value={field.value}
+            onChange={field.onChange}
+            error={!!fieldState.error}
+            helperText={fieldState.error?.message}
           />
-        )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
+          <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>
+            불량 장비만
+          </Typography>
+        </Stack>
+      )}
+    />
   );
 }

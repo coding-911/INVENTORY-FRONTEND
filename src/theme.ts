@@ -46,7 +46,19 @@ export const theme = createTheme(
       },
       MuiCircularProgress: { defaultProps: { "aria-label": "불러오는 중" } },
       // 키보드로 올라간 줄·칸이 고정된 위 막대(48px)와 표 머리에 가리지 않게 한다.
-      MuiCssBaseline: { styleOverrides: { html: { scrollPaddingTop: 96 } } },
+      // 손가락으로 누르는 기기(태블릿·폰)에서만 누르는 곳을 44px 이상으로 키운다. PC 밀도는 그대로다.
+      MuiCssBaseline: {
+        styleOverrides: {
+          html: { scrollPaddingTop: 96 },
+          "@media (pointer: coarse)": {
+            ".MuiButtonBase-root, .MuiInputBase-root, .MuiAutocomplete-option, .MuiPaginationItem-root":
+              {
+                minHeight: 44,
+              },
+            ".MuiIconButton-root": { minWidth: 44 },
+          },
+        },
+      },
       MuiButton: { defaultProps: { size: "small", disableElevation: true } },
       MuiIconButton: { defaultProps: { size: "small" } },
       MuiTextField: { defaultProps: { size: "small" } },

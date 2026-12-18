@@ -9,6 +9,7 @@ import {
   DocumentSummary,
   IssueDone,
   IssueForDocument,
+  useDoneResult,
   type IssueResult,
 } from "../inventory/IssueScreen";
 import { OtherDocumentButton, PendingDocumentList } from "../inventory/PendingDocumentList";
@@ -25,17 +26,17 @@ import { ISSUE_TABS } from "./deliveries";
 export function BundleIssueScreen() {
   const [search] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
-  const [result, setResult] = useState<IssueResult | null>(null);
+  const done = useDoneResult();
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="출고" />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
-      {result ? (
-        <IssueDone result={result} onNext={() => setResult(null)} />
+      {done.result ? (
+        <IssueDone result={done.result} again={done.again} />
       ) : documentId ? (
         <>
           <OtherDocumentButton />
-          <BundleChoice key={documentId} documentId={documentId} onDone={setResult} />
+          <BundleChoice key={documentId} documentId={documentId} onDone={done.set} />
         </>
       ) : (
         <PendingDocumentList

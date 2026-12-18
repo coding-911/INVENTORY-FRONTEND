@@ -1,27 +1,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  FormHelperText,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterIssue, afterReversal, productKeys } from "../../api/invalidation";
+import { afterIssue, afterReversal, allocationKeys, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
+import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { doneState, NextSteps, type NextStep } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
@@ -32,7 +25,6 @@ import {
   WorkError,
   preventEnterSubmit,
 } from "../common/work";
-import { ConfirmDialog } from "../common/ConfirmDialog";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { EquipmentPicker, useSerialLookupBusy } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
@@ -56,8 +48,9 @@ import {
 } from "./correction";
 import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
+import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { ISSUE_TABS, useDeliveryList } from "../delivery/deliveries";
+import { deliveryPath, ISSUE_TABS, useDeliveryList, type Delivery } from "../delivery/deliveries";
 
 export type IssueResult = components["schemas"]["IssueResponse"];
 
@@ -172,7 +165,7 @@ type IssueForm = z.infer<typeof issueSchema>;
 export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   const [search] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
-  const [result, setResult] = useState<IssueResult | null>(null);
+  const done = useDoneResult();
 
   if (correcting) {
     return (
@@ -190,14 +183,14 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="출고" />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
-      {result ? (
-        <IssueDone result={result} onNext={() => setResult(null)} />
+      {done.result ? (
+        <IssueDone result={done.result} again={done.again} />
       ) : (
         <>
           {documentId ? (
             <>
               <OtherDocumentButton />
-              <IssueForDocument key={documentId} documentId={documentId} onDone={setResult} />
+              <IssueForDocument key={documentId} documentId={documentId} onDone={done.set} />
             </>
           ) : (
             <PendingDocumentList
@@ -213,26 +206,82 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
   );
 }
 
-export function IssueDone({ result, onNext }: { result: IssueResult; onNext: () => void }) {
+/**
+ * 출고 결과는 출고 화면 자리에서 보인다. "이 문서에서 더 출고"는 같은 주소로 다시 가는 링크라, 옮겨 온 자리(location.key)가
+ * 바뀌면 결과를 접고 입력을 새로 연다.
+ */
+export function useDoneResult() {
+  const location = useLocation();
+  const [done, setDone] = useState<{ result: IssueResult; at: string } | null>(null);
+  return {
+    result: done?.at === location.key ? done.result : null,
+    again: `${location.pathname}${location.search}`,
+    set: (result: IssueResult) => setDone({ result, at: location.key }),
+  };
+}
+
+/** 출고 직후: 만든 납품과 무엇을 몇 개 보냈는지, 다음 할 일. again은 같은 문서를 다시 여는 주소다. */
+export function IssueDone({ result, again }: { result: IssueResult; again: string }) {
   const delivery = result.delivery;
+  const documentId = delivery?.salesDocument?.id ?? "";
+  // 출고 뒤 다시 읽은 문서로 더 내보낼 품목이 남았는지 본다.
+  const document = useTradeDocument(documentId);
+  const left =
+    document.data?.status === "CONFIRMED" &&
+    !!document.data.lines?.some((l) => l.route === "WAREHOUSE" && (l.remainingQuantity ?? 0) > 0);
+  const steps: NextStep[] = [
+    { label: "납품 보기", to: deliveryPath(delivery?.id ?? ""), primary: true },
+    ...(left ? [{ label: "이 문서에서 더 출고", to: again }] : []),
+    { label: "처리 보기", to: `${TRANSACTIONS_PATH}/${result.transaction?.id}` },
+    { label: "매출서 보기", to: `${TRADE_DOCUMENTS_PATH}/${documentId}` },
+  ];
   return (
-    <Stack spacing={2}>
-      <Alert severity="success">
-        납품 {delivery?.deliveryNo}을(를) 만들었습니다 · {delivery?.customer?.partnerName} ·{" "}
-        {delivery?.deliveryDate}
-      </Alert>
-      <Stack direction="row" spacing={2}>
-        <Button component={Link} to={`${TRANSACTIONS_PATH}/${result.transaction?.id}`}>
-          처리 보기
-        </Button>
-        <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${delivery?.salesDocument?.id}`}>
-          매출서 보기
-        </Button>
-        <Button variant="contained" onClick={onNext}>
-          이 문서에서 더 출고
-        </Button>
-      </Stack>
-    </Stack>
+    <NextSteps message={`납품 ${delivery?.deliveryNo}을(를) 만들었습니다`} steps={steps}>
+      <IssuedSummary delivery={delivery} />
+    </NextSteps>
+  );
+}
+
+/** 납품 회차의 품목을 제품마다 합쳐 보인다. 시리얼 제품은 장비 대수다. */
+function IssuedSummary({ delivery }: { delivery?: Delivery }) {
+  const products = new Map<string, { label: string; quantity: number; equipment: number }>();
+  for (const line of delivery?.lines ?? []) {
+    const id = line.product?.id ?? "";
+    const now = products.get(id) ?? {
+      label: productLabel(line.product),
+      quantity: 0,
+      equipment: 0,
+    };
+    now.quantity += line.quantity ?? 0;
+    if (line.equipment) now.equipment += 1;
+    products.set(id, now);
+  }
+  return (
+    <>
+      <Box>
+        {delivery?.customer?.partnerName} · 납품일 {delivery?.deliveryDate}
+        {delivery?.bundle &&
+          ` · 묶음 ${delivery.bundle.bundleCode} ${formatQuantity(delivery.bundleSetQuantity)}세트`}
+      </Box>
+      {delivery?.componentShortage && (
+        <Box>
+          구성품이 모자라 &quot;구성품 부족&quot; 납품으로 남았습니다. 덜 보낸 수량은 매출 잔량으로
+          남습니다.
+        </Box>
+      )}
+      {products.size > 0 && (
+        <Box component="ul" sx={{ m: 0, pl: 2 }}>
+          {[...products].map(([id, p]) => (
+            <li key={id}>
+              {p.label}{" "}
+              {p.equipment > 0
+                ? `${formatQuantity(p.equipment)}대`
+                : `${formatQuantity(p.quantity)}개`}
+            </li>
+          ))}
+        </Box>
+      )}
+    </>
   );
 }
 
@@ -388,7 +437,6 @@ function IssueEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const initialFill = fillQuantities(
@@ -438,18 +486,72 @@ function IssueEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setQuantity]);
   const fields = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
+  const allocated = useProjectAllocated(
+    document.project?.id,
+    lines.map((line) => line.product?.id ?? ""),
+  );
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   // 위치를 바꾸면 비울 장비가 있을 때 먼저 묻는다(장비는 위치에 딸려 새 위치에서 다시 고른다).
-  const [askAll, setAskAll] = useState<{ next: Location | null; count: number } | null>(null);
+  const { confirm, dialog } = useConfirm();
   const movedLines = (next: Location | null) =>
     form.getValues("lines").flatMap((line, i) => (line.location?.id === next?.id ? [] : [i]));
-  function applyAllLocation(next: Location | null) {
-    setAllLocation(next);
-    movedLines(next).forEach((i) => {
+  function moveLines(indexes: number[], next: Location | null) {
+    indexes.forEach((i) => {
       form.setValue(`lines.${i}.location`, next, { shouldDirty: true });
       form.setValue(`lines.${i}.equipment`, []);
       form.setValue(`lines.${i}.original`, []);
+    });
+    recheck(form);
+  }
+  function changeAllLocation(next: Location | null) {
+    const all = form.getValues("lines");
+    const moved = movedLines(next);
+    const count = moved.reduce((n, i) => n + all[i]!.equipment.length, 0);
+    const apply = () => {
+      setAllLocation(next);
+      moveLines(moved, next);
+    };
+    if (count === 0) return apply();
+    const from = [...new Set(moved.map((i) => codeOf(all[i]!.location)))].join(", ");
+    confirm({
+      title: "모든 품목 위치 바꾸기",
+      message: (
+        <Typography>
+          품목 {formatQuantity(moved.length)}개의 위치를 {from}에서 {codeOf(next)}(으)로 바꾸면 고른
+          장비 {formatQuantity(count)}대를 비웁니다. 장비는 위치에 딸려 있어 새 위치에서 다시 골라야
+          합니다.
+        </Typography>
+      ),
+      confirmLabel: "위치 바꾸기",
+      onConfirm: apply,
+    });
+  }
+  function changeLineLocation(index: number, next: Location | null) {
+    const line = form.getValues(`lines.${index}`);
+    if (next?.id === line.location?.id) return;
+    const apply = () => moveLines([index], next);
+    const count = line.equipment.length;
+    if (count === 0) return apply();
+    confirm({
+      title: "위치 바꾸기",
+      message: (
+        <Typography>
+          {line.lineNo}번 품목의 위치를 {codeOf(line.location)}에서 {codeOf(next)}(으)로 바꾸면 고른
+          장비 {formatQuantity(count)}대를 비웁니다. 장비는 위치에 딸려 있어 새 위치에서 다시 골라야
+          합니다.
+        </Typography>
+      ),
+      confirmLabel: "위치 바꾸기",
+      onConfirm: apply,
+    });
+  }
+  /** 수량 품목에 잔량을 모두 넣는다. 시리얼 품목은 장비를 골라야 해 건너뛴다. */
+  function fillRemaining() {
+    form.getValues("lines").forEach((line, i) => {
+      if (line.serialManaged || line.remaining <= 0) return;
+      form.setValue(`lines.${i}.quantity`, String(line.remaining), { shouldDirty: true });
     });
     recheck(form);
   }
@@ -489,9 +591,11 @@ function IssueEntry({
       idempotency.renew();
       if (correcting) {
         await afterReversal(queryClient);
-        notify({ message: "출고를 정정했습니다" });
         release();
-        void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
+        void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, {
+          replace: true,
+          state: doneState("출고를 정정했습니다"),
+        });
         return;
       }
       await afterIssue(queryClient, document.id!, bundle?.bundle.id);
@@ -514,6 +618,82 @@ function IssueEntry({
   const lookingUp = useSerialLookupBusy();
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
+  const sent = sentByProduct(watched);
+  const entryLines: EntryLine[] = fields.fields.map((item, index) => {
+    const values = watched[index] ?? form.getValues(`lines.${index}`);
+    const errors = form.formState.errors.lines?.[index];
+    const over = overHint(values, sent);
+    const assigned = allocated(values.productId);
+    return {
+      key: item.id,
+      name: `${values.lineNo}번 품목`,
+      cells: {
+        product: (
+          <Box>
+            <Typography variant="body2">
+              {values.lineNo}. {values.product}
+            </Typography>
+            {values.serialManaged && <Note>시리얼 관리</Note>}
+            {assigned > 0 && <Note>이 프로젝트 배정 {formatQuantity(assigned)}</Note>}
+          </Box>
+        ),
+        ordered: formatQuantity(values.ordered),
+        remaining: formatQuantity(values.remaining),
+        quantity: values.serialManaged ? (
+          <Box>
+            <Typography variant="body2">{formatQuantity(values.equipment.length)}대</Typography>
+            {over && <Note error>{over}</Note>}
+          </Box>
+        ) : (
+          <NumberField
+            label="내보낼 수량"
+            sx={{ width: 120 }}
+            {...form.register(`lines.${index}.quantity`)}
+            error={!!errors?.quantity || !!over}
+            helperText={errors?.quantity?.message ?? over}
+          />
+        ),
+        location: (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.location`}
+            render={({ field, fieldState }) => (
+              <StockLocationPicker
+                label="위치"
+                productId={values.productId}
+                required={isIssued(values)}
+                value={field.value}
+                onChange={(next) => changeLineLocation(index, next)}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        ),
+      },
+      detail: values.serialManaged && (
+        <Controller
+          control={form.control}
+          name={`lines.${index}.equipment`}
+          render={({ field, fieldState }) => (
+            <EquipmentPicker
+              label="내보낼 장비"
+              original={values.original}
+              projectId={document.project?.id}
+              productId={values.productId}
+              locationId={values.location?.id}
+              stockCondition="AVAILABLE"
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+      ),
+    };
+  });
+  const quantityLines = watched.some((line) => !line.serialManaged);
 
   return (
     <Stack
@@ -531,13 +711,7 @@ function IssueEntry({
       }}
     >
       {showDocument && <DocumentSummary document={document} />}
-      {bundle && (
-        <BundleSummary
-          bundle={bundle}
-          form={form}
-          onRefill={prefill.size > 0 ? undefined : () => refill(form, bundle, true)}
-        />
-      )}
+      {bundle && <BundleSummary bundle={bundle} lines={watched} />}
       {issue.isError && <IssueError error={issue.error} sent={issue.variables} />}
       {correction.field}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
@@ -571,41 +745,33 @@ function IssueEntry({
           error={!!form.formState.errors.referenceNo}
           helperText={form.formState.errors.referenceNo?.message}
         />
-        <LocationPicker
-          label="모든 품목 위치"
-          types={["INTERNAL"]}
-          value={allLocation}
-          onChange={(next) => {
-            const lines = form.getValues("lines");
-            const count = movedLines(next).reduce((n, i) => n + lines[i]!.equipment.length, 0);
-            if (count > 0) setAskAll({ next, count });
-            else applyAllLocation(next);
-          }}
-        />
       </Stack>
-      <ConfirmDialog
-        open={askAll !== null}
-        title="모든 품목 위치 바꾸기"
-        confirmLabel="위치 바꾸기"
-        onClose={() => setAskAll(null)}
-        onConfirm={() => {
-          applyAllLocation(askAll!.next);
-          setAskAll(null);
-        }}
-      >
-        <Typography>
-          위치가 바뀌는 품목에서 고른 장비 {formatQuantity(askAll?.count)}대를 비웁니다. 장비는
-          위치에 딸려 있어 새 위치에서 다시 골라야 합니다.
-        </Typography>
-      </ConfirmDialog>
+      {dialog}
       <Typography variant="body2" color="text.secondary">
         이번에 내보낼 품목만 수량을 넣습니다(시리얼 제품은 장비를 고릅니다). 고른 위치의 정상
         재고에서 나갑니다. 비워 둔 품목은 출고하지 않습니다.
       </Typography>
       {linesError && <Alert severity="error">{linesError}</Alert>}
-      {fields.fields.map((item, index) => (
-        <IssueLineFields key={item.id} form={form} index={index} projectId={document.project?.id} />
-      ))}
+      <LineEntryTable
+        label="출고할 품목"
+        columns={COLUMNS}
+        lines={entryLines}
+        actions={
+          <>
+            {bundle
+              ? prefill.size === 0 && (
+                  <Button onClick={() => refill(form, bundle, true)}>수량 다시 채우기</Button>
+                )
+              : quantityLines && <Button onClick={fillRemaining}>잔량 모두 채우기</Button>}
+            <LocationPicker
+              label="모든 품목 위치"
+              types={["INTERNAL"]}
+              value={allLocation}
+              onChange={changeAllLocation}
+            />
+          </>
+        }
+      />
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
         <SubmitButton busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
@@ -614,6 +780,60 @@ function IssueEntry({
       </Box>
     </Stack>
   );
+}
+
+const COLUMNS = [
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "ordered", header: "주문", align: "right" as const },
+  { key: "remaining", header: "잔량", align: "right" as const },
+  { key: "quantity", header: "이번 수량", align: "right" as const },
+  { key: "location", header: "위치", minWidth: 260 },
+];
+
+/** 줄 칸 아래 작은 글자. */
+function Note({ error, children }: { error?: boolean; children: ReactNode }) {
+  return (
+    <Typography
+      variant="caption"
+      component="div"
+      color={error ? "error" : "text.secondary"}
+      sx={{ fontWeight: error ? 600 : undefined }}
+    >
+      {children}
+    </Typography>
+  );
+}
+
+const codeOf = (location: Location | null | undefined) => location?.locationCode ?? "빈 위치";
+
+/** 누르기 전에 바로 보이는 넘침: 이번 수가 잔량을, 구성 묶음이면 그 제품 합계가 세트 수량을 넘는다. */
+function overHint(line: IssueFormLine, sent: Map<string, number>): string | undefined {
+  const quantity = issuedQuantity(line);
+  if (quantity > line.remaining)
+    return `${formatQuantity(quantity)} / 잔량 ${formatQuantity(line.remaining)}`;
+  const total = sent.get(line.productId) ?? 0;
+  if (line.expected !== null && quantity > 0 && total > line.expected)
+    return `${formatQuantity(total)} / 세트 ${formatQuantity(line.expected)}`;
+  return undefined;
+}
+
+/**
+ * 문서 프로젝트에 제품마다 남은 보유 재고 배정 수(배정 목록 summary.stockQuantity: 활성 배정의 남은 수량 합).
+ * 출고는 보유 재고에서 나가니 검수 대기·발주 예정 배정은 세지 않는다. 프로젝트가 없으면 0이다.
+ */
+function useProjectAllocated(projectId: string | undefined, productIds: string[]) {
+  const ids = projectId ? [...new Set(productIds.filter(Boolean))] : [];
+  const queries = useQueries({
+    queries: ids.map((productId) => {
+      const query = { projectId, productId, status: ["ACTIVE" as const], page: 1, size: 1 };
+      return {
+        queryKey: allocationKeys.list(query),
+        queryFn: async () => unwrap(await api.GET("/api/v1/allocation", { params: { query } })),
+      };
+    }),
+  });
+  const counts = new Map(ids.map((id, i) => [id, queries[i]?.data?.summary?.stockQuantity ?? 0]));
+  return (productId: string) => counts.get(productId) ?? 0;
 }
 
 function expectedOf(bundle: BundleIssue | undefined, productId: string | undefined): number | null {
@@ -686,132 +906,34 @@ function refill(form: UseFormReturn<IssueForm>, bundle: BundleIssue, all: boolea
 
 /**
  * 구성품마다 보낼 수(세트당 수량 × 세트 수)와 지금 넣은 수. 덜 보내면 "구성품 부족" 납품이 되고 덜 보낸 수량은 매출 잔량으로 남는다
- * (#90). 문서에 출고할 품목이 없는 구성품도 부족으로 센다.
+ * (#90). 문서에 출고할 품목이 없는 구성품도 부족으로 센다. 세트 수량보다 많이 넣으면 누르기 전에 초과를 보인다.
  */
-function BundleSummary({
-  bundle,
-  form,
-  onRefill,
-}: {
-  bundle: BundleIssue;
-  form: UseFormReturn<IssueForm>;
-  onRefill?: () => void;
-}) {
-  const lines = useWatch({ control: form.control, name: "lines" });
+function BundleSummary({ bundle, lines }: { bundle: BundleIssue; lines: IssueFormLine[] }) {
   const sent = sentByProduct(lines);
   const rows = (bundle.bundle.components ?? []).map((c) => {
     const expected = (c.quantityPerSet ?? 0) * bundle.setQuantity;
     return { product: productLabel(c.product), expected, sent: sent.get(c.product?.id ?? "") ?? 0 };
   });
   const short = rows.filter((r) => r.sent < r.expected);
+  const over = rows.filter((r) => r.sent > r.expected);
   return (
-    <Alert
-      severity={short.length ? "warning" : "success"}
-      action={
-        onRefill && (
-          <Button color="inherit" size="small" onClick={onRefill}>
-            수량 다시 채우기
-          </Button>
-        )
-      }
-    >
+    <Alert severity={over.length ? "error" : short.length ? "warning" : "success"}>
       {bundleLabel(bundle.bundle)} {formatQuantity(bundle.setQuantity)}세트:{" "}
-      {short.length
-        ? '구성품이 모자라 "구성품 부족" 납품으로 남습니다. 덜 보낸 수량은 매출 잔량으로 남습니다.'
-        : "구성품을 모두 보냅니다."}
+      {over.length
+        ? "세트 수량보다 많이 넣은 구성품이 있습니다. 줄여야 출고할 수 있습니다."
+        : short.length
+          ? '구성품이 모자라 "구성품 부족" 납품으로 남습니다. 덜 보낸 수량은 매출 잔량으로 남습니다.'
+          : "구성품을 모두 보냅니다."}
       <Box component="ul" sx={{ m: 0, pl: 2 }}>
         {rows.map((r) => (
           <li key={r.product}>
             {r.product}: {formatQuantity(r.sent)} / {formatQuantity(r.expected)}
             {r.sent < r.expected && ` (${formatQuantity(r.expected - r.sent)} 부족)`}
+            {r.sent > r.expected && ` (${formatQuantity(r.sent - r.expected)} 초과)`}
           </li>
         ))}
       </Box>
     </Alert>
-  );
-}
-
-// 품목 정보는 폼 값에서 읽는다. 문서를 다시 읽어 내보낼 품목이 줄어도 이 폼은 연 때의 품목 그대로 남아야 한다.
-function IssueLineFields({
-  form,
-  index,
-  projectId,
-}: {
-  form: UseFormReturn<IssueForm>;
-  index: number;
-  projectId?: string;
-}) {
-  const values = form.watch(`lines.${index}`);
-  const errors = form.formState.errors.lines?.[index];
-  const name = `${values.lineNo}번 품목`;
-
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
-      <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
-        <b>{formatQuantity(values.remaining)}</b>
-        {values.serialManaged && " · 시리얼 관리"}
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.location`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="위치"
-              required={isIssued(values)}
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                // 장비는 위치에 딸리므로 위치를 바꾸면 다시 고른다(원래 장비도 그 위치 것이다).
-                form.setValue(`lines.${index}.equipment`, []);
-                form.setValue(`lines.${index}.original`, []);
-                recheck(form);
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        {values.serialManaged ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="내보낼 장비"
-                  original={values.original}
-                  projectId={projectId}
-                  productId={values.productId}
-                  locationId={values.location?.id}
-                  stockCondition="AVAILABLE"
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="내보낼 수량"
-            sx={{ width: 140 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!errors?.quantity}
-            helperText={errors?.quantity?.message}
-          />
-        )}
-      </Stack>
-    </Paper>
   );
 }
 

@@ -2,12 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
   Box,
+  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
@@ -24,8 +24,9 @@ import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation
 import { useCan } from "../../auth/can";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
+import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
@@ -68,6 +69,15 @@ import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList"
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
+
+const COLUMNS = [
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "ordered", header: "주문", align: "right" as const },
+  { key: "remaining", header: "잔량", align: "right" as const },
+  { key: "quantity", header: "받은 수량", align: "right" as const },
+  { key: "location", header: "위치", minWidth: 240 },
+  { key: "condition", header: "상태" },
+];
 
 const lineSchema = z
   .object({
@@ -279,7 +289,6 @@ function ReceiptEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const form = useForm<ReceiptForm>({
@@ -311,6 +320,8 @@ function ReceiptEntry({
     },
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
+  const canClose = useCan("CLOSING");
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
 
@@ -354,9 +365,12 @@ function ReceiptEntry({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await (correcting ? afterReversal(queryClient) : afterReceipt(queryClient, document.id!));
-      notify({ message: correcting ? "발주 입고를 정정했습니다" : "발주 입고를 처리했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      // 처리 상세가 검수·이어서 입고·배정 같은 다음 할 일을 보인다.
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState(correcting ? "발주 입고를 정정했습니다" : "발주 입고를 처리했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -374,6 +388,148 @@ function ReceiptEntry({
 
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
+  // 이미 한 번 보내려 했으면 다시 검사한다. setValue로 바꾼 칸에 옛 오류가 남지 않게.
+  const recheck = () => {
+    if (form.formState.isSubmitted) void form.trigger();
+  };
+  /** 수량 품목에 잔량을 모두 넣는다. 시리얼 품목은 받은 장비의 시리얼을 넣어야 해 건너뛴다. */
+  function fillRemaining() {
+    form.getValues("lines").forEach((line, i) => {
+      if (line.serialManaged || line.remaining <= 0) return;
+      form.setValue(`lines.${i}.quantity`, String(line.remaining), { shouldDirty: true });
+    });
+    recheck();
+  }
+  const entryLines: EntryLine[] = fields.fields.map((item, index) => {
+    const values = watched[index] ?? form.getValues(`lines.${index}`);
+    const errors = form.formState.errors.lines?.[index];
+    const quantity = Number(values.quantity) || 0;
+    const over =
+      quantity > values.remaining
+        ? `${formatQuantity(quantity)} / 잔량 ${formatQuantity(values.remaining)}`
+        : undefined;
+    const closable = canClose && quantity > 0 && quantity < values.remaining;
+    return {
+      key: item.id,
+      name: `${values.lineNo}번 품목`,
+      cells: {
+        product: (
+          <Box>
+            <Typography variant="body2">
+              {values.lineNo}. {values.product}
+            </Typography>
+            {values.serialManaged && (
+              <Typography variant="caption" component="div" color="text.secondary">
+                시리얼 관리
+              </Typography>
+            )}
+          </Box>
+        ),
+        ordered: formatQuantity(values.ordered),
+        remaining: formatQuantity(values.remaining),
+        quantity: (
+          <NumberField
+            label="받은 수량"
+            sx={{ width: 120 }}
+            {...form.register(`lines.${index}.quantity`)}
+            error={!!errors?.quantity || !!over}
+            helperText={errors?.quantity?.message ?? over}
+          />
+        ),
+        location: (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.location`}
+            render={({ field, fieldState }) => (
+              <LocationPicker
+                label="위치"
+                required={values.quantity.trim() !== ""}
+                types={["INTERNAL"]}
+                value={field.value}
+                onChange={field.onChange}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+              />
+            )}
+          />
+        ),
+        condition: (
+          <Controller
+            control={form.control}
+            name={`lines.${index}.stockCondition`}
+            render={({ field }) => (
+              <FormControl sx={{ minWidth: 130 }}>
+                <InputLabel id={`condition-${index}`}>상태</InputLabel>
+                <Select
+                  labelId={`condition-${index}`}
+                  label="상태"
+                  value={field.value}
+                  onChange={(e) => field.onChange(e.target.value)}
+                >
+                  {CONDITIONS.map((c) => (
+                    <MenuItem key={c.value} value={c.value}>
+                      {c.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+          />
+        ),
+      },
+      detail: (values.serialManaged || closable) && (
+        <Stack spacing={1.5}>
+          {values.serialManaged && (
+            <Controller
+              control={form.control}
+              name={`lines.${index}.serials`}
+              render={({ field: { ref, ...field } }) => (
+                <SerialListField
+                  {...field}
+                  inputRef={ref}
+                  quantity={quantity || undefined}
+                  onChange={(text) => {
+                    field.onChange(text);
+                    // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
+                    if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
+                  }}
+                />
+              )}
+            />
+          )}
+          {closable && (
+            <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>
+              <Controller
+                control={form.control}
+                name={`lines.${index}.closeRemaining`}
+                render={({ field }) => (
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={field.value}
+                        onChange={(e) => field.onChange(e.target.checked)}
+                      />
+                    }
+                    label={`남은 ${formatQuantity(values.remaining - quantity)}개 더 받지 않음 (잔량 마감)`}
+                  />
+                )}
+              />
+              {values.closeRemaining && (
+                <TextField
+                  label="마감 사유"
+                  required
+                  sx={{ minWidth: 300 }}
+                  {...form.register(`lines.${index}.closeReason`)}
+                  error={!!errors?.closeReason}
+                  helperText={errors?.closeReason?.message}
+                />
+              )}
+            </Stack>
+          )}
+        </Stack>
+      ),
+    };
+  });
 
   return (
     <Stack
@@ -418,146 +574,41 @@ function ReceiptEntry({
           error={!!form.formState.errors.referenceNo}
           helperText={form.formState.errors.referenceNo?.message}
         />
-        <LocationPicker
-          label="모든 품목 위치"
-          types={["INTERNAL"]}
-          value={allLocation}
-          onChange={(next) => {
-            setAllLocation(next);
-            fields.fields.forEach((_, i) =>
-              form.setValue(`lines.${i}.location`, next, { shouldDirty: true }),
-            );
-          }}
-        />
       </Stack>
       <Typography variant="body2" color="text.secondary">
         이번에 받은 품목만 수량을 넣습니다. 비워 둔 품목은 입고하지 않습니다. 다른 모델이 왔으면
         문서 품목을 먼저 바꿉니다.
       </Typography>
       {linesError && <Alert severity="error">{linesError}</Alert>}
-      {fields.fields.map((item, index) => (
-        <ReceiptLineFields key={item.id} form={form} index={index} />
-      ))}
+      <LineEntryTable
+        label="입고할 품목"
+        columns={COLUMNS}
+        lines={entryLines}
+        actions={
+          <>
+            {watched.some((line) => !line.serialManaged) && (
+              <Button onClick={fillRemaining}>잔량 모두 채우기</Button>
+            )}
+            <LocationPicker
+              label="모든 품목 위치"
+              types={["INTERNAL"]}
+              value={allLocation}
+              onChange={(next) => {
+                setAllLocation(next);
+                fields.fields.forEach((_, i) =>
+                  form.setValue(`lines.${i}.location`, next, { shouldDirty: true }),
+                );
+                recheck();
+              }}
+            />
+          </>
+        }
+      />
       <TextField label="메모" multiline minRows={2} {...form.register("note")} />
       <Box>
         <SubmitButton busy={receive.isPending}>{correcting ? "정정" : "입고"}</SubmitButton>
       </Box>
     </Stack>
-  );
-}
-
-// 품목 정보는 폼 값에서 읽는다. 문서를 다시 읽어 받을 품목이 줄어도 이 폼은 연 때의 품목 그대로 남아야 한다.
-function ReceiptLineFields({ form, index }: { form: UseFormReturn<ReceiptForm>; index: number }) {
-  const canClose = useCan("CLOSING");
-  const values = form.watch(`lines.${index}`);
-  const errors = form.formState.errors.lines?.[index];
-  const quantity = Number(values.quantity) || 0;
-  const name = `${values.lineNo}번 품목`;
-
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
-      <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
-        <b>{formatQuantity(values.remaining)}</b>
-        {values.serialManaged && " · 시리얼 관리"}
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <NumberField
-          label="받은 수량"
-          sx={{ width: 120 }}
-          {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={errors?.quantity?.message}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.location`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="위치"
-              required={values.quantity.trim() !== ""}
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={field.onChange}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.stockCondition`}
-          render={({ field }) => (
-            <FormControl sx={{ minWidth: 130 }}>
-              <InputLabel id={`condition-${index}`}>상태</InputLabel>
-              <Select
-                labelId={`condition-${index}`}
-                label="상태"
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-              >
-                {CONDITIONS.map((c) => (
-                  <MenuItem key={c.value} value={c.value}>
-                    {c.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-        />
-        {values.serialManaged && (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.serials`}
-            render={({ field: { ref, ...field } }) => (
-              <SerialListField
-                {...field}
-                inputRef={ref}
-                quantity={quantity || undefined}
-                onChange={(text) => {
-                  field.onChange(text);
-                  // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
-                  if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
-                }}
-              />
-            )}
-          />
-        )}
-      </Stack>
-      {canClose && quantity > 0 && quantity < values.remaining && (
-        <Stack direction="row" spacing={2} sx={{ mt: 1, alignItems: "flex-start" }}>
-          <Controller
-            control={form.control}
-            name={`lines.${index}.closeRemaining`}
-            render={({ field }) => (
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={field.value}
-                    onChange={(e) => field.onChange(e.target.checked)}
-                  />
-                }
-                label={`남은 ${formatQuantity(values.remaining - quantity)}개 더 받지 않음 (잔량 마감)`}
-              />
-            )}
-          />
-          {values.closeRemaining && (
-            <TextField
-              label="마감 사유"
-              required
-              sx={{ minWidth: 300 }}
-              {...form.register(`lines.${index}.closeReason`)}
-              error={!!errors?.closeReason}
-              helperText={errors?.closeReason?.message}
-            />
-          )}
-        </Stack>
-      )}
-    </Paper>
   );
 }
 

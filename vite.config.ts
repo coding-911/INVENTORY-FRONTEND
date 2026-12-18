@@ -14,6 +14,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
+    // 화면 테스트는 여러 번 기다린다(한 번에 5초까지, test-setup.ts). 함께 돌려 느려져도 테스트 시간이 먼저 끝나지 않게 한다.
+    testTimeout: 30000,
     // e2e/는 Playwright가 돌린다.
     exclude: [...configDefaults.exclude, "e2e/**"],
   },

@@ -1,6 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
-import { pickerList } from "../common/picker";
+import { pickerList, useExactEnter } from "../common/picker";
 import { useProductList } from "./products";
 
 export interface ProductChoice {
@@ -59,6 +59,14 @@ export function ProductPicker({
     size: 20,
     sort: ["itemCode,asc"],
   });
+  const exactEnter = useExactEnter({
+    input,
+    keyword,
+    setKeyword,
+    list,
+    codeOf: (product: ProductChoice) => product.itemCode,
+    onPick: onChange,
+  });
 
   return (
     <Autocomplete<ProductChoice>
@@ -66,6 +74,8 @@ export function ProductPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
+      // Item Code를 끝까지 치고 Enter를 누르면 똑같은 제품 하나를 고른다.
+      onKeyDown={exactEnter}
       options={list.data?.items ?? []}
       // 검색은 서버가 한다.
       filterOptions={(options) => options}

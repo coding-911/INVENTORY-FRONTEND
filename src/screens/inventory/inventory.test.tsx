@@ -321,7 +321,7 @@ describe("S-43 위치 옮기기", () => {
     capture("*/api/v1/inventory/transfer");
     const router = open("/stock/transfer");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "출발 위치", /^A-01/);
     await pick(ui, line, "도착 위치", /^B-01/);
@@ -331,6 +331,8 @@ describe("S-43 위치 옮기기", () => {
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    // 처리 상세가 무엇을 했는지와 다음 할 일을 보인다.
+    expect(router.state.location.state).toEqual({ done: { message: "재고를 옮겼습니다" } });
     expect(posts).toHaveLength(1);
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
@@ -352,7 +354,7 @@ describe("S-43 위치 옮기기", () => {
     capture("*/api/v1/inventory/transfer");
     open("/stock/transfer");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     expect(within(line).queryByRole("textbox", { name: "수량" })).not.toBeInTheDocument();
     await pick(ui, line, "출발 위치", /^A-01/);
@@ -363,6 +365,7 @@ describe("S-43 위치 옮기기", () => {
     expect(equipmentQuery.get("productId")).toBe(UPS.id);
     expect(equipmentQuery.get("locationId")).toBe(A01.id);
     expect(equipmentQuery.getAll("status")).toEqual(["IN_STOCK"]);
+    expect(within(line).getByText("2대")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
 
     await waitFor(() => expect(posts).toHaveLength(1));
@@ -376,7 +379,7 @@ describe("S-43 위치 옮기기", () => {
     capture("*/api/v1/inventory/transfer");
     open("/stock/transfer");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await ui.click(screen.getByRole("button", { name: "옮기기" }));
     expect(await within(line).findByText("제품을 골라 주세요")).toBeInTheDocument();
     await pick(ui, line, "출발 위치", /^A-01/);
@@ -395,7 +398,7 @@ describe("S-43 위치 옮기기", () => {
     );
     open("/stock/transfer");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "출발 위치", /^A-01/);
     await pick(ui, line, "도착 위치", /^B-01/);
@@ -426,7 +429,7 @@ describe("S-43 위치 옮기기", () => {
     );
     open("/stock/transfer");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "출발 위치", /^A-01/);
     await pick(ui, line, "도착 위치", /^B-01/);
@@ -434,6 +437,76 @@ describe("S-43 위치 옮기기", () => {
     expect(
       await screen.findByText("재고가 부족합니다 (PC-01 전원 케이블 · A-01: 지금 2, 필요 3)"),
     ).toBeInTheDocument();
+  });
+
+  it("출발 위치는 그 제품·상태의 재고가 있는 곳을 수와 함께 앞에 두고, 넣은 수가 더 많으면 바로 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/inventory/transfer");
+    open("/stock/transfer");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
+    await pick(ui, line, "제품", /전원 케이블/);
+    // 상태가 출발 위치보다 앞이다(위치마다 보이는 재고 수가 상태에 따라 다르다).
+    const headers = within(screen.getByRole("table", { name: "옮길 품목" }))
+      .getAllByRole("columnheader")
+      .map((c) => c.textContent);
+    expect(headers).toEqual(["제품", "상태", "출발 위치", "도착 위치", "수량"]);
+    await ui.click(within(line).getByRole("combobox", { name: "출발 위치" }));
+    expect(await screen.findByRole("option", { name: /^A-01 .*정상 5$/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^B-01 .*없음$/ })).toBeInTheDocument();
+    const stock = lastUrl("/api/v1/inventory/stock").searchParams;
+    expect(stock.get("productId")).toBe(CABLE.id);
+    expect(stock.getAll("stockCondition")).toEqual(["AVAILABLE"]);
+    expect(stock.get("internalOnly")).toBe("true");
+    await ui.click(screen.getByRole("option", { name: /^A-01/ }));
+    expect(within(line).getByText("이 위치 정상 5")).toBeInTheDocument();
+
+    const quantity = within(line).getByRole("textbox", { name: "수량" });
+    await ui.clear(quantity);
+    await ui.type(quantity, "6");
+    expect(quantity).toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).toHaveAttribute("aria-invalid", "true");
+    await ui.clear(quantity);
+    await ui.type(quantity, "5");
+    expect(quantity).not.toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+
+    // 막지는 않는다: 읽어 둔 재고가 그새 바뀌었을 수 있어 서버가 마지막에 본다.
+    await ui.type(quantity, "0");
+    await pick(ui, line, "도착 위치", /^B-01/);
+    await ui.click(screen.getByRole("button", { name: "옮기기" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({ lines: [{ quantity: 50 }] });
+  });
+
+  it("제품·상태·출발 위치를 바꿔 고른 장비가 지워지면 어디서 어디로 바꾸는지와 함께 먼저 묻는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open("/stock/transfer");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
+    await pick(ui, line, "제품", /UPS 3kVA/);
+    // 고른 장비가 없으면 묻지 않고 바꾼다.
+    await pick(ui, line, "출발 위치", /^B-01/);
+    await pick(ui, line, "출발 위치", /^A-01/);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await pick(ui, line, "옮길 장비", /SN-001/);
+
+    await pick(ui, line, "출발 위치", /^B-01/);
+    let dialog = await screen.findByRole("dialog", { name: "출발 위치 바꾸기" });
+    expect(within(dialog).getByText("A-01 → B-01")).toBeInTheDocument();
+    expect(within(dialog).getByText("고른 장비 1대를 비웁니다")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(line).getByRole("combobox", { name: "출발 위치" })).toHaveValue(
+      "A-01 1층 선반 (본사 창고)",
+    );
+    expect(within(line).getByText("SN-001")).toBeInTheDocument();
+
+    await pick(ui, line, "상태", /^불량$/);
+    dialog = await screen.findByRole("dialog", { name: "상태 바꾸기" });
+    expect(within(dialog).getByText("정상 → 불량")).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "상태 바꾸기" }));
+    await waitFor(() => expect(within(line).queryByText("SN-001")).not.toBeInTheDocument());
+    expect(within(line).getByText("0대")).toBeInTheDocument();
   });
 });
 
@@ -515,7 +588,7 @@ describe("S-84 초기 재고 넣기", () => {
     expect(recent.getAll("transactionType")).toEqual(["OPENING"]);
     expect(recent.getAll("sort")).toEqual(["createdAt,DESC"]);
 
-    const line = screen.getByRole("group", { name: "1번 줄" });
+    const line = screen.getByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     expect(
@@ -561,7 +634,7 @@ describe("S-84 초기 재고 넣기", () => {
     ];
     open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     await pick(ui, line, "위치", /^A-01/);
     expect(
@@ -588,7 +661,7 @@ describe("S-84 초기 재고 넣기", () => {
     );
     open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     expect(
@@ -638,7 +711,7 @@ describe("S-84 초기 재고 넣기", () => {
     );
     open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     const quantity = within(line).getByRole("textbox", { name: "수량" });
@@ -691,7 +764,7 @@ describe("S-84 초기 재고 넣기", () => {
     );
     const router = open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     await within(line).findByText(
@@ -760,7 +833,7 @@ describe("S-84 초기 재고 넣기", () => {
     capture("*/api/v1/inventory/opening");
     const router = open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     await pick(ui, line, "위치", /^A-01/);
     const quantity = within(line).getByRole("textbox", { name: "수량" });
@@ -811,7 +884,7 @@ describe("S-84 초기 재고 넣기", () => {
     cutover = { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 };
     open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "위치", /^R-01/);
     expect(within(line).getByRole("combobox", { name: "상태" })).toHaveTextContent("수리 중");
     await ui.click(within(line).getByRole("combobox", { name: "상태" }));
@@ -843,7 +916,7 @@ describe("S-84 초기 재고 넣기", () => {
     const router = open(`/admin/opening?loanId=${LOAN}`);
     const ui = userEvent.setup();
     expect(await screen.findByText(/버티브코리아의 재고를 넣습니다/)).toBeInTheDocument();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     expect(within(line).queryByRole("combobox", { name: "제품" })).not.toBeInTheDocument();
     await ui.click(within(line).getByRole("combobox", { name: "대차 품목" }));
     await ui.click(await screen.findByRole("option", { name: /전원 케이블 · 남은 4/ }));
@@ -892,7 +965,7 @@ describe("S-84 초기 재고 넣기", () => {
     );
     open("/admin/opening");
     const ui = userEvent.setup();
-    const line = await screen.findByRole("group", { name: "1번 줄" });
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /전원 케이블/);
     await pick(ui, line, "위치", /^A-01/);
     await ui.click(screen.getByRole("button", { name: "초기 재고 넣기" }));
@@ -970,7 +1043,9 @@ describe("S-48 처리 이력", () => {
 describe("S-49 처리 상세", () => {
   it("묶음 정보와 원장 줄(나가는 줄·들어오는 줄)을 보여 준다", async () => {
     open(`/stock/transactions/${TX}`);
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "원장 줄" });
     expect(within(table).getByText("−1")).toBeInTheDocument();
     expect(within(table).getByText("+1")).toBeInTheDocument();

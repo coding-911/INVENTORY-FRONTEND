@@ -21,7 +21,8 @@ import { LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
-import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { NextSteps, useJustDone } from "../common/NextSteps";
+import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH, useTradeDocument } from "../project/projects";
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
@@ -40,6 +41,7 @@ import { adjustmentPath } from "./AdjustmentScreen";
 import { useClosedMonth } from "./closing";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { LOANS_PATH } from "../loan/loans";
+import { nextStepsFor, type NextPlan } from "./nextSteps";
 import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
@@ -95,11 +97,20 @@ function sourceLinks(t: StockTransaction) {
   );
 }
 
+function JustDone({ message, plan }: { message: string; plan: NextPlan }) {
+  return (
+    <NextSteps message={message} steps={plan.steps}>
+      {plan.note}
+    </NextSteps>
+  );
+}
+
 /**
  * S-49 처리 상세. 처리 묶음 하나와 원장 줄을 본다. 옮기기는 나가는 줄(−)과 들어오는 줄(+)이 짝으로
  * 보인다. 취소된 줄은 취소한 처리로, 취소 처리는 원래 처리로 이어진다. 처리 취소는 STOCK_OPERATE(초기
  * 재고는 STOCK_ADJUST도). 정정은 유형별 입력 화면을 원래 값으로 채워 연다(STOCK_OPERATE, 초기 재고는
  * STOCK_ADJUST). 마감된 달의 처리는 취소·정정 대신 재고 조정(S-83, STOCK_ADJUST)으로 이번 달에 바로잡는다.
+ * 제목은 유형 이름과 처리 번호다. 처리 화면이 성공 뒤 이리로 옮기며 doneState를 넘기면 맨 위에 결과와 유형별 다음 할 일을 보인다.
  */
 export function TransactionDetailScreen() {
   const { id = "" } = useParams();
@@ -114,6 +125,12 @@ export function TransactionDetailScreen() {
   const closed = useClosedMonth(t?.businessDate).closed;
   const [reversal, setReversal] = useState({ open: false, key: 0 });
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
+  // 처리하고 옮겨 왔으면 다음 할 일을 보인다. 발주 입고는 이어서 입고·배정을 정하려고 출처 문서를 다시 읽는다.
+  const [justDone, dismissDone] = useJustDone();
+  const sourceDocument = useTradeDocument(
+    t?.source?.type === "TRADE_DOCUMENT" ? (t.source.id ?? "") : "",
+    !!justDone && t?.transactionType === "RECEIPT",
+  );
 
   return (
     <QueryState
@@ -125,7 +142,7 @@ export function TransactionDetailScreen() {
         <Box>
           <PageHeader
             back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
-            title={t.transactionNo ?? ""}
+            title={`${transactionTypeLabel(t.transactionType)} ${t.transactionNo ?? ""}`.trim()}
             status={
               <StatusChip
                 label={transactionStatusLabel(t.status)}
@@ -162,7 +179,10 @@ export function TransactionDetailScreen() {
                   <Button
                     variant="outlined"
                     color="error"
-                    onClick={() => setReversal((r) => ({ open: true, key: r.key + 1 }))}
+                    onClick={() => {
+                      dismissDone();
+                      setReversal((r) => ({ open: true, key: r.key + 1 }));
+                    }}
                   >
                     처리 취소
                   </Button>
@@ -170,6 +190,7 @@ export function TransactionDetailScreen() {
               </>
             }
           />
+          {justDone && <JustDone message={justDone} plan={nextStepsFor(t, sourceDocument.data)} />}
           {t.status === "DRAFT" && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               승인 대기 중입니다. 승인자가 승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한

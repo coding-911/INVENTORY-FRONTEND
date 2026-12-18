@@ -1,6 +1,6 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
-import { pickerList } from "../common/picker";
+import { pickerList, useExactEnter } from "../common/picker";
 import { placeOf, useLocationList, type Location, type LocationType } from "./warehouses";
 
 const SEARCH_DELAY_MS = 300;
@@ -50,6 +50,14 @@ export function LocationPicker({
     size: 20,
     sort: ["locationCode,asc"],
   });
+  const exactEnter = useExactEnter({
+    input,
+    keyword,
+    setKeyword,
+    list,
+    codeOf: (location: Location) => location.locationCode,
+    onPick: onChange,
+  });
 
   return (
     <Autocomplete<Location>
@@ -57,6 +65,8 @@ export function LocationPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
+      // 위치 코드를 끝까지 치고 Enter를 누르면 똑같은 위치 하나를 고른다.
+      onKeyDown={exactEnter}
       options={list.data?.items ?? []}
       filterOptions={(options) => options}
       getOptionLabel={locationLabel}

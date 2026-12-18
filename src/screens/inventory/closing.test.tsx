@@ -361,7 +361,9 @@ describe("S-83 재고 조정", () => {
     details = closedNov;
     me = withPermissions("STOCK_OPERATE");
     open(`/stock/transactions/${TX}`);
-    expect(await screen.findByRole("heading", { name: RECEIPT.transactionNo })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: `입고 ${RECEIPT.transactionNo}` }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument(),
     );

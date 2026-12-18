@@ -114,6 +114,8 @@ const server = setupServer(
   http.get("*/api/v1/product", () => page([UPS, CABLE])),
   http.get("*/api/v1/warehouse/location", () => page([A01, B01])),
   http.get("*/api/v1/equipment", () => page([])),
+  // 출고·위치 옮기기의 위치 고르기가 위치별 재고를 읽는다.
+  http.get("*/api/v1/inventory/stock", () => page([])),
   http.get("*/api/v1/project/trade-document/:id", () => ok(doc)),
   http.get("*/api/v1/delivery", ({ request }) =>
     page(new URL(request.url).searchParams.get("transactionId") === TX ? [delivery] : []),
@@ -148,7 +150,9 @@ function open(path = `/stock/transactions/${TX}`) {
 describe("S-49 정정 버튼", () => {
   it("STOCK_OPERATE가 없으면 없고, 있으면 정정 화면으로 간다", async () => {
     open();
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
   });
 
@@ -156,7 +160,9 @@ describe("S-49 정정 버튼", () => {
     me = withPermissions("STOCK_OPERATE");
     detail = tx("OPENING", [line(CABLE, A01, 2)]);
     open();
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "초기 재고 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
   });
 
@@ -164,7 +170,9 @@ describe("S-49 정정 버튼", () => {
     me = withPermissions("STOCK_OPERATE", "STOCK_ADJUST");
     detail = tx("REVERSAL", [line(CABLE, A01, -2)]);
     open();
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "취소 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "정정" })).not.toBeInTheDocument();
   });
 });
@@ -177,15 +185,17 @@ describe("S-43 위치 옮기기 정정", () => {
     await ui.click(await screen.findByRole("link", { name: "정정" }));
 
     const form = await screen.findByRole("form", { name: "위치 옮기기 정정" });
-    const first = within(form).getByRole("group", { name: "1번 줄" });
+    const first = within(form).getByRole("rowgroup", { name: "1번 줄" });
     expect(within(first).getByRole("combobox", { name: "제품" })).toHaveValue(
       "09990001 전원 케이블",
     );
     expect(within(first).getByRole("combobox", { name: "출발 위치" })).toHaveValue("A-01 1층 선반");
     expect(within(first).getByRole("combobox", { name: "도착 위치" })).toHaveValue("B-01 2층 선반");
     expect(within(first).getByRole("textbox", { name: "수량" })).toHaveValue("3");
-    const second = within(form).getByRole("group", { name: "2번 줄" });
+    const second = within(form).getByRole("rowgroup", { name: "2번 줄" });
     expect(within(second).getByText("SN-001")).toBeInTheDocument();
+    // 정정은 원래 처리를 되돌린 뒤 옮기므로 지금 출발 위치 재고와 견주지 않는다.
+    expect(within(first).getByRole("textbox", { name: "수량" })).not.toHaveAccessibleDescription();
 
     await ui.click(within(form).getByRole("button", { name: "정정" }));
     expect(await within(form).findByText("정정 사유를 넣어 주세요")).toBeInTheDocument();
@@ -205,6 +215,9 @@ describe("S-43 위치 옮기기 정정", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
     );
+    expect(router.state.location.state).toEqual({
+      done: { message: "위치 옮기기를 정정했습니다" },
+    });
     expect(posts[0]!.url).toBe(`/api/v1/inventory/transfer/${TX}/correction`);
     expect(posts[0]!.body).toMatchObject({
       reason: "수량 잘못 넣음",
@@ -230,7 +243,7 @@ describe("정정의 장비 고르기", () => {
     open(`/stock/transactions/${TX}/correction`);
 
     const form = await screen.findByRole("form", { name: "위치 옮기기 정정" });
-    const second = within(form).getByRole("group", { name: "2번 줄" });
+    const second = within(form).getByRole("rowgroup", { name: "2번 줄" });
     await ui.click(within(second).getByTestId("CancelIcon"));
     expect(within(second).queryByText("SN-001")).not.toBeInTheDocument();
 
@@ -269,6 +282,7 @@ describe("S-84 초기 재고 정정", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/stock/transactions/${NEW_TX}`),
     );
+    expect(router.state.location.state).toEqual({ done: { message: "초기 재고를 정정했습니다" } });
     expect(posts[0]!.url).toBe(`/api/v1/inventory/opening/${TX}/correction`);
     expect(posts[0]!.body).toMatchObject({
       reason: "위치 잘못 넣음",
@@ -313,7 +327,7 @@ describe("S-41 발주 입고 정정", () => {
     const router = open(`/stock/transactions/${TX}/correction`);
 
     const form = await screen.findByRole("form", { name: "발주 입고 정정" });
-    const item = within(form).getByRole("group", { name: "1번 품목" });
+    const item = within(form).getByRole("rowgroup", { name: "1번 품목" });
     expect(within(item).getByText("3")).toBeInTheDocument(); // 잔량 = 되돌린 수량
     const quantity = within(item).getByRole("textbox", { name: "받은 수량" });
     expect(quantity).toHaveValue("3");

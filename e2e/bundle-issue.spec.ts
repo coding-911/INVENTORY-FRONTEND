@@ -107,9 +107,9 @@ test("S-63 세트 출고, S-62 구성품 부족 표시, 묶음이 바뀐 뒤 정
   await page.getByLabel("세트 수").fill("2");
   const issue = page.getByRole("form", { name: "창고 출고" });
   await expect(
-    issue.getByRole("group", { name: "1번 품목" }).getByLabel("내보낼 수량"),
+    issue.getByRole("rowgroup", { name: "1번 품목" }).getByLabel("내보낼 수량"),
   ).toHaveValue("4");
-  await issue.getByRole("group", { name: "2번 품목" }).getByLabel("내보낼 수량").fill("1");
+  await issue.getByRole("rowgroup", { name: "2번 품목" }).getByLabel("내보낼 수량").fill("1");
   await expect(page.getByText(/\(1 부족\)/)).toBeVisible();
   await pick(page, issue, "모든 품목 위치", location);
   await issue.getByRole("button", { name: "출고" }).click();
@@ -137,7 +137,7 @@ test("S-63 세트 출고, S-62 구성품 부족 표시, 묶음이 바뀐 뒤 정
   await page.goto(`/stock/transactions/${delivery!.transactionId}/correction`);
   const correction = page.getByRole("form", { name: "창고 출고 정정" });
   await expect(correction.getByText(`E2E 세트 배터리 ${tag}: 1 / 2 (1 부족)`)).toBeVisible();
-  await correction.getByRole("group", { name: "2번 품목" }).getByLabel("내보낼 수량").fill("2");
+  await correction.getByRole("rowgroup", { name: "2번 품목" }).getByLabel("내보낼 수량").fill("2");
   await correction.getByLabel(/정정 사유/).fill("배터리 1개 더 보냄");
   await correction.getByRole("button", { name: "정정" }).click();
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);

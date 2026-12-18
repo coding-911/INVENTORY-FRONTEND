@@ -126,7 +126,7 @@ async function pick(ui: Ui, box: HTMLElement, label: string, option: RegExp) {
 
 /** n번 줄에 전원 케이블 @ A-01을 고른다. */
 async function fillLine(ui: Ui, n: number) {
-  const line = await screen.findByRole("group", { name: `${n}번 줄` });
+  const line = await screen.findByRole("rowgroup", { name: `${n}번 줄` });
   await pick(ui, line, "제품", /전원 케이블/);
   await pick(ui, line, "위치", /^A-01/);
   return line;
@@ -244,11 +244,11 @@ describe("S-84 초기 재고 넣기: 같은 줄", () => {
     );
     open("/admin/opening?loanId=loan-1");
     const ui = userEvent.setup();
-    const first = await screen.findByRole("group", { name: "1번 줄" });
+    const first = await screen.findByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, first, "대차 품목", /^1\. .*전원 케이블/);
     await pick(ui, first, "위치", /^A-01/);
     await ui.click(screen.getByRole("button", { name: "줄 추가" }));
-    const second = screen.getByRole("group", { name: "2번 줄" });
+    const second = screen.getByRole("rowgroup", { name: "2번 줄" });
     await pick(ui, second, "대차 품목", /^2\. .*전원 케이블/);
     await pick(ui, second, "위치", /^A-01/);
     expect(screen.queryByText(/번 줄과 제품·위치·상태가 같습니다/)).not.toBeInTheDocument();
@@ -323,6 +323,96 @@ describe("S-84 넣은 초기 재고 목록", () => {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noreferrer");
     }
+  });
+});
+
+describe("S-84 넣은 초기 재고 묶음", () => {
+  it("처리 × 제품 × 위치 × 상태로 묶어, 장비 205대를 넣어도 다른 품목이 밀려나지 않는다", async () => {
+    const UPS = {
+      id: "0195f0b2-0000-7000-8000-0000000000b1",
+      itemCode: "01230850",
+      productName: "UPS",
+    };
+    const recentTx = opened("ST-20261130-000009", 1).transaction;
+    const ups = Array.from({ length: 205 }, (_, i) => ({
+      transaction: recentTx,
+      line: {
+        ...opened("ST-20261130-000009", 1).line,
+        id: `ups-${i}`,
+        lineNo: i + 1,
+        product: UPS,
+        quantityDelta: 1,
+        equipment: { id: `e-${i}`, serialNo: `SN-${i}` },
+      },
+    }));
+    // 같은 처리의 마지막 줄과 앞서 넣은 처리는 둘째 쪽에 온다.
+    const rows = [
+      ...ups,
+      { ...opened("ST-20261130-000009", 4), transaction: recentTx },
+      opened("ST-20261130-000006", 6),
+    ];
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get(`*${LINES}`, ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        asked.push(query);
+        const size = Number(query.get("size"));
+        const at = (Number(query.get("page")) - 1) * size;
+        return ok({ items: rows.slice(at, at + size), page: 1, size, totalCount: rows.length });
+      }),
+    );
+    open();
+    const section = within(await screen.findByRole("region", { name: /넣은 초기 재고/ }));
+    expect(await section.findByText("넣은 초기 재고 3줄")).toBeInTheDocument();
+    const table = section.getByRole("table", { name: "넣은 초기 재고" });
+    const shown = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((c) => c.textContent),
+      );
+    expect(shown).toEqual([
+      ["ST-20261130-000009", "01230850 UPS", "A-01", "정상", "자사", "장비 205대"],
+      ["ST-20261130-000009", "09990001 전원 케이블", "A-01", "정상", "자사", "4"],
+      ["ST-20261130-000006", "09990001 전원 케이블", "A-01", "정상", "자사", "6"],
+    ]);
+    // 넣은 시각의 반대 순으로, 목록 최대 크기씩 읽는다.
+    expect(asked.map((q) => q.get("page"))).toEqual(["1", "2"]);
+    expect(asked[0]!.get("size")).toBe("200");
+    expect(asked[0]!.getAll("sort")).toEqual(["createdAt,DESC"]);
+    expect(section.queryByText(/최근 \d+줄을 보입니다/)).not.toBeInTheDocument();
+  });
+});
+
+describe("S-84 첫 월 마감 뒤", () => {
+  it("기준일이 속한 달이 마감됐으면 폼을 열지 않고 재고 조정을 쓰라고 안내한다", async () => {
+    const periods: string[] = [];
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) => {
+        periods.push(String(params.period));
+        return ok({ period: params.period, status: "CLOSED", events: [], unfinishedCountNos: [] });
+      }),
+    );
+    open();
+    expect(
+      await screen.findByText(
+        "첫 월 마감 뒤에는 초기 재고를 넣을 수 없습니다. 재고 조정을 쓰세요.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "초기 재고 넣기" })).not.toBeInTheDocument();
+    expect(periods).toContain(daysBefore(today(), 1).slice(0, 7));
+    expect(screen.getByRole("link", { name: "넣은 초기 재고 보기" })).toHaveAttribute(
+      "href",
+      "/stock/transactions?view=line&transactionType=OPENING&sort=transactionNo,desc",
+    );
+  });
+
+  it("마감 전이면 폼을 연다", async () => {
+    open();
+    expect(await screen.findByRole("form", { name: "초기 재고 넣기" })).toBeInTheDocument();
+    expect(screen.queryByText(/첫 월 마감 뒤에는/)).not.toBeInTheDocument();
   });
 });
 

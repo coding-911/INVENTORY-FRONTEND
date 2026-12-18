@@ -82,7 +82,7 @@ test("S-49 발주 입고 정정", async ({ page }) => {
   await page.goto(`/stock/transactions/${receipt.id}`);
   await page.getByRole("link", { name: "정정" }).click();
   const form = page.getByRole("form", { name: "발주 입고 정정" });
-  const item = form.getByRole("group", { name: "1번 품목" });
+  const item = form.getByRole("rowgroup", { name: "1번 품목" });
   await expect(item.getByLabel("받은 수량")).toHaveValue("2");
   await expect(item.getByLabel("시리얼 (한 줄에 하나)")).toHaveValue(`${kept}\n${dropped}`);
   await form.getByLabel(/정정 사유/).fill("E2E 위치·시리얼 잘못 넣음");

@@ -23,7 +23,6 @@ import {
 } from "../../test-fixtures";
 import {
   api,
-  backAndForth,
   comeBack,
   hold,
   leave,
@@ -52,6 +51,10 @@ const ISSUE = "/stock/issue?documentId=document-1";
 const REPAIR_IN = "/stock/repair-in?source=tx-1";
 const CORRECTION = "/stock/transactions/tx-1/correction";
 const ADJUSTMENT = "/stock/transactions/tx-1/adjustment";
+
+/** 입고·출고 줄 입력 표의 1번 품목. 제품·주문·잔량 칸이 이어 보인다. */
+const row = (ordered: number, left: number) =>
+  new RegExp(`1\\. 0999 케이블${ordered}${left}(?!\\d)`);
 
 startServer();
 
@@ -125,9 +128,9 @@ const RECEIPT_OPENING: Opening = {
   name: "S-41 입고",
   path: RECEIPT,
   old: doc(PURCHASE),
-  before: /잔량 5/,
+  before: row(5, 5),
   later: tradeWith(PURCHASE, { remainingQuantity: 2 }),
-  after: /잔량 2/,
+  after: row(5, 2),
 };
 opensFresh([
   RECEIPT_OPENING,
@@ -137,15 +140,15 @@ opensFresh([
     old: tradeWith(PURCHASE, { remainingQuantity: 0 }),
     before: /입고할 품목이 없습니다/,
     later: doc(PURCHASE),
-    after: /잔량 5/,
+    after: row(5, 5),
   },
   {
     name: "S-60 출고",
     path: ISSUE,
     old: tradeWith(SALES, { remainingQuantity: 2 }),
-    before: /잔량 2/,
+    before: row(5, 2),
     later: doc(SALES),
-    after: /잔량 5/,
+    after: row(5, 5),
   },
   {
     name: "S-49 정정",
@@ -203,7 +206,7 @@ it.each([
   fail();
   await act(() => router.navigate(RECEIPT));
   expect(await screen.findByLabelText("받은 수량")).toBeInTheDocument();
-  expect(shown()).toMatch(/잔량 5/);
+  expect(shown()).toMatch(row(5, 5));
 });
 
 it("S-84 초기 재고: 다시 열면 새로 읽는 동안에도 폼이 보인다", async () => {
@@ -217,21 +220,32 @@ it("S-84 초기 재고: 다시 열면 새로 읽는 동안에도 폼이 보인�
   release();
 });
 
-backAndForth([
-  {
-    name: "S-41 입고",
-    paths: [RECEIPT, "/stock/receipt?documentId=document-2"],
-    of: (id, remainingQuantity) => ({
-      [`/project/trade-document/document-${id}`]: {
-        ...PURCHASE,
-        id: `document-${id}`,
-        lines: [tradeLine(1, CABLE, { remainingQuantity })],
-      },
-    }),
-    field: "받은 수량",
-    left: "잔량",
-  },
-]);
+// 공용 backAndForth는 "잔량 N" 글을 찾는다. 입고는 잔량이 표의 칸이라 같은 시나리오를 여기서 표 줄로 본다.
+it("S-41 입고: 넣다가 떠나면 묻고, 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다", async () => {
+  const of = (id: number, remainingQuantity: number) => ({
+    [`/project/trade-document/document-${id}`]: {
+      ...PURCHASE,
+      id: `document-${id}`,
+      lines: [tradeLine(1, CABLE, { remainingQuantity })],
+    },
+  });
+  const sees = (left: number) => waitFor(() => expect(shown()).toMatch(row(5, left)));
+  Object.assign(api.answers, of(1, 5), of(2, 4));
+  const { router } = open(RECEIPT);
+  const ui = userEvent.setup();
+  await sees(5);
+  await ui.type(screen.getByLabelText("받은 수량"), "3");
+  await act(() => router.navigate("/stock/receipt?documentId=document-2"));
+  await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
+  await sees(4);
+  Object.assign(api.answers, of(1, 2));
+  await act(() => router.navigate(-1));
+  await sees(2);
+  expect(screen.getByLabelText("받은 수량")).toHaveValue("");
+  Object.assign(api.answers, of(2, 1));
+  await act(() => router.navigate(1));
+  await sees(1);
+});
 
 const transaction = (id: number) => ({
   [`/inventory/stock-transaction/tx-${id}`]: { ...TRANSACTION, id: `tx-${id}` },
@@ -272,7 +286,7 @@ rereadShows([
     answers: tradeWith(PURCHASE, { remainingQuantity: 2 }),
     field: /^받은 수량/,
     later: tradeWith(PURCHASE, { quantity: 9, remainingQuantity: 7 }),
-    shows: /수량 9 · 잔량 7/,
+    shows: row(9, 7),
   },
   {
     name: "S-60 출고: 품목이 빠졌다",
@@ -280,7 +294,7 @@ rereadShows([
     answers: doc(SALES),
     field: /^내보낼 수량/,
     later: doc({ ...SALES, lines: [tradeLine(2, CABLE, { remainingQuantity: 4 })] }),
-    shows: /1\. 0999 케이블 · 수량 0 · 잔량 0/,
+    shows: row(0, 0),
   },
 ]);
 
@@ -306,7 +320,7 @@ leftGrows([
     submit: "입고",
     over: /잔량\(2\)보다 많습니다/,
     error: /보다 많습니다/,
-    after: /잔량 5/,
+    after: row(5, 5),
   },
   {
     name: "S-60 출고",
@@ -316,7 +330,7 @@ leftGrows([
     submit: "출고",
     over: /잔량\(2\)보다 많습니다/,
     error: /보다 많습니다/,
-    after: /잔량 5/,
+    after: row(5, 5),
   },
 ]);
 
@@ -394,7 +408,7 @@ sendsPart([
     location: /^위치/,
     submit: "입고",
     error: /보다 많습니다|까지/,
-    after: /잔량 2/,
+    after: row(5, 2),
   },
 ]);
 

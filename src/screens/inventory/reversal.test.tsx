@@ -135,7 +135,9 @@ async function openDialog(ui: ReturnType<typeof userEvent.setup>) {
 describe("S-49 처리 취소", () => {
   it("STOCK_OPERATE가 없으면 취소 버튼이 없다", async () => {
     open();
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
   });
 
@@ -143,7 +145,9 @@ describe("S-49 처리 취소", () => {
     me = withPermissions("STOCK_OPERATE");
     detail = { ...TRANSFER, transactionType: "OPENING" };
     open();
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "초기 재고 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
   });
 
