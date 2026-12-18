@@ -2046,4 +2046,25 @@ describe("S-81 승인 요청 안내", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/^차이 승인을 기다리고 있습니다/)).not.toBeInTheDocument();
   });
+
+  it("요청자가 실사를 취소해 닫힌 차이 승인 요청은 반려가 아니라 '요청 닫힘'으로 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = {
+      ...countOf("CANCELLED", [plainLine(4)]),
+      reviews: [
+        review({
+          status: "REJECTED",
+          decidedBy: { id: ME.id, name: ME.name },
+          decidedAt: "2026-12-01T15:04:00+09:00",
+          decisionReason: "실사 취소: 다시 준비",
+        }),
+      ],
+    };
+    open(`/stock/count/${ID}`);
+    const notice = await screen.findByText(
+      `실사 차이 요청 닫힘 · 사유: 실사 취소: 다시 준비 · ${ME.name} · 2026-12-01 15:04`,
+    );
+    expect(notice.closest("[role=alert]")).toHaveClass("MuiAlert-colorInfo");
+    expect(screen.queryByText(/반려됨/)).not.toBeInTheDocument();
+  });
 });

@@ -726,3 +726,33 @@ export function afterAdjustment(queryClient: QueryClient) {
 export function afterNotificationRead(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: notificationKeys.all });
 }
+
+/** 알림 대상 종류(TargetRef.type)마다 그 상세 화면이 읽는 캐시. */
+const NOTIFICATION_TARGET_KEYS: Record<string, (id: string) => QueryKeys> = {
+  STOCK_TRANSACTION: (id) => [inventoryKeys.transaction(id)],
+  LOAN_DOCUMENT: (id) => [loanKeys.detail(id)],
+  STOCK_COUNT: (id) => [stockCountKeys.detail(id)],
+  REVIEW_REQUEST: (id) => [reviewKeys.detail(id)],
+  // 보증 만료 알림도 장비로 간다. 장비 상세의 보증 칸은 따로 읽는다.
+  EQUIPMENT: (id) => [equipmentKeys.detail(id), warrantyKeys.detail(id)],
+  PRODUCT: (id) => [productKeys.detail(id)],
+  TRADE_DOCUMENT: (id) => [tradeDocumentKeys.detail(id)],
+  ALLOCATION: (id) => [allocationKeys.detail(id)],
+};
+type QueryKeys = (readonly unknown[])[];
+
+/**
+ * 알림을 눌러 대상 화면으로 갈 때: 그 대상의 상세(승인·반려 알림이면 승인·확인 목록과 대기 수도). 이미 그 화면에 있으면
+ * 주소가 같아 화면이 다시 읽지 않으므로, 알림이 말하는 새 상태(승인됨 등)를 보이려면 여기서 지운다.
+ */
+export function afterNotificationOpen(
+  queryClient: QueryClient,
+  n: { notificationType?: string; target?: { type?: string; id?: string } },
+) {
+  const { type, id } = n.target ?? {};
+  const keys: QueryKeys = type && id ? (NOTIFICATION_TARGET_KEYS[type]?.(id) ?? []) : [];
+  if (n.notificationType === "INTEGRITY_ALERT") keys.push(integrityKeys.all);
+  if (n.notificationType === "WARRANTY_EXPIRING") keys.push(warrantyKeys.all);
+  if (n.notificationType?.startsWith("REVIEW_")) keys.push(reviewKeys.lists);
+  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}

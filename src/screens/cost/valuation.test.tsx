@@ -191,6 +191,30 @@ describe("S-86 창고 재고 평가액", () => {
     expect(screen.getByLabelText("기준일")).toHaveValue(lastMonthEnd);
   });
 
+  it("U4-14 보는 중에 COST_VIEW가 빠져 조회가 403이면 다시 묻지 않고 바로 권한 없음 화면을 보인다", async () => {
+    const user = userEvent.setup();
+    open("/stock/valuation", "COST_VIEW");
+    expect(await screen.findByText("2026-12-10 평가액 합계 12,500,000원")).toBeInTheDocument();
+    server.use(
+      http.get("*/api/v1/cost/stock-valuation", ({ request }) => {
+        urls.push(new URL(request.url));
+        return HttpResponse.json(
+          { status: 403, code: "FORBIDDEN", message: "권한이 없습니다", data: null },
+          { status: 403 },
+        );
+      }),
+    );
+    me = { ...ME, permissions: ["STOCK_OPERATE"] };
+    const valuationReads = () => urls.filter((u) => u.pathname.endsWith("/stock-valuation"));
+    const before = valuationReads().length;
+
+    await user.click(screen.getByRole("button", { name: "기준일 지난달 말" }));
+    // 재시도(1·2·4초)를 기다리지 않고 바로 내 정보를 다시 읽어 권한 없음 화면과 바뀐 메뉴를 보인다.
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "재고 평가액" })).not.toBeInTheDocument();
+    expect(valuationReads()).toHaveLength(before + 1);
+  });
+
   it("U4-21 단가 모름 수량에서 초기 단가·이 제품의 발주 문서로 간다", async () => {
     const user = userEvent.setup();
     open("/stock/valuation", "COST_VIEW");

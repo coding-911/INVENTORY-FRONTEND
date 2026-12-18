@@ -208,10 +208,12 @@ export function TransactionDetailScreen() {
             }
           />
           {justDone && <JustDone message={justDone} plan={nextStepsFor(t, sourceDocument.data)} />}
-          {/* 폐기·발주 없이 입고의 승인·확인 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). */}
+          {/* 폐기·발주 없이 입고의 승인·확인 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). 서버가 처리의
+              요청을 닫는 일은 없어 본인이 승인자로 반려한 것도 반려다. */}
           <ReviewNotice
             reviews={t.reviews}
             follow={(r) => (r === mergedApproval(t) ? APPROVAL_NEXT[t.status ?? ""] : undefined)}
+            closed={() => false}
           />
           {t.status === "DRAFT" && !mergedApproval(t) && (
             <Alert severity="warning" sx={{ mb: 2 }}>

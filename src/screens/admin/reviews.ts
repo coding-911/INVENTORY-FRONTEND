@@ -58,6 +58,14 @@ const STATUS_TONES: Record<ReviewStatus, Tone> = {
 export const reviewStatusTone = (v: string | undefined): Tone =>
   STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
+/**
+ * 요청자가 대상을 지우거나 취소해 서버가 닫은 요청인지. 서버는 닫은 요청도 REJECTED로 두고 닫은 사람을 결정한 사람으로
+ * 남기므로, 결정한 사람이 요청자 본인인 반려를 닫힘으로 본다.
+ */
+export function reviewClosed(r: Pick<ReviewSummary, "status" | "requestedBy" | "decidedBy">) {
+  return r.status === "REJECTED" && !!r.decidedBy?.id && r.decidedBy.id === r.requestedBy?.id;
+}
+
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
   { value: "APPROVAL", label: "승인 요청" },
   { value: "CONFIRM", label: "사후 확인" },

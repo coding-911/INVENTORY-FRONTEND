@@ -77,8 +77,9 @@ export function useSerialLookup(context: string) {
       // 같은 시리얼을 다시 찍어도 앞 답을 쓰지 않고 새로 묻는다.
       staleTime: 0,
       gcTime: 0,
-      // 연결이 끊겨 있으면 이어질 때까지 기다리지 않고 바로 실패로 알린다.
+      // 연결이 끊겨 있으면 이어질 때까지 기다리지 않고 바로 실패로 알린다. 실패해도 다시 묻지 않는다(스캔한 사람이 다시 찍는다).
       networkMode: "always",
+      retry: false,
     });
   /** 서버의 시리얼 검색은 부분 일치라 넉넉히 받는다. 똑같은 것은 부르는 쪽이 고른다. */
   const find = (query: EquipmentQuery & { serialNo: string }) =>
