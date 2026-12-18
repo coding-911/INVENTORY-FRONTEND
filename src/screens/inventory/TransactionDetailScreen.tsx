@@ -176,9 +176,11 @@ export function TransactionDetailScreen() {
                     재고 조정
                   </Button>
                 )}
-                {canRepairIn && t.transactionType === "REPAIR_OUT" && t.status === "POSTED" && (
-                  <RepairInButton transaction={t} />
-                )}
+                {/* 방금 수리 보냈으면 다음 할 일이 같은 "수리 받기"를 주 동작으로 보이므로 여기서는 감춘다. */}
+                {!justDone &&
+                  canRepairIn &&
+                  t.transactionType === "REPAIR_OUT" &&
+                  t.status === "POSTED" && <RepairInButton transaction={t} />}
                 {canRepairIn &&
                   t.transactionType === "UNPLANNED_RECEIPT" &&
                   reversibleLines(t).length > 0 && (

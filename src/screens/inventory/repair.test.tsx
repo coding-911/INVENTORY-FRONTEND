@@ -217,6 +217,14 @@ describe("S-66 수리 보내기·받기", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
     // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
     expect(await screen.findByText("수리 보내기를 처리했습니다")).toBeInTheDocument();
+    // 다음 할 일의 "수리 받기"가 주 동작이라 머리의 같은 버튼은 감춘다(같은 일을 하는 버튼이 두 번 보이지 않게).
+    const done = screen.getByRole("status");
+    expect(within(done).getByRole("link", { name: "수리 받기" })).toHaveAttribute(
+      "href",
+      `/stock/repair-in?source=${TX}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getAllByRole("link", { name: "수리 받기" })).toHaveLength(1);
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),

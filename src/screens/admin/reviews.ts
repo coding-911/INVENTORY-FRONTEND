@@ -1,4 +1,12 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  hashKey,
+  keepPreviousData,
+  notifyManager,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { notificationKeys, reviewKeys } from "../../api/invalidation";
@@ -181,6 +189,30 @@ export function useReview(id: string) {
       unwrap(await api.GET("/api/v1/admin/review/{id}", { params: { path: { id } } })),
     retry: false,
   });
+}
+
+/**
+ * 다른 부품(승인 요청 상세)이 읽어 둔 요청. 캐시만 보고 쿼리를 만들거나 읽어 오지 않는다(id가 없으면 늘 undefined). 읽어 둔
+ * 것이 바뀌면 다시 그린다.
+ */
+export function useCachedReview(id: string | undefined): ReviewRequest | undefined {
+  const queryClient = useQueryClient();
+  // 그 요청의 캐시가 바뀔 때만, 다른 부품이 그리는 중이 아닐 때(batchCalls) 다시 그린다.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!id) return () => {};
+      const hash = hashKey(reviewKeys.detail(id));
+      return queryClient.getQueryCache().subscribe(
+        notifyManager.batchCalls((event) => {
+          if (event.query.queryHash === hash) onChange();
+        }),
+      );
+    },
+    [queryClient, id],
+  );
+  return useSyncExternalStore(subscribe, () =>
+    id ? queryClient.getQueryData<ReviewRequest>(reviewKeys.detail(id)) : undefined,
+  );
 }
 
 /** 알림을 다시 불러오는 간격. 화면 안 알림만 있어(#98) 열어 둔 화면에서도 새 알림이 보이게 한다. */

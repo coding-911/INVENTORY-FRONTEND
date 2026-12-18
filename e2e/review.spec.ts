@@ -102,16 +102,30 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
     .getByRole("link", { name: /^승인·확인(, (처리할 요청|내 요청 대기) \d+건)?$/ })
     .click();
   // 기본 보기는 승인 요청이라 발주 없이 입고(사후 확인)는 "사후 확인" 보기에 있다.
-  await page
-    .getByRole("group", { name: "보기" })
-    .getByRole("button", { name: /^사후 확인/ })
-    .click();
+  const confirmView = page.getByRole("group", { name: "보기" }).getByRole("button", {
+    name: /^사후 확인/,
+  });
+  await confirmView.click();
   await expect(page).toHaveURL(/view=confirm/);
+  // 주소가 먼저 바뀌고 화면은 뒤따라 그려지므로, 보기가 바뀐 화면에서 다음 조건을 누른다.
+  await expect(confirmView).toHaveAttribute("aria-pressed", "true");
   // 체크 상태는 주소에서 오므로 check() 대신 누르고 기다린다.
   await page.getByLabel("나에게 온 요청만").click();
   await expect(page.getByLabel("나에게 온 요청만")).toBeChecked();
   await expect(page).toHaveURL(/assignedToMe=true/);
-  await page.getByRole("link", { name: new RegExp(reason) }).click();
+  // 대기열은 오래된 요청부터라 방금 낸 요청은 마지막 쪽에 있다. 최근 요청부터로 바꿔 찾는다.
+  await page.getByRole("combobox", { name: "순서" }).click();
+  await page.getByRole("option", { name: "최근 요청부터" }).click();
+  await expect(page.getByRole("combobox", { name: "순서" })).toHaveText("최근 요청부터");
+  // 고른 보기·필터·순서가 함께 남는다.
+  await expect(page).toHaveURL(/view=confirm/);
+  await expect(page).toHaveURL(/assignedToMe=true/);
+  await expect(page).toHaveURL(/sort=requestedAt(%2C|,)desc/);
+  // 줄 이름에 사유가 들고, 나에게 온 요청에는 "나에게"가 붙는다.
+  await page
+    .getByRole("list", { name: "승인·확인 요청 목록" })
+    .getByRole("link", { name: new RegExp(`${reason}.*나에게$`) })
+    .click();
   await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}/);
   const requestUrl = page.url();
   const request = page.getByRole("region", { name: "요청 상세" });

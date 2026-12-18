@@ -13,9 +13,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { reviewKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { StatusChip } from "../common/DetailList";
@@ -41,6 +39,7 @@ import {
   reviewStatusLabel,
   reviewStatusTone,
   toReviewQuery,
+  useCachedReview,
   useReviewCounts,
   useReviewList,
   type ReviewQuery,
@@ -117,11 +116,8 @@ export function ReviewListScreen() {
   const canApprove = useCan("APPROVE");
   const me = useMe().data;
   // 상세가 읽어 온 요청(같은 캐시). 보기를 정하는 데만 쓰고 여기서 따로 읽지 않는다.
-  const selected = useQuery<ReviewRequest>({
-    queryKey: reviewKeys.detail(id ?? ""),
-    enabled: false,
-  });
-  const view = viewOf(search, selected.data);
+  const selected = useCachedReview(id);
+  const view = viewOf(search, selected);
   const requester = !canApprove || view === "mine";
   const counts = useReviewCounts();
 

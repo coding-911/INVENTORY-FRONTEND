@@ -147,8 +147,12 @@ function StockCountDetail({ id }: { id: string }) {
           status === "REVIEW"
             ? c.reviews?.find((r) => r.requestType === "COUNT_DIFFERENCE" && r.status === "PENDING")
             : undefined;
+        // 방금 낸 제출 안내가 같은 요청으로 가는 "요청 보기"를 주면 대기 안내에는 링크를 또 달지 않는다.
+        const justSubmitted = !!submitted && submitted.version === c.version;
         const pendingLinkable =
-          !!pending?.id && (canApprove || (!!myId && pending.requestedBy?.id === myId));
+          !!pending?.id &&
+          !(justSubmitted && submitted.reviewRequestId === pending.id) &&
+          (canApprove || (!!myId && pending.requestedBy?.id === myId));
         return (
           <Box>
             <PageHeader
@@ -190,9 +194,7 @@ function StockCountDetail({ id }: { id: string }) {
               }
             />
 
-            {submitted && submitted.version === c.version && (
-              <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />
-            )}
+            {justSubmitted && <SubmittedNotice reviewRequestId={submitted.reviewRequestId} />}
             {status === "PREPARED" && !startable && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 기준일({c.baseDate}) 당일에 시작할 수 있습니다.

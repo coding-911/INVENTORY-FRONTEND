@@ -1981,6 +1981,33 @@ describe("S-81 승인 요청 안내", () => {
     expect(screen.queryByRole("link", { name: "승인·확인 대기함" })).not.toBeInTheDocument();
   });
 
+  it("방금 낸 요청은 제출 안내가 그 요청으로 가는 길을 주므로 대기 안내에는 링크를 또 달지 않는다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [plainLine(4)]);
+    server.use(
+      http.post("*/api/v1/inventory/stock-count/:id/submit", async ({ request }) => {
+        await record("submit", request);
+        count = { ...countOf("REVIEW", count.lines as unknown[]), version: 4, reviews: [review()] };
+        return ok({ stockCount: count, reviewRequestId: REVIEW });
+      }),
+    );
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    await choose(ui, "승인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+
+    expect(await screen.findByRole("link", { name: "요청 보기" })).toHaveAttribute(
+      "href",
+      `/admin/review/${REVIEW}`,
+    );
+    const alert = await waiting();
+    expect(alert).toHaveTextContent("차이 승인을 기다리고 있습니다 · 승인자 박승인.");
+    expect(within(alert as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /요청 보기$/ })).toHaveLength(1);
+  });
+
   it("남이 낸 요청이고 APPROVE가 없으면 요청을 열 수 없으니 링크 없이 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = { ...countOf("REVIEW", [plainLine(4)]), reviews: [review({ requestedBy: OTHER })] };
