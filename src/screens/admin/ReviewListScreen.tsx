@@ -1,27 +1,39 @@
 import {
   Box,
   Checkbox,
+  Chip,
   FormControl,
   FormControlLabel,
   InputLabel,
   ListItemText,
   MenuItem,
   Select,
-  TableCell,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
 } from "@mui/material";
-import { Link, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { reviewKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
+import { StatusChip } from "../common/DetailList";
+import { FilterBar, ListPager, ListTotal } from "../common/ListTable";
 import {
+  clearedSearch,
   DEFAULT_PAGE_SIZE,
   formatDateTime,
-  nextSearch,
   hasFilters,
-  clearedSearch,
-  useListSort,
+  nextSearch,
 } from "../common/lists";
+import { PageHeader } from "../common/PageHeader";
+import { QueryNotice } from "../common/QueryState";
+import { nextAfter, QueuePane } from "../common/QueuePane";
+import { ReviewDetail } from "./ReviewDetail";
 import {
   REQUEST_TYPES,
-  requestTypeLabel,
+  requestLine,
   REVIEW_KINDS,
   REVIEW_STATUSES,
   REVIEWS_PATH,
@@ -29,156 +41,320 @@ import {
   reviewStatusLabel,
   reviewStatusTone,
   toReviewQuery,
+  useReviewCounts,
   useReviewList,
+  type ReviewQuery,
+  type ReviewRequest,
+  type ReviewStatus,
 } from "./reviews";
-import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
-import { StatusChip } from "../common/DetailList";
-import { PageHeader } from "../common/PageHeader";
 
-const COLUMNS = [
-  { label: "요청한 때", sort: "requestedAt" },
-  { label: "상태" },
-  { label: "구분" },
-  { label: "요청 유형" },
-  { label: "내용" },
-  { label: "요청한 사람" },
-  { label: "승인자" },
-  { label: "처리한 사람" },
-  { label: "처리한 때", sort: "decidedAt" },
+/** 대기함 위 보기 전환(APPROVE만): 승인 요청 | 사후 확인 | 내가 낸 요청. 주소의 view. */
+type View = "approval" | "confirm" | "mine";
+const VIEWS: { value: View; label: string }[] = [
+  { value: "approval", label: "승인" },
+  { value: "confirm", label: "사후 확인" },
+  { value: "mine", label: "내 요청" },
+];
+
+/** 승인을 받아야 반영되는 요청 유형(백엔드 ReviewRequest). 나머지는 사후 확인이다. */
+const APPROVAL_TYPES = new Set([
+  "DISPOSAL",
+  "LOAN_OUT",
+  "EQUIVALENT_SETTLEMENT",
+  "COUNT_DIFFERENCE",
+]);
+const ALL_STATUSES = REVIEW_STATUSES.map((s) => s.value);
+
+const SORTS = [
+  { value: "requestedAt,asc", label: "오래된 요청부터" },
+  { value: "requestedAt,desc", label: "최근 요청부터" },
+  { value: "decidedAt,desc", label: "최근 처리부터" },
 ];
 
 /**
- * S-90 승인·확인 대기함 목록 (기능별 가이드 O1). 기본은 대기 중인 요청, 최근 요청이 위. APPROVE가 없으면
- * 서버가 자기가 낸 요청만 준다. "나에게 온 요청만"은 요청자가 나를 승인자로 고른 것이다(처리는 APPROVE
- * 권한자 누구나 한다).
+ * 고른 보기. 주소에 view가 없으면 옛 주소의 mine·kind, 요청 유형 필터, 연 요청의 구분 순으로 정한다. 그래서 알림·홈에서
+ * 사후 확인 요청을 열면 왼쪽에 사후 확인 대기열이 보인다.
+ */
+function viewOf(search: URLSearchParams, selected: ReviewRequest | undefined): View {
+  const view = search.get("view");
+  if (view === "approval" || view === "confirm" || view === "mine") return view;
+  if (search.get("mine") === "true") return "mine";
+  const requestType = search.get("requestType");
+  const kind =
+    search.get("kind") ??
+    (requestType ? (APPROVAL_TYPES.has(requestType) ? "APPROVAL" : "CONFIRM") : selected?.kind);
+  return kind === "CONFIRM" ? "confirm" : "approval";
+}
+
+/**
+ * S-90 승인·확인 대기함 (기능별 가이드 O1). 왼쪽 좁은 목록에서 고르면 오른쪽에 상세가 열리고, 처리하면 같은 목록의 다음 건이
+ * 열린다(QueuePane). 주소는 목록 /admin/review, 고른 건 /admin/review/{id}이고 필터는 쿼리로 남는다.
+ *
+ * APPROVE 권한자: 위 보기 전환 "승인 N | 사후 확인 N | 내 요청 N". 승인·사후 확인은 대기 중인 것을 오래된 순으로 본다.
+ * 고른 승인자가 나인 요청은 줄에 "나에게"를 단다(처리는 APPROVE 권한자 누구나 하므로 걸러 두지 않는다).
+ * APPROVE가 없으면 서버가 자기가 낸 요청만 주므로 "내 승인 요청"으로 보이고, 끝난 요청도 보이게 상태 전체를 최근 순으로 본다.
+ * "내 요청" 보기도 같다.
  */
 export function ReviewListScreen() {
+  const { id } = useParams();
   const [search, setSearch] = useSearchParams();
-  const query = toReviewQuery(search);
-  const list = useReviewList(query);
+  const navigate = useNavigate();
   const canApprove = useCan("APPROVE");
-  const statuses = query.status ?? [];
-  const sort = useListSort(COLUMNS, "requestedAt,desc");
+  const me = useMe().data;
+  // 상세가 읽어 온 요청(같은 캐시). 보기를 정하는 데만 쓰고 여기서 따로 읽지 않는다.
+  const selected = useQuery<ReviewRequest>({
+    queryKey: reviewKeys.detail(id ?? ""),
+    enabled: false,
+  });
+  const view = viewOf(search, selected.data);
+  const requester = !canApprove || view === "mine";
+  const counts = useReviewCounts();
+
+  const base = toReviewQuery(search);
+  const statuses: ReviewStatus[] = base.status?.length
+    ? base.status
+    : requester
+      ? ALL_STATUSES
+      : ["PENDING"];
+  const sort = search.get("sort") ?? (requester ? "requestedAt,desc" : "requestedAt,asc");
+  const query: ReviewQuery = {
+    ...base,
+    // 고르지 않았으면 대기만(서버 기본값). 요청자 보기는 끝난 요청도 본다.
+    status: base.status?.length ? base.status : requester ? ALL_STATUSES : undefined,
+    kind: requester ? base.kind : view === "confirm" ? "CONFIRM" : "APPROVAL",
+    mine: canApprove && view === "mine" ? true : undefined,
+    assignedToMe: requester ? undefined : base.assignedToMe,
+    sort: [sort],
+  };
+  const list = useReviewList(query);
+  const items = list.data?.items ?? [];
+  const pendingOnly = statuses.length === 1 && statuses[0] === "PENDING";
+  // 줄·다음 건 주소에는 보기를 적어 둔다(연 요청에 따라 보기가 바뀌지 않게).
+  const kept = canApprove ? nextSearch(search, { view }, true) : search;
+  const listTo = { pathname: REVIEWS_PATH, search: kept.toString() };
+  const detailTo = (next: string) => ({
+    pathname: `${REVIEWS_PATH}/${next}`,
+    search: kept.toString(),
+  });
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
+  /** 처리한 요청이 대기 목록에서 빠지므로 다음 건을 연다. 끝난 것도 보는 목록이면 그 자리에 둔다. */
+  function decided(decidedId: string) {
+    if (!pendingOnly) return;
+    const ids = items.map((r) => r.id ?? "");
+    const next = nextAfter(ids, decidedId);
+    void navigate(next ? detailTo(next) : listTo);
+  }
+
+  const counted = (v: View) => {
+    const n = counts[v];
+    const label = VIEWS.find((x) => x.value === v)!.label;
+    return n === undefined ? label : `${label} ${n.toLocaleString("ko-KR")}`;
+  };
+
+  // 자리가 좁아 상세만 보일 때는 목록 위 보기·필터도 감춘다(상세의 "← 목록"으로 돌아간다).
+  const listOnly = id ? { "@container (max-width: 899.98px)": { display: "none" } } : undefined;
+
   return (
-    <Box>
-      <PageHeader title="승인·확인 대기함" />
-      <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
-        <FormControl sx={{ minWidth: 160, maxWidth: 320 }}>
-          <InputLabel id="review-status-filter">상태</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="review-status-filter"
-            label="상태"
-            value={statuses.length ? statuses : ["PENDING"]}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ status: typeof value === "string" ? value.split(",") : value });
+    <Box sx={{ containerType: "inline-size" }}>
+      <PageHeader title={canApprove ? "승인·확인 대기함" : "내 승인 요청"} />
+      <Box sx={listOnly}>
+        {canApprove && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={view}
+            aria-label="보기"
+            onChange={(_, next: View | null) => {
+              if (!next) return;
+              // 다른 대기열로 가면 보던 요청은 그 목록에 없으므로 고른 것을 푼다.
+              void navigate({
+                pathname: REVIEWS_PATH,
+                search: nextSearch(search, {
+                  view: next,
+                  kind: undefined,
+                  mine: undefined,
+                }).toString(),
+              });
             }}
-            renderValue={(values) => values.map(reviewStatusLabel).join(", ")}
+            sx={{ mb: 2 }}
           >
-            {REVIEW_STATUSES.map((s) => (
-              <MenuItem key={s.value} value={s.value}>
+            {VIEWS.map((v) => (
+              <ToggleButton key={v.value} value={v.value}>
+                {counted(v.value)}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        <FilterBar
+          onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        >
+          <FormControl sx={{ minWidth: 160, maxWidth: 320 }}>
+            <InputLabel id="review-status-filter">상태</InputLabel>
+            <Select<string[]>
+              multiple
+              labelId="review-status-filter"
+              label="상태"
+              value={statuses}
+              onChange={(e) => {
+                const value = e.target.value;
+                update({ status: typeof value === "string" ? value.split(",") : value });
+              }}
+              renderValue={(values) =>
+                values.length === ALL_STATUSES.length
+                  ? "전체"
+                  : values.map(reviewStatusLabel).join(", ")
+              }
+            >
+              {REVIEW_STATUSES.map((s) => (
+                <MenuItem key={s.value} value={s.value}>
+                  <Checkbox size="small" checked={statuses.includes(s.value)} />
+                  <ListItemText primary={s.label} />
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {requester && (
+            <FormControl sx={{ minWidth: 130 }}>
+              <InputLabel id="review-kind-filter">구분</InputLabel>
+              <Select
+                labelId="review-kind-filter"
+                label="구분"
+                value={query.kind ?? ""}
+                onChange={(e) => update({ kind: e.target.value || undefined })}
+              >
+                <MenuItem value="">전체</MenuItem>
+                {REVIEW_KINDS.map((k) => (
+                  <MenuItem key={k.value} value={k.value}>
+                    {k.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+          <FormControl sx={{ minWidth: 170 }}>
+            <InputLabel id="review-type-filter">요청 유형</InputLabel>
+            <Select
+              labelId="review-type-filter"
+              label="요청 유형"
+              value={query.requestType ?? ""}
+              onChange={(e) => update({ requestType: e.target.value || undefined })}
+            >
+              <MenuItem value="">전체</MenuItem>
+              {REQUEST_TYPES.map((t) => (
+                <MenuItem key={t.value} value={t.value}>
+                  {t.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl sx={{ minWidth: 150 }}>
+            <InputLabel id="review-sort">순서</InputLabel>
+            <Select
+              labelId="review-sort"
+              label="순서"
+              value={sort}
+              onChange={(e) => update({ sort: e.target.value })}
+            >
+              {SORTS.map((s) => (
+                <MenuItem key={s.value} value={s.value}>
+                  {s.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          {!requester && (
+            <FormControlLabel
+              label="나에게 온 요청만"
+              control={
                 <Checkbox
-                  size="small"
-                  checked={(statuses.length ? statuses : ["PENDING"]).includes(s.value)}
+                  checked={query.assignedToMe === true}
+                  onChange={(e) => update({ assignedToMe: e.target.checked ? "true" : undefined })}
                 />
-                <ListItemText primary={s.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl sx={{ minWidth: 130 }}>
-          <InputLabel id="review-kind-filter">구분</InputLabel>
-          <Select
-            labelId="review-kind-filter"
-            label="구분"
-            value={query.kind ?? ""}
-            onChange={(e) => update({ kind: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {REVIEW_KINDS.map((k) => (
-              <MenuItem key={k.value} value={k.value}>
-                {k.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl sx={{ minWidth: 170 }}>
-          <InputLabel id="review-type-filter">요청 유형</InputLabel>
-          <Select
-            labelId="review-type-filter"
-            label="요청 유형"
-            value={query.requestType ?? ""}
-            onChange={(e) => update({ requestType: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {REQUEST_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>
-                {t.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        {canApprove && (
-          <FormControlLabel
-            label="나에게 온 요청만"
-            control={
-              <Checkbox
-                checked={query.assignedToMe === true}
-                onChange={(e) => update({ assignedToMe: e.target.checked ? "true" : undefined })}
-              />
-            }
-          />
-        )}
-        {canApprove && (
-          <FormControlLabel
-            label="내가 낸 요청만"
-            control={
-              <Checkbox
-                checked={query.mine === true}
-                onChange={(e) => update({ mine: e.target.checked ? "true" : undefined })}
-              />
-            }
-          />
-        )}
-      </FilterBar>
-      <ListTable
+              }
+            />
+          )}
+        </FilterBar>
+        <QueryNotice query={list} />
+        {list.data && <ListTotal count={list.data.totalCount ?? 0} />}
+      </Box>
+      <QueuePane
         label="승인·확인 요청 목록"
-        columns={COLUMNS}
-        query={list}
-        rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 요청이 없습니다."
-        sort={sort}
-        pagination={{
-          count: list.data?.totalCount ?? 0,
-          page: query.page ?? 1,
-          size: query.size ?? DEFAULT_PAGE_SIZE,
-          onChange: (changes) => update(changes, !!changes.page),
-        }}
-      >
-        {list.data?.items?.map((r) => (
-          <ListRow key={r.id} to={`${REVIEWS_PATH}/${r.id}`}>
-            <TableCell>{formatDateTime(r.requestedAt)}</TableCell>
-            <TableCell>
-              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
-            </TableCell>
-            <TableCell>{reviewKindLabel(r.kind)}</TableCell>
-            <TableCell>{requestTypeLabel(r.requestType)}</TableCell>
-            <LongCell text={r.summary} maxWidth={360}>
-              <Link to={`${REVIEWS_PATH}/${r.id}`}>{r.summary || "요청 보기"}</Link>
-            </LongCell>
-            <TableCell>{r.requestedBy?.name}</TableCell>
-            <TableCell>{r.reviewer?.name ?? ""}</TableCell>
-            <TableCell>{r.decidedBy?.name ?? ""}</TableCell>
-            <TableCell>{r.decidedAt ? formatDateTime(r.decidedAt) : ""}</TableCell>
-          </ListRow>
-        ))}
-      </ListTable>
+        items={items}
+        getId={(r) => r.id ?? ""}
+        rowTo={(r) => detailTo(r.id ?? "")}
+        selectedId={id}
+        renderRow={(r) => (
+          <ReviewRow
+            review={r}
+            requester={requester}
+            showStatus={!pendingOnly}
+            toMe={!requester && !!me?.id && r.reviewer?.id === me.id}
+          />
+        )}
+        renderDetail={(selectedId) => (
+          <ReviewDetail key={selectedId} id={selectedId} listTo={listTo} onDecided={decided} />
+        )}
+        empty={
+          list.isPending
+            ? "불러오는 중…"
+            : list.isError
+              ? "목록을 불러오지 못했습니다."
+              : pendingOnly && !requester
+                ? "처리할 요청이 없습니다"
+                : "조건에 맞는 요청이 없습니다."
+        }
+        listFooter={
+          <ListPager
+            count={list.data?.totalCount ?? 0}
+            page={query.page ?? 1}
+            size={query.size ?? DEFAULT_PAGE_SIZE}
+            onChange={(changes) => update(changes, !!changes.page)}
+          />
+        }
+      />
     </Box>
+  );
+}
+
+/**
+ * 대기열 한 줄: 유형·요약, "요청한 사람 → 승인자"(요청자 보기는 승인자만)·요청한 때, 그 아래 칩(끝난 것도 보는 목록의 상태,
+ * 요청자 보기의 구분, 나를 고른 요청의 "나에게"). 줄 전체가 링크라 안에 링크·버튼을 넣지 않는다.
+ */
+function ReviewRow({
+  review: r,
+  requester,
+  showStatus,
+  toMe,
+}: {
+  review: ReviewRequest;
+  requester: boolean;
+  showStatus: boolean;
+  toMe: boolean;
+}) {
+  const line = requestLine(r);
+  const reviewer = r.reviewer?.name ?? "승인 권한자";
+  const who = requester ? `승인자 ${reviewer}` : `${r.requestedBy?.name ?? ""} → ${reviewer}`;
+  return (
+    <>
+      <Typography variant="body2" noWrap title={line} sx={{ fontWeight: 500 }}>
+        {line}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" component="div" noWrap>
+        {who} · {formatDateTime(r.requestedAt)}
+      </Typography>
+      {(showStatus || requester || toMe) && (
+        <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
+          {showStatus && (
+            <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+          )}
+          {requester && <Chip size="small" variant="outlined" label={reviewKindLabel(r.kind)} />}
+          {toMe && <Chip size="small" variant="outlined" color="primary" label="나에게" />}
+        </Stack>
+      )}
+    </>
   );
 }
