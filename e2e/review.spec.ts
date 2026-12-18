@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, detail, headerStatus, pick, entryLine } from "./helpers";
+import { call, detail, pick, entryLine } from "./helpers";
 import { login } from "./login";
 
 // ⑪ 스모크: 바로가기 입고 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 알림의 승인·확인 줄 → S-90 대기함에서
@@ -95,23 +95,36 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await notes.getByRole("button", { name: /처리할 승인·확인 \d+건/ }).click();
   await expect(page).toHaveURL(/\/admin\/review$/);
 
-  // S-90: "나에게 온 요청만"으로 찾아 확인한다.
+  // S-90: 사후 확인 대기열에서 "나에게 온 요청만"으로 찾아 확인한다.
   // 메뉴 링크 이름에 대기 건수가 붙는다("승인·확인, 처리할 요청 3건", APPROVE가 없으면 "내 요청 대기").
   await page
     .getByRole("navigation", { name: "주 메뉴" })
     .getByRole("link", { name: /^승인·확인(, (처리할 요청|내 요청 대기) \d+건)?$/ })
     .click();
+  // 기본 보기는 승인 요청이라 발주 없이 입고(사후 확인)는 "사후 확인" 보기에 있다.
+  await page
+    .getByRole("group", { name: "보기" })
+    .getByRole("button", { name: /^사후 확인/ })
+    .click();
+  await expect(page).toHaveURL(/view=confirm/);
   // 체크 상태는 주소에서 오므로 check() 대신 누르고 기다린다.
   await page.getByLabel("나에게 온 요청만").click();
   await expect(page.getByLabel("나에게 온 요청만")).toBeChecked();
   await expect(page).toHaveURL(/assignedToMe=true/);
   await page.getByRole("link", { name: new RegExp(reason) }).click();
-  await expect(headerStatus(page)).toHaveText("대기");
-  await page.getByRole("button", { name: "확인" }).click();
+  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}/);
+  const requestUrl = page.url();
+  const request = page.getByRole("region", { name: "요청 상세" });
+  const status = request.locator(".MuiChip-label").first();
+  await expect(status).toHaveText("대기");
+  await request.getByRole("button", { name: "확인", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("메모 (선택)").fill("E2E 실물 확인");
-  await dialog.getByRole("button", { name: "확인" }).click();
-  await expect(headerStatus(page)).toHaveText("확인");
+  await dialog.getByRole("button", { name: "확인", exact: true }).click();
+  // 처리하면 대기열의 다음 건(없으면 목록)으로 넘어가므로 처리한 요청을 다시 연다.
+  await expect(page).not.toHaveURL(requestUrl);
+  await page.goto(requestUrl);
+  await expect(status).toHaveText("확인됨");
   await expect(detail(page, "처리 사유·메모")).toHaveText("E2E 실물 확인");
   await page.getByRole("link", { name: "대상 보기" }).click();
   await expect(detail(page, "유형")).toHaveText("발주 외 입고");
