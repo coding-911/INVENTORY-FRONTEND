@@ -1768,6 +1768,33 @@
         "tags" : [ "dashboard-controller" ]
       }
     },
+    "/api/v1/dashboard/project/{projectId}/progress" : {
+      "get" : {
+        "operationId" : "dashboardProjectProgress",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "projectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseProjectProgressResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "dashboard-controller" ]
+      }
+    },
     "/api/v1/delivery" : {
       "get" : {
         "operationId" : "deliveryList",
@@ -1833,6 +1860,22 @@
         }, {
           "in" : "query",
           "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "purchaseDocumentId",
           "required" : false,
           "schema" : {
             "type" : "string",
@@ -7915,6 +7958,9 @@
           },
           "relatedAllocation" : {
             "$ref" : "#/components/schemas/AllocationRef"
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/AllocationTransactionRef"
           }
         }
       },
@@ -8137,6 +8183,21 @@
           "type" : {
             "type" : "string",
             "enum" : [ "PROJECT", "LOAN_REPAY" ]
+          }
+        }
+      },
+      "AllocationTransactionRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "transactionNo" : {
+            "type" : "string"
+          },
+          "transactionType" : {
+            "type" : "string"
           }
         }
       },
@@ -9678,6 +9739,30 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/ProjectMarginResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
+      "ApiResponseProjectProgressResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProjectProgressResponse"
           },
           "message" : {
             "type" : "string"
@@ -11350,6 +11435,9 @@
           "toStatus" : {
             "type" : "string",
             "enum" : [ "IN_STOCK", "INSPECTION", "DEFECTIVE", "IN_REPAIR", "ISSUED", "DELIVERED", "TEMP_INSTALLED", "LOANED_OUT", "LOST", "REPLACED", "DISPOSED", "RETURNED_TO_SUPPLIER", "TRANSFERRED_OUT", "RECEIPT_CANCELLED" ]
+          },
+          "transaction" : {
+            "$ref" : "#/components/schemas/EquipmentTransactionRef"
           }
         }
       },
@@ -11433,6 +11521,24 @@
           },
           "warranty" : {
             "$ref" : "#/components/schemas/WarrantySummary"
+          }
+        }
+      },
+      "EquipmentTransactionRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reversed" : {
+            "type" : "boolean"
+          },
+          "transactionNo" : {
+            "type" : "string"
+          },
+          "transactionType" : {
+            "type" : "string"
           }
         }
       },
@@ -14945,6 +15051,147 @@
         },
         "required" : [ "version" ]
       },
+      "ProgressAllocation" : {
+        "type" : "object",
+        "properties" : {
+          "planned" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "received" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stock" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ProgressDocument" : {
+        "type" : "object",
+        "properties" : {
+          "fulfilledQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ProgressItem" : {
+        "type" : "object",
+        "properties" : {
+          "allocation" : {
+            "$ref" : "#/components/schemas/ProgressAllocation"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProgressProduct"
+          },
+          "purchase" : {
+            "$ref" : "#/components/schemas/ProgressPurchase"
+          },
+          "sales" : {
+            "$ref" : "#/components/schemas/ProgressSales"
+          },
+          "shortage" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "NO_SALES", "SHORT", "PURCHASE_LEFT", "DONE", "IN_PROGRESS" ]
+          }
+        }
+      },
+      "ProgressProduct" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "itemCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "serialManaged" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ProgressProject" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "isStock" : {
+            "type" : "boolean"
+          },
+          "projectCode" : {
+            "type" : "string"
+          },
+          "projectName" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProgressPurchase" : {
+        "type" : "object",
+        "properties" : {
+          "direct" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ordered" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "received" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remaining" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ProgressSales" : {
+        "type" : "object",
+        "properties" : {
+          "delivered" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "directDelivered" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "directRemaining" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ordered" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remaining" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "ProjectCounts" : {
         "type" : "object",
         "properties" : {
@@ -15031,6 +15278,30 @@
             "items" : {
               "$ref" : "#/components/schemas/MarginWarning"
             }
+          }
+        }
+      },
+      "ProjectProgressResponse" : {
+        "type" : "object",
+        "properties" : {
+          "documents" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProgressDocument"
+            }
+          },
+          "draftDocumentCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProgressItem"
+            }
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/ProgressProject"
           }
         }
       },
