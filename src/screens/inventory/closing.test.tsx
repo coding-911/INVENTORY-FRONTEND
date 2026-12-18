@@ -105,6 +105,8 @@ const fail = (status: number, code: string, data: unknown = null) =>
 let me: Record<string, unknown> = ME;
 let details: Record<string, ReturnType<typeof period>> = DETAILS;
 let listUrls: URL[] = [];
+let cutoverDate: string | null = "2026-10-01";
+let valuationUrls: URL[] = [];
 let posts: { url: string; body: unknown; key: string | null }[] = [];
 let respond: (url: string) => Response = () => ok(period("2026-11", "CLOSED"));
 
@@ -113,7 +115,8 @@ const server = setupServer(
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/inventory/period-closing", ({ request }) => {
     listUrls.push(new URL(request.url));
-    const items = Object.values(details)
+    // 기준일이 없으면 달 목록이 비어 있다(PeriodClosingService.list).
+    const items = (cutoverDate ? Object.values(details) : [])
       .sort((a, b) => b.period.localeCompare(a.period))
       .map((d) => ({
         period: d.period,
@@ -126,13 +129,17 @@ const server = setupServer(
         unfinishedStockCounts: d.unfinishedCountNos.length,
       }));
     return ok({
-      cutoverDate: "2026-10-01",
+      cutoverDate,
       openIntegrityCount: 2,
       items,
       page: 1,
       size: 50,
       totalCount: items.length,
     });
+  }),
+  http.get("*/api/v1/cost/stock-valuation", ({ request }) => {
+    valuationUrls.push(new URL(request.url));
+    return ok({ items: [], page: 1, size: 1, totalCount: 0, totalKrw: "0", unknownQuantity: 4 });
   }),
   http.get("*/api/v1/inventory/period-closing/:period", ({ params }) => {
     const found = details[String(params.period)];
@@ -184,6 +191,8 @@ afterEach(() => {
   me = ME;
   details = DETAILS;
   listUrls = [];
+  cutoverDate = "2026-10-01";
+  valuationUrls = [];
   posts = [];
   respond = () => ok(period("2026-11", "CLOSED"));
 });
@@ -204,13 +213,20 @@ describe("S-82 월 마감", () => {
     open("/admin/closing?page=2");
     const table = await screen.findByRole("table", { name: "월 마감 목록" });
     expect(await within(table).findByRole("link", { name: "2026-10" })).toBeInTheDocument();
-    expect(screen.getByText(/해결 안 된 정합성 점검 결과: 2건/)).toBeInTheDocument();
-    expect(listUrls.at(-1)?.searchParams.get("page")).toBe("2");
+    expect(listUrls.some((u) => u.searchParams.get("page") === "2")).toBe(true);
     const nov = within(table).getByRole("link", { name: "2026-11" }).closest("tr")!;
     expect(within(nov).getByText("마감할 차례")).toBeInTheDocument();
     expect(within(nov).getByText("1")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "정합성 점검 지금 실행" })).not.toBeInTheDocument();
-    // 화면은 모두 열지만 메뉴에는 마감하거나 조정할 사람에게만 보인다.
+    // 다음 마감 카드는 목록의 쪽과 상관없이 첫 페이지로 정한다. 다른 권한의 일은 누가 하는지 한 줄로.
+    const card = await screen.findByRole("region", { name: "다음 마감: 2026-11" });
+    expect(card).toHaveTextContent(
+      "해결 안 된 정합성 점검 결과 2건 · 정합성 결과는 감사 권한자가 봅니다",
+    );
+    expect(card).toHaveTextContent("마감은 마감 권한자가 합니다");
+    expect(within(card).queryByRole("link", { name: "결과 보기" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+    expect(card).toHaveTextContent("해제할 수 있는 달 2026-10");
+    // 화면은 모두 열지만 메뉴에는 마감·조정할 사람과 금액 담당에게만 보인다.
     const nav = screen.getByRole("navigation", { name: "주 메뉴" });
     expect(within(nav).queryByRole("link", { name: "월 마감" })).not.toBeInTheDocument();
   });
@@ -236,15 +252,18 @@ describe("S-82 월 마감", () => {
     expect(await screen.findByText("마감할 수 있는 달이 아닙니다.")).toBeInTheDocument();
   });
 
-  it.each(["CLOSING", "STOCK_ADJUST"])("%s가 있으면 메뉴에 월 마감이 있다", async (permission) => {
-    me = withPermissions(permission);
-    open("/admin/closing");
-    const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
-    expect(within(nav).getByRole("link", { name: "월 마감" })).toHaveAttribute(
-      "href",
-      "/admin/closing",
-    );
-  });
+  it.each(["CLOSING", "STOCK_ADJUST", "COST_VIEW"])(
+    "%s가 있으면 메뉴에 월 마감이 있다",
+    async (permission) => {
+      me = withPermissions(permission);
+      open("/admin/closing");
+      const nav = await screen.findByRole("navigation", { name: "주 메뉴" });
+      expect(within(nav).getByRole("link", { name: "월 마감" })).toHaveAttribute(
+        "href",
+        "/admin/closing",
+      );
+    },
+  );
 
   it("CLOSING: 마감할 차례인 달만 마감한다", async () => {
     me = withPermissions("CLOSING");
@@ -351,11 +370,128 @@ describe("S-82 월 마감", () => {
     me = withPermissions("AUDIT_VIEW");
     const ui = userEvent.setup();
     open("/admin/closing");
-    await ui.click(await screen.findByRole("button", { name: "정합성 점검 지금 실행" }));
+    const card = await screen.findByRole("region", { name: "다음 마감: 2026-11" });
+    expect(within(card).getByRole("link", { name: "결과 보기" })).toHaveAttribute(
+      "href",
+      "/admin/integrity",
+    );
+    await ui.click(within(card).getByRole("button", { name: "정합성 점검 다시 돌리기" }));
     expect(
       await screen.findByText("점검을 마쳤습니다. 해결 안 된 결과 1건 (새로 1건, 해결 2건)"),
     ).toBeInTheDocument();
     expect(posts[0]!.key).toBeNull();
+  });
+
+  it("다음 마감 카드는 막는 것을 줄마다 보이고, CLOSING이면 카드에서 마감하고 해제할 수 있는 달을 해제한다", async () => {
+    me = withPermissions("CLOSING");
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    const card = await screen.findByRole("region", { name: "다음 마감: 2026-11" });
+    const rows = within(card).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "통과달이 끝났습니다",
+      "통과앞 달(2026-10) 마감됨",
+      "막힘끝나지 않은 실사 1건: SC-20261130-001",
+      "막힘해결 안 된 정합성 점검 결과 2건 · 정합성 결과는 감사 권한자가 봅니다",
+      "안내마감할 때 정합성 점검을 다시 돌립니다. 해결 안 된 결과가 있으면 마감하지 않습니다",
+    ]);
+    expect(within(rows[2]!).getByRole("link", { name: "SC-20261130-001" })).toHaveAttribute(
+      "href",
+      "/stock/count?countNo=SC-20261130-001",
+    );
+
+    // 마감은 그 달의 금액도 잠근다고 알린다.
+    await ui.click(within(card).getByRole("button", { name: "2026-11 마감" }));
+    const closeDialog = await screen.findByRole("dialog", { name: "2026-11 마감" });
+    expect(closeDialog).toHaveTextContent(
+      "이 달로 귀속된 단가·부대비용·대여료·초기 단가도 고치거나 비울 수 없게 됩니다",
+    );
+    await ui.click(within(closeDialog).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await ui.click(within(card).getByRole("button", { name: "2026-10 마감 해제" }));
+    const reopen = await screen.findByRole("dialog", { name: "2026-10 마감 해제" });
+    await ui.type(within(reopen).getByRole("textbox", { name: "해제 사유" }), "입고 누락");
+    await ui.click(within(reopen).getByRole("button", { name: "해제" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.url).toMatch(/2026-10\/reopen$/);
+  });
+
+  it("목록 카드에서 마감하면 카드가 다음 달(아직 끝나지 않은 이번 달)로 넘어간다", async () => {
+    me = withPermissions("CLOSING");
+    respond = () => {
+      details = {
+        ...DETAILS,
+        "2026-11": period("2026-11", "CLOSED", { reopenable: true }),
+        "2026-10": period("2026-10", "CLOSED"),
+      };
+      return ok(details["2026-11"]);
+    };
+    const ui = userEvent.setup();
+    open("/admin/closing");
+    const card = await screen.findByRole("region", { name: "다음 마감: 2026-11" });
+    await ui.click(within(card).getByRole("button", { name: "2026-11 마감" }));
+    const dialog = await screen.findByRole("dialog", { name: "2026-11 마감" });
+    await ui.click(within(dialog).getByRole("button", { name: "마감" }));
+    expect(await screen.findByText("2026-11 마감을 완료했습니다")).toBeInTheDocument();
+    const next = await screen.findByRole("region", { name: "다음 마감: 2026-12" });
+    expect(next).toHaveTextContent("달이 끝나지 않았습니다. 1월 1일부터 마감할 수 있습니다");
+    expect(next).toHaveTextContent("해제할 수 있는 달 2026-11");
+    expect(within(next).queryByRole("button", { name: "2026-12 마감" })).not.toBeInTheDocument();
+  });
+
+  it("끝나지 않은 달은 언제부터 마감하는지, 앞 달이 열려 있으면 그 달로 가는 링크를 보인다. 마감 버튼은 없다", async () => {
+    me = withPermissions("CLOSING");
+    open("/admin/closing/2026-12");
+    const card = await screen.findByRole("region", { name: "마감 전 확인" });
+    const rows = within(card).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("막힘달이 끝나지 않았습니다. 1월 1일부터 마감할 수 있습니다");
+    expect(rows[1]).toHaveTextContent(
+      "막힘앞 달(2026-11)이 아직 열려 있습니다. 앞 달부터 마감합니다",
+    );
+    expect(within(rows[1]!).getByRole("link", { name: "2026-11 보기" })).toHaveAttribute(
+      "href",
+      "/admin/closing/2026-11",
+    );
+    expect(rows[2]).toHaveTextContent("통과끝나지 않은 실사 없음");
+    expect(within(card).queryByRole("button", { name: /마감/ })).not.toBeInTheDocument();
+  });
+
+  it("마감된 달은 체크리스트 없이 해제만 보인다", async () => {
+    me = withPermissions("CLOSING");
+    open("/admin/closing/2026-10");
+    expect(await screen.findByRole("button", { name: "2026-10 마감 해제" })).toBeInTheDocument();
+    expect(screen.getByText("해제할 차례")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "마감 전 확인" })).not.toBeInTheDocument();
+  });
+
+  it("기준일을 정하지 않았으면 카드가 그 까닭을 보인다", async () => {
+    cutoverDate = null;
+    open("/admin/closing");
+    const card = await screen.findByRole("region", { name: "다음 마감" });
+    expect(card).toHaveTextContent("기준일을 정한 뒤 마감할 수 있습니다");
+    expect(screen.getByText("마감할 달이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("COST_VIEW: 달 상세에 그 달 말 기준 단가를 모르는 재고 수를 마감을 막지 않는 확인으로 보인다", async () => {
+    me = withPermissions("COST_VIEW");
+    open("/admin/closing/2026-11");
+    const cost = await screen.findByRole("region", { name: "금액 확인(마감을 막지 않음)" });
+    expect(cost).toHaveTextContent("안내2026-11-30 기준 단가를 모르는 재고 4개");
+    expect(within(cost).getByRole("link", { name: "재고 평가액 보기" })).toHaveAttribute(
+      "href",
+      "/stock/valuation?asOfDate=2026-11-30",
+    );
+    expect(valuationUrls[0]!.searchParams.get("asOfDate")).toBe("2026-11-30");
+  });
+
+  it("COST_VIEW가 없으면 금액 확인이 없고 평가액을 부르지 않는다", async () => {
+    open("/admin/closing/2026-11");
+    await screen.findByRole("region", { name: "마감 전 확인" });
+    expect(
+      screen.queryByRole("region", { name: "금액 확인(마감을 막지 않음)" }),
+    ).not.toBeInTheDocument();
+    expect(valuationUrls).toHaveLength(0);
   });
 });
 
