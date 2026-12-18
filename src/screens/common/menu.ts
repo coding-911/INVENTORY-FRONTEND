@@ -121,8 +121,8 @@ export const MENU_GROUPS: MenuGroup[] = [
     key: "admin",
     label: "관리",
     entries: [
-      // 화면은 모두 열지만 메뉴에는 마감·조정할 사람에게만 둔다.
-      { label: "월 마감", to: CLOSING_PATH, anyOf: ["CLOSING", "STOCK_ADJUST"] },
+      // 화면은 모두 열지만 메뉴에는 마감·조정할 사람과 금액 담당(마감하면 그 달 금액이 잠긴다)에게만 둔다.
+      { label: "월 마감", to: CLOSING_PATH, anyOf: ["CLOSING", "STOCK_ADJUST", "COST_VIEW"] },
       { label: "정합성 점검", to: INTEGRITY_PATH, need: "AUDIT_VIEW" },
       { label: "변경 이력", tabs: CHANGE_TABS },
     ],

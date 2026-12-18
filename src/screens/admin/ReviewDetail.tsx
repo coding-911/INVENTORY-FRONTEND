@@ -1,0 +1,257 @@
+import { Box, Button, Link as MuiLink, Stack, Typography } from "@mui/material";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link, type To } from "react-router";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { afterReviewDecision } from "../../api/invalidation";
+import { useCan } from "../../auth/can";
+import { ConfirmDialog } from "../common/ConfirmDialog";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
+import { formatDateTime } from "../common/lists";
+import { useNotice } from "../common/notice";
+import { QueryState } from "../common/QueryState";
+import { useIdempotencyKey } from "../common/work";
+import { ReviewTargetSummary } from "./ReviewTargetSummary";
+import {
+  requestTypeLabel,
+  REVIEWS_PATH,
+  reviewKindLabel,
+  reviewStatusLabel,
+  reviewStatusTone,
+  useReview,
+  type ReviewRequest,
+} from "./reviews";
+
+type Decision = "approve" | "reject" | "confirm";
+
+const DECISIONS: Record<Decision, { title: string; field: string; required: boolean }> = {
+  approve: { title: "승인", field: "사유 (선택)", required: false },
+  reject: { title: "반려", field: "반려 사유", required: true },
+  confirm: { title: "확인", field: "메모 (선택)", required: false },
+};
+
+/** 두 단으로 그리는 자리 폭(QueuePane과 같다). 이보다 넓으면 왼쪽에 목록이 있어 "목록으로"가 필요 없다. */
+const TWO_COLUMNS = "@container (min-width: 900px)";
+
+/** 누가 처리하는지 한 줄. 처리는 APPROVE 권한자 누구나 하고, 고른 승인자는 알림을 받는 사람이다. */
+export function whoDecides(r: ReviewRequest): string {
+  const anyone = "승인 권한자 누구나 처리합니다.";
+  return r.reviewer?.name ? `${anyone} 고른 승인자: ${r.reviewer.name}` : anyone;
+}
+
+/**
+ * S-90 대기열 오른쪽의 승인·확인 요청 상세. 맨 위에 승인할 내용(대상 요약)을 두고 바로 아래에 처리 버튼을 둬서 대상 화면을
+ * 오가지 않고 처리한다. 대기 중이면 APPROVE 권한자가 승인 종류는 승인·반려, 확인 종류는 확인한다. 고른 승인자가 아니어도
+ * APPROVE 권한자면 처리한다. 반려하면 요청자에게 알림이 간다. 처리에 성공하면 onDecided로 알려 대기열이 다음 건을 연다.
+ * listTo는 좁은 자리(한 단)에서 목록으로 돌아갈 주소다. focusTitle이면(처리 뒤 연 다음 건) 읽어 온 뒤 제목으로 포커스를 옮긴다.
+ * 처리한 건의 대화상자와 그것을 연 버튼이 함께 없어져 포커스가 화면 처음으로 가지 않게 한다.
+ */
+export function ReviewDetail({
+  id,
+  listTo,
+  onDecided,
+  focusTitle = false,
+}: {
+  id: string;
+  listTo: To;
+  onDecided?: (id: string) => void;
+  focusTitle?: boolean;
+}) {
+  const review = useReview(id);
+  const title = useRef<HTMLHeadingElement>(null);
+  const focused = useRef(false);
+  const loaded = review.data !== undefined;
+  useEffect(() => {
+    // 한 번만 옮긴다(다시 읽어 와도 보던 자리를 빼앗지 않게).
+    if (!focusTitle || !loaded || focused.current) return;
+    focused.current = true;
+    title.current?.focus();
+  }, [focusTitle, loaded]);
+  const canApprove = useCan("APPROVE");
+  const [decision, setDecision] = useState<{ open: boolean; kind: Decision; key: number }>({
+    open: false,
+    kind: "confirm",
+    key: 0,
+  });
+  const open = (kind: Decision) => setDecision((d) => ({ open: true, kind, key: d.key + 1 }));
+  const back = (
+    <MuiLink
+      component={Link}
+      to={listTo}
+      variant="body2"
+      underline="hover"
+      sx={{ display: "inline-block", mb: 1, [TWO_COLUMNS]: { display: "none" } }}
+    >
+      ← 목록
+    </MuiLink>
+  );
+
+  return (
+    <Box>
+      {back}
+      <QueryState
+        query={review}
+        notFound="없는 요청입니다."
+        back={{ to: REVIEWS_PATH, label: "승인·확인 대기함" }}
+      >
+        {(r) => (
+          <Box component="section" aria-label="요청 상세">
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: "center", flexWrap: "wrap", mb: 1.5 }}
+            >
+              <Typography
+                ref={title}
+                tabIndex={-1}
+                variant="h6"
+                component="h2"
+                sx={{ overflowWrap: "anywhere" }}
+              >
+                {`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)}`}
+              </Typography>
+              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+            </Stack>
+            <ReviewTargetSummary review={r} />
+            {r.status === "PENDING" && (
+              <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "center", mb: 1 }}>
+                {canApprove &&
+                  (r.kind === "APPROVAL" ? (
+                    <>
+                      <Button variant="contained" onClick={() => open("approve")}>
+                        승인
+                      </Button>
+                      <Button variant="outlined" color="error" onClick={() => open("reject")}>
+                        반려
+                      </Button>
+                    </>
+                  ) : (
+                    <Button variant="contained" onClick={() => open("confirm")}>
+                      확인
+                    </Button>
+                  ))}
+                <Typography variant="body2" color="text.secondary">
+                  {whoDecides(r)}
+                </Typography>
+              </Stack>
+            )}
+            <DetailList label="요청 정보">
+              {r.summary && (
+                <DetailItem label="내용" wide>
+                  {r.summary}
+                </DetailItem>
+              )}
+              <DetailItem label="요청한 사람">
+                {r.requestedBy?.name} ({formatDateTime(r.requestedAt)})
+              </DetailItem>
+              {r.reviewer && <DetailItem label="승인자">{r.reviewer.name}</DetailItem>}
+              {r.decidedBy && (
+                <DetailItem label="처리한 사람">
+                  {r.decidedBy.name} ({formatDateTime(r.decidedAt)})
+                </DetailItem>
+              )}
+              {r.decisionReason && (
+                <DetailItem label="처리 사유·메모" wide>
+                  {r.decisionReason}
+                </DetailItem>
+              )}
+            </DetailList>
+            <DecisionDialog
+              key={decision.key}
+              open={decision.open}
+              kind={decision.kind}
+              review={r}
+              onClose={() => setDecision((d) => ({ ...d, open: false }))}
+              onDecided={onDecided}
+            />
+          </Box>
+        )}
+      </QueryState>
+    </Box>
+  );
+}
+
+function DecisionDialog({
+  open,
+  kind,
+  review,
+  onClose,
+  onDecided,
+}: {
+  open: boolean;
+  kind: Decision;
+  review: ReviewRequest;
+  onClose: () => void;
+  onDecided?: (id: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const idempotency = useIdempotencyKey();
+  const notify = useNotice();
+  const spec = DECISIONS[kind];
+  const id = review.id!;
+  // 연 때의 version. 연 동안 다시 읽어 와도 같은 버튼은 같은 요청을 보낸다.
+  const [version] = useState(review.version ?? 0);
+
+  const decide = useMutation({
+    mutationFn: async (text: string) => {
+      const value = text || undefined;
+      const params = { path: { id }, header: { "Idempotency-Key": idempotency.key } };
+      if (kind === "approve") {
+        return unwrap(
+          await api.POST("/api/v1/admin/review/{id}/approve", {
+            params,
+            body: { version, reason: value },
+          }),
+        );
+      }
+      if (kind === "reject") {
+        return unwrap(
+          await api.POST("/api/v1/admin/review/{id}/reject", {
+            params,
+            body: { version, reason: value ?? "" },
+          }),
+        );
+      }
+      return unwrap(
+        await api.POST("/api/v1/admin/review/{id}/confirm", {
+          params: { path: { id } },
+          body: { version, note: value },
+        }),
+      );
+    },
+    onSuccess: async (decided) => {
+      idempotency.renew();
+      // 다음 건은 다시 읽기 전의 목록으로 정해야 하므로 무효화보다 먼저 알린다.
+      onDecided?.(id);
+      await afterReviewDecision(queryClient, id, decided?.requestType, decided?.target?.id);
+      notify({ message: `요청을 ${spec.title}했습니다` });
+      onClose();
+    },
+    // 확인은 키를 보내지 않으므로 키가 있는 동작의 안내(같은 버튼을 다시 누르기)를 쓰지 않는다.
+    onError: (error) => {
+      if (kind !== "confirm") idempotency.afterError(error);
+    },
+  });
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title={spec.title}
+      confirmLabel={spec.title}
+      destructive={kind === "reject"}
+      reason={{ label: spec.field, required: spec.required }}
+      pending={decide.isPending}
+      error={decide.error}
+      // 반려·확인은 처리 묶음이 없고, 승인도 종류에 따라 없다. 요청 상태는 언제나 바뀐다.
+      check={{ label: "요청 상세", to: `${REVIEWS_PATH}/${id}` }}
+      onConfirm={(text) => decide.mutate(text)}
+      onClose={() => {
+        onClose();
+        // 오류로 끝났어도 반영됐을 수 있다.
+        if (decide.isError)
+          void afterReviewDecision(queryClient, id, review.requestType, review.target?.id);
+      }}
+    />
+  );
+}

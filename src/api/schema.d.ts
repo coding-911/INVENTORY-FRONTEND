@@ -3737,6 +3737,7 @@ export interface components {
             project?: components["schemas"]["ProjectRef"];
             /** Format: uuid */
             reviewRequestId?: string;
+            reviews?: components["schemas"]["ReviewSummary"][];
             /** @enum {string} */
             settlementMethod?: "IN_KIND" | "CONVERT" | "RETURN_ORIGINAL";
             settlements?: components["schemas"]["LoanSettlementResponse"][];
@@ -4869,6 +4870,23 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        ReviewSummary: {
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: components["schemas"]["UserRef"];
+            decisionReason?: string;
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "APPROVAL" | "CONFIRM";
+            requestType?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: components["schemas"]["UserRef"];
+            reviewer?: components["schemas"]["UserRef"];
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED";
+        };
         Role: {
             code?: string;
             /** Format: uuid */
@@ -5011,6 +5029,7 @@ export interface components {
             id?: string;
             lines?: components["schemas"]["LineView"][];
             note?: string;
+            reviews?: components["schemas"]["ReviewSummary"][];
             scopes?: components["schemas"]["ScopeView"][];
             /** Format: date-time */
             startedAt?: string;
@@ -5061,6 +5080,7 @@ export interface components {
             relatedTransactionId?: string;
             releasedAllocations?: components["schemas"]["ReleasedAllocationRef"][];
             reversedBy?: components["schemas"]["ReversedBy"][];
+            reviews?: components["schemas"]["ReviewSummary"][];
             source?: components["schemas"]["SourceRef"];
             status?: string;
             transactionNo?: string;
@@ -5604,6 +5624,7 @@ export interface operations {
         parameters: {
             query?: {
                 unreadOnly?: boolean;
+                excludeTypes?: string[];
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

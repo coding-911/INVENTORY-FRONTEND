@@ -274,7 +274,10 @@ describe("S-34 품목 단가", () => {
       expect(within(dialog).queryByText(/마감된 달입니다/)).not.toBeInTheDocument(),
     );
     await user.click(within(dialog).getByLabelText("귀속 기준"));
-    await user.click(await screen.findByRole("option", { name: "문서 일자" }));
+    // 고르는 칸에 기준마다 날짜와 마감 여부가 보인다(U4-19).
+    await user.click(
+      await screen.findByRole("option", { name: "문서 일자 · 2026-12-01 (2026-12 마감)" }),
+    );
     await user.click(await within(dialog).findByLabelText("금액을 다시 확인했습니다"));
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -502,7 +505,9 @@ describe("S-34 품목 단가", () => {
 
     // 마지막 처리일(2026-11-20)의 달은 마감됐다.
     await user.click(within(dialog).getByLabelText("귀속 기준"));
-    await user.click(await screen.findByRole("option", { name: "마지막 처리일" }));
+    await user.click(
+      await screen.findByRole("option", { name: "마지막 처리일 · 2026-11-20 (2026-11 마감)" }),
+    );
     expect(await within(dialog).findByText(/2026-11은\(는\) 마감된 달입니다/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled();
     await user.click(within(dialog).getByLabelText("금액을 다시 확인했습니다"));
@@ -908,6 +913,140 @@ describe("S-84-cost 초기 단가", () => {
     expect(
       await screen.findByRole("button", { name: "0123 초기 단가 고치기" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("U4 마감된 달의 금액", () => {
+  const closedIn = (...periods: string[]) =>
+    http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+      ok({
+        period: params.period,
+        status: periods.includes(params.period as string) ? "CLOSED" : "OPEN",
+      }),
+    );
+
+  it("U4-19 귀속 기준마다 날짜와 마감 여부를 보이고 칸 아래에 귀속월을 늘 보인다", async () => {
+    server.use(closedIn("2026-11"));
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    const dialog = await openFirstPrice(user);
+    expect(
+      await dialog.findByText("귀속월 2026-12. 그 달이 마감되면 바꿀 수 없습니다"),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    const options = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["문서 일자 · 2026-12-01", "마지막 처리일 · 아직 없음", "직접 고름"]);
+    await user.click(screen.getByRole("option", { name: "마지막 처리일 · 아직 없음" }));
+    expect(
+      await dialog.findByText("귀속월 아직 없음. 날짜가 정해지면 그 달로 들어갑니다"),
+    ).toBeInTheDocument();
+
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-15");
+    expect(
+      await dialog.findByText("귀속월 2026-11 (마감). 그 달이 마감되면 바꿀 수 없습니다"),
+    ).toBeInTheDocument();
+  });
+
+  it("U4-18 넣은 단가를 마감된 달로 옮기려 하면 칸 아래에 알리고 저장하지 않는다", async () => {
+    server.use(closedIn("2026-11"));
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "귀속 정정");
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-15");
+    await waitFor(() =>
+      expect(dialog.getByLabelText("귀속일 *")).toHaveAccessibleDescription(
+        "2026-11은 마감돼 이 달로 옮길 수 없습니다",
+      ),
+    );
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+
+    // 열린 달로 바꾸면 저장한다.
+    await user.clear(dialog.getByLabelText("귀속일 *"));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-12-05");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
+    expect(dialog.queryByText(/마감돼/)).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      lines: [{ tradeLineId: L1, attributionBasis: "MANUAL", attributionDate: "2026-12-05" }],
+    });
+  });
+
+  it("U4-18 고치는 사이 그 달이 마감되면 보내기 직전에 알고 보내지 않는다", async () => {
+    let status = "OPEN";
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.clear(dialog.getByLabelText("단가 *"));
+    await user.type(dialog.getByLabelText("단가 *"), "1400000");
+    await user.type(dialog.getByLabelText("사유 *"), "공급사 정정");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
+
+    // 다른 사람이 2026-12를 마감했다.
+    status = "CLOSED";
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("U4-20 귀속월이 마감된 단가는 버튼 자리에 잠김과 까닭을 보인다", async () => {
+    currentPrices = prices({}, { locked: true });
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    const table = await screen.findByRole("table", { name: "품목 단가" });
+    const row = within(table).getAllByRole("row")[1]!;
+    await user.hover(within(row).getByText("잠김"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+    );
+    expect(within(row).queryByRole("button", { name: /고치기/ })).toBeNull();
+    // 단가가 없는 줄은 그대로 넣는다.
+    expect(screen.getByRole("button", { name: "발주서 PO-1 2번 단가 넣기" })).toBeInTheDocument();
+  });
+
+  it("U4-20 COST_VIEW만 있으면 잠김을 보이지 않는다", async () => {
+    currentPrices = prices({}, { locked: true });
+    open(`/trade-documents/${DOC}`, "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "품목 단가" });
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("2026-12 (마감)");
+    expect(within(table).queryByText("잠김")).toBeNull();
+  });
+
+  it("U4-20 귀속월이 마감된 초기 단가는 버튼 자리에 잠김을 보인다", async () => {
+    openings = [
+      {
+        ...OPENING,
+        unitCost: "650000.0000",
+        currency: "KRW",
+        unitCostKrw: "650000.0000",
+        amountKrw: "2600000.00",
+        attributionBasis: "CUTOVER_DATE",
+        attributionPeriod: "2026-10",
+        locked: true,
+        version: 0,
+      },
+    ];
+    open("/admin/opening/costs", "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
+    const table = await screen.findByRole("table", { name: "초기 단가" });
+    expect(await within(table).findByText("잠김")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /초기 단가 고치기/ })).toBeNull();
   });
 });
 

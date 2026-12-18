@@ -203,7 +203,11 @@ export function SideMenu({
     <Box ref={box} sx={{ overflowY: "auto" }}>
       <List dense>
         {item("review", REVIEWS.label, REVIEWS.to, {
-          name: pending > 0 ? `${REVIEWS.label}, 대기 ${pending}건` : undefined,
+          // 숫자가 무엇인지 권한에 따라 다르다: APPROVE면 처리할 요청, 아니면 내가 낸 요청 중 기다리는 것.
+          name:
+            pending > 0
+              ? `${REVIEWS.label}, ${canApprove ? "처리할 요청" : "내 요청 대기"} ${pending}건`
+              : undefined,
           badge: pending > 0 && (
             <Badge
               aria-hidden

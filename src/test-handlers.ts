@@ -14,14 +14,22 @@ export const layoutHandlers = [
       data: { items: [], page: 1, size: 20, totalCount: 0 },
     }),
   ),
-  http.get("*/api/v1/admin/notification", () =>
-    HttpResponse.json({
+  // 알림은 쪽으로 더 받는다(page·size). 기본은 알림이 없다.
+  http.get("*/api/v1/admin/notification", ({ request }) => {
+    const url = new URL(request.url);
+    return HttpResponse.json({
       status: 200,
       code: "OK",
       message: "",
-      data: { items: [], page: 1, size: 20, totalCount: 0, unreadCount: 0 },
-    }),
-  ),
+      data: {
+        items: [],
+        page: Number(url.searchParams.get("page") ?? 1),
+        size: Number(url.searchParams.get("size") ?? 20),
+        totalCount: 0,
+        unreadCount: 0,
+      },
+    });
+  }),
   http.get("*/api/v1/admin/review", () =>
     HttpResponse.json({
       status: 200,

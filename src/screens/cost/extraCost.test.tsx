@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
-import { layoutHandlers } from "../../test-handlers";
+import { layoutHandlers, periodClosingHandler } from "../../test-handlers";
 
 const PJ = "0195f0b2-0000-7000-8000-0000000000a1";
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
@@ -164,6 +164,7 @@ const CHANGES = [
 
 const server = setupServer(
   ...layoutHandlers,
+  periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
   http.get("*/api/v1/project/:id", () => ok(PROJECT)),
   http.get("*/api/v1/allocation", () => ok({ items: [], page: 1, size: 50, totalCount: 0 })),
@@ -516,7 +517,7 @@ describe("S-72 대여료", () => {
     await user.click(screen.getByRole("button", { name: "대여 LN-1 대여료 고치기" }));
     const dialog = await screen.findByRole("dialog", { name: "대여료 고치기" });
     await user.click(within(dialog).getByLabelText("귀속 기준"));
-    await user.click(await screen.findByRole("option", { name: "기한" }));
+    await user.click(await screen.findByRole("option", { name: "기한 · 2026-12-20" }));
     await user.type(within(dialog).getByLabelText("사유 *"), "계약 변경");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -596,7 +597,7 @@ describe("S-72 대여료", () => {
     const dialog = await screen.findByRole("dialog", { name: "대여료 넣기" });
     await user.click(within(dialog).getByRole("combobox", { name: "귀속 기준" }));
     const options = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["마지막 정산일", "직접 고름"]);
+    expect(options).toEqual(["마지막 정산일 · 아직 없음", "직접 고름"]);
   });
 
   it("취소된 대여는 대여료를 보기만 한다", async () => {
@@ -618,6 +619,129 @@ describe("S-72 대여료", () => {
     );
     expect(called("extra-cost")[0]!.searchParams.get("loanDocumentId")).toBe(LOAN);
     expect(called("loan-fee")).toHaveLength(0);
+  });
+});
+
+describe("U4 마감된 달의 부대비용·대여료", () => {
+  const closedIn = (...periods: string[]) =>
+    http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+      ok({
+        period: params.period,
+        status: periods.includes(params.period as string) ? "CLOSED" : "OPEN",
+      }),
+    );
+
+  it("U4-19 부대비용은 귀속월을 늘 보이고, 마감된 달이면 저장하기 전에 막는다", async () => {
+    server.use(closedIn("2026-11"));
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "센터 부대비용 넣기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 넣기" }));
+    const costDate = dialog.getByLabelText("비용 발생일 *");
+    await user.clear(costDate);
+    await user.type(costDate, "2026-11-20");
+    await user.type(dialog.getByLabelText("금액 *"), "300000");
+    await waitFor(() =>
+      expect(dialog.getByLabelText("귀속 기준")).toHaveAccessibleDescription(
+        "2026-11은 마감돼 이 달로 넣을 수 없습니다",
+      ),
+    );
+    expect(dialog.getByLabelText("귀속 기준")).toHaveTextContent(
+      "비용 발생일 · 2026-11-20 (2026-11 마감)",
+    );
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+
+    await user.clear(costDate);
+    await user.type(costDate, "2026-12-08");
+    await waitFor(() =>
+      expect(dialog.getByLabelText("귀속 기준")).toHaveAccessibleDescription(
+        "귀속월 2026-12. 그 달이 마감되면 바꿀 수 없습니다",
+      ),
+    );
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ costDate: "2026-12-08", attributionBasis: "COST_DATE" });
+  });
+
+  it("U4-19 부대비용을 고치는 사이 그 달이 마감되면 보내기 직전에 알고 보내지 않는다", async () => {
+    let status = "OPEN";
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(
+      await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),
+    );
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "견적 정정");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
+
+    status = "CLOSED";
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("U4-20 귀속월이 마감된 부대비용은 버튼 자리에 잠김과 까닭을 보인다", async () => {
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    const table = await screen.findByRole("table", { name: "부대비용" });
+    await within(table).findByText("2026-11 (마감)");
+    const row = within(table).getAllByRole("row")[2]!;
+    expect(within(row).queryByRole("button")).toBeNull();
+    await user.hover(within(row).getByText("잠김"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "2026-11이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+    );
+  });
+
+  it("U4-19 대여료는 마감된 달로 처음 넣을 수 없어 미리 막고, 고르는 칸에 기준의 날짜를 보인다", async () => {
+    server.use(closedIn("2026-11"));
+    fee = { loanDocumentId: LOAN, locked: false };
+    currentLoan = loan({
+      settlements: [
+        { id: "s1", status: "POSTED", settledDate: "2026-11-25", quantity: 1 },
+        { id: "s2", status: "CANCELLED", settledDate: "2026-12-02", quantity: 1 },
+      ],
+    });
+    const user = userEvent.setup();
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    await user.click(await screen.findByRole("button", { name: "대여 LN-1 대여료 넣기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "대여료 넣기" }));
+    await user.type(dialog.getByLabelText("대여료 *"), "450000");
+    // 마지막 정산일은 반영된 정산 중 가장 늦은 날이다(취소된 정산은 넣지 않는다).
+    await waitFor(() =>
+      expect(dialog.getByLabelText("귀속 기준")).toHaveAccessibleDescription(
+        "2026-11은 마감돼 이 달로 넣을 수 없습니다",
+      ),
+    );
+    expect(dialog.queryByLabelText("금액을 다시 확인했습니다")).toBeNull();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    expect(
+      screen.getByRole("option", { name: "마지막 정산일 · 2026-11-25 (2026-11 마감)" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "기한 · 2026-12-20" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ amount: "450000", attributionBasis: "DUE_DATE" });
+  });
+
+  it("U4-20 귀속월이 마감된 대여료는 고치기 대신 잠김을 보인다", async () => {
+    fee = { ...FEE, attributionPeriod: "2026-11", locked: true };
+    open(`/stock/loans/${LOAN}`, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    const region = await screen.findByRole("region", { name: "대여료" });
+    expect(await within(region).findByText("잠김")).toBeInTheDocument();
+    expect(within(region).queryByRole("button", { name: /대여료 (넣기|고치기)/ })).toBeNull();
   });
 });
 

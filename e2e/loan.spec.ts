@@ -58,13 +58,21 @@ test("S-70~S-72 대여 만들기·기한·반려·수정, S-96 되살리기", as
     "/api/v1/admin/review?requestType=LOAN_OUT&status=PENDING&size=100",
   )) as unknown as { items: { id: string; target?: { id?: string } }[] };
   const review = reviews.items.find((r) => r.target?.id === loanId)!;
-  await page.goto(`/admin/review/${review.id}`);
+  const requestUrl = `/admin/review/${review.id}`;
+  await page.goto(requestUrl);
   await page.getByRole("button", { name: "반려" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "반려 사유" }).fill("E2E 수량 확인");
   await dialog.getByRole("button", { name: "반려" }).click();
+  // 처리하면 대기열의 다음 건(없으면 목록)으로 넘어가므로 반려한 요청을 다시 연다.
+  await expect(page).not.toHaveURL(new RegExp(`${review.id}`));
+  await page.goto(requestUrl);
   await page.getByRole("link", { name: "대상 보기" }).click();
-  await expect(page.getByText(/승인이 반려됐습니다/)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/stock/loans/${loanId}`));
+  // 반려 안내는 승인 요청 안내 줄에 합쳐 사유와 다음에 할 일을 함께 보인다.
+  await expect(
+    page.getByRole("alert").filter({ hasText: "대여 출고 반려됨 · 사유: E2E 수량 확인" }),
+  ).toContainText("문서를 고치거나 승인을 다시 요청해 주세요.");
 
   // S-71 수정: 품목을 바꾸면 승인을 다시 요청한다.
   await page.getByRole("link", { name: `${title} 수정` }).click();

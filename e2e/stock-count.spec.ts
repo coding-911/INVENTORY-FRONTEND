@@ -78,13 +78,26 @@ test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
   await submit.getByRole("combobox", { name: "승인자" }).click();
   await page.getByRole("option", { name: /\(나\)$/ }).click();
   await submit.getByRole("button", { name: "제출" }).click();
-  await expect(page.getByText("차이 승인을 기다리고 있습니다.", { exact: false })).toBeVisible();
+  // 대기 안내는 고른 승인자를 함께 보인다. 방금 낸 요청으로 가는 길은 제출 안내의 "요청 보기" 하나다.
+  await expect(
+    page.getByText(
+      /^차이 승인을 기다리고 있습니다 · 승인자 .+\. 반려되면 진행 중으로 돌아가 다시 셉니다\.$/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("승인 요청을 보냈습니다.")).toBeVisible();
 
   // S-90: 승인하면 기준일로 실사 조정(−1)이 기록된다.
-  await page.getByRole("link", { name: "요청 보기" }).click();
-  await page.getByRole("button", { name: "승인" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "승인" }).click();
-  await expect(headerStatus(page)).toHaveText("승인");
+  await page.getByRole("link", { name: "요청 보기", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}/);
+  const requestUrl = page.url();
+  // 대기열 위 보기 전환("승인 N")과 헷갈리지 않게 요청 상세 안에서 누른다.
+  const request = page.getByRole("region", { name: "요청 상세" });
+  await request.getByRole("button", { name: "승인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "승인", exact: true }).click();
+  // 처리하면 대기열의 다음 건(없으면 목록)으로 넘어가므로 승인한 요청을 다시 연다.
+  await expect(page).not.toHaveURL(requestUrl);
+  await page.goto(requestUrl);
+  await expect(request.locator(".MuiChip-label").first()).toHaveText("승인됨");
   await page.getByRole("link", { name: "대상 보기" }).click();
   await expect(headerStatus(page)).toHaveText("완료");
   await page.getByRole("link", { name: "처리 보기" }).click();

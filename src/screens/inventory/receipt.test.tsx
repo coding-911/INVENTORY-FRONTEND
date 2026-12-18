@@ -493,13 +493,23 @@ describe("S-41 발주 입고", () => {
     });
   });
 
-  it("CLOSING이 없으면 잔량 마감을 보이지 않는다", async () => {
+  it("CLOSING이 없으면 잔량 마감 대신 마감 권한자가 한다고 알린다", async () => {
     me = withPermissions("STOCK_OPERATE");
     open(`/stock/receipt?documentId=${DOC_ID}`);
     const ui = userEvent.setup();
     const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
-    await ui.type(within(cable).getByLabelText("받은 수량"), "4");
+    // 잔량만큼 받으면 남는 것이 없어 알리지 않는다.
+    await ui.type(within(cable).getByLabelText("받은 수량"), "6");
     expect(within(cable).queryByText(/잔량 마감/)).not.toBeInTheDocument();
+
+    await ui.clear(within(cable).getByLabelText("받은 수량"));
+    await ui.type(within(cable).getByLabelText("받은 수량"), "4");
+    expect(
+      within(cable).getByText(
+        "남은 2개를 더 받지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(cable).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("서버가 잔량 초과로 막으면 어느 품목인지와 처리 방법을 알린다", async () => {

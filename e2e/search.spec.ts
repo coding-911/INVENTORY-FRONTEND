@@ -34,6 +34,9 @@ test("어디서든 검색으로 상세와 목록 열기", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/products/${product.id}$`));
   await expect(search).toHaveValue("");
+  // 사람처럼 연 상세가 그려진 것을 본 뒤에 다음 검색을 친다. 상세를 읽는 사이에 치면 다 그려진 화면이 열린 목록을 닫는다
+  // (이어서 스캔하기는 노션 "UI/UX 남은 일"의 업무 결정 거리).
+  await expect(page.getByRole("heading", { level: 1, name: itemCode })).toBeVisible();
 
   await search.fill(partnerName);
   await expect(page.getByRole("option", { name: partnerName })).toHaveCount(3);

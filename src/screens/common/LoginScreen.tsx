@@ -85,6 +85,10 @@ export function LoginScreen() {
         <Button type="submit" variant="contained" disabled={login.isPending}>
           로그인
         </Button>
+        {/* 스스로 초기화하는 길은 없다. 계정 관리 권한자가 초기화한다(U4-16). */}
+        <Typography variant="body2" color="text.secondary">
+          비밀번호를 잊었으면 관리자에게 초기화를 요청하세요.
+        </Typography>
       </Stack>
     </Box>
   );

@@ -295,8 +295,14 @@ describe("S-84 초기 재고 정정", () => {
     me = withPermissions("STOCK_OPERATE");
     detail = tx("OPENING", [line(CABLE, A01, 2)]);
     open(`/stock/transactions/${TX}/correction`);
-    expect(await screen.findByText("이 처리를 정정할 권한이 없습니다.")).toBeInTheDocument();
+    // 권한 없는 화면(U4-15): 화면 이름, 모자라는 권한, 누구에게 말할지, 돌아갈 길.
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("처리 정정");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      '"재고 조정" 권한이 있어야 합니다. 관리자에게 권한을 요청하세요.',
+    );
+    expect(screen.getByRole("link", { name: "홈으로" })).toHaveAttribute("href", "/");
   });
 });
 

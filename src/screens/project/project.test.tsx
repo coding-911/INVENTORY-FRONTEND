@@ -1019,6 +1019,8 @@ describe("S-34 거래 문서 상세", () => {
     await screen.findByRole("link", { name: "발주서 PO-1 수정" });
     expect(screen.queryByRole("button", { name: "발주서 PO-1 취소" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /잔량 마감$/ })).not.toBeInTheDocument();
+    // 버튼 대신 누가 하는지 품목 위에 적는다(U4-13).
+    expect(screen.getByText(/잔량 마감은 마감 권한자가 합니다/)).toBeInTheDocument();
   });
 
   it("CLOSING은 잔량이 있는 품목을 사유와 함께 마감한다", async () => {
@@ -1062,6 +1064,7 @@ describe("S-34 거래 문서 상세", () => {
     expect(
       screen.queryByRole("button", { name: "발주서 PO-1 2번 품목 잔량 마감" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/잔량 마감은 마감 권한자가 합니다/)).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "발주서 PO-1 1번 품목 잔량 마감" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/잔량 6개를 마감합니다/)).toBeInTheDocument();

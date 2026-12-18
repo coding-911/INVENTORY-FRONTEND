@@ -615,9 +615,20 @@ export function afterLoanMethodChange(queryClient: QueryClient, id: string, deli
  * 요청일 수 있다). 실사 차이를 승인하면 실사 조정이 기록되므로 실사와 재고·처리 이력·장비도, 반려하면 실사가
  * 진행 중으로 돌아가므로 실사도. 폐기는 승인하면 재고·장비가, 반려해도 승인 대기 묶음의 상태가 바뀐다. 대여 승인·반려는 대차
  * 문서의 승인 상태가 바뀐다. 동급 모델 정산은 승인하면 재고·장비·대차 정산이, 반려하면 정산 기록이 바뀐다.
+ * 사후 확인(발주 없이 입고·시리얼 변경·대차 기한 변경)은 대상이 그대로지만 대상 상세가 보이는 요청 상태가 바뀐다.
+ * targetId(요청의 대상)를 모르면 그 종류의 상세를 모두 다시 읽는다.
  */
-export function afterReviewDecision(queryClient: QueryClient, id: string, requestType?: string) {
+export function afterReviewDecision(
+  queryClient: QueryClient,
+  id: string,
+  requestType?: string,
+  targetId?: string,
+) {
+  const confirmTarget = CONFIRM_TARGET_DETAIL[requestType ?? ""];
   return Promise.all([
+    confirmTarget
+      ? queryClient.invalidateQueries({ queryKey: confirmTarget(targetId) })
+      : undefined,
     queryClient.invalidateQueries({ queryKey: reviewKeys.lists }),
     queryClient.invalidateQueries({ queryKey: reviewKeys.detail(id) }),
     queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
@@ -641,6 +652,14 @@ export function afterReviewDecision(queryClient: QueryClient, id: string, reques
       : undefined,
   ]);
 }
+
+/** 사후 확인 요청 유형 → 대상 상세의 캐시 키(대상 id가 없으면 그 종류의 상세 전부). */
+const CONFIRM_TARGET_DETAIL: Record<string, (targetId?: string) => readonly unknown[]> = {
+  UNPLANNED_RECEIPT: (t) =>
+    t ? inventoryKeys.transaction(t) : ["inventory", "transaction", "detail"],
+  SERIAL_CHANGE: (t) => (t ? equipmentKeys.detail(t) : ["equipment", "detail"]),
+  LOAN_DUE_CHANGE: (t) => (t ? loanKeys.detail(t) : ["loan", "detail"]),
+};
 
 /** 첨부 목록(대상마다). 올리기·떼기 뒤 그 대상의 목록만 다시 읽는다. */
 export const attachmentKeys = {

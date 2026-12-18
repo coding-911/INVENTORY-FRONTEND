@@ -1,8 +1,17 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  hashKey,
+  keepPreviousData,
+  notifyManager,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { notificationKeys, reviewKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
+import { useCan } from "../../auth/can";
 import { allocationPath } from "../allocation/allocations";
 import { booleanOf, pageOf } from "../common/lists";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
@@ -20,16 +29,19 @@ export type ReviewQuery = NonNullable<operations["reviewList"]["parameters"]["qu
 export type ReviewStatus = NonNullable<ReviewRequest["status"]>;
 export type ReviewKind = NonNullable<ReviewRequest["kind"]>;
 export type Notification = components["schemas"]["NotificationResponse"];
+/** 대상 상세(실사·처리·대차)에 붙는 그 대상의 최근 승인·확인 요청(요청 유형마다 하나). */
+export type ReviewSummary = components["schemas"]["ReviewSummary"];
 type TargetRef = components["schemas"]["TargetRef"];
 
 /** S-90 승인·확인 대기함(상세는 /{id}). */
 export const REVIEWS_PATH = "/admin/review";
 
+/** 상태는 "~됨"으로 써서 구분(승인 요청)·버튼(승인)과 같은 말이 되지 않게 한다(CP8). */
 const STATUS_LABELS: Record<ReviewStatus, string> = {
   PENDING: "대기",
-  APPROVED: "승인",
-  REJECTED: "반려",
-  CONFIRMED: "확인",
+  APPROVED: "승인됨",
+  REJECTED: "반려됨",
+  CONFIRMED: "확인됨",
 };
 export const REVIEW_STATUSES = Object.entries(STATUS_LABELS).map(([value, label]) => ({
   value: value as ReviewStatus,
@@ -47,7 +59,7 @@ export const reviewStatusTone = (v: string | undefined): Tone =>
   STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
-  { value: "APPROVAL", label: "승인" },
+  { value: "APPROVAL", label: "승인 요청" },
   { value: "CONFIRM", label: "사후 확인" },
 ];
 export const reviewKindLabel = (v: string | undefined) =>
@@ -141,6 +153,35 @@ export function usePendingReviews() {
   });
 }
 
+/** 건수만 받는 조회(size=1의 totalCount). */
+const COUNT_QUERIES = {
+  approval: { status: ["PENDING"], kind: "APPROVAL", page: 1, size: 1 },
+  confirm: { status: ["PENDING"], kind: "CONFIRM", page: 1, size: 1 },
+  mine: { status: ["PENDING"], mine: true, page: 1, size: 1 },
+} satisfies Record<string, ReviewQuery>;
+
+function useReviewCount(query: ReviewQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: reviewKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
+    select: (page) => page.totalCount,
+    enabled,
+    refetchInterval: NOTIFICATION_REFRESH_MS,
+  });
+}
+
+/**
+ * 대기함 위 보기 전환의 건수: 기다리는 승인 요청·사후 확인과 내가 낸 대기 요청. `APPROVE`가 있을 때만 센다(없으면 내
+ * 요청만 오므로 셋이 같은 수가 된다). 캐시 키가 목록 아래라 승인·반려·확인하면 다시 센다. 못 셌으면 undefined.
+ */
+export function useReviewCounts(): { approval?: number; confirm?: number; mine?: number } {
+  const canApprove = useCan("APPROVE");
+  const approval = useReviewCount(COUNT_QUERIES.approval, canApprove);
+  const confirm = useReviewCount(COUNT_QUERIES.confirm, canApprove);
+  const mine = useReviewCount(COUNT_QUERIES.mine, canApprove);
+  return { approval: approval.data, confirm: confirm.data, mine: mine.data };
+}
+
 export function useReview(id: string) {
   return useQuery({
     queryKey: reviewKeys.detail(id),
@@ -150,16 +191,86 @@ export function useReview(id: string) {
   });
 }
 
+/**
+ * 다른 부품(승인 요청 상세)이 읽어 둔 요청. 캐시만 보고 쿼리를 만들거나 읽어 오지 않는다(id가 없으면 늘 undefined). 읽어 둔
+ * 것이 바뀌면 다시 그린다.
+ */
+export function useCachedReview(id: string | undefined): ReviewRequest | undefined {
+  const queryClient = useQueryClient();
+  // 그 요청의 캐시가 바뀔 때만, 다른 부품이 그리는 중이 아닐 때(batchCalls) 다시 그린다.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!id) return () => {};
+      const hash = hashKey(reviewKeys.detail(id));
+      return queryClient.getQueryCache().subscribe(
+        notifyManager.batchCalls((event) => {
+          if (event.query.queryHash === hash) onChange();
+        }),
+      );
+    },
+    [queryClient, id],
+  );
+  return useSyncExternalStore(subscribe, () =>
+    id ? queryClient.getQueryData<ReviewRequest>(reviewKeys.detail(id)) : undefined,
+  );
+}
+
 /** 알림을 다시 불러오는 간격. 화면 안 알림만 있어(#98) 열어 둔 화면에서도 새 알림이 보이게 한다. */
 const NOTIFICATION_REFRESH_MS = 60_000;
 export const NOTIFICATION_PAGE_SIZE = 20;
 
-/** S-03 내 알림. 최근 20개와 읽지 않은 수. */
-export function useNotifications() {
-  const query = { page: 1, size: NOTIFICATION_PAGE_SIZE };
-  return useQuery({
+/** 알림 목록 조건. unreadOnly면 읽지 않은 것만, excludeTypes의 종류는 목록과 읽지 않은 수 모두에서 뺀다(서버가 뺀다). */
+export interface NotificationOptions {
+  unreadOnly?: boolean;
+  excludeTypes?: string[];
+}
+
+/** 받아 온 쪽들을 이은 알림 목록. 읽지 않은 수와 전체 수는 첫 쪽(가장 최근에 센 값)을 쓴다. */
+export interface NotificationFeed {
+  items: Notification[];
+  unreadCount: number;
+  totalCount: number;
+}
+
+/**
+ * S-03 내 알림. 최근 20개부터 받고 `fetchNextPage`로 20개씩 더 받는다(`hasNextPage`). 열어 둔 화면에서도 1분마다
+ * 받아 온 쪽을 모두 다시 받는다. 쪽을 받는 사이에 새 알림이 오면 앞 쪽의 알림이 뒤로 밀려 두 번 오므로 id로 한 번만 둔다.
+ */
+export function useNotifications({ unreadOnly, excludeTypes }: NotificationOptions = {}) {
+  const query = {
+    unreadOnly: unreadOnly || undefined,
+    // 순서만 다른 조건이 다른 캐시가 되지 않게 정렬한다.
+    excludeTypes: excludeTypes?.length ? [...excludeTypes].sort() : undefined,
+    size: NOTIFICATION_PAGE_SIZE,
+  };
+  return useInfiniteQuery({
     queryKey: notificationKeys.list(query),
-    queryFn: async () => unwrap(await api.GET("/api/v1/admin/notification", { params: { query } })),
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await api.GET("/api/v1/admin/notification", {
+          params: { query: { ...query, page: pageParam } },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, p) => sum + (p.items?.length ?? 0), 0);
+      return last.items?.length && loaded < (last.totalCount ?? 0) ? pages.length + 1 : undefined;
+    },
+    select: (data): NotificationFeed => {
+      const seen = new Set<string>();
+      const items = data.pages
+        .flatMap((p) => p.items ?? [])
+        .filter((n) => {
+          if (!n.id) return true;
+          if (seen.has(n.id)) return false;
+          seen.add(n.id);
+          return true;
+        });
+      const first = data.pages[0];
+      return { items, unreadCount: first?.unreadCount ?? 0, totalCount: first?.totalCount ?? 0 };
+    },
+    // 조건을 바꾸는 동안 읽지 않은 수(배지)가 비지 않게 앞 조건의 값을 둔다. 목록은 isPlaceholderData로 가린다.
+    placeholderData: keepPreviousData,
     refetchInterval: NOTIFICATION_REFRESH_MS,
   });
 }

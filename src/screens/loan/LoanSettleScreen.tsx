@@ -24,6 +24,7 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
+import { PermissionHint } from "../common/PermissionHint";
 import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
   BusinessDateField,
@@ -436,7 +437,14 @@ function SettleForm({
       {convert && !linked && (
         <Typography variant="body2" color="text.secondary">
           {loan.partner?.partnerName}의 확정 문서 중 입고·납품한 것이 없는 문서로 전환합니다. 없으면{" "}
-          <Link to={TRADE_DOCUMENT_NEW_PATH}>거래 문서를 먼저 만듭니다</Link>.
+          {/* 거래 문서 만들기는 DOCUMENT_MANAGE의 일이다. 없으면 막힌 화면으로 보내지 않고 누구에게 부탁할지 적는다(U4-13). */}
+          <PermissionHint
+            need="DOCUMENT_MANAGE"
+            text="거래 문서 관리 권한자에게 거래 문서를 먼저 만들어 달라고 요청합니다"
+          >
+            <Link to={TRADE_DOCUMENT_NEW_PATH}>거래 문서를 먼저 만듭니다</Link>
+          </PermissionHint>
+          .
         </Typography>
       )}
       {config.equivalent && !canEquivalent && (

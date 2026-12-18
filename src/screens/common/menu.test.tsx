@@ -121,7 +121,7 @@ describe("왼쪽 메뉴", () => {
     ["CLOSING", "관리", ["월 마감"]],
     ["STOCK_ADJUST", "관리", ["월 마감"]],
     ["AUDIT_VIEW", "관리", ["정합성 점검", "변경 이력"]],
-    ["COST_VIEW", "관리", ["금액 변경 이력"]],
+    ["COST_VIEW", "관리", ["월 마감", "금액 변경 이력"]],
     [
       "COST_VIEW",
       "재고",
@@ -249,7 +249,7 @@ describe("왼쪽 메뉴", () => {
     expect(within(dialog).getByRole("checkbox", { name: "검수 판정" })).not.toBeChecked();
   });
 
-  it("승인·확인 옆에 대기 건수를 보이고, 없으면 숫자를 그리지 않는다", async () => {
+  it("APPROVE면 승인·확인 옆 건수를 처리할 요청으로 읽고, 없으면 숫자를 그리지 않는다", async () => {
     me = withPermissions("APPROVE");
     let pending = 3;
     let count = 0;
@@ -268,7 +268,7 @@ describe("왼쪽 메뉴", () => {
     );
     open();
     const nav = await menu();
-    const link = await within(nav).findByRole("link", { name: "승인·확인, 대기 3건" });
+    const link = await within(nav).findByRole("link", { name: "승인·확인, 처리할 요청 3건" });
     expect(link).toHaveTextContent("3");
 
     pending = 0;
@@ -278,6 +278,23 @@ describe("왼쪽 메뉴", () => {
     expect(await within(await menu()).findByRole("link", { name: "승인·확인" })).toHaveTextContent(
       /^승인·확인$/,
     );
+  });
+
+  it("APPROVE가 없으면 건수는 내가 낸 요청 중 기다리는 것으로 읽는다", async () => {
+    server.use(
+      http.get("*/api/v1/admin/review", () =>
+        HttpResponse.json({
+          status: 200,
+          code: "OK",
+          message: "",
+          data: { items: [], page: 1, size: 5, totalCount: 2 },
+        }),
+      ),
+    );
+    open();
+    const nav = await menu();
+    const link = await within(nav).findByRole("link", { name: "승인·확인, 내 요청 대기 2건" });
+    expect(link).toHaveTextContent("2");
   });
 
   it("본문으로 건너뛰기는 초점만 본문으로 옮기고 주소는 그대로 둔다", async () => {

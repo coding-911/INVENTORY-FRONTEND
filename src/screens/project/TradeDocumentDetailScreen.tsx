@@ -83,7 +83,14 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const lines = document.lines ?? [];
   const processing = lines.some((line) => processedOf(line) > 0);
   const title = `${tradeTypeLabel(document.tradeType)} ${document.documentNo ?? "(번호 없음)"}`;
-  const canClose = useCan(["CLOSING"]) && !deleted && document.status === "CONFIRMED";
+  const closingRole = useCan(["CLOSING"]);
+  const canClose = closingRole && !deleted && document.status === "CONFIRMED";
+  // 잔량이 남은 확정 문서인데 CLOSING이 없으면 마감 버튼 열이 없다. 누가 하는지 품목 위에 적는다(U4-13).
+  const closeByOthers =
+    !closingRole &&
+    !deleted &&
+    document.status === "CONFIRMED" &&
+    lines.some((line) => (line.remainingQuantity ?? 0) > 0);
   const copied = document.copiedFromDocument;
   // 매출서로 복사는 수량에서 마감한 수량을 뺀 만큼 복사한다. 남는 품목이 없으면 서버가 막으므로 버튼을 숨긴다.
   const copyable = lines.some((line) => (line.quantity ?? 0) - (line.closedQuantity ?? 0) > 0);
@@ -253,6 +260,11 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
         품목
       </Typography>
+      {closeByOthers && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
+        </Typography>
+      )}
       <TableContainer>
         <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>

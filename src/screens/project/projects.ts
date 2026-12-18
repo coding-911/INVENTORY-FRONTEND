@@ -158,12 +158,13 @@ export function toProjectQuery(search: URLSearchParams): ProjectListQuery {
   };
 }
 
-/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */
+/** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). productId는 재고 평가액의 단가 모름에서 넘어온다(그 제품이 든 문서). */
 export function toDocumentQuery(search: URLSearchParams): TradeDocumentListQuery {
   const sort = search.get("sort");
   return {
     projectId: search.get("projectId") || undefined,
     partnerId: search.get("partnerId") || undefined,
+    productId: search.get("productId") || undefined,
     tradeType: manyOf(TRADE_TYPES, search.getAll("tradeType")),
     status: manyOf(DOCUMENT_STATUSES, search.getAll("status")),
     documentNo: search.get("documentNo") || undefined,
