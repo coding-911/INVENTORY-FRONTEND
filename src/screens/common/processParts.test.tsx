@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -120,18 +120,70 @@ describe("줄 입력 표", () => {
     expect(screen.getByRole("button", { name: "잔량 모두 채우기" })).toBeInTheDocument();
   });
 
-  it("좁은 화면에서는 줄마다 카드로 그리고 칸 이름을 위에 적는다", () => {
+  /** 놓인 자리 폭과 표 폭을 정한다(jsdom은 폭을 재지 않는다). 자리 폭 변화는 resize()로 알린다. */
+  function sizes(size: { box: number; table: number }) {
+    const isTable = (el: Element) => el.classList.contains("MuiTableContainer-root");
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+      return isTable(this) ? size.box - 2 : size.box;
+    });
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) {
+      return isTable(this) ? Math.max(size.table, size.box - 2) : size.box;
+    });
+    const observers: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    return {
+      size,
+      resize: () => act(() => observers.forEach((notify) => notify())),
+    };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("표가 놓인 자리보다 넓으면 줄마다 카드로 그리고 칸 이름을 위에 적는다", () => {
+    // 1024 태블릿 가로: 창은 md보다 넓어도 왼쪽 메뉴를 뺀 본문이 표보다 좁다.
+    sizes({ box: 744, table: 926 });
+    render(<LineEntryTable label="출고할 품목" columns={columns} lines={lines} />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const card = screen.getByRole("group", { name: "1번 품목" });
+    expect(within(card).getByText("이번 수량", { selector: "div" })).toBeInTheDocument();
+    expect(within(card).getByRole("textbox", { name: "이번 수량" })).toBeInTheDocument();
+  });
+
+  it("표가 자리에 들어가면 좁은 창에서도 표로 둔다", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
+    sizes({ box: 852, table: 600 });
     render(<LineEntryTable label="출고할 품목" columns={columns} lines={lines} />);
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    const card = screen.getByRole("group", { name: "1번 품목" });
-    expect(within(card).getByText("이번 수량", { selector: "div" })).toBeInTheDocument();
-    expect(within(card).getByRole("textbox", { name: "이번 수량" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "출고할 품목" })).toBeInTheDocument();
+  });
+
+  it("자리가 표만큼 넓어지면 표로 돌아가고, 넣는 중에는 표가 넓어져도 카드로 바꾸지 않는다", async () => {
+    const ui = userEvent.setup();
+    const { size, resize } = sizes({ box: 744, table: 926 });
+    render(<LineEntryTable label="출고할 품목" columns={columns} lines={lines} />);
+    expect(screen.getByRole("group", { name: "1번 품목" })).toBeInTheDocument();
+
+    size.box = 1000;
+    resize();
+    expect(screen.getByRole("table", { name: "출고할 품목" })).toBeInTheDocument();
+
+    await ui.click(screen.getByRole("textbox", { name: "이번 수량" }));
+    size.table = 1100;
+    resize();
+    expect(screen.getByRole("table", { name: "출고할 품목" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "이번 수량" })).toHaveFocus();
   });
 });
 
