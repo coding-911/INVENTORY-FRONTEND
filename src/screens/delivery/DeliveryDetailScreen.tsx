@@ -28,6 +28,7 @@ import { QueryState } from "../common/QueryState";
 import { useIdempotencyKey } from "../common/work";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
+import { PARTNERS_PATH } from "../partner/partners";
 import { projectLabel, PROJECTS_PATH, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   DELIVERIES_PATH,
@@ -125,7 +126,11 @@ export function DeliveryDetailScreen() {
                 </Link>
               )}
             </DetailItem>
-            <DetailItem label="고객사">{d.customer?.partnerName}</DetailItem>
+            <DetailItem label="고객사">
+              {d.customer?.id && (
+                <Link to={`${PARTNERS_PATH}/${d.customer.id}`}>{d.customer.partnerName}</Link>
+              )}
+            </DetailItem>
             <DetailItem label="납품 장소">{d.place}</DetailItem>
             {d.note && (
               <DetailItem label="메모" wide>

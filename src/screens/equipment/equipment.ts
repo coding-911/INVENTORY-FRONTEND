@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { equipmentKeys } from "../../api/invalidation";
+import { equipmentKeys, warehouseKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import { pageOf, useSearchText, type SearchText } from "../common/lists";
 import type { Tone } from "../common/DetailList";
@@ -57,6 +57,32 @@ export const EQUIPMENT_STATUSES = Object.entries(STATUS_LABELS).map(([value, lab
   value: value as EquipmentStatus,
   label,
 }));
+
+/** 장비 상태의 뜻(상태 칩의 description). 전이는 재고 원장 처리 규칙 6절. */
+const STATUS_HELP: Record<EquipmentStatus, string> = {
+  IN_STOCK: "창고에 있고 쓸 수 있는 장비입니다. 배정하고 출고할 수 있습니다.",
+  INSPECTION:
+    "입고·반품·수리로 들어와 아직 검수 판정 전인 장비입니다. 정상으로 판정해야 출고할 수 있습니다.",
+  DEFECTIVE: "불량으로 판정된 장비입니다. 수리 보내기·공급사 반품·폐기를 할 수 있습니다.",
+  IN_REPAIR: "수리처에 보낸 장비입니다. 수리 받기로 돌아오면 검수 대기가 됩니다.",
+  ISSUED: "창고에서 출고했고 아직 납품 완료가 아닌 장비입니다.",
+  DELIVERED: "고객에게 납품한 장비입니다.",
+  TEMP_INSTALLED: "정산 전에 고객 현장에 임시로 설치한 장비입니다(빌린 장비 포함).",
+  LOANED_OUT: "다른 업체에 빌려준 장비입니다. 회수하면 검수 대기가 됩니다.",
+  LOST: "실사에서 실물이 없어 장부에서 뺀 장비입니다. 나중에 찾으면 실사 조정으로 되살립니다.",
+  REPLACED: "수리처가 다른 시리얼로 바꿔 보내 끝난 장비입니다. 보증은 새 장비가 이어받습니다.",
+  DISPOSED: "폐기해 끝난 장비입니다.",
+  RETURNED_TO_SUPPLIER: "공급사에 반품해 끝난 장비입니다.",
+  TRANSFERRED_OUT: "빌려준 장비를 그 업체로 넘기거나 빌린 장비를 돌려줘 끝난 장비입니다.",
+  RECEIPT_CANCELLED: "입고나 직납을 취소해 없던 것이 된 장비입니다.",
+};
+
+export function equipmentStatusHelp(value: string | undefined): string | undefined {
+  return STATUS_HELP[value as EquipmentStatus];
+}
+
+/** 고객에게 나가 있는 장비 상태. 현장 수리를 기록하고, 보증 만료 임박을 알린다(만료 알림과 같은 범위). */
+export const AT_CUSTOMER: readonly string[] = ["DELIVERED", "TEMP_INSTALLED"];
 
 export function equipmentStatusLabel(value: string | undefined): string {
   return STATUS_LABELS[value as EquipmentStatus] ?? value ?? "";
@@ -126,6 +152,8 @@ export function toEquipmentQuery(search: URLSearchParams): EquipmentQuery {
     serialStatus: (search.get("serialStatus") as EquipmentQuery["serialStatus"]) || undefined,
     productId: search.get("productId") || undefined,
     locationId: search.get("locationId") || undefined,
+    deliveredPartnerId: search.get("deliveredPartnerId") || undefined,
+    projectId: search.get("projectId") || undefined,
     ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };
@@ -146,5 +174,41 @@ export function useEquipment(id: string) {
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/equipment/{id}", { params: { path: { id } } })),
     retry: false,
+    enabled: !!id,
+  });
+}
+
+/**
+ * 고객에게 납품한 날: 납품 완료가 된 마지막 이력의 날짜. 처리 취소로 되돌린 출고와 취소한 직납은 빼고, 납품한 적이 없으면
+ * undefined. 이력은 처리 날짜순이다.
+ */
+export function deliveredDateOf(events: EquipmentEvent[] | undefined): string | undefined {
+  let last: EquipmentEvent | undefined;
+  for (const event of events ?? []) {
+    if (event.toStatus === "DELIVERED" && !event.transaction?.reversed) last = event;
+    else if (
+      event.eventType === "DIRECT_DELIVERY_CANCELLED" &&
+      !!last?.source?.id &&
+      last.source.id === event.source?.id
+    ) {
+      last = undefined;
+    }
+  }
+  return last?.businessDate;
+}
+
+/** 고객에게 납품한 적이 있는지(납품 완료가 된 이력). 있으면 시리얼 수정에 RECORD_CORRECT가 필요하다(INV-61). */
+export function everDelivered(events: EquipmentEvent[] | undefined): boolean {
+  return (events ?? []).some((event) => event.toStatus === "DELIVERED");
+}
+
+/** 주소의 위치 id로 필터 칸에 보일 위치. 위치를 고치면 위치 목록과 함께 지운다(afterLocationChange). */
+export function useLocationOf(id: string | undefined) {
+  return useQuery({
+    queryKey: [...warehouseKeys.locations, "detail", id ?? ""],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/warehouse/location/{id}", { params: { path: { id: id! } } })),
+    retry: false,
+    enabled: !!id,
   });
 }

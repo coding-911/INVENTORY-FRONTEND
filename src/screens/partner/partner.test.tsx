@@ -80,6 +80,7 @@ const server = setupServer(
   }),
   // 거래처 상세의 연결된 프로젝트·문서(B7). 이 테스트에서는 비어 있다.
   http.get("*/api/v1/project", () => ok({ items: [], page: 1, size: 10, totalCount: 0 })),
+  http.get("*/api/v1/equipment", () => ok({ items: [], page: 1, size: 10, totalCount: 0 })),
   http.get("*/api/v1/project/trade-document", () =>
     ok({ items: [], page: 1, size: 10, totalCount: 0 }),
   ),
@@ -349,12 +350,13 @@ describe("S-27 거래처 등록", () => {
 });
 
 describe("S-27 거래처 상세", () => {
-  it("권한이 없으면 보기만 한다: 칸이 잠기고 저장·담당자 관리·사용 중지·삭제가 없다", async () => {
+  it("권한이 없으면 보기만 한다: 입력 칸 대신 상세 칸이고 저장·담당자 관리·사용 중지·삭제가 없다", async () => {
     open(`/partners/${P1}`);
-    const form = await screen.findByRole("form", { name: "거래처 정보" });
-    expect(within(form).getByLabelText("거래처명")).toBeDisabled();
-    expect(within(form).getByLabelText("사업자등록번호")).toHaveValue("123-45-67890");
-    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    const info = await screen.findByLabelText("거래처 정보");
+    expect(within(info).getByText("123-45-67890")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "거래처 정보" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("거래처명")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     const contacts = screen.getByRole("table", { name: "담당자" });
     expect(within(contacts).getByText("김담당")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "담당자 추가" })).not.toBeInTheDocument();

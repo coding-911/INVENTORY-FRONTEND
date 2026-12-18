@@ -9,7 +9,7 @@ import { afterPartnerChange, afterPartnerDelete, partnerKeys } from "../../api/i
 import type { components } from "../../api/schema";
 import { Can, useCan } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
-import { StatusChip } from "../common/DetailList";
+import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
@@ -33,14 +33,23 @@ import {
   type ContactForm,
   type PartnerForm,
 } from "./PartnerFormFields";
-import { PARTNERS_PATH, usePartner, type Contact, type Partner } from "./partners";
+import { PartnerEquipment } from "./PartnerEquipment";
+import {
+  formatBizNo,
+  PARTNERS_PATH,
+  roleLabels,
+  usePartner,
+  type Contact,
+  type Partner,
+} from "./partners";
 
 type UpdateBody = components["schemas"]["PartnerUpdateRequest"];
 type ContactUpdateBody = components["schemas"]["ContactUpdateRequest"];
 
 /**
  * S-27 거래처 상세. 누구나 보고, PARTNER_MANAGE는 고치고 사용 중지·다시 사용하고 지우고 담당자를
- * 관리한다. 이 거래처가 고객사인 프로젝트와 이 거래처의 거래 문서를 보여 준다(B7).
+ * 관리한다(권한이 없으면 정보를 입력 칸 대신 상세 칸으로 보인다). 이 거래처가 고객사인 프로젝트와 이 거래처의 거래
+ * 문서(B7), 이 거래처에 납품한 장비를 보여 준다.
  */
 export function PartnerDetailScreen() {
   const { id = "" } = useParams();
@@ -99,11 +108,18 @@ function PartnerDetail({ partner }: { partner: Partner }) {
         }
       />
       <Box sx={{ maxWidth: 720 }}>
-        <EditForm partner={partner} />
+        <Can need="PARTNER_MANAGE" otherwise={<PartnerInfo partner={partner} />}>
+          <EditForm partner={partner} />
+        </Can>
         <Divider sx={{ my: 4 }} />
         <ContactsSection partner={partner} />
         <Divider sx={{ my: 4 }} />
         <PartnerLinks partnerId={partner.id!} />
+        <Divider sx={{ my: 4 }} />
+        <PartnerEquipment
+          partnerId={partner.id!}
+          customer={(partner.roles ?? []).includes("CUSTOMER")}
+        />
       </Box>
       <ActivationDialog
         key={`activation-${dialogKey}`}
@@ -121,10 +137,31 @@ function PartnerDetail({ partner }: { partner: Partner }) {
   );
 }
 
-/** 거래처 수정. 바꾼 칸만 보낸다. 구분은 통째로 보낸다. PARTNER_MANAGE가 없으면 보기만 한다. */
+/** 거래처 정보 보기(PARTNER_MANAGE 없는 사람). 고칠 수 없는 값을 흐린 입력 칸으로 두지 않는다. */
+function PartnerInfo({ partner }: { partner: Partner }) {
+  return (
+    <DetailList label="거래처 정보">
+      <DetailItem label="거래처명">{partner.partnerName}</DetailItem>
+      <DetailItem label="사업자등록번호">{formatBizNo(partner.businessRegNo)}</DetailItem>
+      <DetailItem label="구분">{roleLabels(partner.roles)}</DetailItem>
+      <DetailItem label="대표 번호">{partner.phone}</DetailItem>
+      <DetailItem label="주소" wide>
+        {partner.address}
+      </DetailItem>
+      {partner.note && (
+        <DetailItem label="비고" wide>
+          <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+            {partner.note}
+          </Box>
+        </DetailItem>
+      )}
+    </DetailList>
+  );
+}
+
+/** 거래처 수정(PARTNER_MANAGE). 바꾼 칸만 보낸다. 구분은 통째로 보낸다. */
 function EditForm({ partner }: { partner: Partner }) {
   const queryClient = useQueryClient();
-  const canManage = useCan("PARTNER_MANAGE");
   const notify = useNotice();
   const edit = useEditForm({
     latest: partner,
@@ -167,17 +204,15 @@ function EditForm({ partner }: { partner: Partner }) {
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isError && <PartnerErrorAlert error={update.error} />}
-      <PartnerFormFields form={form} readOnly={!canManage} />
-      {canManage && (
-        <SaveButton
-          busy={update.isPending}
-          disabled={!isDirty}
-          error={update.error}
-          onReload={() => void reload()}
-        >
-          저장
-        </SaveButton>
-      )}
+      <PartnerFormFields form={form} />
+      <SaveButton
+        busy={update.isPending}
+        disabled={!isDirty}
+        error={update.error}
+        onReload={() => void reload()}
+      >
+        저장
+      </SaveButton>
     </Stack>
   );
 }

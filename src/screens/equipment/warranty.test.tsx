@@ -102,6 +102,7 @@ const server = setupServer(
   http.get("*/api/v1/equipment/:id", () => ok({ ...EQUIPMENT, events: [] })),
   http.get("*/api/v1/allocation", () => page([])),
   http.get("*/api/v1/project", () => page([])),
+  http.get("*/api/v1/partner", () => page([])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
