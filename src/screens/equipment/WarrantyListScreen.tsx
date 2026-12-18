@@ -11,9 +11,10 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
 import { StatusChip } from "../common/DetailList";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -68,7 +69,8 @@ const COLUMNS: ListColumn[] = [
  * S-47 보증 목록. 만료일이 다가오거나 보증이 미확인인 장비를 찾는다. 보증 기록이 없는 장비도 미확인으로 나온다.
  * 기본 정렬은 만료일이 이른 것부터(만료일 모름은 뒤). "만료 임박 30일"은 만료 알림과 같은 목록(납품 완료·임시
  * 설치 장비)이고, 여러 대를 알린 만료 알림이 이 조건으로 연다. 행을 누르면 장비 상세(S-46)의 보증으로 간다.
- * STOCK_OPERATE면 장비를 골라 같은 보증을 한 번에 넣는다(행마다 상세로 들어가지 않게). 고른 것은 쪽을 넘겨도 남는다.
+ * STOCK_OPERATE면 장비를 골라 같은 보증을 한 번에 넣는다(행마다 상세로 들어가지 않게). 고른 것은 쪽을 넘겨도 남고,
+ * 장비 상세에 다녀와도("← "·뒤로 가기) 남는다. 메뉴 등으로 새로 열면 비운다.
  */
 export function WarrantyListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -81,7 +83,7 @@ export function WarrantyListScreen() {
   const now = today();
   const canEdit = useCan("STOCK_OPERATE");
   // 장비 id → 고른 때의 보증. 넣을 때는 대화상자가 장비마다 새로 읽은 값을 쓴다.
-  const [picked, setPicked] = useState<Map<string, Warranty>>(new Map());
+  const [picked, setPicked] = usePicked();
   const [bulk, setBulk] = useState({ open: false, key: 0 });
   const [result, setResult] = useState<BulkResult | null>(null);
   const items = list.data?.items ?? [];
@@ -280,7 +282,16 @@ export function WarrantyListScreen() {
           return (
             <ListRow key={e?.id} to={`${EQUIPMENT_PATH}/${e?.id}`}>
               {canEdit && (
-                <TableCell padding="checkbox">
+                <TableCell
+                  padding="checkbox"
+                  // 칸 어디를 눌러도 고르기만 바뀌고, 줄을 누른 것으로 보아 상세로 가지 않는다.
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // 체크박스를 누른 것은 onChange가 바꾼다.
+                    if (event.target instanceof HTMLInputElement) return;
+                    toggle([w], !picked.has(idOf(w)));
+                  }}
+                >
                   <Checkbox
                     checked={picked.has(idOf(w))}
                     onChange={(event) => toggle([w], event.target.checked)}
@@ -320,6 +331,49 @@ export function WarrantyListScreen() {
       </ListTable>
     </Box>
   );
+}
+
+/** 사람마다 따로 둔다. 같은 탭에서 다음 사람이 로그인해도 앞사람이 고른 것이 나오지 않는다. */
+const pickedKey = (userId: string) => `warrantyPicked.${userId}`;
+
+function readPicked(userId: string): Map<string, Warranty> {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(pickedKey(userId)) ?? "[]");
+    if (!Array.isArray(value)) return new Map();
+    return new Map(
+      value.filter(
+        (entry): entry is [string, Warranty] =>
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          !!entry[1] &&
+          typeof entry[1] === "object",
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * 고른 장비. 장비 상세에 다녀오면 이 화면을 새로 그리므로 탭(sessionStorage)에 둔다. history state에는 두지 않는다: "← "
+ * 링크는 새 기록으로 돌아와 읽을 수 없고, 고를 때마다 기록을 바꾸면 치고 아직 검색하지 않은 시리얼이 지워진다. 돌아온 것
+ * (뒤로 가기·"← ")일 때만 되살리고, 새로 열면 비운다.
+ */
+function usePicked() {
+  const userId = useMe().data?.id ?? "";
+  const { state } = useLocation();
+  const returned =
+    useNavigationType() === "POP" || (!!state && typeof state === "object" && "goingBack" in state);
+  const picks = useState(() => (returned ? readPicked(userId) : new Map<string, Warranty>()));
+  const picked = picks[0];
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(pickedKey(userId), JSON.stringify([...picked]));
+    } catch {
+      // 저장하지 못해도 이 화면에 있는 동안은 쓴다.
+    }
+  }, [picked, userId]);
+  return picks;
 }
 
 /** 여러 대에 넣은 결과. 넣은 대수와, 못 넣은 장비의 시리얼·까닭을 보인다. */

@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -236,6 +236,45 @@ describe("S-47 보증 목록", () => {
     expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
     expect(within(table).getByRole("checkbox", { name: "미확인 고르기" })).toBeChecked();
     expect(within(table).getByRole("checkbox", { name: "SN-001 고르기" })).not.toBeChecked();
+  });
+
+  it("고르는 칸은 어디를 눌러도 고르기만 바뀌고, 장비 상세에 다녀와도 고른 장비가 남는다", async () => {
+    const router = open("/warranty");
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "보증 목록" });
+    await within(table).findByRole("link", { name: "SN-001" });
+    const pick = () => within(screen.getByRole("table", { name: "보증 목록" }));
+    const box = pick().getByRole("checkbox", { name: "SN-001 고르기" });
+    // 체크박스를 살짝 빗겨 칸의 빈 자리를 눌러도 상세로 가지 않고 고른다.
+    await ui.click(box.closest("td")!);
+    expect(box).toBeChecked();
+    expect(router.state.location.pathname).toBe("/warranty");
+    await ui.click(box.closest("td")!);
+    expect(box).not.toBeChecked();
+    // 체크박스 자체를 누르면 한 번만 바뀐다.
+    await ui.click(box);
+    expect(box).toBeChecked();
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
+
+    // 시리얼로 상세에 갔다가 브라우저 뒤로 가기로 돌아와도 남는다.
+    await ui.click(pick().getByRole("link", { name: "SN-001" }));
+    await screen.findByRole("region", { name: "보증" });
+    await act(() => router.navigate(-1));
+    expect(await pick().findByRole("checkbox", { name: "SN-001 고르기" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
+
+    // 줄을 눌러 상세에 갔다가 "← " 링크로 돌아와도 남는다.
+    await ui.click(pick().getByText("납품일"));
+    await ui.click(await screen.findByRole("link", { name: "← 보증" }));
+    expect(await pick().findByRole("checkbox", { name: "SN-001 고르기" })).toBeChecked();
+    expect(pick().getByRole("checkbox", { name: "미확인 고르기" })).not.toBeChecked();
+
+    // 메뉴 등으로 새로 열면 비운다.
+    await ui.click(pick().getByRole("link", { name: "SN-001" }));
+    await screen.findByRole("region", { name: "보증" });
+    await act(() => router.navigate("/warranty"));
+    expect(await pick().findByRole("checkbox", { name: "SN-001 고르기" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (0대)" })).toBeDisabled();
   });
 
   it("만료 알림 주소(30일 안)로 열면 조건과 안내를 보이고, 필터는 주소에 담는다", async () => {
