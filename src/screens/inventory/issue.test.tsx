@@ -422,6 +422,54 @@ describe("S-60 창고 출고", () => {
     expect(quantity).toBeValid();
   });
 
+  it("시리얼 제품의 출고 가능 수는 이 프로젝트에 배정된 장비를 골라야 그만큼 늘고, 서버 오류도 같은 수를 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    // UPS 자사 정상 2대 중 E1(이 프로젝트)·E2(다른 프로젝트)가 배정돼 있다. E3은 배정이 없다.
+    const E3 = {
+      id: "0195f0b2-0000-7000-8000-00000000e003",
+      serialNo: "SN-003",
+      status: "IN_STOCK",
+    };
+    server.use(
+      http.get("*/api/v1/equipment", () => page([E2, E1, E3])),
+      http.get("*/api/v1/allocation/available", () =>
+        ok({ owners: [{ ownerType: "OWN", stockQuantity: 2, allocatedQuantity: 2 }] }),
+      ),
+    );
+    // E1·E3을 내면 E1 배정만 소진돼 자사 정상 0대에 E2 배정 1대가 남는다.
+    capture(() =>
+      fail(400, "ALLOCATED_TO_OTHER_PROJECT", serverMessage("ALLOCATED_TO_OTHER_PROJECT"), {
+        details: {
+          productId: UPS.id,
+          ownerType: "OWN",
+          ownerPartnerId: null,
+          availableQuantity: 0,
+          allocatedQuantity: 1,
+          allocations: [],
+        },
+      }),
+    );
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("rowgroup", { name: "2번 품목" });
+    // E1을 고르기 전에는 E1 배정이 소진되지 않아 낼 수 없다.
+    expect(await within(ups).findByText("이 프로젝트 출고 가능 0")).toBeInTheDocument();
+    await pick(ui, ups, "위치", /^A-01/);
+    const box = within(ups).getByRole("combobox", { name: "내보낼 장비" });
+    await ui.type(box, "SN-003{Enter}");
+    expect(await within(ups).findByText("1 / 출고 가능 0")).toBeInTheDocument();
+
+    await ui.type(box, "SN-001{Enter}");
+    expect(await within(ups).findByText("이 프로젝트 출고 가능 1")).toBeInTheDocument();
+    expect(within(ups).getByText("2 / 출고 가능 1")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "출고" }));
+    expect(
+      await screen.findByText(
+        "2번 품목 01230850 UPS 3kVA: 다른 프로젝트에 배정된 재고를 빼면 이 프로젝트는 1개까지 출고할 수 있습니다(2개를 내보내려 했습니다). 수량을 줄여 주세요.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("서버가 다른 프로젝트 배정으로 막으면 어느 품목이 몇 개까지 되는지 알리고 출고 가능 수를 다시 읽는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     // 4개를 내면 자사 정상 재고가 1개 남는데 다른 프로젝트 배정이 2개다: 이 프로젝트는 3개까지 된다.
@@ -765,8 +813,8 @@ describe("S-60 창고 출고", () => {
     const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
     expect(await within(ups).findByText("이 프로젝트 배정 1")).toBeInTheDocument();
     expect(within(cable).queryByText(/이 프로젝트 배정/)).not.toBeInTheDocument();
-    // 출고 가능 = 자사 정상 재고 − 다른 프로젝트 배정. UPS는 50 − (배정 2 − 이 프로젝트 1).
-    expect(within(ups).getByText("이 프로젝트 출고 가능 49")).toBeInTheDocument();
+    // 출고 가능 = 자사 정상 재고 − 소진되지 않을 배정. UPS는 50 − 2(이 프로젝트 E1은 고르지 않아 남는다).
+    expect(within(ups).getByText("이 프로젝트 출고 가능 48")).toBeInTheDocument();
     expect(within(cable).getByText("이 프로젝트 출고 가능 50")).toBeInTheDocument();
     // 나가는 위치는 그 제품의 정상 재고가 있는 곳을 앞에 둔다.
     await ui.click(within(cable).getByRole("combobox", { name: "위치" }));

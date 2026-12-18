@@ -215,9 +215,8 @@ describe("S-66 수리 보내기·받기", () => {
     await ui.click(within(form).getByRole("button", { name: "수리 보내기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({
-      done: { message: "수리 보내기를 처리했습니다" },
-    });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("수리 보내기를 처리했습니다")).toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
@@ -262,7 +261,8 @@ describe("S-66 수리 보내기·받기", () => {
       ],
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({ done: { message: "수리 받기를 처리했습니다" } });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("수리 받기를 처리했습니다")).toBeInTheDocument();
   });
 
   it("수리처 재고에서 수량 제품을 받는다", async () => {
@@ -473,9 +473,8 @@ describe("S-68 폐기 요청", () => {
     await ui.click(within(form).getByRole("button", { name: "폐기 요청" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({
-      done: { message: "폐기를 요청했습니다" },
-    });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("폐기를 요청했습니다")).toBeInTheDocument();
     expect(posts[0]!.body).toEqual({
       reason: "부서짐",
       reviewerId: APPROVERS[1]!.id,

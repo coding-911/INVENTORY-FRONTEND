@@ -45,6 +45,7 @@ import {
   hasDifference,
   lineName,
   quantityText,
+  STOCK_COUNTS_PATH,
   type StockCount,
   type StockCountLine,
 } from "./stockCounts";
@@ -310,13 +311,15 @@ export function useConflictReload(
 
 /**
  * 대화상자에서 보낸 요청의 오류. 최신 내용을 다시 받지 못했으면(unread) 그것도 알린다. 화면의 같은 알림은 대화상자에
- * 가린다.
+ * 가린다. 실사 동작은 처리 묶음을 만들지 않아(조정은 승인 때) 응답을 잃으면 실사 상세에서 본다.
  */
 function SendError({
+  count,
   sent,
   unread,
   fieldLabel,
 }: {
+  count: StockCount;
   sent: { isError: boolean; error: unknown };
   unread: boolean;
   fieldLabel?: (field: string) => string;
@@ -324,7 +327,11 @@ function SendError({
   if (!sent.isError) return null;
   return (
     <>
-      <WorkError error={sent.error} fieldLabel={fieldLabel} />
+      <WorkError
+        error={sent.error}
+        fieldLabel={fieldLabel}
+        check={{ label: "실사 상세", to: `${STOCK_COUNTS_PATH}/${count.id}` }}
+      />
       {unread && (
         <Typography variant="body2" color="text.secondary" role="status">
           최신 내용을 불러오지 못했습니다. 보이는 내용이 지금과 다를 수 있습니다.
@@ -389,7 +396,7 @@ export function StartDialog({
       <DialogTitle id="start-title">실사 시작</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          <SendError sent={start} unread={unread} />
+          <SendError count={count} sent={start} unread={unread} />
           <DialogContentText>
             시작하면 범위 안 재고의 다른 처리(입고·출고·옮기기 등)가 끝날 때까지 막히고, 지금 장부
             수량과 장비를 적습니다.
@@ -490,8 +497,13 @@ export function SubmitDialog({
       <DialogTitle id="submit-title">실사 제출</DialogTitle>
       <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <SendError sent={submit} unread={submitConflict.unread} />
-          <SendError sent={enter} unread={unread} fieldLabel={sentLineName(lines, enter)} />
+          <SendError count={count} sent={submit} unread={submitConflict.unread} />
+          <SendError
+            count={count}
+            sent={enter}
+            unread={unread}
+            fieldLabel={sentLineName(lines, enter)}
+          />
           <ChangedByOthersAlert lines={changedByOthers(lines, drafts)} drafts={drafts} />
           {unsaved > 0 ? (
             <Alert
@@ -631,7 +643,7 @@ export function CancelDialog({
       <DialogTitle id="cancel-title">실사 취소</DialogTitle>
       <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <SendError sent={cancel} unread={unread} />
+          <SendError count={count} sent={cancel} unread={unread} />
           {count.status === "REVIEW" && (
             <Alert severity="info">승인 대기 중인 요청도 닫힙니다.</Alert>
           )}
@@ -808,7 +820,7 @@ export function LineDialog({
       </DialogTitle>
       <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
+          <SendError count={count} sent={enter} unread={unread} fieldLabel={singleLine} />
           {recount && <Alert severity="warning">{RECOUNT}</Alert>}
           {savedByOther && (
             <Alert severity="warning">
@@ -948,7 +960,7 @@ export function AddLineDialog({
       <DialogTitle id="add-line-title">장부에 없던 품목 추가</DialogTitle>
       <DialogContent ref={box}>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <SendError sent={enter} unread={unread} fieldLabel={singleLine} />
+          <SendError count={count} sent={enter} unread={unread} fieldLabel={singleLine} />
           <ProductPicker
             required
             value={product}

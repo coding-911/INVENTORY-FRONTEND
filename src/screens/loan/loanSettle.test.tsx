@@ -270,7 +270,7 @@ describe("S-72 대차 문서 상세의 정산", () => {
     expect(sent[0]?.key).toBeTruthy();
   });
 
-  it("정산 취소의 응답을 못 받으면 대화상자를 닫을 때 정산 기록을 다시 읽는다", async () => {
+  it("정산 취소의 응답을 못 받으면 처리 이력이 아닌 대차 상세에서 확인하게 하고, 닫을 때 정산 기록을 다시 읽는다", async () => {
     me = OPERATOR;
     current = loan({ settlementMethod: "CONVERT", settlements: SETTLEMENTS });
     server.use(
@@ -286,7 +286,14 @@ describe("S-72 대차 문서 상세의 정산", () => {
     const dialog = await screen.findByRole("dialog");
     await ui.type(within(dialog).getByLabelText(/사유/), "잘못 전환");
     await ui.click(within(dialog).getByRole("button", { name: "정산 취소" }));
-    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 대차 상세에서 반영됐는지/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "대차 상세 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}`,
+    );
+    expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.queryByRole("button", button)).not.toBeInTheDocument());

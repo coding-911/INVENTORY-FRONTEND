@@ -643,7 +643,7 @@ describe("S-72 대차 문서 상세", () => {
   });
 
   it.each(ACTIONS)(
-    "$button 응답을 못 받으면 대화상자를 닫을 때 문서를 다시 읽는다. 연 동안에는 읽지 않는다",
+    "$button 응답을 못 받으면 대차 상세를 새 탭으로 열게 하고, 대화상자를 닫을 때 문서를 다시 읽는다. 연 동안에는 읽지 않는다",
     async ({
       button,
       path,
@@ -671,6 +671,9 @@ describe("S-72 대차 문서 상세", () => {
       expect(
         await within(dialog).findByText(/다시 보내기 전에 결과를 확인해 주세요/),
       ).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("link", { name: "대차 상세 새 탭으로 열기" }),
+      ).toHaveAttribute("href", `/stock/loans/${LOAN}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(screen.queryByText("반영된 문서")).not.toBeInTheDocument();
       await ui.click(within(dialog).getByRole("button", { name: close }));

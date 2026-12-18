@@ -8,13 +8,21 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
-import { useIdempotencyKey } from "../common/work";
+import { useIdempotencyKey, type CheckPlace } from "../common/work";
 import { useLeaveDeleted } from "../common/trail";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
 
 // 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. version은 대화상자를
 // 연 때의 것을 보낸다. 연 동안 화면을 다시 읽어 와도 바꾸지 않아, 다른 사람이 먼저 고쳤으면 충돌로 안다.
+
+/**
+ * 여기 동작(기한·승인 요청·삭제·되살리기·재고 없는 정산의 취소)은 처리 묶음을 만들지 않는다. 응답을 잃으면 대차 상세에서
+ * 본다(지운 문서도 상세가 보인다).
+ */
+export function loanCheck(id: string): CheckPlace {
+  return { label: "대차 상세", to: `${LOANS_PATH}/${id}` };
+}
 
 /**
  * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
@@ -72,6 +80,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         reason={{ label: "사유", required: true }}
         pending={change.isPending}
         error={serverDateError ? undefined : change.error}
+        check={loanCheck(loan.id!)}
         dirty={reviewer !== null || dueDate !== (opened.dueDate ?? "")}
         invalid={!dueDate || !reviewer}
         onInvalid={() => setChecked(true)}
@@ -154,6 +163,7 @@ export function ApprovalRequestButton({ loan, title }: { loan: Loan; title: stri
         closeLabel="취소"
         pending={request.isPending}
         error={request.error}
+        check={loanCheck(loan.id!)}
         dirty={reviewer !== null}
         invalid={!reviewer}
         onInvalid={() => setChecked(true)}
@@ -224,6 +234,7 @@ export function DeleteLoanButton({ loan, title }: { loan: Loan; title: string })
         destructive
         pending={remove.isPending}
         error={remove.error}
+        check={loanCheck(loan.id!)}
         onConfirm={() => remove.mutate()}
         onClose={() => {
           setOpen(false);
@@ -292,6 +303,7 @@ export function RestoreLoanButton({
         confirmLabel="되살리기"
         pending={restore.isPending}
         error={restore.error}
+        check={loanCheck(id)}
         onConfirm={() => restore.mutate()}
         onClose={() => {
           setOpen(false);
@@ -363,6 +375,7 @@ export function SettlementCancelButton({
         reason={{ label: "사유", required: true }}
         pending={cancel.isPending}
         error={cancel.error}
+        check={loanCheck(loan.id!)}
         onConfirm={(reason) => cancel.mutate(reason)}
         onClose={() => {
           setOpen(false);

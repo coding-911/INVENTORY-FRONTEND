@@ -30,7 +30,7 @@ interface ExactEnterList<T> {
  * 코드를 끝까지 치고 Enter를 누르면(바코드 스캐너 포함) 기다리지 않고 그 글자로 찾고, 결과가 온 뒤 코드가 똑같은 것이
  * 하나뿐이면 고르고 목록을 닫는다. 목록에서 화살표·마우스로 짚은 것은 MUI가 그대로 고르고, 똑같은 것이 없거나 여럿이면
  * 목록만 보인다. 고르거나 결과를 기다리는 Enter는 둘러싼 폼(목록 필터)을 보내지 않는다. 보내면 고르기 전 값으로 덮어쓴다.
- * 돌려준 open·onOpen·onClose·onKeyDown을 고르기 칸(Autocomplete)에 넘긴다. setKeyword는 칸이 300ms 기다렸다 쓰는
+ * 돌려준 open·onOpen·onClose·onHighlightChange·onKeyDown을 고르기 칸(Autocomplete)에 넘긴다. setKeyword는 칸이 300ms 기다렸다 쓰는
  * 검색어이고, onOpen은 칸을 열 때 함께 할 일(pickerList의 onOpen)이다.
  */
 export function useExactEnter<T>({
@@ -54,6 +54,13 @@ export function useExactEnter<T>({
   const [open, setOpen] = useState(false);
   // 화면에 보이는 값이 아니라 결과를 기다리는 표시라 상태 대신 ref에 둔다.
   const pending = useRef<string | null>(null);
+  // 사람이 화살표·마우스로 짚었는지. MUI는 목록이 열리거나 바뀔 때 고른 값을 스스로 짚는데(aria-activedescendant),
+  // 그것까지 사람이 고른 것으로 보면 다른 코드를 치고 Enter를 눌러도 옛 값이 다시 골라진다.
+  const chosen = useRef(false);
+  // 글자가 바뀌면 전에 짚은 것은 새 결과와 상관없다.
+  useEffect(() => {
+    chosen.current = false;
+  }, [input]);
   const items = list.data?.items;
   const ready = (text: string) => keyword === text && !list.isFetching;
   const exactOf = (text: string) => {
@@ -81,14 +88,19 @@ export function useExactEnter<T>({
     // ready·exactOf·pick은 렌더마다 새로 만들어지는 함수라 넣지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input, keyword, list.isFetching, items]);
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement> & { defaultMuiPrevented?: boolean }) => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    // 짚은 항목이 있으면 MUI가 그것을 고르고 닫는다. 여기서도 고르면 값이 두 번 바뀐다.
-    if (open && (event.target as HTMLElement).getAttribute("aria-activedescendant")) return;
+    // 사람이 짚은 항목이 있으면 MUI가 그것을 고르고 닫는다. 여기서도 고르면 값이 두 번 바뀐다.
+    if (open && chosen.current) return;
     const text = input.trim();
     if (!text) return;
-    if (!ready(text)) {
+    // 여기서 고르거나 결과를 기다리면 MUI의 Enter(스스로 짚은 옛 값 고르기)를 막는다.
+    const takeOver = () => {
       event.preventDefault();
+      event.defaultMuiPrevented = true;
+    };
+    if (!ready(text)) {
+      takeOver();
       pending.current = text;
       setKeyword(text);
       return;
@@ -97,16 +109,24 @@ export function useExactEnter<T>({
     const only = exactOf(text);
     // 고를 것이 없으면 Enter를 원래대로 둔다(목록 필터면 검색).
     if (only === undefined) return;
-    event.preventDefault();
+    takeOver();
     pick(only);
   };
   return {
     open,
     onOpen: () => {
+      chosen.current = false;
       onOpen?.();
       setOpen(true);
     },
-    onClose: () => setOpen(false),
+    onClose: () => {
+      chosen.current = false;
+      setOpen(false);
+    },
+    // MUI는 사람이 짚었을 때(keyboard·mouse·touch)만 이것을 부른다.
+    onHighlightChange: (_: unknown, option: T | null) => {
+      chosen.current = option !== null;
+    },
     onKeyDown,
   };
 }

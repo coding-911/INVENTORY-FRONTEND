@@ -1609,6 +1609,28 @@ describe("S-81 여럿이 함께 세는 실사", () => {
   );
 
   it.each(DIALOGS)(
+    "$dialogName($confirm): 응답을 못 받으면 처리 이력이 아닌 실사 상세를 새 탭으로 열게 한다",
+    async (c) => {
+      const { dialog } = await send(c, () => HttpResponse.error());
+      expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("link", { name: "실사 상세 새 탭으로 열기" }),
+      ).toHaveAttribute("href", `/stock/count/${ID}`);
+      expect(within(dialog).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(DIALOGS.filter((c) => c.path === "start" || c.path === "submit"))(
+    "$dialogName: 키를 붙여 보낸 응답을 못 받으면 실사 상세에서 반영됐는지 보라고 한다",
+    async (c) => {
+      const { dialog } = await send(c, () => HttpResponse.error());
+      expect(
+        await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 실사 상세에서 반영됐는지/),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each(DIALOGS)(
     "$dialogName($confirm): 충돌 뒤 최신 내용을 못 읽으면 넣은 값과 오류를 둔 채 알리고, 다시 누르면 읽는다",
     async (c) => {
       const { ui, dialog } = await send(c, versionConflict);

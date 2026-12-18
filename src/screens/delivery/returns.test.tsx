@@ -313,7 +313,8 @@ describe("S-64 고객 반품 받기", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
     // 처리 상세가 무엇을 했는지와 다음 할 일을 보이게 알림 글자를 넘긴다.
-    expect(router.state.location.state).toEqual({ done: { message: "고객 반품을 받았습니다" } });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("고객 반품을 받았습니다")).toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
@@ -481,7 +482,8 @@ describe("S-67 교체해 주기", () => {
     await ui.click(within(form).getByRole("button", { name: "교체하기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({ done: { message: "장비를 교체했습니다" } });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("장비를 교체했습니다")).toBeInTheDocument();
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
       reason: "초기 불량",
@@ -665,7 +667,8 @@ describe("S-65 공급사 반품", () => {
     await ui.click(within(form).getByRole("button", { name: "공급사에 반품" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({ done: { message: "공급사에 반품했습니다" } });
+    // 주소의 상태는 옮긴 화면이 읽자마자 지우므로(useJustDone) 넘겨받은 알림을 화면에서 본다.
+    expect(await screen.findByText("공급사에 반품했습니다")).toBeInTheDocument();
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
       purchaseDocumentId: DOC.id,

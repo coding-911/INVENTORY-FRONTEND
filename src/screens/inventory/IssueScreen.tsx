@@ -489,7 +489,7 @@ function IssueEntry({
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const watched = useWatch({ control: form.control, name: "lines" });
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
-  const projectStock = useProjectStock(document.project?.id, lines, prefill);
+  const projectStock = useProjectStock(document.project?.id, lines, prefill, watched);
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   // 위치를 바꾸면 비울 장비가 있을 때 먼저 묻는다(장비는 위치에 딸려 새 위치에서 다시 고른다).
   const { confirm, dialog } = useConfirm();
@@ -872,15 +872,16 @@ const ALLOCATION_ROWS = 200;
 
 /**
  * 문서 프로젝트가 제품마다 출고할 수 있는 수(INV-35). 서버는 이 프로젝트의 배정을 먼저 소진한 뒤, 그 제품의 자사 창고 정상
- * 재고(모든 위치)가 남은 활성 보유 배정보다 적어지면 ALLOCATED_TO_OTHER_PROJECT로 막는다. 그래서 출고 가능 = 자사 정상 재고 −
- * 다른 프로젝트·대차의 보유 배정(배정 가능 수량 조회의 자사 배정 − 이 프로젝트의 자사 보유 배정)이다. 위치마다의 재고는 수량 칸이
- * 따로 본다. 정정은 원래 출고를 되돌린 수만큼 더 낼 수 있다.
+ * 재고(모든 위치)가 남은 활성 보유 배정보다 적어지면 ALLOCATED_TO_OTHER_PROJECT로 막는다. 장비 배정은 그 장비를 낼 때만,
+ * 수량 배정(장비 없음)은 수량으로 소진한다. 그래서 출고 가능 = 자사 정상 재고 − 자사 보유 배정 전체 + 이 프로젝트의 수량 배정 +
+ * 고른 장비 중 이 프로젝트에 배정된 것이다. 위치마다의 재고는 수량 칸이 따로 본다. 정정은 원래 출고를 되돌린 수만큼 더 낼 수 있다.
  * allocated는 줄 머리의 "이 프로젝트 배정"(소유 전체 보유 배정, summary.stockQuantity). 프로젝트가 없으면 둘 다 보이지 않는다.
  */
 function useProjectStock(
   projectId: string | undefined,
   lines: TradeLine[],
   prefill: Map<string, TradeLinePrefill>,
+  picked: IssueFormLine[],
 ) {
   const ids = projectId
     ? [...new Set(lines.map((line) => line.product?.id ?? "").filter(Boolean))]
@@ -912,16 +913,23 @@ function useProjectStock(
     const id = line.product?.id ?? "";
     returned.set(id, (returned.get(id) ?? 0) + (prefill.get(line.id ?? "")?.quantity ?? 0));
   }
+  const pickedIds = new Set(picked.flatMap((line) => line.equipment.flatMap((e) => e.id ?? [])));
   const byProduct = new Map(
     ids.map((id, i) => {
       const list = lists[i]?.data;
       const own = available[i]?.data?.owners?.find((o) => o.ownerType === "OWN");
       const items = list?.items ?? [];
-      // 창고 출고는 자사 재고만 내고 자사 보유 배정만 소진한다.
+      // 창고 출고는 자사 재고만 내고 자사 보유 배정만 소진한다. 장비 배정은 고른 장비만 소진된다.
+      // 한 페이지를 넘으면 장비 배정을 가려낼 수 없어 summary(전체)로 어림한다.
       const ours =
         items.length >= (list?.totalCount ?? 0)
           ? items
-              .filter((a) => a.sourceType === "STOCK" && a.ownerType === "OWN")
+              .filter(
+                (a) =>
+                  a.sourceType === "STOCK" &&
+                  a.ownerType === "OWN" &&
+                  (!a.equipment || pickedIds.has(a.equipment.id ?? "")),
+              )
               .reduce((n, a) => n + (a.remainingQuantity ?? 0), 0)
           : (list?.summary?.stockQuantity ?? 0);
       const issuable =
@@ -1080,7 +1088,7 @@ function IssueError({ error, sent }: { error: unknown; sent: IssueForm | undefin
     const mine = issued.filter((l) => l.productId === d.productId);
     if (mine.length > 0 && d.availableQuantity !== undefined && d.allocatedQuantity !== undefined) {
       const requested = mine.reduce((n, l) => n + issuedQuantity(l), 0);
-      // 보내기 전 자사 정상 재고 − 다른 프로젝트·대차의 보유 배정.
+      // 보내기 전 자사 정상 재고 − 이번에 소진되지 않고 남는 보유 배정. 줄의 "출고 가능"과 같은 수다.
       const possible = Math.max(0, d.availableQuantity + requested - d.allocatedQuantity);
       return (
         <Alert severity="error">

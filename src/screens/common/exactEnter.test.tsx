@@ -73,12 +73,14 @@ function InForm({
   picked,
   submitted,
   stock = false,
+  initial = null,
 }: {
   picked: (id: string | undefined) => void;
   submitted: () => void;
   stock?: boolean;
+  initial?: Location | null;
 }) {
-  const [value, setValue] = useState<Location | null>(null);
+  const [value, setValue] = useState<Location | null>(initial);
   const onChange = (next: Location | null) => {
     setValue(next);
     picked(next?.id);
@@ -162,6 +164,68 @@ describe("코드를 치고 Enter로 고른 뒤", () => {
     expect(picked.mock.calls).toEqual([["A-010"]]);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(submitted).not.toHaveBeenCalled();
+  });
+
+  describe("이미 고른 값이 있을 때", () => {
+    const A010 = LOCATIONS[1] as Location;
+    /** 칸의 글자(고른 값의 이름)를 모두 잡고 그 위에 친다. */
+    const typeOver = (ui: ReturnType<typeof userEvent.setup>, text: string) =>
+      ui.type(box(), text, {
+        initialSelectionStart: 0,
+        initialSelectionEnd: (box() as HTMLInputElement).value.length,
+      });
+    /** 옛 값(A-010)도 들어 있는 "A-01" 결과가 목록에 온 뒤. */
+    async function typedOverAndLoaded(ui: ReturnType<typeof userEvent.setup>) {
+      await typeOver(ui, "A-01");
+      const listbox = await screen.findByRole("listbox");
+      await vi.waitFor(() =>
+        expect(
+          within(listbox)
+            .getAllByRole("option")
+            .map((o) => o.textContent),
+        ).toEqual(["A-01 선반 (본사 창고)", "A-010 선반 (본사 창고)"]),
+      );
+    }
+
+    it.each([false, true])(
+      "스캐너처럼 다른 코드를 치자마자 Enter를 누르면 옛 값이 아니라 그 코드를 고른다(재고 있는 위치 고르기: %s)",
+      async (stock) => {
+        const ui = userEvent.setup();
+        const picked = vi.fn();
+        const submitted = vi.fn();
+        withClient(<InForm picked={picked} submitted={submitted} stock={stock} initial={A010} />);
+        expect(box()).toHaveValue("A-010 선반 (본사 창고)");
+        await typeOver(ui, "C-01{Enter}");
+        await vi.waitFor(() => expect(picked.mock.calls).toEqual([["C-01"]]));
+        await vi.waitFor(() => expect(box()).toHaveValue("C-01 선반 (본사 창고)"));
+        await vi.waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+        expect(submitted).not.toHaveBeenCalled();
+      },
+    );
+
+    it("옛 값이 들어 있는 목록이 보인 뒤 Enter를 누르면 친 코드와 똑같은 것을 고른다", async () => {
+      const ui = userEvent.setup();
+      const picked = vi.fn();
+      const submitted = vi.fn();
+      withClient(<InForm picked={picked} submitted={submitted} initial={A010} />);
+      await typedOverAndLoaded(ui);
+      await ui.keyboard("{Enter}");
+      expect(picked.mock.calls).toEqual([["A-01"]]);
+      expect(box()).toHaveValue("A-01 선반 (본사 창고)");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(submitted).not.toHaveBeenCalled();
+    });
+
+    it("마우스·화살표로 짚은 것은 친 코드와 달라도 그것을 고른다", async () => {
+      const ui = userEvent.setup();
+      const picked = vi.fn();
+      withClient(<InForm picked={picked} submitted={vi.fn()} initial={A010} />);
+      await typedOverAndLoaded(ui);
+      await ui.hover(screen.getByRole("option", { name: /^A-01 / }));
+      await ui.keyboard("{ArrowDown}{Enter}");
+      expect(picked.mock.calls).toEqual([["A-010"]]);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    });
   });
 
   it("코드가 똑같은 것이 없으면 고르지 않고 Enter를 폼에 둔다", async () => {

@@ -187,6 +187,8 @@ function DecisionDialog({
       reason={{ label: spec.field, required: spec.required }}
       pending={decide.isPending}
       error={decide.error}
+      // 반려·확인은 처리 묶음이 없고, 승인도 종류에 따라 없다. 요청 상태는 언제나 바뀐다.
+      check={{ label: "요청 상세", to: `${REVIEWS_PATH}/${id}` }}
       onConfirm={(text) => decide.mutate(text)}
       onClose={() => {
         onClose();
