@@ -13,8 +13,8 @@ const SEVERITY: Record<NonNullable<ReviewSummary["status"]>, AlertColor> = {
 };
 
 /**
- * "폐기 반려됨 · 사유: … · 박승인 · 2026-12-01 15:04"처럼 상태와 누가·언제·왜를 한 줄로. 모르는 값은 뺀다. 요청자가 대상을
- * 지우거나 취소해 닫힌 요청(closed)은 반려가 아니므로 "요청 닫힘"으로 쓴다.
+ * "폐기 반려됨 · 사유: … · 박승인 · 2026-12-01 15:04"처럼 상태와 누가·언제·왜를 한 줄로. 모르는 값은 뺀다. 서버가 대상의
+ * 변화(삭제·실사 취소 등)로 닫은 요청(closed)은 반려가 아니므로 "요청 닫힘"으로 쓴다.
  */
 function reviewNoticeText(r: ReviewSummary, closed: boolean): string {
   const confirm = r.kind === "CONFIRM";
@@ -50,8 +50,8 @@ function reviewNoticeText(r: ReviewSummary, closed: boolean): string {
  * 404) 그때만 "승인 요청 보기" 링크를 단다. 요청이 없으면 아무것도 그리지 않는다.
  * follow는 대상 화면이 그 요청 줄 아래에 덧붙일 문장(다음에 할 일·재고 반영 여부)이다. 대상 화면은 같은 상태의 안내를
  * 따로 두지 않고 여기에 합친다(같은 상태 안내가 두 번 쌓이지 않게).
- * 반려된 요청 중 요청자가 대상을 지우거나 취소해 닫힌 것은 반려 색 없이 "요청 닫힘"으로 보인다. 기본은 결정한 사람이
- * 요청자 본인인지로 가리고(reviewClosed), 대상 화면이 자기 상태로 더 정확히 알면 closed로 정한다.
+ * 반려된 요청 중 서버가 대상의 변화로 닫은 것은 반려 색 없이 "요청 닫힘"으로 보인다. 기본은 서버가 닫을 때 남기는
+ * 사유로 가리고(reviewClosed), 대상 화면이 자기 상태로 더 정확히 알면 closed로 정한다.
  */
 export function ReviewNotice({
   reviews,

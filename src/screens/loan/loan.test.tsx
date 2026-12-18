@@ -604,6 +604,55 @@ describe("S-72 대차 문서 상세", () => {
     });
   });
 
+  it("기다리는 요청의 확인자가 승인 권한을 잃어 서버가 거절하면 확인자 칸을 보여 다른 사람을 보낸다", async () => {
+    me = OPERATOR;
+    current = loan({
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c1",
+          requestType: "LOAN_DUE_CHANGE",
+          kind: "CONFIRM",
+          status: "PENDING",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T02:00:00+09:00",
+          reviewer: APPROVERS[0],
+        },
+      ],
+    });
+    capture("post", "*/api/v1/loan/:id/due-date", () =>
+      sent.length === 1
+        ? fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+            errors: [
+              {
+                field: "reviewerId",
+                code: "NOT_APPROVER",
+                message: "승인 권한(APPROVE)이 있는 사용 중인 계정을 골라 주세요",
+              },
+            ],
+          })
+        : ok(current),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const date = within(dialog).getByLabelText(/새 기한/);
+    await ui.clear(date);
+    await ui.type(date, "2027-01-10");
+    await ui.type(within(dialog).getByLabelText(/사유/), "2차 연장");
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    expect(await within(dialog).findByRole("combobox", { name: "확인자" })).toBeVisible();
+    expect(within(dialog).queryByText(/이 변경도 함께 확인합니다/)).not.toBeInTheDocument();
+    expect(sent[0]!.body).toMatchObject({ reviewerId: APPROVERS[0]!.id });
+
+    await pick(ui, dialog, "확인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toMatchObject({ dueDate: "2027-01-10", reviewerId: APPROVERS[1]!.id });
+  });
+
   it("기한 바꾸기에서 빈 새 기한·확인자는 누른 뒤 칸에 까닭을 보이고 첫 칸으로 간다", async () => {
     me = OPERATOR;
     capture("post", "*/api/v1/loan/:id/due-date");

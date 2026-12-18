@@ -71,20 +71,58 @@ it("반려면 사유·결정한 사람·때를 보인다", () => {
   );
 });
 
-it("요청자가 대상을 지우거나 취소해 닫힌 요청은 반려 색 없이 '요청 닫힘'으로 보인다", () => {
+it("서버가 대상의 변화로 닫은 요청은 결정한 사람이 누구든 반려 색 없이 '요청 닫힘'으로 보인다", () => {
   open([
     {
       ...REJECTED,
-      decidedBy: OTHER,
+      requestType: "COUNT_DIFFERENCE",
+      decidedBy: APPROVER,
       decisionReason: "실사 취소: 다시 준비",
     },
+    {
+      ...REJECTED,
+      id: "r2",
+      requestType: "COUNT_DIFFERENCE",
+      decidedBy: APPROVER,
+      decisionReason: "실사 중 예외 처리로 다시 셉니다",
+    },
+    { ...REJECTED, id: "r3", requestType: "LOAN_OUT", decisionReason: "대차 문서 삭제" },
   ]);
-  const alert = screen.getByRole("alert");
-  expect(alert).toHaveTextContent(
-    "폐기 요청 닫힘 · 사유: 실사 취소: 다시 준비 · 최재고 · 2026-12-01 15:04",
+  const [cancelled, recount, deleted] = screen.getAllByRole("alert");
+  expect(cancelled).toHaveTextContent(
+    "실사 차이 요청 닫힘 · 사유: 실사 취소: 다시 준비 · 박승인 · 2026-12-01 15:04",
   );
-  expect(alert).not.toHaveTextContent("반려");
-  expect(alert).toHaveClass("MuiAlert-colorInfo");
+  expect(recount).toHaveTextContent(/^실사 차이 요청 닫힘 · 사유: 실사 중 예외 처리로 다시 셉니다/);
+  expect(deleted).toHaveTextContent(/^대여 출고 요청 닫힘 · 사유: 대차 문서 삭제/);
+  for (const alert of [cancelled, recount, deleted]) {
+    expect(alert).not.toHaveTextContent("반려");
+    expect(alert).toHaveClass("MuiAlert-colorInfo");
+  }
+});
+
+it("요청자가 자신을 승인자로 골라 스스로 반려한 요청은 닫힘이 아니라 반려다", () => {
+  open([
+    {
+      ...REJECTED,
+      requestType: "COUNT_DIFFERENCE",
+      reviewer: OTHER,
+      decidedBy: OTHER,
+      decisionReason: "수량 다시",
+    },
+    {
+      ...REJECTED,
+      id: "r2",
+      requestType: "EQUIVALENT_SETTLEMENT",
+      reviewer: OTHER,
+      decidedBy: OTHER,
+      decisionReason: "모델 다시",
+    },
+  ]);
+  const [count, settlement] = screen.getAllByRole("alert");
+  expect(count).toHaveTextContent(/^실사 차이 반려됨 · 사유: 수량 다시 · 최재고/);
+  expect(settlement).toHaveTextContent(/^동급 모델 정산 반려됨 · 사유: 모델 다시 · 최재고/);
+  expect(count).toHaveClass("MuiAlert-colorWarning");
+  expect(settlement).toHaveClass("MuiAlert-colorWarning");
 });
 
 it("승인자가 반려한 요청은 반려 색으로 보이고, 대상 화면이 closed로 닫힘 여부를 정할 수 있다", () => {

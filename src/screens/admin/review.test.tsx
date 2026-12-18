@@ -367,6 +367,66 @@ describe("S-90 승인·확인 대기함", () => {
     await waitFor(() => expect(title).toHaveFocus());
   });
 
+  it("서버가 대상의 변화로 닫은 요청은 목록과 상세에서 '요청 닫힘', 요청자가 스스로 반려한 것은 '반려됨'", async () => {
+    const rejected = {
+      ...APPROVAL_REQUEST,
+      status: "REJECTED",
+      requestedBy: { id: ME.id, name: ME.name },
+      decidedBy: { id: ME.id, name: ME.name },
+      decidedAt: "2026-12-01T15:04:00+09:00",
+    };
+    const closed = { ...rejected, decisionReason: "실사 취소: 다시 준비" };
+    const ownRejected = {
+      ...rejected,
+      id: DISPOSAL_ID,
+      summary: "실사 차이 · SC-20261202-001 · 수량 차이 1줄",
+      requestedAt: "2026-12-02T10:00:00+09:00",
+      decisionReason: "수량 다시",
+    };
+    requests = { [APPROVAL_ID]: closed, [DISPOSAL_ID]: ownRejected };
+    open(`/admin/review/${APPROVAL_ID}`);
+    const rows = within(await queue());
+    expect(await rows.findByRole("link", { name: /SC-20261201-001/ })).toHaveTextContent(
+      "요청 닫힘",
+    );
+    const own = rows.getByRole("link", { name: /SC-20261202-001/ });
+    expect(own).toHaveTextContent("반려됨");
+    expect(own).not.toHaveTextContent("요청 닫힘");
+    const panel = await detail();
+    expect(
+      await within(panel).findByText("요청 닫힘", { selector: ".MuiChip-label" }),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText("반려됨")).not.toBeInTheDocument();
+  });
+
+  it("처리한 뒤 앞 쪽을 못 읽으면 다시 시도하지 않고 바로 목록으로 간다", async () => {
+    me = withPermissions("APPROVE");
+    requests = { [DISPOSAL_ID]: DISPOSAL_REQUEST };
+    let previousReads = 0;
+    server.use(
+      http.get("*/api/v1/admin/review", ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get("page") === "1" && url.searchParams.get("size") === "20") {
+          previousReads += 1;
+          return fail(500, "INTERNAL_ERROR");
+        }
+        const found = Object.values(requests).filter((r) => r.status === "PENDING");
+        return ok({ items: found, page: 2, size: 20, totalCount: 20 + found.length });
+      }),
+    );
+    const router = open(`/admin/review/${DISPOSAL_ID}?view=approval&size=20&page=2`);
+    // 목록으로 옮긴 때까지 앞 쪽을 읽은 수(옮긴 뒤 목록이 그 쪽을 읽는 것은 따로다).
+    let readsWhenLeft: number | undefined;
+    router.subscribe((state) => {
+      if (state.location.pathname === "/admin/review") readsWhenLeft ??= previousReads;
+    });
+    const ui = userEvent.setup();
+    await ui.click(await within(await detail()).findByRole("button", { name: "승인" }));
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "승인" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/review"));
+    expect(readsWhenLeft).toBe(1);
+  });
+
   it("마지막 쪽의 하나 남은 요청을 처리하면 앞 쪽의 마지막 건을 열고 주소의 쪽도 맞춘다", async () => {
     me = withPermissions("APPROVE");
     // 한 쪽 20건: 1쪽은 오래된 폐기 19건과 실사 차이(1쪽의 마지막), 2쪽은 폐기 하나.
@@ -924,6 +984,12 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     expect(
       within(summary).getByText("지금 기한", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("2027-01-20");
+    // 요청의 요약은 처음 요청한 범위 그대로라 "내용"이 아니라 "처음 요청"으로 보인다(지금 범위는 위 칸).
+    const info = await detail();
+    expect(within(info).queryByText("내용", { selector: "dt" })).not.toBeInTheDocument();
+    expect(
+      within(info).getByText("처음 요청", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("LN-20261201-001 기한 2026-12-15 → 2026-12-31");
   });
 
   it("대차 기한 변경을 처리한 뒤의 변경은 그 요청에 넣지 않는다", async () => {

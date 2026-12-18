@@ -40,7 +40,8 @@ import {
   REVIEWS_PATH,
   reviewKindLabel,
   reviewStatusLabel,
-  reviewStatusTone,
+  reviewStateLabel,
+  reviewStateTone,
   toReviewQuery,
   useCachedReview,
   useReviewCounts,
@@ -199,7 +200,8 @@ export function ReviewListScreen() {
     const page = query.page ?? 1;
     if (page > 1) {
       const previous = await queryClient
-        .fetchQuery(reviewListQuery({ ...query, page: page - 1 }))
+        // 처리 뒤 한 번만 묻는다(실패하면 다시 시도하지 않고 바로 목록으로).
+        .fetchQuery({ ...reviewListQuery({ ...query, page: page - 1 }), retry: false })
         .catch(() => undefined);
       const last = previous?.items?.at(-1)?.id;
       if (last) {
@@ -421,9 +423,7 @@ function ReviewRow({
       </Typography>
       {(showStatus || requester || toMe) && (
         <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
-          {showStatus && (
-            <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
-          )}
+          {showStatus && <StatusChip label={reviewStateLabel(r)} tone={reviewStateTone(r)} />}
           {requester && <Chip size="small" variant="outlined" label={reviewKindLabel(r.kind)} />}
           {toMe && <Chip size="small" variant="outlined" color="primary" label="나에게" />}
         </Stack>

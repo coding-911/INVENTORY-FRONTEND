@@ -27,7 +27,8 @@ export function loanCheck(id: string): CheckPlace {
 /**
  * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
  * 간다. 확인 전인 기한 변경 요청이 있으면 서버는 새 요청을 만들지 않고 그 요청에서 이 변경도 함께 확인하므로, 확인자를 고르지
- * 않고 그 요청의 확인자를 알린다(서버가 확인자를 꼭 받으므로 그 확인자를 보낸다).
+ * 않고 그 요청의 확인자를 알린다(서버가 확인자를 꼭 받으므로 그 확인자를 보낸다). 그 확인자가 그 사이 승인 권한을 잃어
+ * 서버가 확인자를 거절하면(`reviewerId` 오류) 확인자 칸을 보여 다른 사람을 고르게 한다.
  */
 export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
@@ -38,11 +39,14 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const [dueDate, setDueDate] = useState("");
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [checked, setChecked] = useState(false);
+  // 기다리는 요청의 확인자를 서버가 거절해 확인자를 직접 고른다.
+  const [pickReviewer, setPickReviewer] = useState(false);
   // 연 때 확인 전인 기한 변경 요청(그 확인자가 이 변경도 확인한다).
   const waiting = opened.reviews?.find(
     (r) => r.requestType === "LOAN_DUE_CHANGE" && r.status === "PENDING" && r.reviewer?.id,
   );
-  const reviewerId = waiting ? waiting.reviewer?.id : reviewer?.id;
+  const joinWaiting = !!waiting && !pickReviewer;
+  const reviewerId = joinWaiting ? waiting.reviewer?.id : reviewer?.id;
   const change = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
@@ -55,6 +59,11 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       await afterLoanChange(queryClient, loan.id);
       setOpen(false);
       notify({ message: `${title} 기한을 바꿨습니다` });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.fieldErrors.some((e) => e.field === "reviewerId")) {
+        setPickReviewer(true);
+      }
     },
   });
   const serverDateError =
@@ -70,6 +79,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
     setDueDate(loan.dueDate ?? "");
     setReviewer(null);
     setChecked(false);
+    setPickReviewer(false);
     setOpen(true);
   }
 
@@ -99,11 +109,11 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>
             지금 기한: {loan.dueDate ?? "없음"}.{" "}
-            {waiting
+            {joinWaiting
               ? "기한은 바로 바뀝니다."
               : "기한은 바로 바뀌고, 고른 사람이 나중에 확인합니다."}
           </Typography>
-          {waiting && (
+          {joinWaiting && (
             <Alert severity="info">
               확인 대기 중인 요청(확인자 {waiting.reviewer?.name})에서 이 변경도 함께 확인합니다.
             </Alert>
@@ -118,7 +128,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
             helperText={dateError}
             slotProps={{ inputLabel: { shrink: true } }}
           />
-          {!waiting && (
+          {!joinWaiting && (
             <ApproverPicker
               label="확인자"
               value={reviewer}

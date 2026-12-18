@@ -17,8 +17,8 @@ import {
   requestTypeLabel,
   REVIEWS_PATH,
   reviewKindLabel,
-  reviewStatusLabel,
-  reviewStatusTone,
+  reviewStateLabel,
+  reviewStateTone,
   useReview,
   type ReviewRequest,
 } from "./reviews";
@@ -121,7 +121,7 @@ export function ReviewDetail({
               >
                 {`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)}`}
               </Typography>
-              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+              <StatusChip label={reviewStateLabel(r)} tone={reviewStateTone(r)} />
             </Stack>
             <ReviewTargetSummary review={r} />
             {r.status === "PENDING" && (
@@ -147,8 +147,9 @@ export function ReviewDetail({
               </Stack>
             )}
             <DetailList label="요청 정보">
+              {/* 기한 변경은 확인 전에 기한을 또 바꿔도 요약이 처음 요청 그대로라, 지금 범위는 위 "확인할 내용"에 둔다. */}
               {r.summary && (
-                <DetailItem label="내용" wide>
+                <DetailItem label={r.requestType === "LOAN_DUE_CHANGE" ? "처음 요청" : "내용"} wide>
                   {r.summary}
                 </DetailItem>
               )}
