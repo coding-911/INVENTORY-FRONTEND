@@ -1,6 +1,65 @@
-import { Alert, Button, Stack } from "@mui/material";
-import { Link } from "react-router";
+import { Alert, AlertTitle, Button, Stack } from "@mui/material";
+import { Link, useLocation, useNavigate } from "react-router";
+import type { Permission } from "../../auth/can";
+import { useMe } from "../../auth/me";
 import { PageHeader } from "./PageHeader";
+
+/** 권한 이름(권한 매트릭스 1절). 권한 목록 API는 계정·역할 관리자만 읽으므로 권한이 없다는 안내에는 이 표를 쓴다. */
+export const PERMISSION_NAMES: Record<Permission, string> = {
+  PARTNER_MANAGE: "거래처 관리",
+  PRODUCT_MANAGE: "제품 관리",
+  MASTER_MANAGE: "기준 정보 관리",
+  DOCUMENT_MANAGE: "거래 문서 관리",
+  STOCK_OPERATE: "재고 처리",
+  STOCK_ADJUST: "재고 조정",
+  APPROVE: "승인",
+  CLOSING: "마감",
+  RECORD_CORRECT: "기록 정정",
+  AUDIT_VIEW: "감사 조회",
+  USER_MANAGE: "계정·역할 관리",
+  COST_VIEW: "금액 보기",
+  COST_EDIT: "금액 수정",
+};
+
+/**
+ * 권한이 있어야 들어오는 화면에 권한 없이 왔을 때(U4-15). 어느 화면인지, 무슨 권한이 모자라는지, 누구에게 말하면 되는지와
+ * 돌아갈 길을 보인다. 모자라는 권한만 적는다(둘 다 있어야 하는 화면에서 하나는 이미 있을 수 있다).
+ */
+export function NoPermission({
+  screen,
+  need,
+}: {
+  screen: string;
+  need: Permission | Permission[];
+}) {
+  const mine = useMe().data?.permissions ?? [];
+  const location = useLocation();
+  const navigate = useNavigate();
+  const missing = (Array.isArray(need) ? need : [need]).filter((p) => !mine.includes(p));
+  const names = missing.map((p) => `"${PERMISSION_NAMES[p]}"`).join(", ");
+  return (
+    <>
+      <PageHeader title={screen} />
+      <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+        <Alert severity="warning">
+          <AlertTitle>이 화면을 볼 권한이 없습니다.</AlertTitle>
+          {names && `${names} 권한이 있어야 합니다. `}관리자에게 권한을 요청하세요.
+        </Alert>
+        <Stack direction="row" spacing={1}>
+          {/* 이 앱 안에서 넘어왔을 때만 뒤로 간다. 주소로 바로 열었으면 뒤는 다른 사이트다. */}
+          {location.key !== "default" && (
+            <Button variant="outlined" onClick={() => void navigate(-1)}>
+              뒤로
+            </Button>
+          )}
+          <Button component={Link} to="/" variant="outlined">
+            홈으로
+          </Button>
+        </Stack>
+      </Stack>
+    </>
+  );
+}
 
 /** 없는 주소. 화면 틀(메뉴) 안에 보인다. */
 export function NotFoundScreen() {

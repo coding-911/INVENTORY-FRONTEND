@@ -18,12 +18,12 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigationType } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { signedOut, useMe } from "../../auth/me";
+import { signedOut, useMe, usePermissionsChanged } from "../../auth/me";
 import { NotificationMenu } from "../admin/NotificationMenu";
 import { GlobalSearch } from "./GlobalSearch";
 import { AccountIcon, MenuIcon } from "./icons";
 import { LeaveDialog, LeaveGuardProvider, useAnyDirty } from "./leave";
-import { NoticeProvider } from "./notice";
+import { NoticeProvider, useNotice } from "./notice";
 import { PASSWORD_PATH } from "./paths";
 import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
@@ -77,6 +77,8 @@ function Frame() {
   // matchMedia가 없는 화면 테스트(jsdom)에서는 넓은 화면으로 본다.
   const wide = useMediaQuery(theme.breakpoints.up("md"), { defaultMatches: true, noSsr: true });
   const [menuOpen, setMenuOpen] = useState(false);
+  const notify = useNotice();
+  usePermissionsChanged(me.data, () => notify({ message: "권한이 바뀌어 메뉴를 새로 그렸습니다" }));
 
   if (me.isPending) {
     return <CircularProgress sx={{ m: 4 }} />;

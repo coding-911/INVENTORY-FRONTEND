@@ -1,5 +1,5 @@
 import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -1946,5 +1946,77 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     await ui.keyboard("{Escape}");
     await outlastExit();
     expect(screen.getByRole("dialog", { name: "실사 제출" })).toBeInTheDocument();
+  });
+});
+
+describe("S-81 승인 요청 안내", () => {
+  const APPROVER = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+  const OTHER = { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" };
+  const review = (extra: Record<string, unknown> = {}) => ({
+    id: REVIEW,
+    requestType: "COUNT_DIFFERENCE",
+    kind: "APPROVAL",
+    status: "PENDING",
+    requestedBy: { id: ME.id, name: ME.name },
+    requestedAt: "2026-12-01T09:00:00+09:00",
+    reviewer: APPROVER,
+    ...extra,
+  });
+  const waiting = () =>
+    screen
+      .findByText(/^차이 승인을 기다리고 있습니다/)
+      .then((text) => text.closest("[role=alert]")!);
+
+  it("차이 승인 대기면 승인자와 그 요청으로 가는 링크를 대기 안내 한 줄에 보인다(내가 낸 요청)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = { ...countOf("REVIEW", [plainLine(4)]), reviews: [review()] };
+    open(`/stock/count/${ID}`);
+    const alert = await waiting();
+    expect(alert).toHaveTextContent("차이 승인을 기다리고 있습니다 · 승인자 박승인.");
+    expect(
+      within(alert as HTMLElement).getByRole("link", { name: "승인 요청 보기" }),
+    ).toHaveAttribute("href", `/admin/review/${REVIEW}`);
+    // 같은 요청을 승인 요청 안내에 또 적지 않는다.
+    expect(screen.queryByText(/실사 차이 승인 대기/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "승인·확인 대기함" })).not.toBeInTheDocument();
+  });
+
+  it("남이 낸 요청이고 APPROVE가 없으면 요청을 열 수 없으니 링크 없이 알린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = { ...countOf("REVIEW", [plainLine(4)]), reviews: [review({ requestedBy: OTHER })] };
+    open(`/stock/count/${ID}`);
+    const alert = await waiting();
+    expect(within(alert as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+
+    cleanup();
+    me = withPermissions("APPROVE");
+    open(`/stock/count/${ID}`);
+    const approver = await waiting();
+    expect(
+      within(approver as HTMLElement).getByRole("link", { name: "승인 요청 보기" }),
+    ).toBeInTheDocument();
+  });
+
+  it("반려돼 진행 중으로 돌아오면 담당자도 사유·결정한 사람·때를 본다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = {
+      ...countOf("IN_PROGRESS", [plainLine(4)]),
+      reviews: [
+        review({
+          requestedBy: OTHER,
+          status: "REJECTED",
+          decidedBy: APPROVER,
+          decidedAt: "2026-12-01T15:04:00+09:00",
+          decisionReason: "랙 수량을 다시 세 주세요",
+        }),
+      ],
+    };
+    open(`/stock/count/${ID}`);
+    expect(
+      await screen.findByText(
+        "실사 차이 반려됨 · 사유: 랙 수량을 다시 세 주세요 · 박승인 · 2026-12-01 15:04",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^차이 승인을 기다리고 있습니다/)).not.toBeInTheDocument();
   });
 });

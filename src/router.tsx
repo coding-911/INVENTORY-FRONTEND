@@ -1,6 +1,6 @@
-import { Typography } from "@mui/material";
+import type { ReactNode } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router";
-import { Can } from "./auth/can";
+import { Can, type Permission } from "./auth/can";
 import { CHANGES_PATH } from "./screens/admin/changes";
 import { ChangeHistoryScreen } from "./screens/admin/ChangeHistoryScreen";
 import { COST_CHANGES_PATH } from "./screens/cost/costChanges";
@@ -21,7 +21,7 @@ import {
   allocationPath,
 } from "./screens/allocation/allocations";
 import { AppLayout } from "./screens/common/AppLayout";
-import { NotFoundScreen, ScreenError } from "./screens/common/ErrorScreens";
+import { NoPermission, NotFoundScreen, ScreenError } from "./screens/common/ErrorScreens";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
 import { PasswordScreen } from "./screens/common/PasswordScreen";
@@ -145,7 +145,14 @@ import { WAREHOUSES_PATH } from "./screens/warehouse/warehouses";
 import { HomeScreen } from "./screens/home/HomeScreen";
 import { WarehouseScreen } from "./screens/warehouse/WarehouseScreen";
 
-const noPermission = <Typography>이 화면을 볼 권한이 없습니다.</Typography>;
+/** 권한이 있어야 들어오는 화면. 없으면 화면 이름·필요한 권한과 할 일을 알린다(U4-15). */
+function guard(need: Permission | Permission[], screen: string, element: ReactNode) {
+  return (
+    <Can need={need} otherwise={<NoPermission screen={screen} need={need} />}>
+      {element}
+    </Can>
+  );
+}
 
 // 라우트 id = 화면 ID(S-01 등). 화면은 묶음마다 더한다 (docs/screens/screen-list.md).
 // 화면에 들어가는 권한은 화면 목록의 "들어가는 권한" 칸을 그대로 쓴다.
@@ -156,22 +163,14 @@ const screens: RouteObject[] = [
   {
     id: "S-21",
     path: PRODUCT_NEW_PATH,
-    element: (
-      <Can need="PRODUCT_MANAGE" otherwise={noPermission}>
-        <ProductCreateScreen />
-      </Can>
-    ),
+    element: guard("PRODUCT_MANAGE", "제품 등록", <ProductCreateScreen />),
   },
   { id: "S-22", path: `${PRODUCTS_PATH}/:id`, element: <ProductDetailScreen /> },
   { id: "S-23", path: BUNDLES_PATH, element: <BundleListScreen /> },
   {
     id: "S-24-new",
     path: BUNDLE_NEW_PATH,
-    element: (
-      <Can need="MASTER_MANAGE" otherwise={noPermission}>
-        <BundleCreateScreen />
-      </Can>
-    ),
+    element: guard("MASTER_MANAGE", "구성 묶음 등록", <BundleCreateScreen />),
   },
   { id: "S-24", path: `${BUNDLES_PATH}/:id`, element: <BundleDetailScreen /> },
   { id: "S-25", path: WAREHOUSES_PATH, element: <WarehouseScreen /> },
@@ -179,11 +178,7 @@ const screens: RouteObject[] = [
   {
     id: "S-27",
     path: PARTNER_NEW_PATH,
-    element: (
-      <Can need="PARTNER_MANAGE" otherwise={noPermission}>
-        <PartnerCreateScreen />
-      </Can>
-    ),
+    element: guard("PARTNER_MANAGE", "거래처 등록", <PartnerCreateScreen />),
   },
   { id: "S-27-detail", path: `${PARTNERS_PATH}/:id`, element: <PartnerDetailScreen /> },
   { id: "S-30", path: PROJECTS_PATH, element: <ProjectListScreen /> },
@@ -192,20 +187,12 @@ const screens: RouteObject[] = [
   {
     id: "S-33",
     path: TRADE_DOCUMENT_NEW_PATH,
-    element: (
-      <Can need="DOCUMENT_MANAGE" otherwise={noPermission}>
-        <TradeDocumentCreateScreen />
-      </Can>
-    ),
+    element: guard("DOCUMENT_MANAGE", "거래 문서 만들기", <TradeDocumentCreateScreen />),
   },
   {
     id: "S-33-edit",
     path: `${TRADE_DOCUMENTS_PATH}/:id/edit`,
-    element: (
-      <Can need="DOCUMENT_MANAGE" otherwise={noPermission}>
-        <TradeDocumentEditScreen />
-      </Can>
-    ),
+    element: guard("DOCUMENT_MANAGE", "거래 문서 수정", <TradeDocumentEditScreen />),
   },
   { id: "S-34", path: `${TRADE_DOCUMENTS_PATH}/:id`, element: <TradeDocumentDetailScreen /> },
   // 모두 들어온다. 복사는 DOCUMENT_MANAGE가 있을 때만 보인다.
@@ -218,77 +205,45 @@ const screens: RouteObject[] = [
   {
     id: "S-71",
     path: LOAN_NEW_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <LoanCreateScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "대차 문서 만들기", <LoanCreateScreen />),
   },
   {
     id: "S-71-edit",
     path: `${LOANS_PATH}/:id/edit`,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <LoanEditScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "대차 문서 수정", <LoanEditScreen />),
   },
   // 모두 들어온다. 수정·기한·승인 요청·삭제·되살리기·받기·내보내기·임시 설치·정산·정산 취소는 STOCK_OPERATE가 있을 때만, 정산 방식 바꾸기는 STOCK_OPERATE 그리고 RECORD_CORRECT가 있을 때만 보인다.
   { id: "S-72", path: `${LOANS_PATH}/:id`, element: <LoanDetailScreen /> },
   {
     id: "S-72-receive",
     path: loanReceivePath(":id"),
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <LoanReceiveScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "대차 받기", <LoanReceiveScreen />),
   },
   {
     id: "S-72-issue",
     path: loanIssuePath(":id"),
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <LoanIssueScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "대차 내보내기", <LoanIssueScreen />),
   },
   {
     id: "S-72-temp-install",
     path: loanTempInstallPath(":id"),
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <TempInstallScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "임시 설치", <TempInstallScreen />),
   },
   {
     id: "S-72-settle",
     path: loanSettlePath(":id"),
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <LoanSettleScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "대차 정산", <LoanSettleScreen />),
   },
   {
     id: "S-72-method",
     path: loanMethodPath(":id"),
-    element: (
-      <Can need={["STOCK_OPERATE", "RECORD_CORRECT"]} otherwise={noPermission}>
-        <LoanMethodScreen />
-      </Can>
-    ),
+    element: guard(["STOCK_OPERATE", "RECORD_CORRECT"], "정산 방식 바꾸기", <LoanMethodScreen />),
   },
   { id: "S-50", path: ALLOCATIONS_PATH, element: <AllocationListScreen /> },
   {
     id: "S-51",
     path: ALLOCATION_NEW_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <AllocateScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "배정하기", <AllocateScreen />),
   },
   // 모두 들어온다. 수량 바꾸기·옮기기·해제는 STOCK_OPERATE가 있을 때만 보인다.
   { id: "S-50-detail", path: allocationPath(":id"), element: <AllocationDetailScreen /> },
@@ -296,128 +251,72 @@ const screens: RouteObject[] = [
   {
     id: "S-86",
     path: VALUATION_PATH,
-    element: (
-      <Can need="COST_VIEW" otherwise={noPermission}>
-        <StockValuationScreen />
-      </Can>
-    ),
+    element: guard("COST_VIEW", "창고 재고 평가액", <StockValuationScreen />),
   },
   {
     id: "S-41",
     path: RECEIPT_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <ReceiptScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "발주 입고", <ReceiptScreen />),
   },
   {
     id: "S-42",
     path: UNPLANNED_RECEIPT_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <UnplannedReceiptScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "발주 없이 입고", <UnplannedReceiptScreen />),
   },
   {
     id: "S-43",
     path: TRANSFER_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <TransferScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "위치 옮기기", <TransferScreen />),
   },
   {
     id: "S-66",
     path: REPAIR_OUT_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <RepairOutScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "수리 보내기", <RepairOutScreen />),
   },
   {
     id: "S-66-in",
     path: REPAIR_IN_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <RepairInScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "수리 받기", <RepairInScreen />),
   },
   {
     id: "S-68",
     path: DISPOSAL_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <DisposalScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "폐기 요청", <DisposalScreen />),
   },
   {
     id: "S-64",
     path: CUSTOMER_RETURN_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <CustomerReturnScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "고객 반품 받기", <CustomerReturnScreen />),
   },
   {
     id: "S-67",
     path: EXCHANGE_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <ExchangeScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "교체해 주기", <ExchangeScreen />),
   },
   {
     id: "S-65",
     path: SUPPLIER_RETURN_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <SupplierReturnScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "공급사에 반품", <SupplierReturnScreen />),
   },
   {
     id: "S-44",
     path: INSPECTION_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <InspectionScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "검수 판정", <InspectionScreen />),
   },
   {
     id: "S-60",
     path: ISSUE_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <IssueScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "창고 출고", <IssueScreen />),
   },
   {
     id: "S-63",
     path: BUNDLE_ISSUE_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <BundleIssueScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "구성 묶음 납품", <BundleIssueScreen />),
   },
   {
     id: "S-61",
     path: DIRECT_DELIVERY_PATH,
-    element: (
-      <Can need="STOCK_OPERATE" otherwise={noPermission}>
-        <DirectDeliveryScreen />
-      </Can>
-    ),
+    element: guard("STOCK_OPERATE", "현장 직납", <DirectDeliveryScreen />),
   },
   // 모두 들어온다. 직납 취소는 STOCK_OPERATE가 있을 때만 보인다.
   { id: "S-62", path: DELIVERIES_PATH, element: <DeliveryListScreen /> },
@@ -436,11 +335,7 @@ const screens: RouteObject[] = [
   {
     id: "S-83",
     path: adjustmentPath(":id"),
-    element: (
-      <Can need="STOCK_ADJUST" otherwise={noPermission}>
-        <AdjustmentScreen />
-      </Can>
-    ),
+    element: guard("STOCK_ADJUST", "재고 조정", <AdjustmentScreen />),
   },
   // 모두 들어온다. 준비·시작·입력·제출·취소 버튼은 STOCK_OPERATE가 있을 때만 보인다.
   { id: "S-80", path: STOCK_COUNTS_PATH, element: <StockCountListScreen /> },
@@ -451,30 +346,18 @@ const screens: RouteObject[] = [
   {
     id: "S-84",
     path: OPENING_PATH,
-    element: (
-      <Can need="STOCK_ADJUST" otherwise={noPermission}>
-        <OpeningScreen />
-      </Can>
-    ),
+    element: guard("STOCK_ADJUST", "초기 재고 넣기", <OpeningScreen />),
   },
   // 초기 단가는 보기 COST_VIEW, 넣기·고치기는 STOCK_ADJUST 그리고 COST_EDIT(INV-74).
   {
     id: "S-84-cost",
     path: OPENING_COSTS_PATH,
-    element: (
-      <Can need="COST_VIEW" otherwise={noPermission}>
-        <OpeningCostScreen />
-      </Can>
-    ),
+    element: guard("COST_VIEW", "초기 단가", <OpeningCostScreen />),
   },
   {
     id: "S-85",
     path: PRE_CUTOVER_PATH,
-    element: (
-      <Can need="STOCK_ADJUST" otherwise={noPermission}>
-        <PreCutoverScreen />
-      </Can>
-    ),
+    element: guard("STOCK_ADJUST", "기준일 전 납품 장비 등록", <PreCutoverScreen />),
   },
   // 모두 들어온다. APPROVE가 없으면 서버가 자기가 낸 요청만 준다.
   { id: "S-90", path: REVIEWS_PATH, element: <ReviewListScreen /> },
@@ -482,74 +365,42 @@ const screens: RouteObject[] = [
   {
     id: "S-91",
     path: USERS_PATH,
-    element: (
-      <Can need="USER_MANAGE" otherwise={noPermission}>
-        <UserListScreen />
-      </Can>
-    ),
+    element: guard("USER_MANAGE", "사용자 관리", <UserListScreen />),
   },
   {
     id: "S-91-detail",
     path: `${USERS_PATH}/:id`,
-    element: (
-      <Can need="USER_MANAGE" otherwise={noPermission}>
-        <UserDetailScreen />
-      </Can>
-    ),
+    element: guard("USER_MANAGE", "사용자 관리", <UserDetailScreen />),
   },
   {
     id: "S-94",
     path: CHANGES_PATH,
-    element: (
-      <Can need="AUDIT_VIEW" otherwise={noPermission}>
-        <ChangeHistoryScreen />
-      </Can>
-    ),
+    element: guard("AUDIT_VIEW", "변경 이력", <ChangeHistoryScreen />),
   },
   {
     id: "S-87",
     path: COST_CHANGES_PATH,
-    element: (
-      <Can need="COST_VIEW" otherwise={noPermission}>
-        <CostChangeScreen />
-      </Can>
-    ),
+    element: guard("COST_VIEW", "금액 변경 이력", <CostChangeScreen />),
   },
   {
     id: "S-95",
     path: INTEGRITY_PATH,
-    element: (
-      <Can need="AUDIT_VIEW" otherwise={noPermission}>
-        <IntegrityScreen />
-      </Can>
-    ),
+    element: guard("AUDIT_VIEW", "정합성 점검", <IntegrityScreen />),
   },
   {
     id: "S-97",
     path: ROLES_PATH,
-    element: (
-      <Can need="USER_MANAGE" otherwise={noPermission}>
-        <RoleScreen />
-      </Can>
-    ),
+    element: guard("USER_MANAGE", "역할 관리", <RoleScreen />),
   },
   {
     id: "S-92",
     path: CATEGORIES_PATH,
-    element: (
-      <Can need="MASTER_MANAGE" otherwise={noPermission}>
-        <CategoryScreen />
-      </Can>
-    ),
+    element: guard("MASTER_MANAGE", "품목군 관리", <CategoryScreen />),
   },
   {
     id: "S-93",
     path: CURRENCIES_PATH,
-    element: (
-      <Can need="MASTER_MANAGE" otherwise={noPermission}>
-        <CurrencyScreen />
-      </Can>
-    ),
+    element: guard("MASTER_MANAGE", "통화 관리", <CurrencyScreen />),
   },
   { path: "*", element: <NotFoundScreen /> },
 ];

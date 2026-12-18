@@ -19,6 +19,7 @@ import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { HiddenText } from "../common/HiddenText";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
+import { ReviewNotice } from "../admin/ReviewNotice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -203,6 +204,8 @@ function LoanDetail({ loan }: { loan: Loan }) {
           {formatDateTime(loan.deletedAt)}에 {loan.deletedBy?.name ?? ""}이(가) 지운 문서입니다.
         </Alert>
       )}
+      {/* 대여 출고·동급 모델 정산·기한 변경 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). */}
+      <ReviewNotice reviews={loan.reviews} />
       {!deleted && approval && approval !== "APPROVED" && (
         <Alert severity={approval === "REJECTED" ? "error" : "info"} sx={{ mb: 2 }}>
           {APPROVAL_TEXT[approval]}

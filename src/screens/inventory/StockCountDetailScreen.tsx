@@ -18,6 +18,8 @@ import {
 import { Fragment, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Can, useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
+import { ReviewNotice } from "../admin/ReviewNotice";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { focusInvalidSoon } from "../common/focus";
@@ -92,6 +94,9 @@ export function StockCountDetailScreen() {
 function StockCountDetail({ id }: { id: string }) {
   const count = useStockCount(id);
   const canOperate = useCan("STOCK_OPERATE");
+  // 승인 요청 상세는 APPROVE이거나 내가 낸 요청일 때만 열린다(아니면 404).
+  const canApprove = useCan("APPROVE");
+  const myId = useMe().data?.id;
   const [action, setAction] = useState<DialogState<Action>>({ target: null, open: false, key: 0 });
   // target과 version은 품목 대화상자에 넣는 값의 기준이다. 저장은 이 version으로 보낸다.
   const [line, setLine] = useState<DialogState<StockCountLine> & { version: number }>({
@@ -137,6 +142,13 @@ function StockCountDetail({ id }: { id: string }) {
         // 닫은 뒤에 끝난 "최신 내용 다시 보기"가 그사이 연 다른 대화상자를 건드리지 않게, 자기 key일 때만 바꾼다.
         const closeAction = () =>
           setAction((a) => (a.key === action.key ? { ...a, open: false } : a));
+        // 승인 대기 중인 차이 승인 요청. 대기 안내가 승인자와 그 요청으로 가는 길을 함께 보이므로 요청 안내에서는 뺀다(U4-5).
+        const pending =
+          status === "REVIEW"
+            ? c.reviews?.find((r) => r.requestType === "COUNT_DIFFERENCE" && r.status === "PENDING")
+            : undefined;
+        const pendingLinkable =
+          !!pending?.id && (canApprove || (!!myId && pending.requestedBy?.id === myId));
         return (
           <Box>
             <PageHeader
@@ -186,10 +198,19 @@ function StockCountDetail({ id }: { id: string }) {
                 기준일({c.baseDate}) 당일에 시작할 수 있습니다.
               </Alert>
             )}
+            {/* 반려되면 사유·결정한 사람, 승인되면 때를 담당자도 본다(U4-5). */}
+            <ReviewNotice reviews={c.reviews?.filter((r) => r !== pending)} />
             {status === "REVIEW" && (
               <Alert severity="info" sx={{ mb: 2 }}>
-                차이 승인을 기다리고 있습니다. 반려되면 진행 중으로 돌아가 다시 셉니다.{" "}
-                <Link to={`${REVIEWS_PATH}?requestType=COUNT_DIFFERENCE`}>승인·확인 대기함</Link>
+                차이 승인을 기다리고 있습니다
+                {pending?.reviewer?.name && ` · 승인자 ${pending.reviewer.name}`}. 반려되면 진행
+                중으로 돌아가 다시 셉니다.
+                {pendingLinkable && (
+                  <>
+                    {" "}
+                    <Link to={`${REVIEWS_PATH}/${pending.id}`}>승인 요청 보기</Link>
+                  </>
+                )}
               </Alert>
             )}
 
