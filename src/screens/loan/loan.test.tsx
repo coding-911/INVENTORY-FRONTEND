@@ -604,7 +604,7 @@ describe("S-72 대차 문서 상세", () => {
     });
   });
 
-  it("기다리는 요청의 확인자가 승인 권한을 잃어 서버가 거절하면 확인자 칸을 보여 다른 사람을 보낸다", async () => {
+  it("기다리는 요청의 확인자가 승인 권한을 잃어 서버가 거절하면 확인자는 바뀌지 않는다고 알리고 고른 사람을 보낸다", async () => {
     me = OPERATOR;
     current = loan({
       reviews: [
@@ -645,6 +645,17 @@ describe("S-72 대차 문서 상세", () => {
     await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
     expect(await within(dialog).findByRole("combobox", { name: "확인자" })).toBeVisible();
     expect(within(dialog).queryByText(/이 변경도 함께 확인합니다/)).not.toBeInTheDocument();
+    // 서버는 기다리는 요청을 그대로 쓰므로 새로 고른 사람이 확인자가 된다고 말하지 않는다.
+    expect(within(dialog).getByText(/지금 승인 권한이 없습니다/)).toBeVisible();
+    expect(
+      within(dialog).getByText("기다리는 요청의 확인자는 바뀌지 않고, 알림도 가지 않습니다"),
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByText(/고른 사람에게 확인 요청 알림이 갑니다/),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/승인 권한(APPROVE)이 있는 사용 중인 계정/),
+    ).not.toBeInTheDocument();
     expect(sent[0]!.body).toMatchObject({ reviewerId: APPROVERS[0]!.id });
 
     await pick(ui, dialog, "확인자", /박승인/);

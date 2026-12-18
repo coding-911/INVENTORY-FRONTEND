@@ -846,7 +846,7 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     expect(table).not.toHaveTextContent("SN-1");
   });
 
-  it("표는 상세 칸(1280 폭에서 약 590px)에 들어가게 제품명·위치·시리얼은 줄바꿈하고 코드·숫자만 한 줄로 둔다", async () => {
+  it('표는 상세 칸(1280 폭에서 약 590px)에 들어가게 줄바꿈하되 코드는 "-" 뒤에서만, 숫자는 한 줄로 둔다', async () => {
     const name = "Dell PowerEdge R760 랙서버 2U 듀얼 CPU";
     targets = {
       [COUNT]: {
@@ -888,7 +888,15 @@ describe("S-90 승인할 내용(대상 요약)", () => {
       "실물",
       "차이",
     ]);
-    expect(cells[0]).toHaveStyle({ whiteSpace: "nowrap" });
+    // 코드(Item Code·위치·시리얼)는 "-" 뒤에서만 줄을 바꾼다: 글자 중간에서 끊기면 다른 코드로 읽힌다.
+    const breaksOnlyAfterHyphens = (cell: HTMLElement, code: string) => {
+      const span = [...cell.querySelectorAll("span")].find((el) => el.textContent === code)!;
+      expect(span).toHaveStyle({ overflowWrap: "normal", wordBreak: "normal" });
+      expect(span.querySelectorAll("wbr")).toHaveLength(code.split("-").length - 1);
+      expect(span.innerHTML.replace(/<wbr>/g, "")).toBe(code);
+    };
+    expect(cells[0]).not.toHaveStyle({ whiteSpace: "nowrap" });
+    breaksOnlyAfterHyphens(cells[2]!, "AQU4597-RACK-07-SHELF-3");
     expect(cells[1]).toHaveTextContent(name);
     expect(cells[1]).toHaveStyle({ overflowWrap: "anywhere" });
     expect(cells[2]).toHaveStyle({ overflowWrap: "anywhere" });
@@ -899,6 +907,8 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     expect(serialCell).toHaveTextContent(
       "시리얼 차이: 장부에만 있음 SQU459711-0001-ABCDEFG · 실물에만 있음 XQU459711-0002-HIJKLMN",
     );
+    breaksOnlyAfterHyphens(serialCell, "SQU459711-0001-ABCDEFG");
+    breaksOnlyAfterHyphens(serialCell, "XQU459711-0002-HIJKLMN");
   });
 
   it("시리얼 변경: 요약의 '전 → 후'를 크게 보이고 장비로 가는 링크", async () => {

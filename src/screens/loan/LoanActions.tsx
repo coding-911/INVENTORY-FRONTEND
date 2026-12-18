@@ -28,7 +28,8 @@ export function loanCheck(id: string): CheckPlace {
  * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
  * 간다. 확인 전인 기한 변경 요청이 있으면 서버는 새 요청을 만들지 않고 그 요청에서 이 변경도 함께 확인하므로, 확인자를 고르지
  * 않고 그 요청의 확인자를 알린다(서버가 확인자를 꼭 받으므로 그 확인자를 보낸다). 그 확인자가 그 사이 승인 권한을 잃어
- * 서버가 확인자를 거절하면(`reviewerId` 오류) 확인자 칸을 보여 다른 사람을 고르게 한다.
+ * 서버가 확인자를 거절하면(`reviewerId` 오류) 확인자 칸을 보인다. 서버는 그래도 기다리는 요청을 그대로 쓰므로(확인자도
+ * 그대로, 새로 고른 사람에게 알림 없음) 그렇게 알리고, 고른 사람은 서버 검사를 지나는 데만 쓴다.
  */
 export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
@@ -72,6 +73,12 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       : undefined;
   const dateError = checked && !dueDate ? "새 기한을 넣어 주세요" : serverDateError;
   const reviewerMissing = checked && !reviewerId;
+  // 기다리는 요청의 확인자가 거절됐다: 아래 안내가 대신 말하므로 서버 문구(승인자: …)는 감춘다.
+  const waitingRejected =
+    !!waiting &&
+    pickReviewer &&
+    change.error instanceof ApiError &&
+    change.error.fieldErrors.some((e) => e.field === "reviewerId");
 
   function start() {
     change.reset();
@@ -95,7 +102,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         closeLabel="취소"
         reason={{ label: "사유", required: true }}
         pending={change.isPending}
-        error={serverDateError ? undefined : change.error}
+        error={serverDateError || waitingRejected ? undefined : change.error}
         check={loanCheck(loan.id!)}
         dirty={reviewer !== null || dueDate !== (opened.dueDate ?? "")}
         invalid={!dueDate || !reviewerId}
@@ -109,13 +116,20 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>
             지금 기한: {loan.dueDate ?? "없음"}.{" "}
-            {joinWaiting
+            {waiting
               ? "기한은 바로 바뀝니다."
               : "기한은 바로 바뀌고, 고른 사람이 나중에 확인합니다."}
           </Typography>
           {joinWaiting && (
             <Alert severity="info">
               확인 대기 중인 요청(확인자 {waiting.reviewer?.name})에서 이 변경도 함께 확인합니다.
+            </Alert>
+          )}
+          {waiting && pickReviewer && (
+            <Alert severity="warning">
+              확인 대기 중인 요청의 확인자({waiting.reviewer?.name})는 지금 승인 권한이 없습니다. 이
+              변경은 그 요청에 함께 남고, 승인 권한이 있는 사람 누구나 승인함에서 확인할 수
+              있습니다. 저장하려면 승인 권한이 있는 사람을 한 명 골라 주세요.
             </Alert>
           )}
           <TextField
@@ -135,7 +149,11 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
               onChange={setReviewer}
               error={reviewerMissing}
               helperText={
-                reviewerMissing ? "확인자를 골라 주세요" : "고른 사람에게 확인 요청 알림이 갑니다"
+                reviewerMissing
+                  ? "확인자를 골라 주세요"
+                  : waiting
+                    ? "기다리는 요청의 확인자는 바뀌지 않고, 알림도 가지 않습니다"
+                    : "고른 사람에게 확인 요청 알림이 갑니다"
               }
             />
           )}

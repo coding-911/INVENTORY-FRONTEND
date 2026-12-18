@@ -112,16 +112,44 @@ function ChangeText({ review }: { review: ReviewRequest }) {
   );
 }
 
-const product = (code: string | undefined, name: string | undefined) =>
-  [code, name].filter(Boolean).join(" ");
+/** 코드(Item Code·시리얼·위치 코드)는 "-" 뒤에서만 줄을 바꾼다. 글자 중간에서 끊기면 다른 코드로 읽힌다. */
+function Code({ children }: { children?: string | null }) {
+  if (!children) return null;
+  const parts = children.split("-");
+  return (
+    <span style={{ overflowWrap: "normal", wordBreak: "normal" }}>
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          {index < parts.length - 1 && (
+            <>
+              -<wbr />
+            </>
+          )}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** 코드와 이름: 코드는 "-" 뒤에서만, 이름은 어디서든 줄을 바꾼다. */
+const named = (code: string | undefined | null, name: string | undefined | null) => (
+  <>
+    <Code>{code}</Code>
+    {code && name ? " " : ""}
+    {name}
+  </>
+);
+const product = named;
 
 /**
- * 표의 열. code·number는 줄바꿈하지 않고(number는 오른쪽 맞춤), 나머지(제품명·위치·시리얼·사유)는 어디서든 줄바꿈해서 상세
- * 칸(1280 폭에서 약 590px)에 가로 스크롤 없이 들어가게 한다. decorative는 뜻 없는 칸(→)이라 세로로 놓을 때 감춘다.
+ * 표의 열. code(날짜 등)·number는 줄바꿈하지 않고(number는 오른쪽 맞춤), id(Item Code)는 "-" 뒤에서만, 나머지(제품명·
+ * 사유 등)는 어디서든 줄바꿈해서 상세 칸(1280 폭에서 약 590px)에 가로 스크롤 없이 들어가게 한다. 칸 안의 코드는 `Code`로
+ * 감싸 글자 중간에서 끊기지 않게 한다. decorative는 뜻 없는 칸(→)이라 세로로 놓을 때 감춘다.
  */
 interface Column {
   label: string;
-  kind?: "code" | "number" | "text" | "decorative";
+  kind?: "code" | "id" | "number" | "text" | "decorative";
 }
 
 interface SummaryRow {
@@ -133,6 +161,7 @@ interface SummaryRow {
 
 const CELL = {
   code: { whiteSpace: "nowrap" },
+  id: {},
   number: { whiteSpace: "nowrap" },
   decorative: { whiteSpace: "nowrap", px: 0.5 },
   text: { overflowWrap: "anywhere", minWidth: 80 },
@@ -175,7 +204,11 @@ function SummaryTable({
         <TableHead>
           <TableRow>
             {columns.map((c, index) => (
-              <TableCell key={index} align={align(c)} sx={CELL[c.kind ?? "text"]}>
+              <TableCell
+                key={index}
+                align={align(c)}
+                sx={c.kind === "id" ? CELL.code : CELL[c.kind ?? "text"]}
+              >
                 {c.label}
               </TableCell>
             ))}
@@ -198,7 +231,7 @@ function SummaryTable({
                       aria-hidden={c.kind === "decorative" || undefined}
                       sx={CELL[c.kind ?? "text"]}
                     >
-                      {cell}
+                      {c.kind === "id" && typeof cell === "string" ? <Code>{cell}</Code> : cell}
                     </TableCell>
                   );
                 })}
@@ -244,7 +277,7 @@ function LedgerLines({ label, lines }: { label: string; lines: LedgerLine[] }) {
     <SummaryTable
       label={label}
       columns={[
-        { label: "Item Code", kind: "code" },
+        { label: "Item Code", kind: "id" },
         { label: "제품명" },
         { label: "수량", kind: "number" },
         { label: "시리얼" },
@@ -257,8 +290,8 @@ function LedgerLines({ label, lines }: { label: string; lines: LedgerLine[] }) {
           line.productNameSnapshot ?? line.product?.productName,
           // 폐기 줄은 음수로 오지만 "폐기할 수량"으로 읽힌다.
           formatQuantity(Math.abs(line.quantityDelta ?? 0)),
-          line.equipment ? serialLabel(line.equipment.serialNo) : "",
-          [line.location?.locationCode, line.location?.locationName].filter(Boolean).join(" "),
+          line.equipment ? <Code>{serialLabel(line.equipment.serialNo)}</Code> : "",
+          named(line.location?.locationCode, line.location?.locationName),
         ],
       }))}
     />
@@ -284,7 +317,7 @@ function LoanContent({ review, id }: { review: ReviewRequest; id: string }) {
       <SummaryTable
         label="대여할 품목"
         columns={[
-          { label: "Item Code", kind: "code" },
+          { label: "Item Code", kind: "id" },
           { label: "제품명" },
           { label: "수량", kind: "number" },
         ]}
@@ -329,7 +362,7 @@ function EquivalentSettlements({ review, loan }: { review: ReviewRequest; loan: 
               "→",
               product(s.product?.itemCode, s.product?.productName),
               formatQuantity(s.quantity),
-              s.equipment ? serialLabel(s.equipment.serialNo) : "",
+              s.equipment ? <Code>{serialLabel(s.equipment.serialNo)}</Code> : "",
             ],
           };
         })}
@@ -428,7 +461,7 @@ function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
     <SummaryTable
       label="차이가 있는 품목"
       columns={[
-        { label: "Item Code", kind: "code" },
+        { label: "Item Code", kind: "id" },
         { label: "제품명" },
         { label: "위치" },
         { label: "장부", kind: "number" },
@@ -442,12 +475,12 @@ function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
           cells: [
             line.product?.itemCode,
             line.product?.productName,
-            line.location?.locationCode,
+            <Code key="location">{line.location?.locationCode}</Code>,
             formatQuantity(line.bookQuantity),
             formatQuantity(line.countedQuantity),
             signed(line.difference),
           ],
-          below: serials ? `시리얼 차이: ${serials}` : undefined,
+          below: serials ? <>시리얼 차이: {serials}</> : undefined,
         };
       })}
     />
@@ -455,12 +488,24 @@ function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
 }
 
 /** 어긋난 시리얼을 결과별로: "장부에만 있음 SN-1, SN-2 · 실물에만 있음 SN-3". */
-function serialText(line: StockCountLine): string {
+function serialText(line: StockCountLine): ReactNode {
   const groups = new Map<string, string[]>();
   for (const s of line.serials ?? []) {
     if (s.result === "MATCHED") continue;
     const label = serialResultLabel(s.result);
     groups.set(label, [...(groups.get(label) ?? []), s.serialNo ?? ""]);
   }
-  return [...groups].map(([label, serials]) => `${label} ${serials.join(", ")}`).join(" · ");
+  if (groups.size === 0) return null;
+  return [...groups].map(([label, serials], index) => (
+    <Fragment key={label}>
+      {index > 0 && " · "}
+      {label}{" "}
+      {serials.map((serial, i) => (
+        <Fragment key={i}>
+          {i > 0 && ", "}
+          <Code>{serial}</Code>
+        </Fragment>
+      ))}
+    </Fragment>
+  ));
 }
