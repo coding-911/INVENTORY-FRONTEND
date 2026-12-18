@@ -20,6 +20,7 @@ import { HiddenText } from "../common/HiddenText";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
+import { reviewClosed } from "../admin/reviews";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -93,10 +94,13 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const approval = loan.approval?.status;
   // 대여 출고 승인 요청이 문서의 승인 상태와 같으면(대기·반려) 그 안내를 요청 줄에 합친다(실사 상세와 같다).
   const outReview = loan.reviews?.find((r) => r.requestType === "LOAN_OUT");
+  // 승인자가 반려하면 문서도 반려가 된다. 요청은 반려인데 문서가 승인 요청 전이면 문서를 지워 서버가 닫은 요청이다.
+  // 그 줄은 "요청 닫힘"으로 보이고 "승인 요청이 없습니다" 안내를 합친다.
+  const outClosed = outReview?.status === "REJECTED" && approval === "REQUIRED";
   const approvalMerged =
     !deleted &&
-    (approval === "PENDING" || approval === "REJECTED") &&
-    outReview?.status === approval;
+    (outClosed ||
+      ((approval === "PENDING" || approval === "REJECTED") && outReview?.status === approval));
   const reRequest = open && (approval === "REQUIRED" || approval === "REJECTED");
   const movable = lines.some((l) => movableQuantity(l) > 0);
   const received = lines.some((l) => (l.movedQuantity ?? 0) > 0);
@@ -213,11 +217,8 @@ function LoanDetail({ loan }: { loan: Loan }) {
       {/* 대여 출고·동급 모델 정산·기한 변경 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). */}
       <ReviewNotice
         reviews={loan.reviews}
-        follow={(r) =>
-          approvalMerged && r === outReview && (approval === "PENDING" || approval === "REJECTED")
-            ? APPROVAL_NEXT[approval]
-            : undefined
-        }
+        follow={(r) => (approvalMerged && r === outReview ? APPROVAL_NEXT[approval] : undefined)}
+        closed={(r) => (r === outReview ? outClosed : reviewClosed(r))}
       />
       {!deleted && approval && approval !== "APPROVED" && !approvalMerged && (
         <Alert severity={approval === "REJECTED" ? "error" : "info"} sx={{ mb: 2 }}>
@@ -441,7 +442,8 @@ function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSe
 }
 
 /** 대여 출고 승인 요청 줄에 덧붙이는 다음에 할 일. 상태와 승인자·사유는 요청 줄이 보인다. */
-const APPROVAL_NEXT: Record<"PENDING" | "REJECTED", string> = {
+const APPROVAL_NEXT: Record<Exclude<ApprovalStatus, "APPROVED">, string> = {
+  REQUIRED: "내보내려면 승인을 요청해 주세요.",
   PENDING: "승인되면 내보낼 수 있습니다.",
   REJECTED: "문서를 고치거나 승인을 다시 요청해 주세요.",
 };

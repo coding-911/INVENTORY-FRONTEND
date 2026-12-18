@@ -489,6 +489,44 @@ describe("S-72 대차 문서 상세", () => {
     expect(screen.getAllByText(/반려/, { selector: ".MuiAlert-message" })).toHaveLength(1);
   });
 
+  it("문서를 지워 닫힌 대여 출고 요청은 '요청 닫힘'으로 보이고 승인 요청 안내와 한 줄로 합친다", async () => {
+    const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+    const other = { id: "0195f0b2-0000-7000-8000-0000000000e9", name: "최재고" };
+    me = OPERATOR;
+    // 요청은 내가 냈고, 다른 담당자가 문서를 지웠다가 되살렸다(서버는 요청을 REJECTED로 닫고 문서는 승인 요청 전으로).
+    current = loan({
+      approval: { status: "REQUIRED" },
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c2",
+          requestType: "LOAN_OUT",
+          kind: "APPROVAL",
+          status: "REJECTED",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T01:00:00+09:00",
+          reviewer: approver,
+          decidedBy: other,
+          decidedAt: "2026-12-09T15:04:00+09:00",
+          decisionReason: "대차 문서 삭제",
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}`);
+    const out = await screen.findByText(
+      /^대여 출고 요청 닫힘 · 사유: 대차 문서 삭제 · 최재고 · 2026-12-09 15:04/,
+    );
+    expect(out).toHaveTextContent("내보내려면 승인을 요청해 주세요.");
+    const asking = screen
+      .getAllByRole("alert")
+      .filter((a) => a.textContent?.includes("승인을 요청해 주세요"));
+    expect(asking).toHaveLength(1);
+    expect(screen.queryByText(/승인 요청이 없습니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/반려/, { selector: ".MuiAlert-message" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "대여 LN-20261209-000001 승인 요청" }),
+    ).toBeInTheDocument();
+  });
+
   it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
     me = OPERATOR;
     open(`/stock/loans/${LOAN}`);
@@ -520,6 +558,110 @@ describe("S-72 대차 문서 상세", () => {
       reviewerId: APPROVERS[1]!.id,
       version: 4,
     });
+  });
+
+  it("확인 대기 중인 기한 변경 요청이 있으면 확인자를 고르지 않고 그 요청에서 함께 확인한다고 알린다", async () => {
+    me = OPERATOR;
+    current = loan({
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c1",
+          requestType: "LOAN_DUE_CHANGE",
+          kind: "CONFIRM",
+          status: "PENDING",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T02:00:00+09:00",
+          reviewer: APPROVERS[1],
+        },
+      ],
+    });
+    capture("post", "*/api/v1/loan/:id/due-date");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText("확인 대기 중인 요청(확인자 박승인)에서 이 변경도 함께 확인합니다."),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("combobox", { name: "확인자" })).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("고른 사람에게 확인 요청 알림이 갑니다"),
+    ).not.toBeInTheDocument();
+    const date = within(dialog).getByLabelText(/새 기한/);
+    await ui.clear(date);
+    await ui.type(date, "2027-01-10");
+    await ui.type(within(dialog).getByLabelText(/사유/), "2차 연장");
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 서버는 확인자를 꼭 받으므로 기다리는 요청의 확인자를 보낸다(서버는 그 요청을 그대로 둔다).
+    expect(sent[0]!.body).toEqual({
+      dueDate: "2027-01-10",
+      reason: "2차 연장",
+      reviewerId: APPROVERS[1]!.id,
+      version: 4,
+    });
+  });
+
+  it("기다리는 요청의 확인자가 승인 권한을 잃어 서버가 거절하면 확인자는 바뀌지 않는다고 알리고 고른 사람을 보낸다", async () => {
+    me = OPERATOR;
+    current = loan({
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c1",
+          requestType: "LOAN_DUE_CHANGE",
+          kind: "CONFIRM",
+          status: "PENDING",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T02:00:00+09:00",
+          reviewer: APPROVERS[0],
+        },
+      ],
+    });
+    capture("post", "*/api/v1/loan/:id/due-date", () =>
+      sent.length === 1
+        ? fail(400, "INVALID_INPUT", "입력값을 확인해 주세요", {
+            errors: [
+              {
+                field: "reviewerId",
+                code: "NOT_APPROVER",
+                message: "승인 권한(APPROVE)이 있는 사용 중인 계정을 골라 주세요",
+              },
+            ],
+          })
+        : ok(current),
+    );
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const date = within(dialog).getByLabelText(/새 기한/);
+    await ui.clear(date);
+    await ui.type(date, "2027-01-10");
+    await ui.type(within(dialog).getByLabelText(/사유/), "2차 연장");
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    expect(await within(dialog).findByRole("combobox", { name: "확인자" })).toBeVisible();
+    expect(within(dialog).queryByText(/이 변경도 함께 확인합니다/)).not.toBeInTheDocument();
+    // 서버는 기다리는 요청을 그대로 쓰므로 새로 고른 사람이 확인자가 된다고 말하지 않는다.
+    expect(within(dialog).getByText(/지금 승인 권한이 없습니다/)).toBeVisible();
+    expect(
+      within(dialog).getByText("기다리는 요청의 확인자는 바뀌지 않고, 알림도 가지 않습니다"),
+    ).toBeVisible();
+    expect(
+      within(dialog).queryByText(/고른 사람에게 확인 요청 알림이 갑니다/),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/승인 권한(APPROVE)이 있는 사용 중인 계정/),
+    ).not.toBeInTheDocument();
+    expect(sent[0]!.body).toMatchObject({ reviewerId: APPROVERS[0]!.id });
+
+    await pick(ui, dialog, "확인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toMatchObject({ dueDate: "2027-01-10", reviewerId: APPROVERS[1]!.id });
   });
 
   it("기한 바꾸기에서 빈 새 기한·확인자는 누른 뒤 칸에 까닭을 보이고 첫 칸으로 간다", async () => {

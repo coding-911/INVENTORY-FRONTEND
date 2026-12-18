@@ -1161,4 +1161,37 @@ describe("S-49 처리 상세", () => {
       `/admin/review/${REQ}`,
     );
   });
+
+  it("본인을 승인자로 고르고 스스로 반려한 폐기는 닫힘이 아니라 반려로 보인다(서버가 처리 요청을 닫는 일은 없다)", async () => {
+    const self = { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" };
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/:id", () =>
+        ok({
+          ...TX_DETAIL,
+          reviews: [
+            {
+              id: "0195f0b2-0000-7000-8000-0000000009b1",
+              requestType: "DISPOSAL",
+              kind: "APPROVAL",
+              status: "REJECTED",
+              requestedBy: self,
+              requestedAt: "2026-12-01T09:00:00+09:00",
+              reviewer: self,
+              decidedBy: self,
+              decidedAt: "2026-12-01T15:04:00+09:00",
+              decisionReason: "수량을 다시 확인해 주세요",
+            },
+          ],
+        }),
+      ),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/transactions/${TX}`);
+    expect(
+      await screen.findByText(
+        "폐기 반려됨 · 사유: 수량을 다시 확인해 주세요 · 최재고 · 2026-12-01 15:04",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/요청 닫힘/)).not.toBeInTheDocument();
+  });
 });

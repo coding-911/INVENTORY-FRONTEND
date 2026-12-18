@@ -58,6 +58,29 @@ const STATUS_TONES: Record<ReviewStatus, Tone> = {
 export const reviewStatusTone = (v: string | undefined): Tone =>
   STATUS_TONES[v as ReviewStatus] ?? "neutral";
 
+/**
+ * 서버가 대상의 변화(삭제·고쳐 다시 요청·실사 취소·예외 처리로 다시 셈)로 닫는 요청과 그때 서버가 남기는 사유. 서버는 닫은
+ * 요청도 REJECTED로 두고 닫게 한 사람을 결정한 사람으로 남겨, 사람이 반려한 것과 이 사유로만 가린다. 닫는 일이 없는 유형은
+ * 없다.
+ */
+const CLOSED_REASONS: Partial<Record<string, RegExp>> = {
+  LOAN_OUT: /^(?:대차 문서 삭제|대차 문서를 고쳐 다시 요청)$/,
+  COUNT_DIFFERENCE: /^(?:실사 취소: |실사 중 예외 처리로 다시 셉니다$)/,
+};
+
+/** 사람이 반려한 것이 아니라 서버가 닫은 요청인지(요청 닫힘). 요청자가 스스로 반려한 것은 반려다. */
+export function reviewClosed(r: Pick<ReviewSummary, "status" | "requestType" | "decisionReason">) {
+  return (
+    r.status === "REJECTED" && !!CLOSED_REASONS[r.requestType ?? ""]?.test(r.decisionReason ?? "")
+  );
+}
+
+/** 요청 한 건의 상태 이름: 서버가 닫은 요청은 "요청 닫힘", 나머지는 상태 이름. */
+export const reviewStateLabel = (r: Parameters<typeof reviewClosed>[0]) =>
+  reviewClosed(r) ? "요청 닫힘" : reviewStatusLabel(r.status);
+export const reviewStateTone = (r: Parameters<typeof reviewClosed>[0]): Tone =>
+  reviewClosed(r) ? "neutral" : reviewStatusTone(r.status);
+
 export const REVIEW_KINDS: { value: ReviewKind; label: string }[] = [
   { value: "APPROVAL", label: "승인 요청" },
   { value: "CONFIRM", label: "사후 확인" },
@@ -127,12 +150,16 @@ export function toReviewQuery(search: URLSearchParams): ReviewQuery {
   };
 }
 
-export function useReviewList(query: ReviewQuery) {
-  return useQuery({
+/** 대기함 목록 한 쪽의 조회. 화면의 목록과 처리한 뒤 앞 쪽을 읽는 것이 같은 캐시를 쓴다. */
+export function reviewListQuery(query: ReviewQuery) {
+  return {
     queryKey: reviewKeys.list(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
-    placeholderData: keepPreviousData,
-  });
+  };
+}
+
+export function useReviewList(query: ReviewQuery) {
+  return useQuery({ ...reviewListQuery(query), placeholderData: keepPreviousData });
 }
 
 /**

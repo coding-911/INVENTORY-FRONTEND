@@ -13,6 +13,8 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
@@ -34,10 +36,12 @@ import {
   requestLine,
   REVIEW_KINDS,
   REVIEW_STATUSES,
+  reviewListQuery,
   REVIEWS_PATH,
   reviewKindLabel,
   reviewStatusLabel,
-  reviewStatusTone,
+  reviewStateLabel,
+  reviewStateTone,
   toReviewQuery,
   useCachedReview,
   useReviewCounts,
@@ -111,8 +115,12 @@ export function ReviewListScreen() {
   const { id } = useParams();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
-  // 처리한 뒤 옮겨 온 것(다음 건의 제목, 남은 건이 없으면 목록으로 포커스를 옮긴다).
-  const afterDecision = (useLocation().state as { decided?: boolean } | null)?.decided === true;
+  const queryClient = useQueryClient();
+  // decided: 처리한 뒤 옮겨 온 것(다음 건의 제목, 남은 건이 없으면 목록으로 포커스를 옮긴다).
+  // shown: 한 단에서 상세의 "← 목록"으로 돌아온 것(방금 본 줄을 보이고 그 줄로 포커스를 옮긴다).
+  const location = useLocation();
+  const state = location.state as { decided?: boolean; shown?: string } | null;
+  const afterDecision = state?.decided === true;
   const canApprove = useCan("APPROVE");
   const me = useMe().data;
   // 상세가 읽어 온 요청(같은 캐시). 보기를 정하는 데만 쓰고 여기서 따로 읽지 않는다.
@@ -151,7 +159,14 @@ export function ReviewListScreen() {
     onChange: (changes: { page?: string; size?: string }) => update(changes, !!changes.page),
   };
   // 보던 쪽의 마지막 건을 처리해(다른 승인자가 처리해도) 쪽이 없어지면 마지막 쪽으로 옮긴다.
-  const pastEnd = useLastPageWhenGone({ query: list, rowCount: items.length, pagination });
+  // 처리한 뒤 다른 건으로 옮기는 중이면(그 주소를 그리기 전에 지금 쪽을 다시 읽어 빈 쪽이 되어도) 쪽을 옮기지 않는다.
+  // 옮기면 옛 주소로 바꿔 써서 옮겨 간 곳의 쪽·포커스 표시를 지운다.
+  const [leftFrom, setLeftFrom] = useState<string>();
+  const pastEnd = useLastPageWhenGone({
+    query: list,
+    rowCount: items.length,
+    pagination: leftFrom === location.key ? undefined : pagination,
+  });
   const pendingOnly = statuses.length === 1 && statuses[0] === "PENDING";
   // 줄·다음 건 주소에는 보기를 적어 둔다(연 요청에 따라 보기가 바뀌지 않게).
   const kept = canApprove ? nextSearch(search, { view }, true) : search;
@@ -165,12 +180,38 @@ export function ReviewListScreen() {
     setSearch(nextSearch(search, changes, keepPage));
   }
 
-  /** 처리한 요청이 대기 목록에서 빠지므로 다음 건을 연다. 끝난 것도 보는 목록이면 그 자리에 둔다. */
-  function decided(decidedId: string) {
-    if (!pendingOnly) return;
-    const ids = items.map((r) => r.id ?? "");
-    const next = nextAfter(ids, decidedId);
-    void navigate(next ? detailTo(next) : listTo, { state: { decided: true } });
+  /**
+   * 처리한 요청이 대기 목록에서 빠지므로 다음 건(마지막이면 앞 건)을 연다. 이 쪽에 남은 건이 없고 앞 쪽이 있으면 앞 쪽을
+   * 읽어 그 마지막 건을 열고 주소의 쪽도 앞 쪽으로 바꾼다(남은 건이 정말 없을 때만 목록으로). 끝난 것도 보는 목록이면 그
+   * 자리에 둔다. 다른 곳으로 옮겼는지 돌려준다(옮기지 않았으면 상세가 제목으로 포커스를 옮긴다).
+   */
+  async function decided(decidedId: string): Promise<boolean> {
+    if (!pendingOnly) return false;
+    const after = { state: { decided: true } };
+    setLeftFrom(location.key);
+    const next = nextAfter(
+      items.map((r) => r.id ?? ""),
+      decidedId,
+    );
+    if (next) {
+      void navigate(detailTo(next), after);
+      return true;
+    }
+    const page = query.page ?? 1;
+    if (page > 1) {
+      const previous = await queryClient
+        // 처리 뒤 한 번만 묻는다(실패하면 다시 시도하지 않고 바로 목록으로).
+        .fetchQuery({ ...reviewListQuery({ ...query, page: page - 1 }), retry: false })
+        .catch(() => undefined);
+      const last = previous?.items?.at(-1)?.id;
+      if (last) {
+        const at = nextSearch(kept, { page: String(page - 1) }, true);
+        void navigate({ pathname: `${REVIEWS_PATH}/${last}`, search: at.toString() }, after);
+        return true;
+      }
+    }
+    void navigate(listTo, after);
+    return true;
   }
 
   const counted = (v: View) => {
@@ -348,6 +389,7 @@ export function ReviewListScreen() {
         }
         listFooter={<ListPager {...pagination} />}
         focusList={afterDecision && !id}
+        focusId={id ? undefined : state?.shown}
       />
     </Box>
   );
@@ -381,9 +423,7 @@ function ReviewRow({
       </Typography>
       {(showStatus || requester || toMe) && (
         <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
-          {showStatus && (
-            <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
-          )}
+          {showStatus && <StatusChip label={reviewStateLabel(r)} tone={reviewStateTone(r)} />}
           {requester && <Chip size="small" variant="outlined" label={reviewKindLabel(r.kind)} />}
           {toMe && <Chip size="small" variant="outlined" color="primary" label="나에게" />}
         </Stack>

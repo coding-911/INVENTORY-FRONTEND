@@ -125,6 +125,60 @@ describe("S-03 알림", () => {
     expect(reads).toEqual([{ ids: [NOTE.id] }]);
   });
 
+  it("이미 열어 둔 대상 화면의 알림을 눌러도 대상을 다시 읽어 새 상태를 보인다", async () => {
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+    const outReview = (status: string) => ({
+      id: "0195f0b2-0000-7000-8000-0000000009c2",
+      requestType: "LOAN_OUT",
+      kind: "APPROVAL",
+      status,
+      requestedBy: { id: ME.id, name: ME.name },
+      requestedAt: "2026-12-09T01:00:00+09:00",
+      reviewer: REVIEW.reviewer,
+    });
+    let approval = "PENDING";
+    let loanReads = 0;
+    server.use(
+      http.get("*/api/v1/loan/:id", () => {
+        loanReads++;
+        return ok({
+          id: LOAN,
+          loanNo: "LN-20261209-000001",
+          direction: "OUT",
+          status: "OPEN",
+          preCutover: false,
+          approval: { status: approval },
+          reviews: [outReview(approval)],
+          lines: [],
+          changes: [],
+          version: 4,
+        });
+      }),
+    );
+    feed = {
+      items: [
+        {
+          ...NOTE,
+          notificationType: "REVIEW_APPROVED",
+          title: "승인 요청이 승인되었습니다",
+          target: { type: "LOAN_DOCUMENT", id: LOAN },
+        },
+      ],
+      unreadCount: 1,
+    };
+    const router = open(`/stock/loans/${LOAN}`);
+    expect(await screen.findByText(/^대여 출고 승인 대기/)).toBeVisible();
+    expect(loanReads).toBe(1);
+
+    approval = "APPROVED";
+    const { ui, list } = await openList("알림 1개 읽지 않음");
+    await ui.click(within(list).getByText(/승인 요청이 승인되었습니다/));
+    expect(await screen.findByText(/^대여 출고 승인됨/)).toBeVisible();
+    expect(screen.queryByText(/^대여 출고 승인 대기/)).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`);
+    expect(loanReads).toBe(2);
+  });
+
   it("갈 화면이 없는 알림은 글로만 보이고, 읽음 버튼으로 읽는다", async () => {
     feed = {
       items: [{ ...NOTE, title: "새 종류 알림", target: { type: "UNKNOWN", id: TX } }],

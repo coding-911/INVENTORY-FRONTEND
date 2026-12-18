@@ -77,8 +77,7 @@ export function usePeriodClosing(period: string | undefined, keepPrevious = fals
   return useQuery({
     ...periodClosingQuery(period),
     enabled: !!period,
-    // 범위 밖 달은 다시 물어도 같다.
-    retry: (count, error) => !isOutOfRange(error) && count < 3,
+    // 범위 밖 달(404)은 다시 물어도 같아 기본 재시도 기준(queryClient)이 다시 묻지 않는다.
     placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }

@@ -18,7 +18,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
-import { afterNotificationRead } from "../../api/invalidation";
+import { afterNotificationOpen, afterNotificationRead } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { formatDateTime } from "../common/lists";
 import { FRESH_START } from "../common/trail";
@@ -80,8 +80,10 @@ export function NotificationMenu() {
     void navigate(path, { state: FRESH_START });
   }
 
+  // 이미 그 대상 화면에 있으면 주소가 같아 다시 읽지 않으므로 대상의 캐시를 지운 뒤 간다.
   function openItem(n: Notification, path: string) {
     if (!n.readAt && n.id) markRead.mutate({ ids: [n.id] });
+    void afterNotificationOpen(queryClient, n);
     go(path);
   }
 

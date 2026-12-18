@@ -362,6 +362,145 @@ describe("S-90 승인·확인 대기함", () => {
       await within(await detail()).findByText("승인됨", { selector: ".MuiChip-label" }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/admin/review/${APPROVAL_ID}`);
+    // 승인 버튼과 대화상자가 함께 없어지므로 그 요청의 제목으로 포커스를 옮긴다(화면 처음으로 가지 않게).
+    const title = screen.getByRole("heading", { name: "실사 차이 승인 요청", level: 2 });
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it("서버가 대상의 변화로 닫은 요청은 목록과 상세에서 '요청 닫힘', 요청자가 스스로 반려한 것은 '반려됨'", async () => {
+    const rejected = {
+      ...APPROVAL_REQUEST,
+      status: "REJECTED",
+      requestedBy: { id: ME.id, name: ME.name },
+      decidedBy: { id: ME.id, name: ME.name },
+      decidedAt: "2026-12-01T15:04:00+09:00",
+    };
+    const closed = { ...rejected, decisionReason: "실사 취소: 다시 준비" };
+    const ownRejected = {
+      ...rejected,
+      id: DISPOSAL_ID,
+      summary: "실사 차이 · SC-20261202-001 · 수량 차이 1줄",
+      requestedAt: "2026-12-02T10:00:00+09:00",
+      decisionReason: "수량 다시",
+    };
+    requests = { [APPROVAL_ID]: closed, [DISPOSAL_ID]: ownRejected };
+    open(`/admin/review/${APPROVAL_ID}`);
+    const rows = within(await queue());
+    expect(await rows.findByRole("link", { name: /SC-20261201-001/ })).toHaveTextContent(
+      "요청 닫힘",
+    );
+    const own = rows.getByRole("link", { name: /SC-20261202-001/ });
+    expect(own).toHaveTextContent("반려됨");
+    expect(own).not.toHaveTextContent("요청 닫힘");
+    const panel = await detail();
+    expect(
+      await within(panel).findByText("요청 닫힘", { selector: ".MuiChip-label" }),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText("반려됨")).not.toBeInTheDocument();
+  });
+
+  it("처리한 뒤 앞 쪽을 못 읽으면 다시 시도하지 않고 바로 목록으로 간다", async () => {
+    me = withPermissions("APPROVE");
+    requests = { [DISPOSAL_ID]: DISPOSAL_REQUEST };
+    let previousReads = 0;
+    server.use(
+      http.get("*/api/v1/admin/review", ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get("page") === "1" && url.searchParams.get("size") === "20") {
+          previousReads += 1;
+          return fail(500, "INTERNAL_ERROR");
+        }
+        const found = Object.values(requests).filter((r) => r.status === "PENDING");
+        return ok({ items: found, page: 2, size: 20, totalCount: 20 + found.length });
+      }),
+    );
+    const router = open(`/admin/review/${DISPOSAL_ID}?view=approval&size=20&page=2`);
+    // 목록으로 옮긴 때까지 앞 쪽을 읽은 수(옮긴 뒤 목록이 그 쪽을 읽는 것은 따로다).
+    let readsWhenLeft: number | undefined;
+    router.subscribe((state) => {
+      if (state.location.pathname === "/admin/review") readsWhenLeft ??= previousReads;
+    });
+    const ui = userEvent.setup();
+    await ui.click(await within(await detail()).findByRole("button", { name: "승인" }));
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "승인" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/review"));
+    expect(readsWhenLeft).toBe(1);
+  });
+
+  it("마지막 쪽의 하나 남은 요청을 처리하면 앞 쪽의 마지막 건을 열고 주소의 쪽도 맞춘다", async () => {
+    me = withPermissions("APPROVE");
+    // 한 쪽 20건: 1쪽은 오래된 폐기 19건과 실사 차이(1쪽의 마지막), 2쪽은 폐기 하나.
+    const older = Array.from({ length: 19 }, (_, i) => {
+      const day = String(i + 1).padStart(2, "0");
+      return {
+        ...DISPOSAL_REQUEST,
+        id: `0195f0b2-0000-7000-8000-0000000008${day}`,
+        requestedAt: `2026-11-${day}T10:00:00+09:00`,
+        summary: `폐기 · ST-202611${day}-000001 · 1개 · 파손`,
+      };
+    });
+    requests = {
+      ...Object.fromEntries(older.map((r) => [r.id, r])),
+      [APPROVAL_ID]: APPROVAL_REQUEST,
+      [DISPOSAL_ID]: DISPOSAL_REQUEST,
+    };
+    // 서버처럼 오래된 순으로 쪽을 나눈다.
+    server.use(
+      http.get("*/api/v1/admin/review", ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") ?? "1");
+        const size = Number(url.searchParams.get("size") ?? "50");
+        const found = Object.values(requests)
+          .filter((r) => r.status === "PENDING")
+          .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+        return ok({
+          items: found.slice((page - 1) * size, page * size),
+          page,
+          size,
+          totalCount: found.length,
+        });
+      }),
+    );
+    const router = open(`/admin/review/${DISPOSAL_ID}?view=approval&size=20&page=2`);
+    const ui = userEvent.setup();
+    expect(
+      (await within(await queue()).findAllByRole("link")).map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("ST-20261202-000001")]);
+    await ui.click(await within(await detail()).findByRole("button", { name: "승인" }));
+    await ui.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "승인" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/admin/review/${APPROVAL_ID}`),
+    );
+    expect(new URLSearchParams(router.state.location.search).get("page")).toBe("1");
+    const title = await screen.findByRole("heading", { name: "실사 차이 승인 요청", level: 2 });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(
+      await within(await queue()).findByRole("link", { name: /SC-20261201-001/ }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(posts.map((p) => p.path)).toEqual([`${DISPOSAL_ID}/approve`]);
+  });
+
+  it('상세의 "← 목록"으로 돌아가면 방금 본 줄을 보이고 그 줄로 포커스를 옮긴다', async () => {
+    me = withPermissions("APPROVE");
+    requests = { [APPROVAL_ID]: APPROVAL_REQUEST, [DISPOSAL_ID]: DISPOSAL_REQUEST };
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const router = open(`/admin/review/${DISPOSAL_ID}?view=approval`);
+      const ui = userEvent.setup();
+      await within(await detail()).findByRole("button", { name: "승인" });
+      await ui.click(screen.getByRole("link", { name: "← 목록" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/admin/review"));
+      expect(router.state.location.search).toBe("?view=approval");
+      const row = within(await queue()).getByRole("link", { name: /ST-20261202-000001/ });
+      await waitFor(() => expect(row).toHaveFocus());
+      await waitFor(() => expect(scrolled).toEqual([row]));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it("확인 요청은 확인으로 처리한다(중복 요청 키 없음)", async () => {
@@ -698,11 +837,78 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     const summary = await summaryOf(APPROVAL_REQUEST);
     const table = await within(summary).findByRole("table", { name: "차이가 있는 품목" });
     const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(3);
+    // 머리, 차이 줄 둘, 시리얼이 어긋난 줄 아래의 시리얼 차이 한 줄.
+    expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent("UPS-10K-N");
     expect(rows[1]).toHaveTextContent("−1");
-    expect(rows[2]).toHaveTextContent("장부에만 있음 SN-9 · 실물에만 있음 SN-7");
+    expect(rows[2]).toHaveTextContent("PDU-01");
+    expect(rows[3]).toHaveTextContent("시리얼 차이: 장부에만 있음 SN-9 · 실물에만 있음 SN-7");
     expect(table).not.toHaveTextContent("SN-1");
+  });
+
+  it('표는 상세 칸(1280 폭에서 약 590px)에 들어가게 줄바꿈하되 코드는 "-" 뒤에서만, 숫자는 한 줄로 둔다', async () => {
+    const name = "Dell PowerEdge R760 랙서버 2U 듀얼 CPU";
+    targets = {
+      [COUNT]: {
+        id: COUNT,
+        countNo: "SC-20261201-001",
+        status: "REVIEW",
+        lines: [
+          {
+            id: "c-1",
+            product: { id: "p-d", itemCode: "SRV-R760", productName: name },
+            location: { id: "l-2", locationCode: "AQU4597-RACK-07-SHELF-3" },
+            bookQuantity: 3,
+            countedQuantity: 1,
+            difference: -2,
+            serials: [
+              { serialNo: "SQU459711-0001-ABCDEFG", result: "MISSING" },
+              { serialNo: "XQU459711-0002-HIJKLMN", result: "UNEXPECTED" },
+            ],
+          },
+        ],
+      },
+    };
+    const summary = await summaryOf(APPROVAL_REQUEST);
+    const table = await within(summary).findByRole("table", { name: "차이가 있는 품목" });
+    expect(table).not.toHaveStyle({ whiteSpace: "nowrap" });
+    // 시리얼 차이는 열이 아니라 그 줄 아래 한 줄이다(표가 넓어지지 않게).
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Item Code", "제품명", "위치", "장부", "실물", "차이"]);
+    const [, line, serials] = within(table).getAllByRole("row");
+    const cells = within(line!).getAllByRole("cell");
+    expect(cells.map((c) => c.dataset.label)).toEqual([
+      "Item Code",
+      "제품명",
+      "위치",
+      "장부",
+      "실물",
+      "차이",
+    ]);
+    // 코드(Item Code·위치·시리얼)는 "-" 뒤에서만 줄을 바꾼다: 글자 중간에서 끊기면 다른 코드로 읽힌다.
+    const breaksOnlyAfterHyphens = (cell: HTMLElement, code: string) => {
+      const span = [...cell.querySelectorAll("span")].find((el) => el.textContent === code)!;
+      expect(span).toHaveStyle({ overflowWrap: "normal", wordBreak: "normal" });
+      expect(span.querySelectorAll("wbr")).toHaveLength(code.split("-").length - 1);
+      expect(span.innerHTML.replace(/<wbr>/g, "")).toBe(code);
+    };
+    expect(cells[0]).not.toHaveStyle({ whiteSpace: "nowrap" });
+    breaksOnlyAfterHyphens(cells[2]!, "AQU4597-RACK-07-SHELF-3");
+    expect(cells[1]).toHaveTextContent(name);
+    expect(cells[1]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(cells[2]).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(cells[5]).toHaveStyle({ whiteSpace: "nowrap" });
+    const serialCell = within(serials!).getByRole("cell");
+    expect(serialCell).toHaveAttribute("colspan", "6");
+    expect(serialCell).toHaveStyle({ overflowWrap: "anywhere" });
+    expect(serialCell).toHaveTextContent(
+      "시리얼 차이: 장부에만 있음 SQU459711-0001-ABCDEFG · 실물에만 있음 XQU459711-0002-HIJKLMN",
+    );
+    breaksOnlyAfterHyphens(serialCell, "SQU459711-0001-ABCDEFG");
+    breaksOnlyAfterHyphens(serialCell, "XQU459711-0002-HIJKLMN");
   });
 
   it("시리얼 변경: 요약의 '전 → 후'를 크게 보이고 장비로 가는 링크", async () => {
@@ -741,9 +947,21 @@ describe("S-90 승인할 내용(대상 요약)", () => {
             oldValue: "2026-12-15",
             newValue: "2026-12-31",
             reason: "고객 요청",
-            changedAt: "2026-12-01T10:00:00+09:00",
+            changedBy: { name: "이입고" },
+            // 서버 시계가 조금 달라 요청 시각보다 살짝 앞서 적혀도 이 요청을 만든 변경이다.
+            changedAt: "2026-12-01T09:59:59.900+09:00",
+          },
+          // 확인 전에 한 번 더 바꾼 것: 서버는 새 요청을 만들지 않고 이 요청에서 함께 확인한다.
+          {
+            field: "dueDate",
+            oldValue: "2026-12-31",
+            newValue: "2027-01-20",
+            reason: "2차 연장",
+            changedBy: { name: "최재고" },
+            changedAt: "2026-12-03T09:00:00+09:00",
           },
         ],
+        dueDate: "2027-01-20",
       },
     };
     const summary = await summaryOf(
@@ -756,11 +974,76 @@ describe("S-90 승인할 내용(대상 요약)", () => {
       "확인할 내용",
     );
     expect(
-      within(summary).getByText("LN-20261201-001 기한 2026-12-15 → 2026-12-31"),
-    ).toBeInTheDocument();
+      await within(summary).findByText("LN-20261201-001 기한 2026-12-15 → 2027-01-20"),
+    ).toHaveClass("MuiTypography-h6");
+    const rows = within(within(summary).getByRole("table", { name: "기한 변경" })).getAllByRole(
+      "row",
+    );
+    expect(rows).toHaveLength(3);
     expect(
-      (await within(summary).findByText("사유", { selector: "dt" })).nextElementSibling,
-    ).toHaveTextContent("고객 요청");
+      within(rows[1]!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["2026-12-15 → 2026-12-31", "고객 요청", "이입고 · 2026-12-01 09:59"]);
+    expect(
+      within(rows[2]!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["2026-12-31 → 2027-01-20", "2차 연장", "최재고 · 2026-12-03 09:00"]);
+    expect(summary).not.toHaveTextContent("첫 연장");
+    expect(
+      within(summary).getByText("지금 기한", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("2027-01-20");
+    // 요청의 요약은 처음 요청한 범위 그대로라 "내용"이 아니라 "처음 요청"으로 보인다(지금 범위는 위 칸).
+    const info = await detail();
+    expect(within(info).queryByText("내용", { selector: "dt" })).not.toBeInTheDocument();
+    expect(
+      within(info).getByText("처음 요청", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("LN-20261201-001 기한 2026-12-15 → 2026-12-31");
+  });
+
+  it("대차 기한 변경을 처리한 뒤의 변경은 그 요청에 넣지 않는다", async () => {
+    targets = {
+      [LOAN]: {
+        id: LOAN,
+        loanNo: "LN-20261201-001",
+        dueDate: "2027-02-01",
+        changes: [
+          {
+            field: "dueDate",
+            oldValue: "2026-12-15",
+            newValue: "2026-12-31",
+            reason: "고객 요청",
+            changedAt: "2026-12-01T10:00:00+09:00",
+          },
+          {
+            field: "dueDate",
+            oldValue: "2026-12-31",
+            newValue: "2027-02-01",
+            reason: "다음 요청의 변경",
+            changedAt: "2026-12-05T10:00:00+09:00",
+          },
+        ],
+      },
+    };
+    const confirmed = {
+      ...CONFIRM_REQUEST,
+      requestType: "LOAN_DUE_CHANGE",
+      target: { type: "LOAN_DOCUMENT", id: LOAN },
+      status: "CONFIRMED",
+      decidedAt: "2026-12-02T10:00:00+09:00",
+      summary: "LN-20261201-001 기한 2026-12-15 → 2026-12-31",
+    };
+    const summary = await summaryOf(confirmed, "확인할 내용");
+    expect(
+      await within(summary).findByText("LN-20261201-001 기한 2026-12-15 → 2026-12-31"),
+    ).toBeInTheDocument();
+    expect(within(summary).getByRole("table", { name: "기한 변경" })).not.toHaveTextContent(
+      "다음 요청의 변경",
+    );
+    expect(
+      within(summary).getByText("지금 기한", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("2027-02-01");
   });
 
   it("대상을 못 읽으면 요청 요약 한 줄과 대상 보기로 물러선다", async () => {

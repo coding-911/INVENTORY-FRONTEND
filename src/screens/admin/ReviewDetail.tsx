@@ -17,8 +17,8 @@ import {
   requestTypeLabel,
   REVIEWS_PATH,
   reviewKindLabel,
-  reviewStatusLabel,
-  reviewStatusTone,
+  reviewStateLabel,
+  reviewStateTone,
   useReview,
   type ReviewRequest,
 } from "./reviews";
@@ -44,8 +44,10 @@ export function whoDecides(r: ReviewRequest): string {
  * S-90 대기열 오른쪽의 승인·확인 요청 상세. 맨 위에 승인할 내용(대상 요약)을 두고 바로 아래에 처리 버튼을 둬서 대상 화면을
  * 오가지 않고 처리한다. 대기 중이면 APPROVE 권한자가 승인 종류는 승인·반려, 확인 종류는 확인한다. 고른 승인자가 아니어도
  * APPROVE 권한자면 처리한다. 반려하면 요청자에게 알림이 간다. 처리에 성공하면 onDecided로 알려 대기열이 다음 건을 연다.
- * listTo는 좁은 자리(한 단)에서 목록으로 돌아갈 주소다. focusTitle이면(처리 뒤 연 다음 건) 읽어 온 뒤 제목으로 포커스를 옮긴다.
- * 처리한 건의 대화상자와 그것을 연 버튼이 함께 없어져 포커스가 화면 처음으로 가지 않게 한다.
+ * listTo는 좁은 자리(한 단)에서 목록으로 돌아갈 주소다. 돌아갈 때 이 요청의 id를 넘겨 목록이 그 줄을 보이고 포커스를 준다.
+ * focusTitle이면(처리 뒤 연 다음 건) 읽어 온 뒤 제목으로 포커스를 옮기고, onDecided가 다른 곳으로 옮기지 않았으면(끝난 것도
+ * 보는 목록) 이 요청의 제목으로 옮긴다. 처리한 건의 대화상자와 그것을 연 버튼이 함께 없어져 포커스가 화면 처음으로 가지
+ * 않게 한다.
  */
 export function ReviewDetail({
   id,
@@ -55,7 +57,8 @@ export function ReviewDetail({
 }: {
   id: string;
   listTo: To;
-  onDecided?: (id: string) => void;
+  /** 처리한 뒤 부른다. 다른 건·목록으로 옮겼으면 true. */
+  onDecided?: (id: string) => boolean | Promise<boolean>;
   focusTitle?: boolean;
 }) {
   const review = useReview(id);
@@ -68,6 +71,12 @@ export function ReviewDetail({
     focused.current = true;
     title.current?.focus();
   }, [focusTitle, loaded]);
+  // 처리한 뒤 이 요청에 머물면(끝난 것도 보는 목록) 대화상자가 닫힌 뒤 제목으로 옮긴다. 하위(대화상자)가 포커스를
+  // 되돌리는 것보다 뒤에 돌아 이긴다.
+  const [stayed, setStayed] = useState(0);
+  useEffect(() => {
+    if (stayed > 0) title.current?.focus();
+  }, [stayed]);
   const canApprove = useCan("APPROVE");
   const [decision, setDecision] = useState<{ open: boolean; kind: Decision; key: number }>({
     open: false,
@@ -79,6 +88,7 @@ export function ReviewDetail({
     <MuiLink
       component={Link}
       to={listTo}
+      state={{ shown: id }}
       variant="body2"
       underline="hover"
       sx={{ display: "inline-block", mb: 1, [TWO_COLUMNS]: { display: "none" } }}
@@ -111,7 +121,7 @@ export function ReviewDetail({
               >
                 {`${requestTypeLabel(r.requestType)} ${reviewKindLabel(r.kind)}`}
               </Typography>
-              <StatusChip label={reviewStatusLabel(r.status)} tone={reviewStatusTone(r.status)} />
+              <StatusChip label={reviewStateLabel(r)} tone={reviewStateTone(r)} />
             </Stack>
             <ReviewTargetSummary review={r} />
             {r.status === "PENDING" && (
@@ -137,8 +147,9 @@ export function ReviewDetail({
               </Stack>
             )}
             <DetailList label="요청 정보">
+              {/* 기한 변경은 확인 전에 기한을 또 바꿔도 요약이 처음 요청 그대로라, 지금 범위는 위 "확인할 내용"에 둔다. */}
               {r.summary && (
-                <DetailItem label="내용" wide>
+                <DetailItem label={r.requestType === "LOAN_DUE_CHANGE" ? "처음 요청" : "내용"} wide>
                   {r.summary}
                 </DetailItem>
               )}
@@ -164,6 +175,7 @@ export function ReviewDetail({
               review={r}
               onClose={() => setDecision((d) => ({ ...d, open: false }))}
               onDecided={onDecided}
+              onStayed={() => setStayed((n) => n + 1)}
             />
           </Box>
         )}
@@ -178,12 +190,15 @@ function DecisionDialog({
   review,
   onClose,
   onDecided,
+  onStayed,
 }: {
   open: boolean;
   kind: Decision;
   review: ReviewRequest;
   onClose: () => void;
-  onDecided?: (id: string) => void;
+  onDecided?: (id: string) => boolean | Promise<boolean>;
+  /** 처리한 뒤 다른 곳으로 옮기지 않았다. */
+  onStayed: () => void;
 }) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
@@ -223,10 +238,11 @@ function DecisionDialog({
     onSuccess: async (decided) => {
       idempotency.renew();
       // 다음 건은 다시 읽기 전의 목록으로 정해야 하므로 무효화보다 먼저 알린다.
-      onDecided?.(id);
+      const moved = (await onDecided?.(id)) === true;
       await afterReviewDecision(queryClient, id, decided?.requestType, decided?.target?.id);
       notify({ message: `요청을 ${spec.title}했습니다` });
       onClose();
+      if (!moved) onStayed();
     },
     // 확인은 키를 보내지 않으므로 키가 있는 동작의 안내(같은 버튼을 다시 누르기)를 쓰지 않는다.
     onError: (error) => {
