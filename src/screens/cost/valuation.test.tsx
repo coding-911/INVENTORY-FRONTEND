@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
+import { daysBefore, today } from "../common/work";
 
 const UPS = "0195f0b2-0000-7000-8000-0000000000c1";
 const CABLE = "0195f0b2-0000-7000-8000-0000000000c2";
@@ -51,6 +52,7 @@ const ok = (data: unknown, status = 200) =>
 
 let me: Record<string, unknown> = ME;
 let urls: URL[] = [];
+let closedPeriods: string[] = [];
 
 const server = setupServer(
   ...layoutHandlers,
@@ -69,6 +71,20 @@ const server = setupServer(
     urls.push(new URL(request.url));
     return ok(VALUATION);
   }),
+  http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+    ok({
+      period: params.period,
+      status: closedPeriods.includes(params.period as string) ? "CLOSED" : "OPEN",
+    }),
+  ),
+  http.get("*/api/v1/project/trade-document", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ items: [], page: 1, size: 50, totalCount: 0 });
+  }),
+  http.get("*/api/v1/cost/opening-cost", ({ request }) => {
+    urls.push(new URL(request.url));
+    return ok({ items: [], page: 1, size: 50, totalCount: 0 });
+  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -76,6 +92,7 @@ afterEach(() => {
   server.resetHandlers();
   me = ME;
   urls = [];
+  closedPeriods = [];
 });
 afterAll(() => server.close());
 
@@ -111,7 +128,9 @@ describe("S-86 창고 재고 평가액", () => {
     expect(rows[2]).toHaveTextContent("0456케이블부품3——3");
     expect(screen.getByText("2026-12-10 평가액 합계 12,500,000원")).toBeInTheDocument();
     expect(
-      screen.getByText(/단가를 모르는 재고 3개는 평가액에 넣지 않았습니다/),
+      screen.getByText(
+        "단가를 모르는 재고 3개는 평가액에 넣지 않았습니다. 발주 품목 단가·초기 단가를 넣으면 반영됩니다. 발주 없이 입고한 재고는 지금 단가를 넣을 곳이 없습니다.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "재고 평가액" })).toHaveAttribute(
       "aria-current",
@@ -153,5 +172,47 @@ describe("S-86 창고 재고 평가액", () => {
     await user.click(await screen.findByRole("button", { name: "모든 제품 보기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("productId")).toBeNull());
     expect(urls[0]!.searchParams.get("productId")).toBe(UPS);
+  });
+
+  it("U4-21 기준일의 달이 마감됐는지 보이고 오늘·지난달 말로 바로 바꾼다", async () => {
+    closedPeriods = ["2026-11"];
+    const user = userEvent.setup();
+    const router = open("/stock/valuation?asOfDate=2026-11-30", "COST_VIEW");
+    expect(await screen.findByText("2026-11 마감")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "기준일 오늘" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("asOfDate")).toBeNull());
+    expect(router.state.location.search).not.toContain("asOfDate");
+    expect(await screen.findByText(`${today().slice(0, 7)} 열림`)).toBeInTheDocument();
+
+    const lastMonthEnd = daysBefore(`${today().slice(0, 8)}01`, 1);
+    await user.click(screen.getByRole("button", { name: "기준일 지난달 말" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("asOfDate")).toBe(lastMonthEnd));
+    expect(screen.getByLabelText("기준일")).toHaveValue(lastMonthEnd);
+  });
+
+  it("U4-21 단가 모름 수량에서 초기 단가·이 제품의 발주 문서로 간다", async () => {
+    const user = userEvent.setup();
+    open("/stock/valuation", "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "재고 평가액" });
+    await within(table).findByRole("link", { name: "0456" });
+    // 단가를 다 아는 제품은 누를 것이 없다.
+    expect(within(table).queryByRole("button", { name: /0123 단가 모름/ })).toBeNull();
+
+    await user.click(
+      within(table).getByRole("button", { name: "0456 단가 모름 3개 단가 넣을 곳" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "초기 단가" })).toHaveAttribute(
+      "href",
+      "/admin/opening/costs?keyword=0456&missing=true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: "이 제품의 발주 문서" }));
+    expect(await screen.findByText("한 제품이 든 문서만 보고 있습니다.")).toBeInTheDocument();
+    await waitFor(() => {
+      const last = urls.at(-1)!;
+      expect(last.pathname).toContain("/project/trade-document");
+      expect(last.searchParams.get("productId")).toBe(CABLE);
+      expect(last.searchParams.getAll("tradeType")).toEqual(["PURCHASE"]);
+    });
   });
 });

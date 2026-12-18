@@ -18,7 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
@@ -50,6 +50,14 @@ import {
   type ExtraCostType,
 } from "./extraCosts";
 import { AMOUNT, checkExchangeRate } from "./PriceDialog";
+import {
+  attributionHelp,
+  basisLabelOf,
+  closedMonthMessage,
+  LockedChip,
+  MonthCheckNotice,
+  useAttributionMonth,
+} from "./attribution";
 import { formatAmount, periodLabel, plainAmount } from "./prices";
 import { dialogClose } from "../common/dialog";
 
@@ -58,8 +66,8 @@ const PAGE_SIZE = 20;
 /**
  * S-36 부대비용 (COST_VIEW, 가이드 K2). 프로젝트 상세(S-31) 안의 칸이다. 운송·설치·차입 대여료·기타 비용을 비용 발생일이
  * 늦은 것부터 보고 원화 합계를 본다. DOCUMENT_MANAGE 그리고 COST_EDIT이면 넣고 고치고 지운다(고치기·삭제는 사유, #92).
- * 귀속월이 마감된 비용은 바꿀 수 없고, 마감된 달로는 새로 넣을 수도 없다(#103, INV-85). 대여료(차입)는 빌려 온 대차
- * 문서를 고른다(빌려준 대차의 대여료는 S-72).
+ * 귀속월이 마감된 비용은 바꿀 수 없어 버튼 자리에 "잠김"과 까닭을 보이고, 마감된 달로는 새로 넣거나 옮길 수도 없어
+ * 대화상자에서 미리 막는다(#103, INV-85). 대여료(차입)는 빌려 온 대차 문서를 고른다(빌려준 대차의 대여료는 S-72).
  */
 export function ExtraCostSection({ project }: { project: Project }) {
   const [page, setPage] = useState(1);
@@ -151,7 +159,9 @@ export function ExtraCostSection({ project }: { project: Project }) {
                     </TableCell>
                     {canEdit && (
                       <TableCell>
-                        {!cost.locked && (
+                        {cost.locked ? (
+                          <LockedChip period={cost.attributionPeriod} />
+                        ) : (
                           <>
                             <Button
                               size="small"
@@ -321,7 +331,8 @@ function fieldOf(field: string, values: ExtraCostValues): Path<ExtraCostValues> 
 
 /**
  * 부대비용 넣기·고치기 대화상자. 고치기는 값 전체를 보낸다(빠진 칸은 비운다). 거래 문서는 이 프로젝트의 문서만 고르고,
- * 대차 문서는 대여료(차입)일 때만 빌려 온 진행 중·완료 문서에서 고른다.
+ * 대차 문서는 대여료(차입)일 때만 빌려 온 진행 중·완료 문서에서 고른다. 귀속월(비용 발생일 또는 직접 고른 귀속일의 달)을
+ * 칸 아래에 늘 보이고, 마감된 달이면 서버처럼 저장하지 않는다. 열 때와 보내기 직전에 새로 읽는다.
  */
 function ExtraCostDialog({
   open,
@@ -344,6 +355,21 @@ function ExtraCostDialog({
   const currency = useWatch({ control: form.control, name: "currency" });
   const basis = useWatch({ control: form.control, name: "attributionBasis" });
   const costType = useWatch({ control: form.control, name: "costType" });
+  const costDate = useWatch({ control: form.control, name: "costDate" });
+  const manualDate = useWatch({ control: form.control, name: "attributionDate" });
+  // 닫혀 있으면 읽지 않는다. 열 때마다 새로 읽는다(화면을 띄워 둔 사이 마감됐을 수 있다).
+  const month = useAttributionMonth(
+    open ? (basis === "MANUAL" ? manualDate : costDate) : undefined,
+  );
+  const blocked =
+    month.closed && month.period
+      ? closedMonthMessage(
+          month.period,
+          !cost ? "new" : cost.attributionPeriod === month.period ? "edit" : "move",
+        )
+      : undefined;
+  // 닫을 때마다 바뀐다. 보내기 직전 확인을 기다리는 사이 닫았으면 보내지 않는다.
+  const turn = useRef(0);
   const codes = [
     ...new Set([KRW, ...(currencies.data ?? []).map((c) => c.code!), initial.currency]),
   ].filter(Boolean);
@@ -391,7 +417,16 @@ function ExtraCostDialog({
   });
   const { errors } = form.formState;
 
+  async function submit(values: ExtraCostValues) {
+    const opened = turn.current;
+    // 연 뒤에 마감됐을 수 있다. 못 읽었거나 마감된 달이면 보내지 않고 칸 아래·안내에 까닭을 보인다.
+    const closed = await month.recheck();
+    if (opened !== turn.current || closed !== false) return;
+    save.mutate(values);
+  }
+
   function close() {
+    turn.current += 1;
     // 오류로 끝났어도 들어갔을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
     if (save.isError) void afterExtraCostChange(queryClient);
     save.reset();
@@ -402,7 +437,12 @@ function ExtraCostDialog({
   return (
     <Dialog
       open={open}
-      onClose={dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })}
+      onClose={(event, reason) =>
+        dialogClose(close, { dirty: form.formState.isDirty, pending: save.isPending })(
+          event,
+          reason,
+        )
+      }
       fullWidth
       maxWidth="sm"
     >
@@ -415,7 +455,7 @@ function ExtraCostDialog({
           spacing={2}
           sx={{ pt: 1 }}
           aria-label={title}
-          onSubmit={form.handleSubmit((values) => save.mutate(values), onInvalid)}
+          onSubmit={(event) => void form.handleSubmit(submit, onInvalid)(event)}
           onKeyDown={preventEnterSubmit}
         >
           {save.isError && <WorkError error={save.error} />}
@@ -561,16 +601,17 @@ function ExtraCostDialog({
                   select
                   label="귀속 기준"
                   {...field}
-                  error={!!errors.attributionBasis}
+                  error={!!errors.attributionBasis || (!!blocked && basis !== "MANUAL")}
                   helperText={
                     errors.attributionBasis?.message ??
-                    "금액이 들어가는 달. 그 달이 마감되면 바꿀 수 없습니다"
+                    (basis !== "MANUAL" ? blocked : undefined) ??
+                    attributionHelp(month)
                   }
                   sx={{ flex: 1 }}
                 >
                   {EXTRA_COST_BASES.map((b) => (
                     <MenuItem key={b.value} value={b.value}>
-                      {b.label}
+                      {basisLabelOf(b, { COST_DATE: costDate || undefined })}
                     </MenuItem>
                   ))}
                 </TextField>
@@ -583,12 +624,13 @@ function ExtraCostDialog({
                 type="date"
                 {...form.register("attributionDate")}
                 slotProps={{ inputLabel: { shrink: true } }}
-                error={!!errors.attributionDate}
-                helperText={errors.attributionDate?.message}
+                error={!!errors.attributionDate || !!blocked}
+                helperText={errors.attributionDate?.message ?? blocked}
                 sx={{ flex: 1 }}
               />
             )}
           </Stack>
+          <MonthCheckNotice month={month} />
           {editing && (
             <TextField
               label="사유"
@@ -609,6 +651,7 @@ function ExtraCostDialog({
           error={save.error}
           onReload={close}
           busy={save.isPending}
+          disabled={month.checking || month.unknown || !!blocked}
         >
           저장
         </SaveButton>

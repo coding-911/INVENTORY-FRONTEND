@@ -21,6 +21,7 @@ import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
 import type { TradeDocument } from "../project/projects";
+import { LockedChip } from "./attribution";
 import { costChangesOf } from "./costChanges";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
@@ -55,7 +56,8 @@ function initialOf(price: LinePrice | undefined): PriceValues {
 /**
  * S-34 품목 단가 (COST_VIEW, 가이드 K1). 품목마다 원래 통화 단가·원화 환산 금액·귀속월을 보고, DOCUMENT_MANAGE 그리고
  * COST_EDIT이면 넣고 고치고 비운다. 작성 중·확정·완료 문서에서 되고 취소 문서는 보기만 한다(#73, INV-67). 귀속월이
- * 마감된 단가는 바꿀 수 없다(#103, INV-85). 단가는 거래 문서 응답에 없고 이 칸에서만 읽는다(INV-83).
+ * 마감된 단가는 바꿀 수 없어 버튼 자리에 "잠김"과 까닭을 보인다(#103, INV-85). 단가는 거래 문서 응답에 없고 이 칸에서만
+ * 읽는다(INV-83).
  */
 export function LinePriceSection({ document, title }: { document: TradeDocument; title: string }) {
   const prices = useLinePrices(document.id!);
@@ -162,17 +164,21 @@ export function LinePriceSection({ document, title }: { document: TradeDocument;
                     )}
                     {canEdit && (
                       <TableCell>
-                        {line && !(priced && price.locked) && (
-                          <Button
-                            size="small"
-                            onClick={() => {
-                              setTarget({ line, row: price, price: priced ? price : undefined });
-                              setOpen(true);
-                            }}
-                            aria-label={`${title} ${price.lineNo}번 단가 ${priced ? "고치기" : "넣기"}`}
-                          >
-                            {priced ? "고치기" : "넣기"}
-                          </Button>
+                        {priced && price.locked ? (
+                          <LockedChip period={price.attributionPeriod} />
+                        ) : (
+                          line && (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setTarget({ line, row: price, price: priced ? price : undefined });
+                                setOpen(true);
+                              }}
+                              aria-label={`${title} ${price.lineNo}번 단가 ${priced ? "고치기" : "넣기"}`}
+                            >
+                              {priced ? "고치기" : "넣기"}
+                            </Button>
+                          )
                         )}
                       </TableCell>
                     )}

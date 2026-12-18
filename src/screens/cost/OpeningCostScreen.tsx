@@ -27,6 +27,7 @@ import { START_TABS } from "../common/menu";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { serialLabel } from "../equipment/equipment";
 import { conditionLabel, TRANSACTIONS_PATH } from "../inventory/inventory";
+import { LockedChip } from "./attribution";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
 import {
@@ -73,7 +74,8 @@ function initialOf(cost: OpeningCost | undefined): PriceValues {
 /**
  * S-84-cost 초기 단가 (COST_VIEW, 가이드 N3, #81). 초기 재고(자사, 취소되지 않음) 줄마다 평가 단가를 보고, STOCK_ADJUST
  * 그리고 COST_EDIT이면 넣고 고치고 비운다(INV-74). 단가가 없는 재고가 나가면 원가 "미확인"이라 "단가 없는 줄만"으로
- * 찾는다. 귀속월이 마감된 단가는 바꿀 수 없다(#103, INV-85).
+ * 찾는다. 귀속월이 마감된 단가는 바꿀 수 없어 버튼 자리에 "잠김"과 까닭을 보인다(#103, INV-85). 재고 평가액(S-86)의
+ * 단가 모름에서 `?keyword=Item Code&missing=true`로 넘어온다.
  */
 export function OpeningCostScreen() {
   const [search, setSearch] = useSearchParams();
@@ -200,7 +202,9 @@ export function OpeningCostScreen() {
               {canEdit && (
                 // 단가가 없는 줄은 칸이 합쳐져 이 칸이 숫자 열 자리에 온다. colSpan이 있는 칸은 오른쪽으로 맞추지 않는다.
                 <TableCell colSpan={1}>
-                  {!(priced && cost.locked) && (
+                  {priced && cost.locked ? (
+                    <LockedChip period={cost.attributionPeriod} />
+                  ) : (
                     <Button
                       size="small"
                       onClick={() => {

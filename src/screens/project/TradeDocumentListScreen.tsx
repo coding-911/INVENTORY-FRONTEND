@@ -90,20 +90,23 @@ export function TradeDocumentListScreen() {
         }
       />
 
-      {(query.projectId || query.partnerId) && (
+      {(query.projectId || query.partnerId || query.productId) && (
         <Alert
           severity="info"
           sx={{ mb: 2 }}
           action={
             <Button
               color="inherit"
-              onClick={() => update({ projectId: undefined, partnerId: undefined })}
+              onClick={() =>
+                update({ projectId: undefined, partnerId: undefined, productId: undefined })
+              }
             >
               조건 빼기
             </Button>
           }
         >
-          {query.projectId ? "한 프로젝트" : "한 거래처"}의 문서만 보고 있습니다.
+          {query.projectId ? "한 프로젝트의" : query.partnerId ? "한 거래처의" : "한 제품이 든"}{" "}
+          문서만 보고 있습니다.
         </Alert>
       )}
 

@@ -21,6 +21,7 @@ import { DetailItem, DetailList } from "../common/DetailList";
 import { QueryNotice } from "../common/QueryState";
 import type { Loan } from "../loan/loans";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
+import { LockedChip } from "./attribution";
 import { costChangesOf } from "./costChanges";
 import { KRW, useMinorUnits } from "./currencies";
 import {
@@ -54,7 +55,8 @@ function initialOf(fee: LoanFee | undefined): PriceValues {
 /**
  * S-72 대여료 (빌려준 대차, COST_VIEW, 가이드 K2·INV-68). 받을 대여료 금액·통화·환율과 귀속월을 본다. STOCK_OPERATE 그리고
  * COST_EDIT이면 취소되지 않은 대차에 넣고 고치고 비운다(넣은 것을 바꾸거나 비우면 사유). 귀속 기준은 마지막 정산일(기본)·기한·
- * 직접 고름이고, 귀속월이 마감된 대여료는 바꿀 수 없다(#103, INV-85).
+ * 직접 고름이고, 귀속월이 마감된 대여료는 바꿀 수 없어 버튼 자리에 "잠김"과 까닭을 보인다(#103, INV-85). 마감된 달로는
+ * 처음 넣을 수도 없어 대화상자에서 미리 막는다.
  */
 export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   const fee = useLoanFee(loan.id!);
@@ -70,6 +72,12 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   const bases = LOAN_FEE_BASES.filter(
     (b) => b.value !== "DUE_DATE" || loan.dueDate || target?.attributionBasis === "DUE_DATE",
   );
+  // 마지막 정산일은 반영된 정산 중 가장 늦은 날이다(서버의 귀속일과 같다). 정산 전이면 귀속월이 없다.
+  const lastSettled = (loan.settlements ?? [])
+    .filter((s) => s.status === "POSTED" && s.settledDate)
+    .map((s) => s.settledDate!)
+    .sort()
+    .at(-1);
 
   async function save(values: PriceValues, clear: boolean) {
     const result = unwrap(
@@ -98,6 +106,9 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
         <Link to={costChangesOf("targetId", loan.id!)}>대여료 변경 이력</Link>
+        {canEdit && fee.data && current?.locked && (
+          <LockedChip period={current.attributionPeriod} />
+        )}
         {canEdit && fee.data && !current?.locked && (
           <Button
             size="small"
@@ -143,6 +154,8 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         hasPrice={!!target}
         reasonRequired={!!target}
         bases={bases}
+        attributionDates={{ SETTLED_DATE: lastSettled, DUE_DATE: loan.dueDate }}
+        blockNew
         onSave={save}
         onReload={() => afterLoanFeeChange(queryClient, loan.id!)}
         onClose={() => setOpen(false)}
