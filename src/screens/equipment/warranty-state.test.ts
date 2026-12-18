@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deliveredDateOf, everDelivered, type EquipmentEvent } from "./equipment";
-import { warrantyBrief, warrantyState } from "./warranties";
+import { warrantyBrief, warrantyHolder, warrantyPassedOn, warrantyState } from "./warranties";
 
 // U5-17 보증 표시는 장비가 고객에게 있는지·교체됐는지를 따른다. U5-13 납품일은 이력에서 찾는다.
 
@@ -56,6 +56,42 @@ describe("warrantyState", () => {
     expect(warrantyState(CONFIRMED, TODAY, { status: "REPLACED" }).label).toBe(
       "새 장비가 이어받음",
     );
+  });
+
+  it("교체로 회수한 장비를 다시 납품해 지금 고객에게 있으면 이어받음이 아니라 제 보증이다", () => {
+    for (const status of ["DELIVERED", "TEMP_INSTALLED"]) {
+      const holder = { status, replacedBy: "SN-B" };
+      expect(warrantyPassedOn(holder)).toBe(false);
+      expect(warrantyState(CONFIRMED, TODAY, holder)).toEqual({
+        label: "만료 임박",
+        tone: "negative",
+      });
+    }
+    expect(warrantyBrief(CONFIRMED, TODAY, { status: "DELIVERED", replacedBy: "SN-B" })).toBe(
+      "만료 임박 ~2027-01-10(23일 남음)",
+    );
+    expect(warrantyPassedOn({ status: "INSPECTION", replacedBy: "SN-B" })).toBe(true);
+  });
+});
+
+describe("warrantyHolder", () => {
+  it("장비 응답의 대신한 장비를 시리얼로, 시리얼을 모르면 빈 글자로, 없으면 넘기지 않는다", () => {
+    expect(
+      warrantyHolder({
+        status: "INSPECTION",
+        replacedByEquipmentId: "eq-b",
+        replacedBySerialNo: "SN-B",
+      }),
+    ).toEqual({ status: "INSPECTION", replacedBy: "SN-B" });
+    expect(warrantyHolder({ status: "INSPECTION", replacedByEquipmentId: "eq-b" })).toEqual({
+      status: "INSPECTION",
+      replacedBy: "",
+    });
+    expect(warrantyHolder({ status: "DELIVERED" })).toEqual({
+      status: "DELIVERED",
+      replacedBy: undefined,
+    });
+    expect(warrantyHolder(undefined)).toEqual({ status: undefined, replacedBy: undefined });
   });
 });
 

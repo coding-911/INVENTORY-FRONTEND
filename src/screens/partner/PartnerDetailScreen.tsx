@@ -116,11 +116,13 @@ function PartnerDetail({ partner }: { partner: Partner }) {
         <Divider sx={{ my: 4 }} />
         <PartnerLinks partnerId={partner.id!} />
         <Divider sx={{ my: 4 }} />
-        <PartnerEquipment
-          partnerId={partner.id!}
-          customer={(partner.roles ?? []).includes("CUSTOMER")}
-        />
       </Box>
+      {/* 열이 많은 표라 본문 폭 전체를 쓴다(보증·마지막 처리일이 옆으로 밀리지 않게). 폼·담당자만 720 칸에 둔다. */}
+      <PartnerEquipment
+        partnerId={partner.id!}
+        customer={(partner.roles ?? []).includes("CUSTOMER")}
+      />
+
       <ActivationDialog
         key={`activation-${dialogKey}`}
         partner={partner}

@@ -11500,6 +11500,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "replacedBySerialNo" : {
+            "type" : "string"
+          },
           "replacesEquipmentId" : {
             "type" : "string",
             "format" : "uuid"
@@ -17484,6 +17487,13 @@
           },
           "project" : {
             "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "replacedByEquipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "replacedBySerialNo" : {
+            "type" : "string"
           },
           "serialNo" : {
             "type" : "string"
