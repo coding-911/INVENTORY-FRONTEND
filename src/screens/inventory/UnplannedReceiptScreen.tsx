@@ -6,10 +6,8 @@ import {
   Button,
   FormControl,
   FormHelperText,
-  IconButton,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -17,7 +15,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { pickerList } from "../common/picker";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
@@ -25,7 +23,8 @@ import { unwrap } from "../../api/errors";
 import { afterUnplannedReceipt } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { useNotice } from "../common/notice";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
@@ -52,6 +51,7 @@ import type { Location } from "../warehouse/warehouses";
 import { TRANSACTIONS_PATH, UNPLANNED_REASONS, type UnplannedReason } from "./inventory";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { RECEIPT_TABS } from "../inventory/inventory";
+import { removeColumn, RemoveLineButton } from "./lineParts";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -113,7 +113,6 @@ const EMPTY_LINE: LineForm = { product: null, location: null, quantity: "1", ser
 export function UnplannedReceiptScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const form = useForm<Form>({
     resolver: zodResolver(schema),
@@ -130,6 +129,7 @@ export function UnplannedReceiptScreen() {
     },
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
   const errors = form.formState.errors;
   const release = useLeaveGuard(form.formState.isDirty);
 
@@ -166,9 +166,11 @@ export function UnplannedReceiptScreen() {
     onSuccess: async (result) => {
       idempotency.renew();
       await afterUnplannedReceipt(queryClient);
-      notify({ message: "발주 없이 입고를 처리했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${result?.transaction?.id}`, {
+        replace: true,
+        state: doneState("발주 없이 입고를 처리했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -280,14 +282,19 @@ export function UnplannedReceiptScreen() {
             helperText={errors.reason?.message}
           />
         </Stack>
-        {lines.fields.map((item, index) => (
-          <LineFields
-            key={item.id}
-            form={form}
-            index={index}
-            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-          />
-        ))}
+        <LineEntryTable
+          label="받을 품목"
+          columns={[...COLUMNS, ...removeColumn(lines.fields.length)]}
+          lines={lines.fields.map((item, index) => ({
+            ...receiptLine(
+              form,
+              index,
+              watched?.[index],
+              lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+            ),
+            key: item.id,
+          }))}
+        />
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
@@ -365,27 +372,28 @@ function PurchasePicker({
   );
 }
 
-function LineFields({
-  form,
-  index,
-  onRemove,
-}: {
-  form: UseFormReturn<Form>;
-  index: number;
-  onRemove?: () => void;
-}) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const quantity = form.watch(`lines.${index}.quantity`);
-  const errors = form.formState.errors.lines?.[index];
+type FormApi = UseFormReturn<Form>;
 
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
+const COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 260 },
+  { key: "location", header: "위치", minWidth: 260 },
+  { key: "quantity", header: "수량", align: "right" },
+];
+
+/** 받을 줄. 시리얼 제품은 시리얼 칸을 줄 아래에 펼친다. */
+function receiptLine(
+  form: FormApi,
+  index: number,
+  line: LineForm | undefined,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  const errors = form.formState.errors.lines?.[index];
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: (
         <Controller
           control={form.control}
           name={`lines.${index}.product`}
@@ -399,6 +407,8 @@ function LineFields({
             />
           )}
         />
+      ),
+      location: (
         <Controller
           control={form.control}
           name={`lines.${index}.location`}
@@ -414,6 +424,8 @@ function LineFields({
             />
           )}
         />
+      ),
+      quantity: (
         <NumberField
           label="수량"
           required
@@ -422,21 +434,21 @@ function LineFields({
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}
         />
-        {product?.serialManaged && (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.serials`}
-            render={({ field: { ref, ...field } }) => (
-              <SerialListField {...field} inputRef={ref} quantity={Number(quantity) || undefined} />
-            )}
+      ),
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail: line?.product?.serialManaged ? (
+      <Controller
+        control={form.control}
+        name={`lines.${index}.serials`}
+        render={({ field: { ref, ...field } }) => (
+          <SerialListField
+            {...field}
+            inputRef={ref}
+            quantity={Number(line.quantity) || undefined}
           />
         )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
-  );
+      />
+    ) : undefined,
+  };
 }

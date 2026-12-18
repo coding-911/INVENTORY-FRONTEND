@@ -66,7 +66,11 @@ test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
     .click();
   const quantity = page.getByLabel(`${itemCode} ${locationCode} 실물 수량`);
   await quantity.fill("2");
-  await page.getByRole("button", { name: "입력한 수량 저장 (1)" }).click();
+  // 저장은 표 아래에 붙은 막대에 있다.
+  await page
+    .getByRole("region", { name: "수량 저장" })
+    .getByRole("button", { name: "입력한 수량 저장 (1)" })
+    .click();
   await expect(page.getByRole("button", { name: "차이 1" })).toBeVisible();
 
   await page.getByRole("button", { name: "제출" }).click();

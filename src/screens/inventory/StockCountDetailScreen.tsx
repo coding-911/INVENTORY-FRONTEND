@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Collapse,
+  Paper,
   Stack,
   ToggleButton,
   Table,
@@ -406,25 +407,7 @@ function Lines({
           <ToggleButton value="uncounted">안 셈 {formatQuantity(uncounted)}</ToggleButton>
           <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
         </ToggleButtonGroup>
-        {conflict ? (
-          <Button variant="contained" onClick={() => void reload()}>
-            최신 내용 다시 보기
-          </Button>
-        ) : (
-          editable &&
-          changed.length > 0 && (
-            <Button variant="contained" disabled={enter.saving} onClick={save}>
-              입력한 수량 저장 ({formatQuantity(changed.length)})
-            </Button>
-          )
-        )}
       </Stack>
-      {blockedNames.length > 0 && (
-        <Alert severity="error">
-          수량을 잘못 넣은 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
-        </Alert>
-      )}
-      {enter.isError && <WorkError error={enter.error} fieldLabel={sentLineName(lines, enter)} />}
       <ChangedByOthersAlert lines={others} drafts={drafts} />
       <TableContainer>
         <Table size="small" aria-label="실사 품목" sx={{ whiteSpace: "nowrap" }}>
@@ -555,6 +538,40 @@ function Lines({
           </TableBody>
         </Table>
       </TableContainer>
+      {(conflict ||
+        (editable && (changed.length > 0 || blockedNames.length > 0 || enter.isError))) && (
+        // 긴 표의 아래에서도 저장이 보이게 화면 아래에 붙인다. 저장하다 난 오류도 누른 자리에서 본다.
+        <Paper
+          component="section"
+          aria-label="수량 저장"
+          elevation={3}
+          sx={{ position: "sticky", bottom: 0, zIndex: 2, mt: 1, p: 1.5 }}
+        >
+          <Stack spacing={1}>
+            {blockedNames.length > 0 && (
+              <Alert severity="error">
+                수량을 잘못 넣은 칸이 있어 저장할 수 없습니다: {blockedNames.join(", ")}
+              </Alert>
+            )}
+            {enter.isError && (
+              <WorkError error={enter.error} fieldLabel={sentLineName(lines, enter)} />
+            )}
+            <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+              {conflict ? (
+                <Button variant="contained" onClick={() => void reload()}>
+                  최신 내용 다시 보기
+                </Button>
+              ) : (
+                changed.length > 0 && (
+                  <Button variant="contained" disabled={enter.saving} onClick={save}>
+                    입력한 수량 저장 ({formatQuantity(changed.length)})
+                  </Button>
+                )
+              )}
+            </Stack>
+          </Stack>
+        </Paper>
+      )}
     </Box>
   );
 }

@@ -155,6 +155,29 @@ describe("S-42 발주 없이 입고", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("줄은 제품·위치·수량 표이고, 시리얼 칸은 줄 아래에 펼치며 줄을 더하고 뺀다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open("/stock/unplanned-receipt");
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "받을 품목" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toEqual(["제품", "위치", "수량"]);
+    const first = within(table).getByRole("rowgroup", { name: "1번 줄" });
+    expect(within(first).queryByLabelText("시리얼 (한 줄에 하나)")).not.toBeInTheDocument();
+    await pick(ui, first, "제품", /UPS 3kVA/);
+    expect(within(first).getByLabelText("시리얼 (한 줄에 하나)")).toBeInTheDocument();
+
+    await ui.click(screen.getByRole("button", { name: "줄 추가" }));
+    expect(within(table).getByRole("rowgroup", { name: "2번 줄" })).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "1번 줄 빼기" }));
+    expect(within(table).queryByRole("rowgroup", { name: "2번 줄" })).not.toBeInTheDocument();
+    expect(within(table).getByRole("combobox", { name: "제품" })).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "1번 줄 빼기" })).not.toBeInTheDocument();
+  });
+
   it("관련 발주(상태·거래처 상관없음)와 시리얼을 넣어 보내고 처리 상세에서 출처·사유를 본다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const router = open("/stock/unplanned-receipt");
@@ -167,7 +190,7 @@ describe("S-42 발주 없이 입고", () => {
     await ui.click(screen.getByRole("combobox", { name: "사유 구분" }));
     await ui.click(await screen.findByRole("option", { name: "다른 물건이 옴(오배송)" }));
     await ui.type(screen.getByRole("textbox", { name: "사유" }), "다른 모델 도착");
-    const line = screen.getByRole("group", { name: "1번 줄" });
+    const line = screen.getByRole("rowgroup", { name: "1번 줄" });
     await pick(ui, line, "제품", /UPS 3kVA/);
     await pick(ui, line, "위치", /^A-01/);
     const quantity = within(line).getByRole("textbox", { name: "수량" });
@@ -190,6 +213,9 @@ describe("S-42 발주 없이 입고", () => {
     await ui.click(screen.getByRole("button", { name: "입고" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
+    expect(router.state.location.state).toEqual({
+      done: { message: "발주 없이 입고를 처리했습니다" },
+    });
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),

@@ -83,5 +83,7 @@ equipmentForms(
       events: [],
       unfinishedCountNos: [],
     },
+    // 재고가 나가는 위치는 재고 있는 위치 고르기다. 재고가 없어도 위치는 고른다.
+    "/inventory/stock": { items: [], page: 1, size: 200, totalCount: 0 },
   },
 );

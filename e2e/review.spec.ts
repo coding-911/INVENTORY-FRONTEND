@@ -69,7 +69,7 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await form.getByRole("combobox", { name: "사유 구분" }).click();
   await page.getByRole("option", { name: "샘플" }).click();
   await form.getByRole("textbox", { name: "사유" }).fill(reason);
-  const line = form.getByRole("group", { name: "1번 줄" });
+  const line = form.getByRole("rowgroup", { name: "1번 줄" });
   await pick(page, line, "제품", itemCode);
   await pick(page, line, "위치", location);
   await line.getByLabel("수량").fill("2");

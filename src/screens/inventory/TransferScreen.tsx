@@ -3,27 +3,25 @@ import {
   Box,
   Button,
   FormControl,
-  FormHelperText,
-  IconButton,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReversal, afterStockMove } from "../../api/invalidation";
+import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import {
   BusinessDateField,
@@ -41,6 +39,7 @@ import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { CorrectionHeader, transferPrefill, useCorrectionReason } from "./correction";
 import {
+  conditionLabel,
   STOCK_CONDITIONS,
   STOCK_PATH,
   TRANSACTIONS_PATH,
@@ -48,6 +47,15 @@ import {
   type StockTransaction,
 } from "./inventory";
 import { PageHeader } from "../common/PageHeader";
+import {
+  askBeforeClear,
+  clearsEquipment,
+  PickedCount,
+  removeColumn,
+  RemoveLineButton,
+  useOverStock,
+} from "./lineParts";
+import { StockLocationPicker } from "./StockLocationPicker";
 
 // 자사 창고 위치끼리 옮기므로 수리 중(수리처 위치) 상태는 없다.
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -142,8 +150,8 @@ function bodyOf(values: TransferForm) {
 
 /**
  * S-43 위치 옮기기. 자사 창고 위치끼리 옮긴다(수리처·대여처·고객사 현장은 따로 정한 처리). 시리얼
- * 제품은 옮길 장비를 고르고 수량은 고른 대수다. 끝나면 만든 처리 묶음(S-49)으로 간다. correcting이
- * 있으면 그 옮기기의 정정이다(원래 값으로 채우고 정정 사유를 받는다).
+ * 제품은 옮길 장비를 고르고 수량은 고른 대수다. 출발 위치는 그 제품·상태의 재고가 있는 곳을 앞에 보인다. 끝나면
+ * 만든 처리 묶음(S-49)으로 간다. correcting이 있으면 그 옮기기의 정정이다(원래 값으로 채우고 정정 사유를 받는다).
  */
 export function TransferScreen({
   correcting,
@@ -154,14 +162,15 @@ export function TransferScreen({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
+  const { confirm, dialog } = useConfirm();
   const form = useForm<TransferForm>({
     resolver: zodResolver(transferSchema),
     defaultValues: defaultsOf(correcting, product),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
   const cancelTo = useCancelTo(correcting ? `${TRANSACTIONS_PATH}/${correcting.id}` : STOCK_PATH);
@@ -183,9 +192,11 @@ export function TransferScreen({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient));
-      notify({ message: correcting ? "위치 옮기기를 정정했습니다" : "재고를 옮겼습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState(correcting ? "위치 옮기기를 정정했습니다" : "재고를 옮겼습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -236,14 +247,22 @@ export function TransferScreen({
             />
           )}
         />
-        {lines.fields.map((item, index) => (
-          <TransferLineFields
-            key={item.id}
-            form={form}
-            index={index}
-            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-          />
-        ))}
+        <LineEntryTable
+          label="옮길 품목"
+          columns={[...COLUMNS, ...removeColumn(lines.fields.length)]}
+          lines={lines.fields.map((item, index) => ({
+            ...transferLine(
+              form,
+              index,
+              watched?.[index],
+              confirm,
+              !!correcting,
+              lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+            ),
+            key: item.id,
+          }))}
+        />
+        {dialog}
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
@@ -261,146 +280,234 @@ export function TransferScreen({
   );
 }
 
-function TransferLineFields({
+type Form = UseFormReturn<TransferForm>;
+type Confirm = ReturnType<typeof useConfirm>["confirm"];
+
+const COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 260 },
+  { key: "condition", header: "상태", minWidth: 120 },
+  { key: "from", header: "출발 위치", minWidth: 260 },
+  { key: "to", header: "도착 위치", minWidth: 260 },
+  { key: "quantity", header: "수량", align: "right" },
+];
+
+/** 줄 하나. 상태를 출발 위치보다 앞에 둔다: 위치마다 보이는 재고 수가 상태에 따라 다르다. */
+function transferLine(
+  form: Form,
+  index: number,
+  line: LineForm | undefined,
+  confirm: Confirm,
+  correcting: boolean,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  const product = line?.product;
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: <ProductCell form={form} index={index} confirm={confirm} />,
+      condition: <ConditionCell form={form} index={index} confirm={confirm} />,
+      from: <FromCell form={form} index={index} confirm={confirm} />,
+      to: <ToCell form={form} index={index} />,
+      quantity: <QuantityCell form={form} index={index} correcting={correcting} />,
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail: product?.serialManaged ? <EquipmentCell form={form} index={index} /> : undefined,
+  };
+}
+
+/** 제품·출발 위치·상태가 바뀌면 골라 둔 장비(정정의 원래 장비도)는 그 재고에 없으니 비운다. 고른 장비가 있으면 먼저 묻는다. */
+function lineChanger(form: Form, index: number, confirm: Confirm) {
+  return (title: string, from: string | undefined, to: string | undefined, apply: () => void) =>
+    askBeforeClear(confirm, {
+      title,
+      from,
+      to,
+      clears: clearsEquipment(form.getValues(`lines.${index}.equipment`).length),
+      apply: () => {
+        apply();
+        form.setValue(`lines.${index}.equipment`, []);
+        form.setValue(`lines.${index}.original`, []);
+      },
+    });
+}
+
+function ProductCell({ form, index, confirm }: { form: Form; index: number; confirm: Confirm }) {
+  const change = lineChanger(form, index, confirm);
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.product`}
+      render={({ field, fieldState }) => (
+        <ProductPicker
+          required
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("제품 바꾸기", productLabel(field.value), productLabel(next), () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+function ConditionCell({ form, index, confirm }: { form: Form; index: number; confirm: Confirm }) {
+  const change = lineChanger(form, index, confirm);
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.stockCondition`}
+      render={({ field }) => (
+        <FormControl sx={{ minWidth: 120 }}>
+          <InputLabel id={`condition-${index}`}>상태</InputLabel>
+          <Select
+            labelId={`condition-${index}`}
+            label="상태"
+            value={field.value}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === field.value) return;
+              change("상태 바꾸기", conditionLabel(field.value), conditionLabel(next), () =>
+                field.onChange(next),
+              );
+            }}
+          >
+            {CONDITIONS.map((c) => (
+              <MenuItem key={c.value} value={c.value}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
+    />
+  );
+}
+
+function FromCell({ form, index, confirm }: { form: Form; index: number; confirm: Confirm }) {
+  const change = lineChanger(form, index, confirm);
+  const product = useWatch({ control: form.control, name: `lines.${index}.product` });
+  const condition = useWatch({ control: form.control, name: `lines.${index}.stockCondition` });
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.from`}
+      render={({ field, fieldState }) => (
+        <StockLocationPicker
+          label="출발 위치"
+          required
+          productId={product?.id}
+          stockCondition={condition}
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("출발 위치 바꾸기", field.value?.locationCode, next?.locationCode, () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+function ToCell({ form, index }: { form: Form; index: number }) {
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.to`}
+      render={({ field, fieldState }) => (
+        <LocationPicker
+          label="도착 위치"
+          required
+          types={["INTERNAL"]}
+          value={field.value}
+          onChange={field.onChange}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+/** 정정은 원래 처리를 되돌린 뒤 옮기므로 지금 출발 위치의 재고와 견주지 않는다. */
+function QuantityCell({
   form,
   index,
-  onRemove,
+  correcting,
 }: {
-  form: UseFormReturn<TransferForm>;
+  form: Form;
   index: number;
-  onRemove?: () => void;
+  correcting: boolean;
 }) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const from = form.watch(`lines.${index}.from`);
-  const condition = form.watch(`lines.${index}.stockCondition`);
-  const original = form.watch(`lines.${index}.original`);
-  // 제품·출발 위치·상태가 바뀌면 골라 둔 장비(원래 장비도)는 그 재고에 없으니 비운다.
-  const clearEquipment = () => {
-    form.setValue(`lines.${index}.equipment`, []);
-    form.setValue(`lines.${index}.original`, []);
-  };
-
+  const [product, from, condition, quantity, equipment] = useWatch({
+    control: form.control,
+    name: [
+      `lines.${index}.product`,
+      `lines.${index}.from`,
+      `lines.${index}.stockCondition`,
+      `lines.${index}.quantity`,
+      `lines.${index}.equipment`,
+    ],
+  });
+  const serial = !!product?.serialManaged;
+  const over = useOverStock({
+    productId: serial || correcting ? undefined : product?.id,
+    stockCondition: condition,
+    locationId: from?.id,
+    quantity,
+  });
+  if (serial) return <PickedCount count={equipment.length} />;
+  const error = form.formState.errors.lines?.[index]?.quantity;
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
+    <NumberField
+      label="수량"
+      required
+      sx={{ width: 110 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!over}
+      helperText={error?.message ?? over}
+    />
+  );
+}
+
+function EquipmentCell({ form, index }: { form: Form; index: number }) {
+  const [product, from, condition, original] = useWatch({
+    control: form.control,
+    name: [
+      `lines.${index}.product`,
+      `lines.${index}.from`,
+      `lines.${index}.stockCondition`,
+      `lines.${index}.original`,
+    ],
+  });
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.equipment`}
+      render={({ field, fieldState }) => (
+        <EquipmentPicker
+          label="옮길 장비"
+          required
+          original={original}
+          productId={product?.id}
+          locationId={from?.id}
+          stockCondition={condition}
+          value={field.value}
+          onChange={field.onChange}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.from`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="출발 위치"
-              required
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.to`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="도착 위치"
-              required
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={field.onChange}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.stockCondition`}
-          render={({ field }) => (
-            <FormControl sx={{ minWidth: 130 }}>
-              <InputLabel id={`condition-${index}`}>상태</InputLabel>
-              <Select
-                labelId={`condition-${index}`}
-                label="상태"
-                value={field.value}
-                onChange={(e) => {
-                  field.onChange(e.target.value);
-                  clearEquipment();
-                }}
-              >
-                {CONDITIONS.map((c) => (
-                  <MenuItem key={c.value} value={c.value}>
-                    {c.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-        />
-        {product?.serialManaged ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="옮길 장비"
-                  required
-                  original={original}
-                  productId={product.id}
-                  locationId={from?.id}
-                  stockCondition={condition}
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="수량"
-            required
-            sx={{ width: 110 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!form.formState.errors.lines?.[index]?.quantity}
-            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
-          />
-        )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
+      )}
+    />
   );
 }

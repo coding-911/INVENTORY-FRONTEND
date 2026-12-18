@@ -5,10 +5,8 @@ import {
   Button,
   FormControl,
   FormHelperText,
-  IconButton,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -22,11 +20,13 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterStockMove } from "../../api/invalidation";
+import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
@@ -50,6 +50,7 @@ import { ProductPicker, productLabel, type ProductChoice } from "../product/Prod
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import {
+  conditionLabel,
   REPAIR_TABS,
   STOCK_PATH,
   TRANSACTIONS_PATH,
@@ -58,7 +59,16 @@ import {
   useTransaction,
   type StockTransaction,
 } from "./inventory";
+import {
+  askBeforeClear,
+  clearsEquipment,
+  PickedCount,
+  removeColumn,
+  RemoveLineButton,
+  useOverStock,
+} from "./lineParts";
 import { reversibleLines } from "./ReversalDialog";
+import { StockLocationPicker } from "./StockLocationPicker";
 
 // S-66 수리 보내기·받기 (재고 원장 처리 규칙 5.4). 장비 상세(S-46)에서 장비를, 수리 보낸 처리(S-49)에서
 // 원래 처리를 주소(?equipment=, ?source=)로 넘겨 채워 연다.
@@ -184,13 +194,14 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
   const cancelTo = useCancelTo(STOCK_PATH);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
+  const { confirm, dialog } = useConfirm();
   const form = useForm<OutForm>({
     resolver: zodResolver(outSchema),
     defaultValues: outDefaults(equipment),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
+  const watched = useWatch({ control: form.control, name: "lines" });
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
 
@@ -219,9 +230,11 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterStockMove(queryClient);
-      notify({ message: "수리 보내기를 처리했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState("수리 보내기를 처리했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -281,14 +294,21 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
             )}
           />
         </Stack>
-        {lines.fields.map((item, index) => (
-          <RepairOutLineFields
-            key={item.id}
-            form={form}
-            index={index}
-            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-          />
-        ))}
+        <LineEntryTable
+          label="수리 보낼 품목"
+          columns={[...OUT_COLUMNS, ...removeColumn(lines.fields.length)]}
+          lines={lines.fields.map((item, index) => ({
+            ...repairOutLine(
+              form,
+              index,
+              watched?.[index],
+              confirm,
+              lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+            ),
+            key: item.id,
+          }))}
+        />
+        {dialog}
         <Box>
           <Button onClick={() => lines.append(EMPTY_OUT_LINE)}>줄 추가</Button>
         </Box>
@@ -304,124 +324,212 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
   );
 }
 
-function RepairOutLineFields({
+type OutApi = UseFormReturn<OutForm>;
+type Confirm = ReturnType<typeof useConfirm>["confirm"];
+
+const OUT_COLUMNS: LineColumn[] = [
+  { key: "product", header: "제품", minWidth: 260 },
+  { key: "condition", header: "상태", minWidth: 110 },
+  { key: "from", header: "보낼 위치", minWidth: 260 },
+  { key: "quantity", header: "수량", align: "right" },
+];
+
+/** 수리 보낼 줄. 위치마다 보이는 재고 수가 상태에 따라 달라 상태를 보낼 위치보다 앞에 둔다. */
+function repairOutLine(
+  form: OutApi,
+  index: number,
+  line: OutLine | undefined,
+  confirm: Confirm,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: <OutProductCell form={form} index={index} confirm={confirm} />,
+      condition: <OutConditionCell form={form} index={index} confirm={confirm} />,
+      from: <OutFromCell form={form} index={index} confirm={confirm} />,
+      quantity: <OutQuantityCell form={form} index={index} />,
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail: line?.product?.serialManaged ? (
+      <OutEquipmentCell form={form} index={index} />
+    ) : undefined,
+  };
+}
+
+/** 제품·위치·상태가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다. 고른 장비가 있으면 먼저 묻는다. */
+function outChanger(form: OutApi, index: number, confirm: Confirm) {
+  return (title: string, from: string | undefined, to: string | undefined, apply: () => void) =>
+    askBeforeClear(confirm, {
+      title,
+      from,
+      to,
+      clears: clearsEquipment(form.getValues(`lines.${index}.equipment`).length),
+      apply: () => {
+        apply();
+        form.setValue(`lines.${index}.equipment`, []);
+      },
+    });
+}
+
+function OutProductCell({
   form,
   index,
-  onRemove,
+  confirm,
 }: {
-  form: UseFormReturn<OutForm>;
+  form: OutApi;
   index: number;
-  onRemove?: () => void;
+  confirm: Confirm;
 }) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const from = form.watch(`lines.${index}.from`);
-  const condition = form.watch(`lines.${index}.stockCondition`);
-  // 제품·위치·상태가 바뀌면 골라 둔 장비는 그 재고에 없으니 비운다.
-  const clearEquipment = () => form.setValue(`lines.${index}.equipment`, []);
-
+  const change = outChanger(form, index, confirm);
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
+    <Controller
+      control={form.control}
+      name={`lines.${index}.product`}
+      render={({ field, fieldState }) => (
+        <ProductPicker
+          required
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("제품 바꾸기", productLabel(field.value), productLabel(next), () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.from`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="보낼 위치"
-              required
-              types={["INTERNAL"]}
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                clearEquipment();
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
+      )}
+    />
+  );
+}
+
+function OutConditionCell({
+  form,
+  index,
+  confirm,
+}: {
+  form: OutApi;
+  index: number;
+  confirm: Confirm;
+}) {
+  const change = outChanger(form, index, confirm);
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.stockCondition`}
+      render={({ field }) => (
+        <FormControl sx={{ minWidth: 110 }}>
+          <InputLabel id={`repair-condition-${index}`}>상태</InputLabel>
+          <Select
+            labelId={`repair-condition-${index}`}
+            label="상태"
+            value={field.value}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === field.value) return;
+              change("상태 바꾸기", conditionLabel(field.value), conditionLabel(next), () =>
+                field.onChange(next),
+              );
+            }}
+          >
+            <MenuItem value="DEFECTIVE">불량</MenuItem>
+            <MenuItem value="AVAILABLE">정상</MenuItem>
+          </Select>
+        </FormControl>
+      )}
+    />
+  );
+}
+
+function OutFromCell({ form, index, confirm }: { form: OutApi; index: number; confirm: Confirm }) {
+  const change = outChanger(form, index, confirm);
+  const [product, condition] = useWatch({
+    control: form.control,
+    name: [`lines.${index}.product`, `lines.${index}.stockCondition`],
+  });
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.from`}
+      render={({ field, fieldState }) => (
+        <StockLocationPicker
+          label="보낼 위치"
+          required
+          productId={product?.id}
+          stockCondition={condition}
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            change("보낼 위치 바꾸기", field.value?.locationCode, next?.locationCode, () =>
+              field.onChange(next),
+            );
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.stockCondition`}
-          render={({ field }) => (
-            <FormControl sx={{ minWidth: 130 }}>
-              <InputLabel id={`repair-condition-${index}`}>상태</InputLabel>
-              <Select
-                labelId={`repair-condition-${index}`}
-                label="상태"
-                value={field.value}
-                onChange={(e) => {
-                  field.onChange(e.target.value);
-                  clearEquipment();
-                }}
-              >
-                <MenuItem value="DEFECTIVE">불량</MenuItem>
-                <MenuItem value="AVAILABLE">정상</MenuItem>
-              </Select>
-            </FormControl>
-          )}
+      )}
+    />
+  );
+}
+
+function OutQuantityCell({ form, index }: { form: OutApi; index: number }) {
+  const [product, from, condition, quantity, equipment] = useWatch({
+    control: form.control,
+    name: [
+      `lines.${index}.product`,
+      `lines.${index}.from`,
+      `lines.${index}.stockCondition`,
+      `lines.${index}.quantity`,
+      `lines.${index}.equipment`,
+    ],
+  });
+  const serial = !!product?.serialManaged;
+  const over = useOverStock({
+    productId: serial ? undefined : product?.id,
+    stockCondition: condition,
+    locationId: from?.id,
+    quantity,
+  });
+  if (serial) return <PickedCount count={equipment.length} />;
+  const error = form.formState.errors.lines?.[index]?.quantity;
+  return (
+    <NumberField
+      label="수량"
+      required
+      sx={{ width: 110 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!over}
+      helperText={error?.message ?? over}
+    />
+  );
+}
+
+function OutEquipmentCell({ form, index }: { form: OutApi; index: number }) {
+  const [product, from, condition] = useWatch({
+    control: form.control,
+    name: [`lines.${index}.product`, `lines.${index}.from`, `lines.${index}.stockCondition`],
+  });
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.equipment`}
+      render={({ field, fieldState }) => (
+        <EquipmentPicker
+          label="보낼 장비"
+          required
+          productId={product?.id}
+          locationId={from?.id}
+          stockCondition={condition}
+          value={field.value}
+          onChange={field.onChange}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        {product?.serialManaged ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="보낼 장비"
-                  required
-                  productId={product.id}
-                  locationId={from?.id}
-                  stockCondition={condition}
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="수량"
-            required
-            sx={{ width: 110 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!form.formState.errors.lines?.[index]?.quantity}
-            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
-          />
-        )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
+      )}
+    />
   );
 }
 
@@ -632,6 +740,12 @@ function RepairInFromRemaining({
   const left = remaining.data?.lines.length ? remaining.data : undefined;
   // 연 뒤에 다시 읽어 남은 것이 없어졌으면 폼 위에 알리기만 하고 넣던 값은 그대로 둔다.
   const opened = useOpened(source.id ?? "", left, !transaction.isFetching && !remaining.isFetching);
+  // 줄마다 보이는 남은 수는 다시 읽은 것이다(연 뒤에 받았거나 취소됐으면 줄어든다).
+  const leftByProduct = new Map<string, number>();
+  for (const line of remaining.data?.lines ?? []) {
+    const id = line.product?.id ?? "";
+    leftByProduct.set(id, (leftByProduct.get(id) ?? 0) + Number(line.quantity));
+  }
   const back = { to: `${TRANSACTIONS_PATH}/${source.id}`, label: "원래 처리" };
   const notice = (
     <Alert severity="info" sx={{ mb: 2 }}>
@@ -652,7 +766,7 @@ function RepairInFromRemaining({
       {() =>
         opened ? (
           <RepairInForm
-            source={{ transaction: source, remaining: opened }}
+            source={{ transaction: source, remaining: opened, left: leftByProduct }}
             notice={notice}
             equipment={undefined}
           />
@@ -673,7 +787,9 @@ function RepairInForm({
   notice,
   equipment,
 }: {
-  source: { transaction: StockTransaction; remaining: Remaining } | undefined;
+  /** remaining은 폼을 연 때 채운 것, left는 다시 읽은 제품별 남은 수. */
+  source:
+    { transaction: StockTransaction; remaining: Remaining; left: Map<string, number> } | undefined;
   /** 폼 위에 보일 안내. */
   notice?: ReactNode;
   equipment: Equipment | undefined;
@@ -683,14 +799,23 @@ function RepairInForm({
   const cancelTo = useCancelTo(
     source ? `${TRANSACTIONS_PATH}/${source.transaction.id}` : STOCK_PATH,
   );
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
+  const { confirm, dialog } = useConfirm();
   const form = useForm<InForm>({
     resolver: zodResolver(inSchema),
     defaultValues: inDefaults(source?.remaining, equipment),
   });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const repair = useWatch({ control: form.control, name: "repairLocation" });
+  const watched = useWatch({ control: form.control, name: "lines" });
+  const left = source?.left;
+  // 시리얼 줄은 장비를 골라야 하니 건너뛴다.
+  const fillRemaining = () =>
+    form.getValues("lines").forEach((line, i) => {
+      const n = line.product?.id ? left?.get(line.product.id) : undefined;
+      if (!line.product?.serialManaged && n !== undefined)
+        form.setValue(`lines.${i}.quantity`, String(n), { shouldDirty: true });
+    });
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
 
@@ -724,9 +849,11 @@ function RepairInForm({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterStockMove(queryClient);
-      notify({ message: "수리 받기를 처리했습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState("수리 받기를 처리했습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -782,11 +909,19 @@ function RepairInForm({
                 value={field.value}
                 onChange={(next) => {
                   if (next?.id === field.value?.id) return;
-                  field.onChange(next);
-                  // 다른 수리처의 장비는 고를 수 없으니 비운다.
-                  form.getValues("lines").forEach((_, i) => {
-                    form.setValue(`lines.${i}.equipment`, []);
-                    form.setValue(`lines.${i}.newSerials`, {});
+                  // 다른 수리처의 장비는 고를 수 없으니 비운다. 고른 장비가 있으면 먼저 묻는다.
+                  askBeforeClear(confirm, {
+                    title: "수리처 바꾸기",
+                    from: field.value?.locationCode,
+                    to: next?.locationCode,
+                    clears: clearsReceived(form.getValues("lines")),
+                    apply: () => {
+                      field.onChange(next);
+                      form.getValues("lines").forEach((_, i) => {
+                        form.setValue(`lines.${i}.equipment`, []);
+                        form.setValue(`lines.${i}.newSerials`, {});
+                      });
+                    },
                   });
                 }}
                 error={!!fieldState.error}
@@ -810,15 +945,34 @@ function RepairInForm({
             )}
           />
         </Stack>
-        {lines.fields.map((item, index) => (
-          <RepairInLineFields
-            key={item.id}
-            form={form}
-            index={index}
-            repairLocationId={repair?.id}
-            onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-          />
-        ))}
+        <LineEntryTable
+          label="받을 품목"
+          columns={[
+            { key: "product", header: "제품", minWidth: 260 },
+            ...(left ? [{ key: "remaining", header: "남은 수", align: "right" as const }] : []),
+            { key: "quantity", header: "받을 수량", align: "right" },
+            ...removeColumn(lines.fields.length),
+          ]}
+          actions={
+            left &&
+            watched?.some((l) => l.product && !l.product.serialManaged) && (
+              <Button onClick={fillRemaining}>남은 수 모두 채우기</Button>
+            )
+          }
+          lines={lines.fields.map((item, index) => ({
+            ...repairInLine(
+              form,
+              index,
+              watched?.[index],
+              repair?.id,
+              left,
+              confirm,
+              lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+            ),
+            key: item.id,
+          }))}
+        />
+        {dialog}
         <Box>
           <Button onClick={() => lines.append(EMPTY_IN_LINE)}>줄 추가</Button>
         </Box>
@@ -834,86 +988,155 @@ function RepairInForm({
   );
 }
 
-function RepairInLineFields({
-  form,
-  index,
-  repairLocationId,
-  onRemove,
-}: {
-  form: UseFormReturn<InForm>;
-  index: number;
-  repairLocationId: string | undefined;
-  onRemove?: () => void;
-}) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const equipment = form.watch(`lines.${index}.equipment`);
-  const newSerials = form.watch(`lines.${index}.newSerials`);
+type InApi = UseFormReturn<InForm>;
 
+/**
+ * 받을 줄. 수리 보낸 처리에서 열었으면(?source=) 그 처리로 보낸 것 중 수리처에 남은 수를 받을 수량 옆에 보인다. 남은 수는
+ * 다시 읽은 것이다. 같은 수리처에 따로 보낸 것과 구분하지 못해 넘겨도 막지 않고(서버가 수리처 재고로 본다) 알리기만 한다.
+ */
+function repairInLine(
+  form: InApi,
+  index: number,
+  line: InLine | undefined,
+  repairLocationId: string | undefined,
+  remaining: Map<string, number> | undefined,
+  confirm: Confirm,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  const left = remaining && line?.product?.id ? (remaining.get(line.product.id) ?? 0) : undefined;
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: <InProductCell form={form} index={index} confirm={confirm} />,
+      remaining: left !== undefined ? formatQuantity(left) : undefined,
+      quantity: <InQuantityCell form={form} index={index} remaining={left} />,
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail: line?.product?.serialManaged ? (
+      <InEquipmentCell form={form} index={index} repairLocationId={repairLocationId} />
+    ) : undefined,
+  };
+}
+
+/** 받을 줄의 고른 장비와 넣은 새 시리얼. 비우게 되면 먼저 묻는다. */
+function clearsReceived(lines: InLine[]) {
+  const equipment = lines.reduce((n, l) => n + l.equipment.length, 0);
+  const serials = lines.reduce(
+    (n, l) => n + Object.values(l.newSerials).filter((s) => s.trim()).length,
+    0,
+  );
+  if (equipment === 0) return undefined;
+  return serials > 0
+    ? `고른 장비 ${formatQuantity(equipment)}대와 넣은 새 시리얼 ${formatQuantity(serials)}개를 비웁니다`
+    : `고른 장비 ${formatQuantity(equipment)}대를 비웁니다`;
+}
+
+function InProductCell({ form, index, confirm }: { form: InApi; index: number; confirm: Confirm }) {
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required
-              value={field.value}
-              onChange={(next) => {
-                if (next?.id === field.value?.id) return;
+    <Controller
+      control={form.control}
+      name={`lines.${index}.product`}
+      render={({ field, fieldState }) => (
+        <ProductPicker
+          required
+          value={field.value}
+          onChange={(next) => {
+            if (next?.id === field.value?.id) return;
+            askBeforeClear(confirm, {
+              title: "제품 바꾸기",
+              from: productLabel(field.value),
+              to: productLabel(next),
+              clears: clearsReceived([form.getValues(`lines.${index}`)]),
+              apply: () => {
                 field.onChange(next);
                 form.setValue(`lines.${index}.equipment`, []);
                 form.setValue(`lines.${index}.newSerials`, {});
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
+              },
+            });
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
         />
-        {product?.serialManaged ? (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.equipment`}
-            render={({ field, fieldState }) => (
-              <Box>
-                <EquipmentPicker
-                  label="받을 장비"
-                  required
-                  productId={product.id}
-                  locationId={repairLocationId}
-                  stockCondition="IN_REPAIR"
-                  value={field.value}
-                  onChange={field.onChange}
-                  error={!!fieldState.error}
-                  helperText={fieldState.error?.message}
-                />
-                <FormHelperText>{formatQuantity(field.value.length)}대</FormHelperText>
-              </Box>
-            )}
-          />
-        ) : (
-          <NumberField
-            label="수량"
+      )}
+    />
+  );
+}
+
+function InQuantityCell({
+  form,
+  index,
+  remaining,
+}: {
+  form: InApi;
+  index: number;
+  remaining: number | undefined;
+}) {
+  const [product, quantity, equipment] = useWatch({
+    control: form.control,
+    name: [`lines.${index}.product`, `lines.${index}.quantity`, `lines.${index}.equipment`],
+  });
+  const serial = !!product?.serialManaged;
+  const count = serial ? equipment.length : Number(quantity);
+  const over =
+    remaining !== undefined && Number.isFinite(count) && count > remaining
+      ? `${formatQuantity(count)} / 남은 수 ${formatQuantity(remaining)}`
+      : undefined;
+  if (serial)
+    return (
+      <Box>
+        <PickedCount count={equipment.length} />
+        {over && <FormHelperText error>{over}</FormHelperText>}
+      </Box>
+    );
+  const error = form.formState.errors.lines?.[index]?.quantity;
+  return (
+    <NumberField
+      label="수량"
+      required
+      sx={{ width: 110 }}
+      {...form.register(`lines.${index}.quantity`)}
+      error={!!error || !!over}
+      helperText={error?.message ?? over}
+    />
+  );
+}
+
+function InEquipmentCell({
+  form,
+  index,
+  repairLocationId,
+}: {
+  form: InApi;
+  index: number;
+  repairLocationId: string | undefined;
+}) {
+  const [product, equipment, newSerials] = useWatch({
+    control: form.control,
+    name: [`lines.${index}.product`, `lines.${index}.equipment`, `lines.${index}.newSerials`],
+  });
+  return (
+    <Stack spacing={2}>
+      <Controller
+        control={form.control}
+        name={`lines.${index}.equipment`}
+        render={({ field, fieldState }) => (
+          <EquipmentPicker
+            label="받을 장비"
             required
-            sx={{ width: 110 }}
-            {...form.register(`lines.${index}.quantity`)}
-            error={!!form.formState.errors.lines?.[index]?.quantity}
-            helperText={form.formState.errors.lines?.[index]?.quantity?.message}
+            productId={product?.id}
+            locationId={repairLocationId}
+            stockCondition="IN_REPAIR"
+            value={field.value}
+            onChange={field.onChange}
+            error={!!fieldState.error}
+            helperText={fieldState.error?.message}
           />
         )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-      {product?.serialManaged && equipment.length > 0 && (
-        <Box sx={{ mt: 2 }}>
+      />
+      {equipment.length > 0 && (
+        <Box>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
             다른 시리얼로 돌아온 장비만 새 시리얼을 넣습니다. 원래 장비는 교체됨으로 끝나고 새
             장비가 보증을 넘겨받습니다.
@@ -938,6 +1161,6 @@ function RepairInLineFields({
           </Stack>
         </Box>
       )}
-    </Paper>
+    </Stack>
   );
 }

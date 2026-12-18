@@ -10,7 +10,6 @@ import {
   DialogTitle,
   FormControl,
   FormHelperText,
-  IconButton,
   InputLabel,
   MenuItem,
   Paper,
@@ -25,9 +24,13 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
+import { removeColumn, RemoveLineButton } from "./lineParts";
+import { useClosedMonth } from "./closing";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
@@ -66,7 +69,6 @@ import {
   STOCK_CONDITIONS,
   TRANSACTIONS_PATH,
   useCutover,
-  useTransactionLines,
   type Cutover,
   type StockCondition,
   type StockTransaction,
@@ -209,33 +211,114 @@ function sameLinesOf(
 }
 
 const ALREADY_SIZE = 200;
-const RECENT_SIZE = 20;
 /** 최근 목록처럼 넣은 순서의 반대로 연다. 초기 재고는 처리 날짜가 모두 기준일이라 처리 번호로 정렬한다. */
 const ALL_OPENINGS = `${TRANSACTIONS_PATH}?view=line&transactionType=OPENING&sort=transactionNo,desc`;
 
+/** 최근 목록에 보일 묶은 줄 수. */
+const RECENT_GROUPS = 20;
 /**
- * 최근에 넣은 초기 재고 줄(넣은 시각 순). 모두는 처리 이력에서 초기 재고로 필터해 본다. 아래에서 넣던 줄이
- * 사라지지 않게 링크는 새 탭으로 연다.
+ * 원장 줄은 장비마다 한 줄이라(시리얼 제품 205대면 205줄) 묶은 줄 20개를 채울 만큼 읽는다. 한 번에 목록 최대 크기(200줄)씩
+ * 읽고, 보통은 첫 쪽에서 찬다. 장비를 아주 많이 넣은 처리 때문에 끝없이 읽지 않게 5쪽(1,000줄)까지만 읽고, 그 처리의
+ * 다 읽지 못한 묶음은 "이상"으로 보인다.
+ */
+const RECENT_PAGE_SIZE = 200;
+const RECENT_PAGES = 5;
+
+/** 처리 × 제품 × 위치 × 상태 × 소유로 묶은 초기 재고 한 줄. */
+interface OpeningGroup {
+  key: string;
+  transaction: StockTransactionLine["transaction"];
+  line: NonNullable<StockTransactionLine["line"]>;
+  quantity: number;
+  serial: boolean;
+  /** 묶은 원장 줄 수와 그중 취소된 것. */
+  lines: number;
+  reversed: number;
+  /** 이 처리의 원장 줄을 끝까지 읽지 못했다(수량이 더 있을 수 있다). */
+  partial: boolean;
+}
+
+/** 읽은 원장 줄(넣은 시각의 반대 순, 처리마다 줄이 붙어 온다)을 묶는다. 다 읽지 않았으면 마지막 처리는 덜 읽었을 수 있다. */
+function groupOpenings(rows: StockTransactionLine[], all: boolean): OpeningGroup[] {
+  const last = rows.at(-1)?.transaction?.id;
+  const groups = new Map<string, OpeningGroup>();
+  for (const { transaction, line, reversedByTransactionId } of rows) {
+    if (!line) continue;
+    const key = [
+      transaction?.id,
+      line.product?.id,
+      line.location?.id,
+      line.stockCondition,
+      line.ownerType,
+      line.ownerPartner?.id,
+    ].join("|");
+    const group = groups.get(key) ?? {
+      key,
+      transaction,
+      line,
+      quantity: 0,
+      serial: false,
+      lines: 0,
+      reversed: 0,
+      partial: !all && transaction?.id === last,
+    };
+    group.quantity += line.quantityDelta ?? 0;
+    group.serial ||= !!line.equipment;
+    group.lines += 1;
+    if (reversedByTransactionId) group.reversed += 1;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** 최근에 넣은 초기 재고를 묶은 줄 20개가 찰 때까지(또는 끝까지) 읽는다. all이면 모두 읽은 것이다. */
+async function recentOpenings(): Promise<{ groups: OpeningGroup[]; all: boolean }> {
+  const rows: StockTransactionLine[] = [];
+  for (let page = 1; page <= RECENT_PAGES; page++) {
+    const data = unwrap(
+      await api.GET("/api/v1/inventory/stock-transaction/line", {
+        params: {
+          query: {
+            transactionType: ["OPENING"],
+            page,
+            size: RECENT_PAGE_SIZE,
+            sort: ["createdAt,DESC"],
+          },
+        },
+      }),
+    );
+    const read = data.items ?? [];
+    rows.push(...read);
+    const all = read.length === 0 || rows.length >= (data.totalCount ?? 0);
+    const groups = groupOpenings(rows, all);
+    if (all || groups.filter((g) => !g.partial).length >= RECENT_GROUPS) return { groups, all };
+  }
+  return { groups: groupOpenings(rows, false), all: false };
+}
+
+/**
+ * 최근에 넣은 초기 재고(넣은 시각 순). 처리 × 제품 × 위치 × 상태로 묶어 한 줄이라, 장비를 많이 넣어도 다른 품목이 밀려나지
+ * 않는다. 모두는 처리 이력에서 초기 재고로 필터해 본다. 아래에서 넣던 줄이 사라지지 않게 링크는 새 탭으로 연다.
  */
 function RecentOpeningTable() {
-  const recent = useTransactionLines({
-    transactionType: ["OPENING"],
-    page: 1,
-    size: RECENT_SIZE,
-    sort: ["createdAt,DESC"],
+  const recent = useQuery({
+    // 처리 이력 조회 열쇠 아래에 두어 넣은 뒤·다시 확인할 때 함께 다시 읽는다.
+    queryKey: inventoryKeys.transactionLines({ transactionType: ["OPENING"], grouped: true }),
+    queryFn: recentOpenings,
   });
-  const items = recent.data?.items ?? [];
-  const total = recent.data?.totalCount ?? 0;
+  const groups = recent.data?.groups ?? [];
+  const shown = groups.slice(0, RECENT_GROUPS);
   // 못 읽었거나 다시 읽다 실패하고 있으면 줄 수가 없거나 옛것이라 말하지 않는다.
   const known = recent.isSuccess && recent.failureCount === 0;
   const failed = recent.isError && !recent.isFetching;
+  const counted = known && recent.data.all;
   return (
     <Paper component="section" variant="outlined" sx={{ p: 2 }} aria-labelledby="recent-opening">
       <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "baseline" }}>
         <Typography id="recent-opening" variant="subtitle1" component="h2">
-          {known ? `넣은 초기 재고 ${formatQuantity(total)}줄` : "넣은 초기 재고"}
+          {counted ? `넣은 초기 재고 ${formatQuantity(groups.length)}줄` : "넣은 초기 재고"}
         </Typography>
-        {total > 0 && (
+        {groups.length > 0 && (
           <Link to={ALL_OPENINGS} target="_blank" rel="noreferrer">
             처리 이력에서 모두 보기
           </Link>
@@ -247,10 +330,10 @@ function RecentOpeningTable() {
         </Alert>
       )}
       {!known && !failed && <Typography color="text.secondary">불러오는 중입니다.</Typography>}
-      {known && total === 0 && (
+      {counted && groups.length === 0 && (
         <Typography color="text.secondary">아직 넣은 초기 재고가 없습니다.</Typography>
       )}
-      {items.length > 0 && (
+      {shown.length > 0 && (
         <TableContainer sx={{ maxHeight: 320 }}>
           <Table size="small" stickyHeader aria-label="넣은 초기 재고">
             <TableHead>
@@ -264,39 +347,41 @@ function RecentOpeningTable() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {items.map(({ transaction, line, reversedByTransactionId }) => (
-                <TableRow key={line?.id}>
+              {shown.map((g) => (
+                <TableRow key={g.key}>
                   <TableCell>
                     <Link
-                      to={`${TRANSACTIONS_PATH}/${transaction?.id}`}
+                      to={`${TRANSACTIONS_PATH}/${g.transaction?.id}`}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      {transaction?.transactionNo}
+                      {g.transaction?.transactionNo}
                     </Link>
-                    {reversedByTransactionId && (
+                    {g.reversed > 0 && (
                       <Typography component="span" variant="body2" color="text.secondary">
-                        {" "}
-                        (취소됨)
+                        {g.reversed === g.lines ? " (취소됨)" : " (일부 취소됨)"}
                       </Typography>
                     )}
                   </TableCell>
-                  <TableCell>{productLabel(line?.product)}</TableCell>
-                  <TableCell>{line?.location?.locationCode}</TableCell>
-                  <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
+                  <TableCell>{productLabel(g.line.product)}</TableCell>
+                  <TableCell>{g.line.location?.locationCode}</TableCell>
+                  <TableCell>{conditionLabel(g.line.stockCondition)}</TableCell>
                   <TableCell>
-                    {ownerLabel(line?.ownerType, line?.ownerPartner?.partnerName)}
+                    {ownerLabel(g.line.ownerType, g.line.ownerPartner?.partnerName)}
                   </TableCell>
-                  <TableCell align="right">{formatQuantity(line?.quantityDelta)}</TableCell>
+                  <TableCell align="right">
+                    {g.serial ? `장비 ${formatQuantity(g.quantity)}대` : formatQuantity(g.quantity)}
+                    {g.partial && " 이상"}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
       )}
-      {total > items.length && (
+      {recent.data && (groups.length > shown.length || !recent.data.all) && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          최근 {items.length}줄을 보입니다.
+          최근 {formatQuantity(shown.length)}줄을 보입니다.
         </Typography>
       )}
     </Paper>
@@ -325,8 +410,16 @@ export function OpeningScreen() {
   // key를 바꿔 열 때마다 기준일 대화상자를 새로 만든다.
   const [editing, setEditing] = useState({ open: false, key: 0 });
   const date = cutover.data?.cutoverDate;
+  // 달은 차례로만 마감하고 마지막에 마감한 달만 풀 수 있어, 마감된 달이 있으면 기준일이 속한 달도 마감돼 있다. 그 달 하나만
+  // 본다(서버 INV-58과 같은 규칙). 못 읽으면 막지 않고 서버가 본다.
+  const firstMonth = useClosedMonth(date);
+  const closed = firstMonth.closed;
   // 넣는 사이 기준일이 앞날로 바뀌어도 넣던 줄을 지우지 않는다. 날짜는 새로 읽은 것을 쓰므로 다시 읽기를 기다리지 않고 연다.
-  const entering = useOpened(loanId, date && date <= today() ? date : undefined, true);
+  const entering = useOpened(
+    loanId,
+    date && date <= today() && !closed ? date : undefined,
+    !firstMonth.isPending,
+  );
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -368,6 +461,20 @@ export function OpeningScreen() {
       {cutover.data && !date && <Alert severity="info">기준일을 먼저 정해 주세요.</Alert>}
       {date && date > today() && (
         <Alert severity="info">기준일({date})이 지나야 초기 재고를 넣을 수 있습니다.</Alert>
+      )}
+      {closed && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            // 재고 조정은 마감된 달의 처리 상세에서 연다.
+            <Button color="inherit" size="small" component={Link} to={ALL_OPENINGS}>
+              넣은 초기 재고 보기
+            </Button>
+          }
+        >
+          첫 월 마감 뒤에는 초기 재고를 넣을 수 없습니다. 재고 조정을 쓰세요.
+        </Alert>
       )}
       {cutover.isPending && <CircularProgress size={24} />}
       <QueryNotice query={cutover}>
@@ -580,7 +687,6 @@ function OpeningEntry({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notify = useNotice();
   const idempotency = useIdempotencyKey();
   const correction = useCorrectionReason(correcting);
   const form = useForm<OpeningForm>({
@@ -656,9 +762,11 @@ function OpeningEntry({
       await (correcting ? afterReversal(queryClient) : afterStockMove(queryClient, true));
       if (loan) await queryClient.invalidateQueries({ queryKey: loanKeys.all });
       if (correcting) {
-        notify({ message: "초기 재고를 정정했습니다" });
         release();
-        void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+        void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+          replace: true,
+          state: doneState("초기 재고를 정정했습니다"),
+        });
       }
     },
     onError: (error) => {
@@ -712,20 +820,23 @@ function OpeningEntry({
       )}
       {correction.field}
       <Typography>처리 날짜: {businessDate} (기준일)</Typography>
-      {lines.fields.map((item, index) => (
-        <OpeningLineFields
-          key={item.id}
-          form={form}
-          index={index}
-          loan={loan}
-          product={product}
-          same={same[index] ?? []}
-          already={already[index]}
-          checkFailed={failed[index]}
-          onRecheck={retry}
-          onRemove={lines.fields.length > 1 ? () => lines.remove(index) : undefined}
-        />
-      ))}
+      <LineEntryTable
+        label="넣을 초기 재고"
+        columns={openingColumns(loan, lines.fields.length)}
+        lines={lines.fields.map((item, index) => ({
+          ...openingLine(
+            form,
+            index,
+            watched?.[index],
+            loan,
+            product,
+            { same: same[index] ?? [], already: already[index], checkFailed: !!failed[index] },
+            retry,
+            lines.fields.length > 1 ? () => lines.remove(index) : undefined,
+          ),
+          key: item.id,
+        }))}
+      />
       {confirming && (
         <ConfirmDialog
           open
@@ -827,36 +938,199 @@ function RecheckButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function OpeningLineFields({
-  form,
-  index,
-  loan,
-  product: productOf,
-  same,
-  already,
-  checkFailed = false,
-  onRecheck,
-  onRemove,
-}: {
-  form: UseFormReturn<OpeningForm>;
-  index: number;
-  loan?: Loan;
-  product: (id: string) => ProductChoice | null;
+type FormApi = UseFormReturn<OpeningForm>;
+
+/** 줄마다 보일 겹침 경고. 있으면 줄 아래에 펼친다. */
+interface LineWarnings {
   /** 이 줄과 제품·위치·상태가 같은, 이번에 넣는 다른 줄의 번호. */
   same: number[];
   /** 이 줄과 제품·위치·상태·소유가 같은, 이미 넣은 초기 재고. 정정이면 없다. */
   already?: AlreadyOpened;
   /** 이미 넣은 초기 재고를 못 읽었다. */
-  checkFailed?: boolean;
-  onRecheck: () => void;
-  onRemove?: () => void;
+  checkFailed: boolean;
+}
+
+function openingColumns(loan: Loan | undefined, lineCount: number): LineColumn[] {
+  return [
+    { key: "product", header: loan ? "대차 품목" : "제품", minWidth: 260 },
+    { key: "location", header: "위치", minWidth: 260 },
+    { key: "condition", header: "상태", minWidth: 120 },
+    { key: "quantity", header: "수량", align: "right" },
+    ...removeColumn(lineCount),
+  ];
+}
+
+/** 넣을 줄. 시리얼 칸과 겹침 경고는 줄 아래에 펼친다. */
+function openingLine(
+  form: FormApi,
+  index: number,
+  line: LineForm | undefined,
+  loan: Loan | undefined,
+  productOf: (id: string) => ProductChoice | null,
+  warnings: LineWarnings,
+  onRecheck: () => void,
+  onRemove: (() => void) | undefined,
+): EntryLine {
+  const name = `${index + 1}번 줄`;
+  const serial = !!line?.product?.serialManaged;
+  const warned = warnings.same.length > 0 || !!warnings.already || warnings.checkFailed;
+  return {
+    key: String(index),
+    name,
+    cells: {
+      product: loan ? (
+        <LoanLineCell form={form} index={index} loan={loan} productOf={productOf} />
+      ) : (
+        <Controller
+          control={form.control}
+          name={`lines.${index}.product`}
+          render={({ field, fieldState }) => (
+            <ProductPicker
+              required
+              value={field.value}
+              onChange={field.onChange}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+            />
+          )}
+        />
+      ),
+      location: <OpeningLocationCell form={form} index={index} loan={loan} />,
+      condition: <OpeningConditionCell form={form} index={index} location={line?.location} />,
+      quantity: (
+        <NumberField
+          label="수량"
+          required
+          sx={{ width: 110 }}
+          {...form.register(`lines.${index}.quantity`)}
+          error={!!form.formState.errors.lines?.[index]?.quantity}
+          helperText={form.formState.errors.lines?.[index]?.quantity?.message}
+        />
+      ),
+      remove: onRemove && <RemoveLineButton name={name} onRemove={onRemove} />,
+    },
+    detail:
+      serial || warned ? (
+        <Stack spacing={2}>
+          {serial && (
+            <Controller
+              control={form.control}
+              name={`lines.${index}.serials`}
+              render={({ field: { ref, ...field } }) => (
+                <SerialListField
+                  {...field}
+                  inputRef={ref}
+                  quantity={Number(line?.quantity) || undefined}
+                />
+              )}
+            />
+          )}
+          {warnings.same.length > 0 && (
+            <Alert severity="warning">
+              {warnings.same.join(", ")}번 줄과 제품·위치·상태가 같습니다. 넣으면 수량이 더해집니다.
+            </Alert>
+          )}
+          {warnings.already && (
+            <Alert severity="warning">
+              이 제품·위치·상태로 이미 {formatQuantity(warnings.already.quantity)}개 넣었습니다(
+              {warnings.already.transactionNos.join(", ")}). 넣으면 수량이 더해집니다.
+            </Alert>
+          )}
+          {warnings.checkFailed && (
+            <Alert severity="warning" action={<RecheckButton onClick={onRecheck} />}>
+              이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다.
+            </Alert>
+          )}
+        </Stack>
+      ) : undefined,
+  };
+}
+
+function LoanLineCell({
+  form,
+  index,
+  loan,
+  productOf,
+}: {
+  form: FormApi;
+  index: number;
+  loan: Loan;
+  productOf: (id: string) => ProductChoice | null;
 }) {
-  const n = index + 1;
-  const product = form.watch(`lines.${index}.product`);
-  const location = form.watch(`lines.${index}.location`);
-  const errors = form.formState.errors.lines?.[index];
-  const loanLineId = form.watch(`lines.${index}.loanLineId`);
-  const quantity = form.watch(`lines.${index}.quantity`);
+  const loanLineId = useWatch({ control: form.control, name: `lines.${index}.loanLineId` });
+  const error = form.formState.errors.lines?.[index]?.product;
+  const loanLines = (loan.lines ?? []).filter((l) => movableQuantity(l) > 0);
+  return (
+    <FormControl required sx={{ minWidth: 260 }} error={!!error}>
+      <InputLabel id={`loan-line-${index}`}>대차 품목</InputLabel>
+      <Select
+        labelId={`loan-line-${index}`}
+        label="대차 품목"
+        value={loanLineId}
+        onChange={(e) => {
+          const line = loanLines.find((l) => l.id === e.target.value);
+          form.setValue(`lines.${index}.loanLineId`, e.target.value, { shouldDirty: true });
+          form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""), {
+            shouldDirty: true,
+          });
+        }}
+      >
+        {loanLines.map((l) => (
+          <MenuItem key={l.id} value={l.id}>
+            {l.lineNo}. {productLabel(l.product)} · 남은 {formatQuantity(movableQuantity(l))}
+          </MenuItem>
+        ))}
+      </Select>
+      <FormHelperText>{error ? "대차 품목을 골라 주세요" : undefined}</FormHelperText>
+    </FormControl>
+  );
+}
+
+function OpeningLocationCell({
+  form,
+  index,
+  loan,
+}: {
+  form: FormApi;
+  index: number;
+  loan: Loan | undefined;
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.location`}
+      render={({ field, fieldState }) => (
+        <LocationPicker
+          label="위치"
+          required
+          types={loan ? loanLocationTypes(loan) : ["INTERNAL", "REPAIR"]}
+          partnerId={loan?.direction === "OUT" ? loan.partner?.id : undefined}
+          value={field.value}
+          onChange={(next) => {
+            // 같은 위치를 다시 고른 것이면 고른 상태를 그대로 둔다.
+            if (next?.id === field.value?.id) return;
+            field.onChange(next);
+            const condition: StockCondition =
+              next?.locationType === "REPAIR" ? "IN_REPAIR" : "AVAILABLE";
+            form.setValue(`lines.${index}.stockCondition`, condition);
+          }}
+          error={!!fieldState.error}
+          helperText={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+function OpeningConditionCell({
+  form,
+  index,
+  location,
+}: {
+  form: FormApi;
+  index: number;
+  location: Location | null | undefined;
+}) {
   // 수리처 위치는 수리 중 상태로만, 대여처·고객사 현장은 정상으로만, 자사 창고는 수리 중이 아닌 상태로만 넣는다.
   const repair = location?.locationType === "REPAIR";
   const external =
@@ -864,138 +1138,27 @@ function OpeningLineFields({
   const conditions = STOCK_CONDITIONS.filter((c) =>
     external ? c.value === "AVAILABLE" : (c.value === "IN_REPAIR") === repair,
   );
-  const loanLines = (loan?.lines ?? []).filter((l) => movableQuantity(l) > 0);
-
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        {loan ? (
-          <FormControl required sx={{ minWidth: 260 }} error={!!errors?.product}>
-            <InputLabel id={`loan-line-${index}`}>대차 품목</InputLabel>
-            <Select
-              labelId={`loan-line-${index}`}
-              label="대차 품목"
-              value={loanLineId}
-              onChange={(e) => {
-                const line = loanLines.find((l) => l.id === e.target.value);
-                form.setValue(`lines.${index}.loanLineId`, e.target.value, { shouldDirty: true });
-                form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""), {
-                  shouldDirty: true,
-                });
-              }}
-            >
-              {loanLines.map((l) => (
-                <MenuItem key={l.id} value={l.id}>
-                  {l.lineNo}. {productLabel(l.product)} · 남은 {formatQuantity(movableQuantity(l))}
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              {errors?.product ? "대차 품목을 골라 주세요" : undefined}
-            </FormHelperText>
-          </FormControl>
-        ) : (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.product`}
-            render={({ field, fieldState }) => (
-              <ProductPicker
-                required
-                value={field.value}
-                onChange={field.onChange}
-                error={!!fieldState.error}
-                helperText={fieldState.error?.message}
-              />
-            )}
-          />
-        )}
-        <Controller
-          control={form.control}
-          name={`lines.${index}.location`}
-          render={({ field, fieldState }) => (
-            <LocationPicker
-              label="위치"
-              required
-              types={loan ? loanLocationTypes(loan) : ["INTERNAL", "REPAIR"]}
-              partnerId={loan?.direction === "OUT" ? loan.partner?.id : undefined}
-              value={field.value}
-              onChange={(next) => {
-                // 같은 위치를 다시 고른 것이면 고른 상태를 그대로 둔다.
-                if (next?.id === field.value?.id) return;
-                field.onChange(next);
-                const condition: StockCondition =
-                  next?.locationType === "REPAIR" ? "IN_REPAIR" : "AVAILABLE";
-                form.setValue(`lines.${index}.stockCondition`, condition);
-              }}
-              error={!!fieldState.error}
-              helperText={fieldState.error?.message}
-            />
-          )}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.stockCondition`}
-          render={({ field }) => (
-            <FormControl sx={{ minWidth: 130 }}>
-              <InputLabel id={`condition-${index}`}>상태</InputLabel>
-              <Select
-                labelId={`condition-${index}`}
-                label="상태"
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-              >
-                {conditions.map((c) => (
-                  <MenuItem key={c.value} value={c.value}>
-                    {c.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-        />
-        <NumberField
-          label="수량"
-          required
-          sx={{ width: 110 }}
-          {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={errors?.quantity?.message}
-        />
-        {product?.serialManaged && (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.serials`}
-            render={({ field: { ref, ...field } }) => (
-              <SerialListField {...field} inputRef={ref} quantity={Number(quantity) || undefined} />
-            )}
-          />
-        )}
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-      {same.length > 0 && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-          {same.join(", ")}번 줄과 제품·위치·상태가 같습니다. 넣으면 수량이 더해집니다.
-        </Alert>
+    <Controller
+      control={form.control}
+      name={`lines.${index}.stockCondition`}
+      render={({ field }) => (
+        <FormControl sx={{ minWidth: 120 }}>
+          <InputLabel id={`condition-${index}`}>상태</InputLabel>
+          <Select
+            labelId={`condition-${index}`}
+            label="상태"
+            value={field.value}
+            onChange={(e) => field.onChange(e.target.value)}
+          >
+            {conditions.map((c) => (
+              <MenuItem key={c.value} value={c.value}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       )}
-      {already && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-          이 제품·위치·상태로 이미 {formatQuantity(already.quantity)}개 넣었습니다(
-          {already.transactionNos.join(", ")}). 넣으면 수량이 더해집니다.
-        </Alert>
-      )}
-      {checkFailed && (
-        <Alert severity="warning" sx={{ mt: 2 }} action={<RecheckButton onClick={onRecheck} />}>
-          이미 넣은 초기 재고와 겹치는지 확인하지 못했습니다.
-        </Alert>
-      )}
-    </Paper>
+    />
   );
 }

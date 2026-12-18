@@ -476,6 +476,26 @@ describe("S-81 실사 상세", () => {
     });
   });
 
+  it("저장은 표 아래 화면 아래쪽에 붙은 막대에 있고, 바뀐 줄이 있을 때만 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [serialLine(), plainLine()]);
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    const cell = await screen.findByLabelText("02000001 A-01 실물 수량");
+    expect(screen.queryByRole("region", { name: "수량 저장" })).not.toBeInTheDocument();
+    await ui.type(cell, "4");
+    const bar = screen.getByRole("region", { name: "수량 저장" });
+    expect(bar).toHaveStyle({ position: "sticky", bottom: "0px" });
+    const save = within(bar).getByRole("button", { name: "입력한 수량 저장 (1)" });
+    // 표 위에는 저장 버튼이 없다.
+    expect(screen.getAllByRole("button", { name: /입력한 수량 저장/ })).toEqual([save]);
+    const table = screen.getByRole("table", { name: "실사 품목" });
+    expect(table.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await ui.clear(cell);
+    expect(screen.queryByRole("region", { name: "수량 저장" })).not.toBeInTheDocument();
+  });
+
   it("시리얼 품목은 모르는 장비만큼 빈 값을 채워 보내고, 서버 오류를 그 품목에 보여 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [serialLine(), plainLine(5)]);
@@ -795,7 +815,12 @@ describe("S-81 실사 상세", () => {
     expect(screen.queryByRole("button", { name: /입력한 수량 저장/ })).not.toBeInTheDocument();
 
     patchReply = null;
-    await ui.click(screen.getByRole("button", { name: "최신 내용 다시 보기" }));
+    // 저장 버튼이 있던 막대의 같은 자리다.
+    await ui.click(
+      within(screen.getByRole("region", { name: "수량 저장" })).getByRole("button", {
+        name: "최신 내용 다시 보기",
+      }),
+    );
     // 넣은 수량은 그대로라 다시 저장할 수 있다.
     const save = await screen.findByRole("button", { name: "입력한 수량 저장 (1)" });
     expect(cell).toHaveValue("4");
