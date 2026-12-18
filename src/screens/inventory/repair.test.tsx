@@ -223,7 +223,17 @@ describe("S-66 수리 보내기·받기", () => {
       "href",
       `/stock/repair-in?source=${TX}`,
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // 머리 버튼은 붙는 즉시 남은 수량(수리처의 수리 중 장비)을 읽는다. 감췄다면 그 조회가 아예 없어야 하므로
+    // 응답 시간과 상관없이 조회가 없음을 본다.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      urls.some(
+        (u) =>
+          u.pathname.endsWith("/equipment") &&
+          u.searchParams.getAll("status").includes("IN_REPAIR") &&
+          u.searchParams.get("locationId") === RMA.id,
+      ),
+    ).toBe(false);
     expect(screen.getAllByRole("link", { name: "수리 받기" })).toHaveLength(1);
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
