@@ -18,6 +18,7 @@ import { useCan } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
 import { LongCell } from "../common/ListTable";
+import { ReviewNotice } from "../admin/ReviewNotice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
@@ -187,6 +188,8 @@ export function TransactionDetailScreen() {
             }
           />
           {justDone && <JustDone message={justDone} plan={nextStepsFor(t, sourceDocument.data)} />}
+          {/* 폐기·발주 없이 입고의 승인·확인 요청: 누가 처리하는지, 반려됐으면 사유와 결정한 사람(U4-5). */}
+          <ReviewNotice reviews={t.reviews} />
           {t.status === "DRAFT" && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               승인 대기 중입니다. 승인자가 승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한

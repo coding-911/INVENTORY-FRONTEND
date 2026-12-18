@@ -1089,4 +1089,46 @@ describe("S-49 처리 상세", () => {
     );
     expect(within(table).getByRole("cell", { name: "3" })).toBeInTheDocument();
   });
+
+  it("승인 요청이 있으면 상태와 누가·언제·왜를 맨 위에 보이고, 요청은 APPROVE나 요청자만 연다 (U4-5)", async () => {
+    const REQ = "0195f0b2-0000-7000-8000-0000000009b1";
+    const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/:id", () =>
+        ok({
+          ...TX_DETAIL,
+          reviews: [
+            {
+              id: REQ,
+              requestType: "DISPOSAL",
+              kind: "APPROVAL",
+              status: "REJECTED",
+              requestedBy: { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" },
+              requestedAt: "2026-12-01T09:00:00+09:00",
+              reviewer: approver,
+              decidedBy: approver,
+              decidedAt: "2026-12-01T15:04:00+09:00",
+              decisionReason: "수량을 다시 확인해 주세요",
+            },
+          ],
+        }),
+      ),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/transactions/${TX}`);
+    const notice = await screen.findByText(
+      "폐기 반려됨 · 사유: 수량을 다시 확인해 주세요 · 박승인 · 2026-12-01 15:04",
+    );
+    // 남이 낸 요청이고 APPROVE가 없으면 요청 상세가 열리지 않으니 링크를 달지 않는다.
+    expect(within(notice).queryByRole("link")).not.toBeInTheDocument();
+
+    cleanup();
+    me = withPermissions("APPROVE");
+    open(`/stock/transactions/${TX}`);
+    await screen.findByText(/^폐기 반려됨/);
+    expect(screen.getByRole("link", { name: "승인 요청 보기" })).toHaveAttribute(
+      "href",
+      `/admin/review/${REQ}`,
+    );
+  });
 });

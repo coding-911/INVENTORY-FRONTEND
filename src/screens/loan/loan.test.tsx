@@ -427,6 +427,41 @@ describe("S-72 대차 문서 상세", () => {
     expect(screen.queryByRole("button", { name: /기한 바꾸기/ })).not.toBeInTheDocument();
   });
 
+  it("승인 요청마다 상태를 한 줄씩 보이고, 내가 낸 요청에는 그 요청으로 가는 링크를 단다 (U4-5)", async () => {
+    const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+    me = OPERATOR;
+    current = loan({
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c1",
+          requestType: "LOAN_DUE_CHANGE",
+          kind: "CONFIRM",
+          status: "PENDING",
+          requestedBy: { id: "0195f0b2-0000-7000-8000-0000000000e9", name: "최재고" },
+          requestedAt: "2026-12-09T02:00:00+09:00",
+          reviewer: approver,
+        },
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c2",
+          requestType: "LOAN_OUT",
+          kind: "APPROVAL",
+          status: "PENDING",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T01:00:00+09:00",
+          reviewer: approver,
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}`);
+    const due = await screen.findByText("대차 기한 변경 사후 확인 대기 · 확인자 박승인");
+    expect(within(due).queryByRole("link")).not.toBeInTheDocument();
+    const out = screen.getByText(/^대여 출고 승인 대기 · 승인자 박승인/);
+    expect(within(out).getByRole("link", { name: "승인 요청 보기" })).toHaveAttribute(
+      "href",
+      "/admin/review/0195f0b2-0000-7000-8000-0000000009c2",
+    );
+  });
+
   it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
     me = OPERATOR;
     open(`/stock/loans/${LOAN}`);

@@ -178,6 +178,10 @@ describe("S-34 증빙 첨부", () => {
     expect(
       within(row).queryByRole("button", { name: "견적서-1.pdf 떼기" }),
     ).not.toBeInTheDocument();
+    // 열 수 없는 까닭을 표 위에 한 번 적는다(U4-17).
+    expect(
+      screen.getByText("파일 열기·내려받기는 금액 보기 권한이 있어야 합니다."),
+    ).toBeInTheDocument();
   });
 
   it("COST_VIEW: 이름을 누르면 열 수 있는지 확인하고 새 창에서 연다. 내려받기는 원래 이름으로 받는다", async () => {
@@ -191,6 +195,7 @@ describe("S-34 증빙 첨부", () => {
     const id = attachment(1).id;
     const link = await within(table).findByRole("link", { name: "견적서-1.pdf" });
     expect(link).toHaveAttribute("href", `/api/v1/importing/attachment/${id}/content`);
+    expect(screen.queryByText(/금액 보기 권한이 있어야/)).not.toBeInTheDocument();
 
     await ui.click(link);
     expect(open).toHaveBeenCalledWith("", "_blank");

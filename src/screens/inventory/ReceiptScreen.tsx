@@ -21,12 +21,12 @@ import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation";
-import { useCan } from "../../auth/can";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { formatQuantity } from "../common/lists";
 import { doneState } from "../common/NextSteps";
+import { PermissionHint } from "../common/PermissionHint";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { quantityMissing, SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
@@ -321,7 +321,6 @@ function ReceiptEntry({
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const watched = useWatch({ control: form.control, name: "lines" });
-  const canClose = useCan("CLOSING");
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
 
@@ -408,7 +407,8 @@ function ReceiptEntry({
       quantity > values.remaining
         ? `${formatQuantity(quantity)} / 잔량 ${formatQuantity(values.remaining)}`
         : undefined;
-    const closable = canClose && quantity > 0 && quantity < values.remaining;
+    // 잔량보다 적게 받으면 남은 것을 더 받지 않을지(잔량 마감) 정할 수 있다. CLOSING이 없으면 누가 하는지만 보인다(U4-13).
+    const partial = quantity > 0 && quantity < values.remaining;
     return {
       key: item.id,
       name: `${values.lineNo}번 품목`,
@@ -477,7 +477,7 @@ function ReceiptEntry({
           />
         ),
       },
-      detail: (values.serialManaged || closable) && (
+      detail: (values.serialManaged || partial) && (
         <Stack spacing={1.5}>
           {values.serialManaged && (
             <Controller
@@ -497,34 +497,39 @@ function ReceiptEntry({
               )}
             />
           )}
-          {closable && (
-            <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>
-              <Controller
-                control={form.control}
-                name={`lines.${index}.closeRemaining`}
-                render={({ field }) => (
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={field.value}
-                        onChange={(e) => field.onChange(e.target.checked)}
-                      />
-                    }
-                    label={`남은 ${formatQuantity(values.remaining - quantity)}개 더 받지 않음 (잔량 마감)`}
+          {partial && (
+            <PermissionHint
+              need="CLOSING"
+              text={`남은 ${formatQuantity(values.remaining - quantity)}개를 더 받지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.`}
+            >
+              <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>
+                <Controller
+                  control={form.control}
+                  name={`lines.${index}.closeRemaining`}
+                  render={({ field }) => (
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={field.value}
+                          onChange={(e) => field.onChange(e.target.checked)}
+                        />
+                      }
+                      label={`남은 ${formatQuantity(values.remaining - quantity)}개 더 받지 않음 (잔량 마감)`}
+                    />
+                  )}
+                />
+                {values.closeRemaining && (
+                  <TextField
+                    label="마감 사유"
+                    required
+                    sx={{ minWidth: 300 }}
+                    {...form.register(`lines.${index}.closeReason`)}
+                    error={!!errors?.closeReason}
+                    helperText={errors?.closeReason?.message}
                   />
                 )}
-              />
-              {values.closeRemaining && (
-                <TextField
-                  label="마감 사유"
-                  required
-                  sx={{ minWidth: 300 }}
-                  {...form.register(`lines.${index}.closeReason`)}
-                  error={!!errors?.closeReason}
-                  helperText={errors?.closeReason?.message}
-                />
-              )}
-            </Stack>
+              </Stack>
+            </PermissionHint>
           )}
         </Stack>
       ),

@@ -408,6 +408,11 @@ describe("S-72-settle 대차 정산", () => {
     const ui = userEvent.setup();
     open(`/stock/loans/${LOAN}/settle`);
     const form = await screen.findByRole("form", { name: "대차 정산" });
+    // 거래 문서 만들기는 DOCUMENT_MANAGE의 일이라 링크 대신 누구에게 부탁할지 적는다(U4-13).
+    expect(within(form).queryByRole("link", { name: "거래 문서를 먼저 만듭니다" })).toBeNull();
+    expect(
+      within(form).getByText("거래 문서 관리 권한자에게 거래 문서를 먼저 만들어 달라고 요청합니다"),
+    ).toBeVisible();
     const ups = within(form).getByRole("group", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("정산 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "정산" }));
@@ -430,6 +435,18 @@ describe("S-72-settle 대차 정산", () => {
       lines: [{ loanLineId: L1, quantity: 2, tradeLineId: TL1 }],
     });
     expect((sent[0]?.body as { lines: object[] }).lines[0]).not.toHaveProperty("fromLocationId");
+  });
+
+  it("DOCUMENT_MANAGE가 있으면 거래 문서 만들기로 가는 링크를 둔다", async () => {
+    me = { ...ME, permissions: ["STOCK_OPERATE", "DOCUMENT_MANAGE"] };
+    current = loan({ settlementMethod: "CONVERT" });
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    expect(within(form).getByRole("link", { name: "거래 문서를 먼저 만듭니다" })).toHaveAttribute(
+      "href",
+      "/trade-documents/new",
+    );
+    expect(within(form).queryByText(/거래 문서 관리 권한자에게/)).toBeNull();
   });
 
   it("이미 전환한 문서가 있으면 그 문서로만 전환한다", async () => {

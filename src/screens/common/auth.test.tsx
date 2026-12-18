@@ -69,6 +69,10 @@ describe("S-01 로그인", () => {
 
     expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
+    // 스스로 초기화하는 길이 없으니 누구에게 부탁할지 알린다(U4-16).
+    expect(
+      screen.getByText("비밀번호를 잊었으면 관리자에게 초기화를 요청하세요."),
+    ).toBeInTheDocument();
   });
 
   it("로그인하면 첫 화면으로 가고 이름과 메뉴가 보인다", async () => {
@@ -378,5 +382,42 @@ describe("세션이 끊기면", () => {
     await userEvent.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+});
+
+describe("권한이 바뀌면 (U4-14)", () => {
+  /** 비밀번호 바꾸기를 누르면 서버가 권한이 없다(403 FORBIDDEN)고 답한다. 그 사이 권한을 after로 바꿔 둔다. */
+  async function forbiddenAfter(after: typeof ME) {
+    let meReads = 0;
+    session = ME;
+    server.use(
+      http.get("*/api/v1/user/me", () => {
+        meReads += 1;
+        return ok(session);
+      }),
+      http.post("*/api/v1/user/me/password", () => {
+        session = after;
+        return fail(403, "FORBIDDEN");
+      }),
+    );
+    open("/me/password");
+    const ui = userEvent.setup();
+    await ui.type(await screen.findByLabelText(/^지금 비밀번호/), "a");
+    await ui.type(screen.getByLabelText(/^새 비밀번호(?! 확인)/), "b");
+    await ui.type(screen.getByLabelText(/^새 비밀번호 확인/), "b");
+    const before = meReads;
+    await ui.click(screen.getByRole("button", { name: "비밀번호 바꾸기" }));
+    await waitFor(() => expect(meReads).toBe(before + 1));
+  }
+
+  it("서버가 권한이 없다고 하면 내 정보를 다시 읽고, 권한이 바뀌었으면 메뉴를 새로 그렸다고 알린다", async () => {
+    await forbiddenAfter({ ...ME, permissions: ["STOCK_OPERATE", "APPROVE"] });
+    expect(await screen.findByText("권한이 바뀌어 메뉴를 새로 그렸습니다")).toBeInTheDocument();
+  });
+
+  it("다시 읽은 권한이 그대로면 알리지 않는다", async () => {
+    await forbiddenAfter({ ...ME, permissions: [...ME.permissions] });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText("권한이 바뀌어 메뉴를 새로 그렸습니다")).not.toBeInTheDocument();
   });
 });
