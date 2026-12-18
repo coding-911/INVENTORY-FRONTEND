@@ -30,9 +30,16 @@ export interface EntryLine {
 }
 
 /**
- * 표가 놓인 자리보다 넓은지. 창 폭으로 정하면 왼쪽 메뉴가 있는 태블릿 가로(1024)에서 본문이 표보다 좁아 칸이 가로
- * 스크롤 뒤에 숨고, 넓은 대화상자 안의 짧은 표는 쓸데없이 카드가 된다. 표일 때 넘친 만큼으로 표에 필요한 폭을 재 두고,
- * 카드일 때는 그 폭으로 표로 되돌릴지 정한다. 폭을 잴 수 없으면(화면 테스트의 jsdom) 표로 둔다.
+ * 카드로 그릴 수 있는 자리 폭의 한계. 태블릿(가로 1024는 왼쪽 메뉴를 빼면 본문 약 740, 세로 768은 약 730)은 이보다
+ * 좁고, PC(1280부터 본문 약 1000)는 넓다. PC에서는 칸 폭을 줄여 표가 들어가게 하고, 그래도 넘치면 카드 대신 표 안 가로
+ * 스크롤로 둔다.
+ */
+const CARD_BELOW = 960;
+
+/**
+ * 카드로 그릴지. 자리가 태블릿만큼 좁고 표가 그 자리보다 넓을 때만 카드다. 창 폭이 아니라 자리 폭으로 정해 넓은
+ * 대화상자 안의 짧은 표는 표로 둔다. 표일 때 넘친 만큼으로 표에 필요한 폭을 재 두고, 카드일 때는 그 폭으로 표로
+ * 되돌릴지 정한다. 폭을 잴 수 없으면(화면 테스트의 jsdom) 표로 둔다.
  */
 function useNarrow(box: RefObject<HTMLElement | null>) {
   const [narrow, setNarrow] = useState(false);
@@ -53,7 +60,7 @@ function useNarrow(box: RefObject<HTMLElement | null>) {
         // 1px은 반올림 차이다.
         need.current = now + (over > 1 ? over : 0);
       }
-      setNarrow(need.current > now);
+      setNarrow(now < CARD_BELOW && need.current > now);
     };
     // 표와 카드를 바꾼 뒤에도 한 번 잰다(표로 되돌렸는데 그 사이 표가 넓어졌으면 다시 카드로).
     measure();
@@ -70,8 +77,8 @@ function useNarrow(box: RefObject<HTMLElement | null>) {
 
 /**
  * 처리 화면의 줄 입력 표 (공통 부품 "줄 입력 표"). 주문·잔량·이번 수량을 한 줄에서 비교하게 품목마다 한 줄로 그린다.
- * 줄 하나는 이름이 붙은 묶음(rowgroup)이라 칸을 줄 안에서 찾는다. 표가 놓인 자리보다 넓으면
- * 같은 칸을 줄마다 카드(group)로 그린다.
+ * 줄 하나는 이름이 붙은 묶음(rowgroup)이라 칸을 줄 안에서 찾는다. 태블릿처럼 좁은 자리에서
+ * 표가 넘치면 같은 칸을 줄마다 카드(group)로 그린다.
  * 잔량 모두 채우기·모든 품목 위치 같은 일괄 동작은 actions로 표 위에 둔다.
  */
 export function LineEntryTable({
@@ -148,7 +155,12 @@ export function LineEntryTable({
                     key={column.key}
                     align={column.align}
                     // 칸 안 입력의 위쪽과 글자 칸의 줄을 맞춘다.
-                    sx={{ pt: 1.5, borderBottom: line.detail ? "none" : undefined }}
+                    // 고르기 칸의 자체 최소 폭(필터·폼용) 대신 열의 minWidth를 따라, PC 본문에 표가 들어가게 한다.
+                    sx={{
+                      pt: 1.5,
+                      borderBottom: line.detail ? "none" : undefined,
+                      "& .MuiAutocomplete-root": { minWidth: 0 },
+                    }}
                   >
                     {line.cells[column.key] ?? "—"}
                   </TableCell>

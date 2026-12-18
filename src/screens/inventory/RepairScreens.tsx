@@ -328,9 +328,9 @@ type OutApi = UseFormReturn<OutForm>;
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const OUT_COLUMNS: LineColumn[] = [
-  { key: "product", header: "제품", minWidth: 260 },
+  { key: "product", header: "제품", minWidth: 200 },
   { key: "condition", header: "상태", minWidth: 110 },
-  { key: "from", header: "보낼 위치", minWidth: 260 },
+  { key: "from", header: "보낼 위치", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
 ];
 
@@ -948,7 +948,7 @@ function RepairInForm({
         <LineEntryTable
           label="받을 품목"
           columns={[
-            { key: "product", header: "제품", minWidth: 260 },
+            { key: "product", header: "제품", minWidth: 200 },
             ...(left ? [{ key: "remaining", header: "남은 수", align: "right" as const }] : []),
             { key: "quantity", header: "받을 수량", align: "right" },
             ...removeColumn(lines.fields.length),

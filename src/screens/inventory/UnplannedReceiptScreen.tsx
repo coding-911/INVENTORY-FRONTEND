@@ -375,8 +375,8 @@ function PurchasePicker({
 type FormApi = UseFormReturn<Form>;
 
 const COLUMNS: LineColumn[] = [
-  { key: "product", header: "제품", minWidth: 260 },
-  { key: "location", header: "위치", minWidth: 260 },
+  { key: "product", header: "제품", minWidth: 200 },
+  { key: "location", header: "위치", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
 ];
 

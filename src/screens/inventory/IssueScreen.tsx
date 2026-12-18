@@ -792,7 +792,7 @@ const COLUMNS = [
   { key: "ordered", header: "주문", align: "right" as const },
   { key: "remaining", header: "잔량", align: "right" as const },
   { key: "quantity", header: "이번 수량", align: "right" as const },
-  { key: "location", header: "위치", minWidth: 260 },
+  { key: "location", header: "위치", minWidth: 200 },
 ];
 
 /** 줄 칸 아래 작은 글자. */

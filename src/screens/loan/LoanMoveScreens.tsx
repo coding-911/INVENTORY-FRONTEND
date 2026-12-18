@@ -609,7 +609,7 @@ const OUT_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
   { key: "left", header: "남은", align: "right" },
-  { key: "from", header: "출발 위치", minWidth: 260 },
+  { key: "from", header: "출발 위치", minWidth: 200 },
   { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
 ];
 
@@ -830,7 +830,7 @@ function IssueForm({
 const TEMP_INSTALL_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "received", header: "받은", align: "right" },
-  { key: "from", header: "출발 위치", minWidth: 260 },
+  { key: "from", header: "출발 위치", minWidth: 200 },
   { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
 ];
 
