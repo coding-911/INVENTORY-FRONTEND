@@ -120,6 +120,7 @@ export function StockLocationPicker({
     return [...stocked, ...rest];
   }, [byLocation, list.data, searching]);
 
+  const { onOpen, ...listProps } = pickerList(list, "맞는 위치가 없습니다");
   const exactEnter = useExactEnter({
     input,
     keyword,
@@ -127,6 +128,7 @@ export function StockLocationPicker({
     list: { isFetching: list.isFetching, data: { items: options } },
     codeOf: (location: Location) => location.locationCode,
     onPick: onChange,
+    onOpen,
   });
   const condition = conditionLabel(stockCondition);
   const here =
@@ -138,7 +140,6 @@ export function StockLocationPicker({
       onChange={(_, next) => onChange(next)}
       inputValue={input}
       onInputChange={(_, next) => setInput(next)}
-      onKeyDown={exactEnter}
       options={options}
       filterOptions={(all) => all}
       groupBy={
@@ -166,7 +167,8 @@ export function StockLocationPicker({
           </Box>
         );
       }}
-      {...pickerList(list, "맞는 위치가 없습니다")}
+      {...listProps}
+      {...exactEnter}
       sx={{ minWidth: 260 }}
       renderInput={(params) => (
         <TextField
