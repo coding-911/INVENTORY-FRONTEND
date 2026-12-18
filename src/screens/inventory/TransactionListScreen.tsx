@@ -8,6 +8,7 @@ import {
   ListItemText,
   MenuItem,
   Select,
+  Stack,
   ToggleButton,
   TableCell,
   ToggleButtonGroup,
@@ -37,8 +38,10 @@ import {
   transactionStatusLabel,
   transactionStatusTone,
   transactionTypeLabel,
+  useTransaction,
   useTransactionLines,
   useTransactionList,
+  type StockTransaction,
 } from "./inventory";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
@@ -193,10 +196,13 @@ export function TransactionListScreen() {
                 <Link to={`${TRANSACTIONS_PATH}/${t.id}`}>{t.transactionNo}</Link>
               </TableCell>
               <TableCell>
-                <StatusChip
-                  label={transactionStatusLabel(t.status)}
-                  tone={transactionStatusTone(t.status)}
-                />
+                <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+                  <StatusChip
+                    label={transactionStatusLabel(t.status)}
+                    tone={transactionStatusTone(t.status)}
+                  />
+                  <ReversedMark transaction={t} />
+                </Stack>
               </TableCell>
               <TableCell>{transactionTypeLabel(t.transactionType)}</TableCell>
               <TableCell>{t.businessDate}</TableCell>
@@ -230,5 +236,29 @@ export function TransactionListScreen() {
           ))}
       </ListTable>
     </Box>
+  );
+}
+
+/**
+ * 묶음 보기의 취소 표시(U5-11). 줄 전부가 취소됐으면 "취소됨", 일부면 "일부 취소"이고 취소한 처리로 간다. 목록 응답에는
+ * 줄이 없어, 취소가 있는 묶음만 처리 상세를 읽어 줄 수와 맞춘다(처리 상세 화면과 같은 캐시).
+ */
+function ReversedMark({ transaction: t }: { transaction: StockTransaction }) {
+  const reversed = t.reversedBy ?? [];
+  const detail = useTransaction(t.id ?? "", reversed.length > 0);
+  if (reversed.length === 0) return null;
+  const lines = detail.data?.lines;
+  const all = lines && lines.every((l) => reversed.some((r) => r.lineNo === l.lineNo));
+  const label = lines === undefined ? "취소 있음" : all ? "취소됨" : "일부 취소";
+  const reversals = [...new Set(reversed.map((r) => r.transactionId))];
+  return (
+    <>
+      <StatusChip label={label} tone={all ? "negative" : "warning"} />
+      {reversals.map((id, i) => (
+        <Link key={id} to={`${TRANSACTIONS_PATH}/${id}`}>
+          {reversals.length > 1 ? `취소 처리 ${i + 1}` : "취소 처리"}
+        </Link>
+      ))}
+    </>
   );
 }

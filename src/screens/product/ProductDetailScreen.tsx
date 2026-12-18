@@ -24,17 +24,25 @@ import { useLeaveDeleted } from "../common/trail";
 import { ProductChanges } from "./ProductChanges";
 import {
   ProductFormFields,
+  ProductInfo,
   productSchema,
   toProductForm,
   type ProductForm,
 } from "./ProductFormFields";
+import {
+  blockingUsage,
+  ProductSummary,
+  useProductUsage,
+  type ProductUsage,
+} from "./ProductSummary";
 import { PRODUCTS_PATH, useProduct, type Product } from "./products";
 
 type UpdateBody = components["schemas"]["ProductUpdateRequest"];
 
 /**
  * S-22 제품 상세. 누구나 보고, PRODUCT_MANAGE는 고치고 지우고, MASTER_MANAGE는 사용 중지·다시
- * 사용하고, AUDIT_VIEW는 변경 이력을 본다. 이력 = 이 제품을 가리키는 처리 기록(hasHistory).
+ * 사용하고, AUDIT_VIEW는 변경 이력을 본다. 이력 = 이 제품을 가리키는 처리 기록(hasHistory). 맨 위 요약 줄은 이 제품이
+ * 어디에 쓰이는지(재고·문서·배정·대차·묶음, U5-12)이고, 고칠 권한이 없으면 칸 대신 정보 격자로 보인다(MS7).
  */
 export function ProductDetailScreen() {
   const { id = "" } = useParams();
@@ -52,6 +60,7 @@ export function ProductDetailScreen() {
 
 function ProductDetail({ product }: { product: Product }) {
   const canManage = useCan("PRODUCT_MANAGE");
+  const usage = useProductUsage(product.id!);
   const [dialog, setDialog] = useState<"activation" | "delete">();
   const [dialogKey, setDialogKey] = useState(0);
   const verb = product.isActive ? "사용 중지" : "다시 사용";
@@ -111,8 +120,13 @@ function ProductDetail({ product }: { product: Product }) {
           </>
         }
       />
-      <Box sx={{ maxWidth: 560 }}>
-        <EditForm key={product.id} product={product} />
+      <ProductSummary productId={product.id!} usage={usage} />
+      <Box sx={{ maxWidth: canManage ? 560 : undefined }}>
+        {canManage ? (
+          <EditForm key={product.id} product={product} />
+        ) : (
+          <ProductInfo product={product} />
+        )}
         <Can need="AUDIT_VIEW">
           <Divider sx={{ my: 4 }} />
           <ProductChanges productId={product.id!} />
@@ -121,6 +135,7 @@ function ProductDetail({ product }: { product: Product }) {
       <ActivationDialog
         key={`activation-${dialogKey}`}
         product={product}
+        usage={usage}
         open={dialog === "activation"}
         onClose={() => setDialog(undefined)}
       />
@@ -146,13 +161,12 @@ const editSchema = (hasHistory: boolean, originalItemCode: string) =>
   });
 
 /**
- * 제품 수정 (API "제품 수정"). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
+ * 제품 수정 (API "제품 수정", PRODUCT_MANAGE). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
  * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED, A3), Item Code는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
- * (INV-72). PRODUCT_MANAGE가 없으면 보기만 한다.
+ * (INV-72).
  */
 function EditForm({ product }: { product: Product }) {
   const queryClient = useQueryClient();
-  const canManage = useCan("PRODUCT_MANAGE");
   const canCorrect = useCan("RECORD_CORRECT");
   const notify = useNotice();
   const hasHistory = !!product.hasHistory;
@@ -207,7 +221,6 @@ function EditForm({ product }: { product: Product }) {
       {update.isError && <WorkError error={update.error} />}
       <ProductFormFields
         form={form}
-        readOnly={!canManage}
         unitRequired
         locks={
           hasHistory
@@ -226,7 +239,7 @@ function EditForm({ product }: { product: Product }) {
             : undefined,
         }}
       />
-      {canManage && hasHistory && itemCodeChanged && (
+      {hasHistory && itemCodeChanged && (
         <TextField
           label="Item Code 변경 사유"
           required
@@ -237,16 +250,14 @@ function EditForm({ product }: { product: Product }) {
           helperText={errors.reason?.message ?? "변경 이력에 남습니다"}
         />
       )}
-      {canManage && (
-        <SaveButton
-          busy={update.isPending}
-          disabled={!isDirty}
-          error={update.error}
-          onReload={() => void reload()}
-        >
-          저장
-        </SaveButton>
-      )}
+      <SaveButton
+        busy={update.isPending}
+        disabled={!isDirty}
+        error={update.error}
+        onReload={() => void reload()}
+      >
+        저장
+      </SaveButton>
     </Stack>
   );
 }
@@ -300,10 +311,13 @@ const OPEN_USAGE_LABELS: [keyof OpenUsage, string][] = [
  */
 function ActivationDialog({
   product: latest,
+  usage,
   open,
   onClose,
 }: {
   product: Product;
+  /** 요약 줄의 값. 사용 중지를 막을 것을 보내기 전에 보인다(최종 판단은 서버). */
+  usage: ProductUsage;
   open: boolean;
   onClose: () => void;
 }) {
@@ -337,10 +351,12 @@ function ActivationDialog({
     },
   });
   const verb = action === "deactivate" ? "사용 중지" : "다시 사용";
-  const usage =
+  const refused =
     run.error instanceof ApiError && run.error.code === "PRODUCT_IN_USE"
       ? (run.error.details as OpenUsage | undefined)
       : undefined;
+  // 서버가 막기 전에 보이는 것. 서버가 막았으면 그 답을 보인다.
+  const blocking = action === "deactivate" && !refused ? blockingUsage(usage) : [];
 
   return (
     <ConfirmDialog
@@ -348,7 +364,7 @@ function ActivationDialog({
       title={`${product.itemCode} ${verb}`}
       confirmLabel={verb}
       pending={run.isPending}
-      error={usage ? undefined : run.error}
+      error={refused ? undefined : run.error}
       onConfirm={() => run.mutate()}
       onClose={() => {
         onClose();
@@ -356,12 +372,22 @@ function ActivationDialog({
         if (run.isError) void afterProductChange(queryClient, id);
       }}
     >
-      {usage && (
+      {refused && (
         <Alert severity="error">
           {errorMessage(run.error)}
           <Box component="ul" sx={{ m: 0, pl: 2 }}>
-            {OPEN_USAGE_LABELS.filter(([key]) => (usage[key] ?? 0) > 0).map(([key, label]) => (
-              <li key={key}>{`${label} ${formatQuantity(usage[key])}`}</li>
+            {OPEN_USAGE_LABELS.filter(([key]) => (refused[key] ?? 0) > 0).map(([key, label]) => (
+              <li key={key}>{`${label} ${formatQuantity(refused[key])}`}</li>
+            ))}
+          </Box>
+        </Alert>
+      )}
+      {blocking.length > 0 && (
+        <Alert severity="warning">
+          아래가 남아 있으면 사용 중지할 수 없습니다. 먼저 정리해 주세요.
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>
+            {blocking.map((b) => (
+              <li key={b.label}>{`${b.label} ${formatQuantity(b.value)}`}</li>
             ))}
           </Box>
         </Alert>

@@ -427,7 +427,7 @@ function Lines({
           sx={{ flexGrow: 1, my: 1 }}
         >
           <ToggleButton value="all">전체 {formatQuantity(lines.length)}</ToggleButton>
-          <ToggleButton value="uncounted">안 셈 {formatQuantity(uncounted)}</ToggleButton>
+          <ToggleButton value="uncounted">미입력 {formatQuantity(uncounted)}</ToggleButton>
           <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
         </ToggleButtonGroup>
       </Stack>
@@ -530,7 +530,13 @@ function Lines({
                       {l.recounted && " (다시 셈)"}
                     </TableCell>
                     <TableCell>
-                      {l.serialManaged && (
+                      {/* 세기 전에는 실물이 없어 장부의 장비가 모두 어긋나 보인다. 센 품목만 대조 결과를 보인다(U5-10). */}
+                      {l.serialManaged && l.countedQuantity == null && (
+                        <Typography component="span" variant="body2" color="text.secondary">
+                          세기 전
+                        </Typography>
+                      )}
+                      {l.serialManaged && l.countedQuantity != null && (
                         <Button
                           size="small"
                           aria-expanded={expanded === l.id}

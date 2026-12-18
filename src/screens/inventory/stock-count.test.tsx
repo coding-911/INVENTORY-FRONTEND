@@ -621,6 +621,33 @@ describe("S-81 실사 상세", () => {
     expect(within(dialog).getByRole("button", { name: "제출" })).toBeDisabled();
   });
 
+  it("U5-10 세기 전 시리얼 품목은 대조 결과 대신 '세기 전'이고 차이로 세지 않는다", async () => {
+    count = countOf("IN_PROGRESS", [
+      serialLine(undefined, [
+        {
+          serialNo: "SN-1",
+          equipmentId: "0195f0b2-0000-7000-8000-00000000e001",
+          result: "MISSING",
+        },
+        {
+          serialNo: "SN-0",
+          equipmentId: "0195f0b2-0000-7000-8000-00000000e002",
+          result: "MISSING",
+        },
+      ]),
+      plainLine(5),
+    ]);
+    open(`/stock/count/${ID}`);
+    const table = await screen.findByRole("table", { name: "실사 품목" });
+    expect(within(table).getByText("세기 전")).toBeInTheDocument();
+    expect(
+      within(table).queryByRole("button", { name: "01230850 A-01 시리얼 대조" }),
+    ).not.toBeInTheDocument();
+    expect(within(table).queryByText(/어긋남/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "미입력 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "차이 0" })).toBeInTheDocument();
+  });
+
   it("차이가 있으면 승인자를 골라 내고, 시리얼 대조 결과를 펼쳐 본다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [
@@ -934,8 +961,8 @@ describe("S-81 실사 상세", () => {
     const cell = await screen.findByLabelText("02000001 A-01 실물 수량");
     await ui.clear(cell);
     await ui.type(cell, "1a");
-    // 랙은 세었고 차이가 없어 안 셈 보기에 없다.
-    await ui.click(screen.getByRole("button", { name: /^안 셈/ }));
+    // 랙은 세었고 차이가 없어 미입력 보기에 없다.
+    await ui.click(screen.getByRole("button", { name: /^미입력/ }));
     expect(screen.queryByLabelText("02000001 A-01 실물 수량")).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "입력한 수량 저장 (1)" }));
 
@@ -1686,7 +1713,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
   });
 
   it.each([
-    { view: "안 셈", mine: undefined, theirs: 4 },
+    { view: "미입력", mine: undefined, theirs: 4 },
     { view: "차이", mine: 4, theirs: 5 },
   ])(
     "$view 보기: 다른 사람이 저장해 보기에서 빠질 품목도 넣은 값이 있으면 남고, 표 위에 이름을 알린다",
@@ -1715,7 +1742,7 @@ describe("S-81 여럿이 함께 세는 실사", () => {
 
   it.each([
     { name: "저장된 수량이 비워진 품목", counted: 4, view: "차이" },
-    { name: "세기 전이라 장부만 바뀐 품목", counted: undefined, view: "안 셈" },
+    { name: "세기 전이라 장부만 바뀐 품목", counted: undefined, view: "미입력" },
   ])(
     "$name: 충돌 뒤 다시 세라고 알리고, 보기에서 빠지지 않은 채 다시 넣어 새 version으로 저장한다",
     async ({ counted, view }) => {
@@ -1789,14 +1816,14 @@ describe("S-81 여럿이 함께 세는 실사", () => {
     expect(within(dialog).getByLabelText(/실물 수량/)).toHaveValue(typed);
   });
 
-  it("안 셈 보기에서 빠질 줄은 아래 줄을 누르는 도중에 빠지지 않고, 누른 품목이 열린 뒤 빠진다", async () => {
+  it("미입력 보기에서 빠질 줄은 아래 줄을 누르는 도중에 빠지지 않고, 누른 품목이 열린 뒤 빠진다", async () => {
     const ui = await start(plainLine(), secondLine());
-    await ui.click(screen.getByRole("button", { name: "안 셈 2" }));
+    await ui.click(screen.getByRole("button", { name: "미입력 2" }));
     const cell = screen.getByLabelText(cellName);
     await ui.click(cell);
     saveLines([{ lineId: PLAIN_LINE, countedQuantity: 5 }]);
     comeBack();
-    await screen.findByRole("button", { name: "안 셈 1" });
+    await screen.findByRole("button", { name: "미입력 1" });
     expect(cell).toBeInTheDocument();
 
     const enter = screen.getByRole("button", { name: secondName.replace("실물 수량", "입력") });

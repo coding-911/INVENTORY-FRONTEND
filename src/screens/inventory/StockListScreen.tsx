@@ -11,10 +11,11 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
+  Typography,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
+import { GLOSSARY } from "../common/glossary";
 import {
   DEFAULT_PAGE_SIZE,
   nextSearch,
@@ -29,7 +30,6 @@ import { PRODUCTS_PATH } from "../product/products";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import {
   conditionLabel,
-  ownerLabel,
   STOCK_CONDITIONS,
   toStockQuery,
   useStockList,
@@ -38,10 +38,15 @@ import {
 } from "./inventory";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
+import { StockProductRow } from "./StockExpandRows";
+import { narrowsQuantities } from "./stockRows";
+
+/** 화면이 보이는 두 보기. 주소에 묶는 방식이 없거나 옛 "재고 줄"(NONE)이면 제품별이다. */
+type View = Exclude<StockGrouping, "NONE">;
 
 type Column = {
   label: string;
-  /** 머리에 마우스를 올리거나 초점을 두면 보이는 뜻. */
+  /** 머리에 마우스를 올리거나 포커스를 두면 보이는 뜻(ListColumn.hint). */
   hint?: string;
   sort?: string;
   numeric?: boolean;
@@ -51,42 +56,21 @@ type Column = {
   | { long: number; cell: (row: StockBalance) => string | undefined }
 );
 
-/** 뜻이 있는 열 머리. 열 이름은 그대로 두고(aria-describedby) 점선 밑줄로 뜻이 있음을 보인다. */
-function HintLabel({ label, hint }: { label: string; hint: string }) {
-  return (
-    <Tooltip title={hint} describeChild>
-      <Box
-        component="span"
-        tabIndex={0}
-        sx={{ textDecoration: "underline dotted", textUnderlineOffset: 3, cursor: "help" }}
-      >
-        {label}
-      </Box>
-    </Tooltip>
-  );
-}
+/** 상태 열의 뜻. 검수 대기만 뜻이 필요하다. */
+const CONDITION_HINTS: Partial<Record<string, string>> = { INSPECTION: GLOSSARY.received };
 
 const productCell = (row: StockBalance) => (
   <Link to={`${PRODUCTS_PATH}/${row.product?.id}`}>{row.product?.itemCode}</Link>
 );
 const conditionCells: Column[] = STOCK_CONDITIONS.map((c) => ({
   label: c.label,
+  hint: CONDITION_HINTS[c.value],
   numeric: true,
   cell: (row) => formatQuantity(row.conditionQuantities?.[c.value] ?? 0),
 }));
 
-/** 묶는 방식마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). */
-const COLUMNS: Record<StockGrouping, Column[]> = {
-  NONE: [
-    { label: "Item Code", sort: "itemCode", cell: productCell },
-    { label: "제품명", sort: "productName", long: 220, cell: (r) => r.product?.productName },
-    { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
-    { label: "위치 이름", long: 180, cell: (r) => r.location?.locationName },
-    { label: "창고", long: 160, cell: (r) => r.warehouse?.warehouseName },
-    { label: "상태", sort: "stockCondition", cell: (r) => conditionLabel(r.stockCondition) },
-    { label: "소유", cell: (r) => ownerLabel(r.ownerType, r.ownerPartner?.partnerName) },
-    { label: "수량", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
-  ],
+/** 보기마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). */
+const COLUMNS: Record<View, Column[]> = {
   PRODUCT: [
     { label: "Item Code", sort: "itemCode", cell: productCell },
     { label: "제품명", sort: "productName", long: 320, cell: (r) => r.product?.productName },
@@ -126,32 +110,43 @@ const COLUMNS: Record<StockGrouping, Column[]> = {
   ],
 };
 
-/** 표 한 줄의 key. 묶지 않으면 재고 키 전체가 한 줄이다. */
+/** 표 한 줄의 key. 제품별은 제품, 위치별은 위치가 한 줄이다. */
 function rowKey(row: StockBalance): string {
-  return [
-    row.product?.id,
-    row.location?.id,
-    row.stockCondition,
-    row.ownerType,
-    row.ownerPartner?.id,
-  ].join("|");
+  return [row.product?.id, row.location?.id].join("|");
+}
+
+function cellsOf(columns: Column[], row: StockBalance) {
+  return columns.map((col) =>
+    col.long ? (
+      <LongCell key={col.label} text={col.cell(row)} maxWidth={col.long} />
+    ) : (
+      <TableCell key={col.label}>{col.cell(row)}</TableCell>
+    ),
+  );
 }
 
 /**
- * S-40 재고 목록. 재고 줄·제품별·위치별로 본다. 검색 조건·묶는 방식·페이지·정렬은 주소에 담는다.
- * 제품별의 배정·배정 가능은 필터와 상관없이 제품 전체 기준이고, 배정 가능은 배정하기(S-51)와 같은 값이다(API 명세서 StockBalance).
+ * S-40 재고 목록. 제품별(기본)과 위치별로 본다. 제품 행을 펼치면 같은 필터의 그 제품 재고를 위치별로 보인다(U5-9). 검색
+ * 조건·보기·페이지·정렬은 주소에 담는다. 제품별의 배정·배정 가능은 필터와 상관없이 제품 전체 기준이고, 배정 가능은
+ * 배정하기(S-51)와 같은 값이다(API 명세서 StockBalance).
  */
 export function StockListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toStockQuery(search);
-  const grouping: StockGrouping = query.groupBy ?? "NONE";
-  const columns = COLUMNS[grouping];
-  const list = useStockList(query);
+  const view: View = query.groupBy === "LOCATION" ? "LOCATION" : "PRODUCT";
+  const columns = COLUMNS[view];
+  const listColumns = [
+    // 제품별은 맨 앞에 펼침 단추 열을 둔다(ExpandableRow).
+    ...(view === "PRODUCT" ? [{ label: "", key: "expand" }] : []),
+    ...columns.map(({ label, hint, sort, numeric }) => ({ label, hint, sort, numeric })),
+  ];
+  const stockQuery = { ...query, groupBy: view };
+  const list = useStockList(stockQuery);
   const keyword = useSearchText("keyword");
   const conditions = query.stockCondition ?? [];
   const sort = useListSort(
     columns,
-    grouping === "LOCATION" ? "locationCode,asc" : "itemCode,asc",
+    view === "LOCATION" ? "locationCode,asc" : "itemCode,asc",
     keyword.changes,
   );
 
@@ -169,13 +164,12 @@ export function StockListScreen() {
         exclusive
         size="small"
         aria-label="보기"
-        value={grouping}
-        onChange={(_, value: StockGrouping | null) =>
-          value && update({ groupBy: value === "NONE" ? undefined : value, sort: undefined })
+        value={view}
+        onChange={(_, value: View | null) =>
+          value && update({ groupBy: value === "PRODUCT" ? undefined : value, sort: undefined })
         }
         sx={{ mb: 2 }}
       >
-        <ToggleButton value="NONE">재고 줄</ToggleButton>
         <ToggleButton value="PRODUCT">제품별</ToggleButton>
         <ToggleButton value="LOCATION">위치별</ToggleButton>
       </ToggleButtonGroup>
@@ -240,13 +234,16 @@ export function StockListScreen() {
         />
       </FilterBar>
 
+      {/* 필터로 상태별 수량은 줄었는데 배정·배정 가능은 그대로라 서로 맞지 않아 보인다(N0-3). */}
+      {view === "PRODUCT" && narrowsQuantities(query) && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          배정·배정 가능은 필터와 상관없이 제품 전체 값입니다.
+        </Typography>
+      )}
+
       <ListTable
         label="재고 목록"
-        columns={columns.map((c) => ({
-          ...c,
-          key: c.label,
-          label: c.hint ? <HintLabel label={c.label} hint={c.hint} /> : c.label,
-        }))}
+        columns={listColumns}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 재고가 없습니다."
@@ -258,20 +255,19 @@ export function StockListScreen() {
           onChange: (changes) => update(changes, !!changes.page),
         }}
       >
-        {list.data?.items?.map((row) => (
-          <ListRow
-            key={rowKey(row)}
-            to={row.product?.id ? `${PRODUCTS_PATH}/${row.product.id}` : undefined}
-          >
-            {columns.map((col) =>
-              col.long ? (
-                <LongCell key={col.label} text={col.cell(row)} maxWidth={col.long} />
-              ) : (
-                <TableCell key={col.label}>{col.cell(row)}</TableCell>
-              ),
-            )}
-          </ListRow>
-        ))}
+        {list.data?.items?.map((row) =>
+          view === "PRODUCT" ? (
+            <StockProductRow
+              key={rowKey(row)}
+              row={row}
+              query={query}
+              cells={cellsOf(columns, row)}
+              colSpan={listColumns.length}
+            />
+          ) : (
+            <ListRow key={rowKey(row)}>{cellsOf(columns, row)}</ListRow>
+          ),
+        )}
       </ListTable>
     </Box>
   );

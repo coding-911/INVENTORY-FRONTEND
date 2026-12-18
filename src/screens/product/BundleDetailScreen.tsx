@@ -21,6 +21,7 @@ import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import {
   bundleFieldLabel,
   BundleFormFields,
+  BundleInfo,
   bundleSchema,
   setBundleErrors,
   toBundleForm,
@@ -32,7 +33,8 @@ import { BUNDLES_PATH, useBundle, type Bundle } from "./bundles";
 type UpdateBody = components["schemas"]["BundleUpdateRequest"];
 
 /**
- * S-24 구성 묶음 상세. 누구나 구성품을 펼쳐 보고, MASTER_MANAGE는 고치고 사용 중지·다시 사용하고 지운다.
+ * S-24 구성 묶음 상세. 누구나 구성품을 펼쳐 보고(권한이 없으면 정보 격자와 읽기 전용 표, MS7), MASTER_MANAGE는 고치고
+ * 사용 중지·다시 사용하고 지운다.
  * 납품에 쓴 묶음(hasHistory)은 지울 수 없어 사용 중지한다. 구성을 바꿔도 지난 납품은 그대로다(#90).
  */
 export function BundleDetailScreen() {
@@ -102,7 +104,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
         }
       />
       <Box sx={{ maxWidth: 720 }}>
-        <EditForm key={bundle.id} bundle={bundle} />
+        {canManage ? <EditForm key={bundle.id} bundle={bundle} /> : <BundleInfo bundle={bundle} />}
       </Box>
       <ActivationDialog
         key={`activation-${dialogKey}`}
@@ -120,10 +122,9 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
   );
 }
 
-/** 바꾼 칸만 보낸다. 구성품은 하나라도 바뀌면 통째로 보낸다(API "구성 묶음 수정"). */
+/** 바꾼 칸만 보낸다. 구성품은 하나라도 바뀌면 통째로 보낸다(API "구성 묶음 수정", MASTER_MANAGE). */
 function EditForm({ bundle }: { bundle: Bundle }) {
   const queryClient = useQueryClient();
-  const canManage = useCan("MASTER_MANAGE");
   const notify = useNotice();
   const edit = useEditForm({
     latest: bundle,
@@ -176,19 +177,17 @@ function EditForm({ bundle }: { bundle: Bundle }) {
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isError && <WorkError error={update.error} fieldLabel={bundleFieldLabel} />}
-      <BundleFormFields form={form} readOnly={!canManage} />
-      {canManage && (
-        <Box>
-          <SaveButton
-            busy={update.isPending}
-            disabled={!isDirty}
-            error={update.error}
-            onReload={() => void reload()}
-          >
-            저장
-          </SaveButton>
-        </Box>
-      )}
+      <BundleFormFields form={form} />
+      <Box>
+        <SaveButton
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
+          저장
+        </SaveButton>
+      </Box>
     </Stack>
   );
 }

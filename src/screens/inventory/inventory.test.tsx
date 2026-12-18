@@ -236,8 +236,8 @@ describe("S-40 재고 목록", () => {
     open("/stock");
     const table = await screen.findByRole("table", { name: "재고 목록" });
     // 길어질 수 있는 이름은 줄이고 전체를 title로 보인다.
-    expect(await within(table).findByText("본사 창고")).toHaveAttribute("title", "본사 창고");
-    expect(within(table).getByText("정상")).toBeInTheDocument();
+    expect(await within(table).findByText("UPS 3kVA")).toHaveAttribute("title", "UPS 3kVA");
+    expect(within(table).getByRole("columnheader", { name: "정상" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "모든 처리…" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "설정" })).not.toBeInTheDocument();
   });
@@ -252,11 +252,11 @@ describe("S-40 재고 목록", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/transfer"));
   });
 
-  it("제품별로 묶으면 상태별 수량과 배정 가능 수량을 보이고, 조건은 주소와 요청에 담는다", async () => {
+  it("제품별(기본)은 상태별 수량과 배정 가능 수량을 보이고, 조건은 주소와 요청에 담는다", async () => {
     const router = open("/stock");
     await screen.findByRole("table", { name: "재고 목록" });
     const ui = userEvent.setup();
-    await ui.click(screen.getByRole("button", { name: "제품별" }));
+    expect(screen.getByRole("button", { name: "제품별" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() =>
       expect(lastUrl("/api/v1/inventory/stock").searchParams.get("groupBy")).toBe("PRODUCT"),
     );
@@ -281,18 +281,18 @@ describe("S-40 재고 목록", () => {
       expect(lastUrl("/api/v1/inventory/stock").searchParams.get("internalOnly")).toBe("true"),
     );
     const params = new URLSearchParams(router.state.location.search);
-    expect(params.get("groupBy")).toBe("PRODUCT");
+    expect(params.get("groupBy")).toBeNull();
     expect(params.getAll("stockCondition")).toEqual(["DEFECTIVE"]);
   });
 
-  it("수량은 쉼표를 넣고, 줄을 누르면 제품으로 간다", async () => {
+  it("수량은 쉼표를 넣고, Item Code를 누르면 제품으로 간다", async () => {
     server.use(
-      http.get("*/api/v1/inventory/stock", () => page([{ ...BALANCE, quantity: 12345 }])),
+      http.get("*/api/v1/inventory/stock", () => page([{ ...BY_PRODUCT, quantity: 12345 }])),
       http.get("*/api/v1/product/:id", () => ok({ ...UPS, version: 1 })),
     );
     const router = open("/stock");
-    const cell = await screen.findByRole("cell", { name: "12,345" });
-    await userEvent.setup().click(cell);
+    expect(await screen.findByRole("cell", { name: "12,345" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("link", { name: UPS.itemCode }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/products/${UPS.id}`));
   });
 
