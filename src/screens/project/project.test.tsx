@@ -957,6 +957,25 @@ describe("S-34 거래 문서 상세", () => {
     expect(await screen.findByText("발주서 PO-1 문서를 확정했습니다")).toBeInTheDocument();
   });
 
+  it("확정 응답을 못 받으면 처리 이력 대신 이 문서를 새 탭으로 열어 확인하게 한다", async () => {
+    me = MANAGER;
+    currentDocument = document({ status: "DRAFT", lines: [line(L2, 1, PDU)] });
+    capture("post", "*/api/v1/project/trade-document/:id/confirm", () => HttpResponse.error());
+    const ui = userEvent.setup();
+    open(`/trade-documents/${DOC}`);
+    await ui.click(await screen.findByRole("button", { name: "발주서 PO-1 확정" }));
+    const dialog = screen.getByRole("dialog");
+    await ui.click(within(dialog).getByRole("button", { name: "확정" }));
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 거래 문서에서 반영됐는지/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "거래 문서 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC}`,
+    );
+    expect(within(dialog).queryByRole("link", { name: /처리 이력 새 탭/ })).not.toBeInTheDocument();
+  });
+
   it("처리가 있는 확정 문서는 삭제 버튼이 없다", async () => {
     me = MANAGER;
     open(`/trade-documents/${DOC}`);

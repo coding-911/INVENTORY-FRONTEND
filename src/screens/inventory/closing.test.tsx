@@ -314,7 +314,15 @@ describe("S-82 월 마감", () => {
     const close = within(dialog).getByRole("button", { name: "닫기" });
     await waitFor(() => expect(close).toBeDisabled());
     reply();
-    expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/처리됐는지 알 수 없습니다\. 마감 상세에서 반영됐는지/),
+    ).toBeInTheDocument();
+    // 마감은 처리 이력에 남지 않는다. 그 달의 마감 상세를 새 탭으로 연다.
+    expect(within(dialog).getByRole("link", { name: "마감 상세 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      "/admin/closing/2026-11",
+    );
+    expect(within(dialog).queryByRole("link", { name: /처리 이력 새 탭/ })).not.toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(reads).toBe(1);
 

@@ -474,7 +474,7 @@ describe("S-68 폐기 요청", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
     expect(router.state.location.state).toEqual({
-      done: { message: "폐기를 요청했습니다. 승인되면 재고에서 빠집니다" },
+      done: { message: "폐기를 요청했습니다" },
     });
     expect(posts[0]!.body).toEqual({
       reason: "부서짐",
@@ -482,6 +482,9 @@ describe("S-68 폐기 요청", () => {
       lines: [{ productId: CABLE.id, locationId: A01.id, quantity: 2 }],
     });
     expect(await screen.findByText(/승인 대기 중입니다/)).toBeInTheDocument();
+    // 승인되면 반영된다는 안내는 승인 대기 알림 한 번만 한다.
+    expect(within(screen.getByRole("status")).getByText("폐기를 요청했습니다")).toBeInTheDocument();
+    expect(screen.getAllByText(/승인하면|승인되면/)).toHaveLength(1);
     expect(screen.getAllByText("승인 대기").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "처리 취소" })).not.toBeInTheDocument();
   });

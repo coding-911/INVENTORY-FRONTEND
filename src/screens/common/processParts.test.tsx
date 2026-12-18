@@ -15,7 +15,7 @@ import type { Location } from "../warehouse/warehouses";
 import { useConfirm } from "./ConfirmDialog";
 import { LineEntryTable } from "./LineEntryTable";
 import { doneState, NextSteps, useJustDone } from "./NextSteps";
-import { useIdempotencyKey, WorkError } from "./work";
+import { useIdempotencyKey, WorkError, type CheckPlace } from "./work";
 
 // U3 처리 흐름의 공통 부품: 줄 입력 표, 재고 있는 위치 고르기, 코드 Enter 고르기, 다음 할 일, 지우기 전 묻기, 응답 잃음 안내.
 
@@ -282,6 +282,47 @@ describe("다음 할 일", () => {
     expect(screen.getByText("보통 화면")).toBeInTheDocument();
   });
 
+  it("같은 화면에서 다른 기록으로 옮기면 치우고, 새 결과를 들고 오면 그것을 보인다", async () => {
+    const ui = userEvent.setup();
+    function Record() {
+      const [message] = useJustDone();
+      const navigate = useNavigate();
+      return (
+        <>
+          <p>{message ?? "알림 없음"}</p>
+          <button onClick={() => void navigate("/r/original")}>원래 처리 보기</button>
+          <button onClick={() => void navigate("/r/new", { state: doneState("정정했습니다") })}>
+            정정
+          </button>
+        </>
+      );
+    }
+    function Process() {
+      const navigate = useNavigate();
+      return (
+        <button
+          onClick={() => void navigate("/r/new", { state: doneState("입고를 처리했습니다") })}
+        >
+          처리
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/start"]}>
+        <Routes>
+          <Route path="/start" element={<Process />} />
+          <Route path="/r/:id" element={<Record />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await ui.click(screen.getByRole("button", { name: "처리" }));
+    expect(screen.getByText("입고를 처리했습니다")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "원래 처리 보기" }));
+    expect(screen.getByText("알림 없음")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "정정" }));
+    expect(await screen.findByText("정정했습니다")).toBeInTheDocument();
+  });
+
   it("주소로 바로 열면 보이지 않는다", () => {
     render(
       <MemoryRouter initialEntries={["/done"]}>
@@ -332,11 +373,49 @@ describe("지우기 전에 묻기", () => {
 });
 
 describe("응답을 잃었을 때", () => {
-  it("처리 이력을 새 탭으로 여는 링크를 둔다(같은 탭으로 가면 폼이 사라진다)", () => {
-    render(<WorkError error={new TypeError("Failed to fetch")} />);
+  /** 중복 요청 키를 붙여 보냈다가 응답을 잃은 화면. */
+  function Lost({ check }: { check?: CheckPlace | null }) {
+    const key = useIdempotencyKey();
+    const [error] = useState(() => {
+      const lost = new TypeError("Failed to fetch");
+      key.afterError(lost);
+      return lost;
+    });
+    return <WorkError error={error} check={check} />;
+  }
+
+  it("재고 처리는 처리 이력을 새 탭으로 여는 링크를 둔다(같은 탭으로 가면 폼이 사라진다)", () => {
+    render(<Lost />);
+    expect(screen.getByText(/처리 이력이나 대상 화면에서 반영됐는지/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "처리 이력 새 탭으로 열기" });
     expect(link).toHaveAttribute("href", "/stock/transactions");
     expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("처리 이력에 남지 않는 업무는 준 곳에서 확인하게 하고, 열 곳이 없으면 링크를 두지 않는다", () => {
+    const { unmount } = render(
+      <Lost check={{ label: "배정 현황", to: "/allocations?projectId=p1" }} />,
+    );
+    expect(screen.getByText(/배정 현황에서 반영됐는지/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "배정 현황 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      "/allocations?projectId=p1",
+    );
+    expect(screen.queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+    unmount();
+    render(<Lost check={null} />);
+    expect(screen.getByText(/대상 화면에서 반영됐는지/)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("키 없이 보낸 저장은 처리 이력과 상관없어 링크를 두지 않는다", () => {
+    render(<WorkError error={new TypeError("Failed to fetch")} />);
+    expect(
+      screen.getByText(
+        "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("앞 요청이 반영됐을 수 있으면 확인한 뒤 '반영되지 않았음'을 누르고 처리 버튼으로 새로 보낸다", async () => {
@@ -367,6 +446,9 @@ describe("응답을 잃었을 때", () => {
     render(<Form />);
     await ui.click(screen.getByRole("button", { name: "보내기" }));
     expect(screen.getByRole("link", { name: "처리 이력 새 탭으로 열기" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/앞서 보낸 처리가 이미 반영됐을 수 있습니다\. 처리 이력이나 대상 화면에서/),
+    ).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "반영되지 않았음" }));
     expect(screen.getByText("이제 처리 버튼을 누르면 새 요청으로 보냅니다")).toBeInTheDocument();
   });

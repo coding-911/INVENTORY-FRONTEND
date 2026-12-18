@@ -20,7 +20,13 @@ import type { ReleasedAllocation } from "../allocation/AllocationParts";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
-import { sentLineLabel, useIdempotencyKey, WorkError, today } from "../common/work";
+import {
+  sentLineLabel,
+  useIdempotencyKey,
+  WorkError,
+  today,
+  type CheckPlace,
+} from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { productLabel } from "../product/ProductPicker";
 import { TRADE_DOCUMENTS_PATH, useProject, type TradeDocument, type TradeLine } from "./projects";
@@ -30,8 +36,14 @@ import { dialogClose } from "../common/dialog";
 // 오류로 끝난 요청도 반영됐을 수 있어, 그 대화상자를 닫을 때 성공했을 때와 같은 화면을 다시 읽는다. version은 대화상자를
 // 연 때의 것을 보낸다. 연 동안 화면을 다시 읽어 와도 바꾸지 않아, 다른 사람이 먼저 고쳤으면 충돌로 안다.
 
+/** 거래 문서 동작은 처리 이력에 남지 않는다. 응답을 잃으면 그 문서에서 반영됐는지 본다. */
+export function documentCheck(document: TradeDocument): CheckPlace {
+  return { label: "거래 문서", to: `${TRADE_DOCUMENTS_PATH}/${document.id}` };
+}
+
 /** 사유를 받아 보내는 대화상자. */
 function ReasonDialog({
+  document,
   open,
   title,
   text,
@@ -41,6 +53,7 @@ function ReasonDialog({
   pending,
   error,
 }: {
+  document: TradeDocument;
   open: boolean;
   title: string;
   text: ReactNode;
@@ -59,6 +72,7 @@ function ReasonDialog({
       reason={{ label: "사유", required: true }}
       pending={pending}
       error={error}
+      check={documentCheck(document)}
       onConfirm={onSubmit}
       onClose={onClose}
     >
@@ -109,6 +123,7 @@ export function CancelButton({ document, title }: { document: TradeDocument; tit
         취소
       </Button>
       <ReasonDialog
+        document={document}
         open={open}
         title={`${title} 취소`}
         text="취소한 문서는 입고·출고에 쓸 수 없고 되돌릴 수 없습니다. 문서와 품목은 이력으로 남습니다."
@@ -183,6 +198,7 @@ export function CloseLineButton({
         잔량 마감
       </Button>
       <ReasonDialog
+        document={document}
         open={open}
         title={`${label} 잔량 마감`}
         text={`${productLabel(line.product)}의 잔량 ${formatQuantity(line.remainingQuantity)}개를 마감합니다. 마감한 수량은 더 입고·출고할 수 없고 되돌릴 수 없습니다. 이 품목에 걸린 예정 배정은 함께 풀리고 배정한 사람에게 알림이 갑니다.`}
