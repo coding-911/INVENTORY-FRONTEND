@@ -3340,6 +3340,7 @@ export interface components {
             project?: components["schemas"]["ProjectRef"];
             /** Format: uuid */
             replacedByEquipmentId?: string;
+            replacedBySerialNo?: string;
             /** Format: uuid */
             replacesEquipmentId?: string;
             serialNo?: string;
@@ -5592,6 +5593,9 @@ export interface components {
             id?: string;
             product?: components["schemas"]["ProductRef"];
             project?: components["schemas"]["ProjectRef"];
+            /** Format: uuid */
+            replacedByEquipmentId?: string;
+            replacedBySerialNo?: string;
             serialNo?: string;
             status?: string;
         };

@@ -275,6 +275,7 @@ describe("S-46 장비 상세 (U5-13·14)", () => {
         deliveredPartner: undefined,
         currentLocation: LOCATION,
         replacedByEquipmentId: B,
+        replacedBySerialNo: "SN-B",
       },
       [B]: { ...DELIVERED, id: B, serialNo: "SN-B", replacesEquipmentId: A },
     };
@@ -294,6 +295,46 @@ describe("S-46 장비 상세 (U5-13·14)", () => {
     expect(await within(section).findByText("SN-B가 이어받음")).toBeInTheDocument();
     expect(within(section).queryByText("만료 임박")).not.toBeInTheDocument();
     expect(within(section).getByText(plusDays(10))).toBeInTheDocument();
+  });
+
+  it("교체로 회수한 장비를 다시 납품했으면 그때의 사실만 알리고 보증은 제 것으로 보인다(보증 목록과 같다)", async () => {
+    const other = { id: "0195f0b2-0000-7000-8000-0000000000d4", partnerName: "다라의원" };
+    equipment = {
+      [A]: {
+        ...DELIVERED,
+        deliveredPartner: other,
+        replacedByEquipmentId: B,
+        replacedBySerialNo: "SN-B",
+      },
+      [B]: { ...DELIVERED, id: B, serialNo: "SN-B", replacesEquipmentId: A },
+    };
+    warranty = { status: "CONFIRMED", startDate: "2026-01-01", endDate: plusDays(400), version: 0 };
+    let readNew = false;
+    server.use(
+      http.get(`*/api/v1/equipment/${B}`, () => {
+        readNew = true;
+        return ok(equipment[B]);
+      }),
+    );
+    open(`/equipment/${A}`);
+    expect(
+      await screen.findByText("전에 교체로 회수한 장비입니다(그때 대신한 장비 SN-B)."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "SN-B 열기" })).toHaveAttribute(
+      "href",
+      `/equipment/${B}`,
+    );
+    // 새 장비를 읽은 뒤에도 '지금 고객에게 있는 장비는 SN-B'라고 말하지 않는다.
+    await waitFor(() => expect(readNew).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/지금 고객에게 있는 장비는/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/이 장비를 교체했습니다/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(`· 보증 중 ~${plusDays(400)}(400일 남음)`, { exact: false }),
+    ).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "보증" });
+    expect(await within(section).findByText("보증 중")).toBeInTheDocument();
+    expect(within(section).queryByText("SN-B가 이어받음")).not.toBeInTheDocument();
   });
 
   it("새 장비는 대신한 옛 장비를 잇는다", async () => {

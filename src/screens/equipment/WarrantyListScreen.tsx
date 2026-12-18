@@ -47,6 +47,7 @@ import {
   NOTICE_DAYS,
   toWarrantyQuery,
   useWarrantyList,
+  warrantyHolder,
   warrantyState,
   type Warranty,
 } from "./warranties";
@@ -291,8 +292,9 @@ export function WarrantyListScreen() {
       >
         {list.data?.items?.map((w) => {
           const e = w.equipment;
-          // 고객에게 없는 장비·교체된 장비는 만료 임박을 알리지 않는다. 미확인·만료는 보증 필터와 맞게 그대로 보인다(장비 상세와 같다).
-          const state = warrantyState(w, now, { status: e?.status });
+          // 고객에게 없는 장비·교체로 보증을 넘긴 장비는 만료 임박을 알리지 않는다. 미확인·만료는 보증 필터와 맞게 그대로
+          // 보인다. 판정은 장비 상세·거래처 상세와 같다(warrantyHolder).
+          const state = warrantyState(w, now, warrantyHolder(e));
           return (
             <ListRow key={e?.id} to={`${EQUIPMENT_PATH}/${e?.id}`}>
               {canEdit && (

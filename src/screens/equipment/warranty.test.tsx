@@ -278,6 +278,96 @@ describe("S-47 보증 목록", () => {
     expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (0대)" })).toBeDisabled();
   });
 
+  it("교체로 보증을 넘긴 장비는 '이어받음'이고, 다시 납품해 고객에게 있으면 제 보증이다(필터와 칩이 맞는다)", async () => {
+    const NEW = { id: "0195f0b2-0000-7000-8000-00000000e010", serialNo: "SN-NEW" };
+    const row = (id: string, serialNo: string, equipment: Record<string, unknown>) => ({
+      ...CONFIRMED,
+      equipment: { ...EQUIPMENT, id, serialNo, ...equipment },
+    });
+    // 교체해 주기로 회수해 검수 대기. 시리얼을 모르는 새 장비가 이어받은 것도 있다.
+    const returned = row("0195f0b2-0000-7000-8000-00000000e011", "SN-OLD1", {
+      status: "INSPECTION",
+      replacedByEquipmentId: NEW.id,
+      replacedBySerialNo: NEW.serialNo,
+    });
+    const unknownNew = row("0195f0b2-0000-7000-8000-00000000e012", "SN-OLD2", {
+      status: "IN_STOCK",
+      replacedByEquipmentId: NEW.id,
+      replacedBySerialNo: null,
+    });
+    // 회수한 뒤 다른 고객에게 다시 납품했다.
+    const redelivered = row("0195f0b2-0000-7000-8000-00000000e013", "SN-OLD3", {
+      status: "DELIVERED",
+      replacedByEquipmentId: NEW.id,
+      replacedBySerialNo: NEW.serialNo,
+    });
+    // 보증을 이어받은 새 장비.
+    const inheritor = {
+      ...row(NEW.id, NEW.serialNo, { status: "DELIVERED" }),
+      inheritedFrom: { equipmentId: returned.equipment.id, serialNo: "SN-OLD1" },
+    };
+    server.use(
+      http.get("*/api/v1/equipment/warranty", ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        urls.push(new URL(request.url));
+        // 서버의 필터: 만료 임박은 고객에게 있는 장비, 이어받은 보증은 inheritedFrom이 있는 장비.
+        if (query.get("expiringWithinDays")) return page([redelivered, inheritor]);
+        if (query.get("inherited") === "true") return page([inheritor]);
+        if (query.get("inherited") === "false") return page([returned, unknownNew, redelivered]);
+        return page([returned, unknownNew, redelivered, inheritor]);
+      }),
+    );
+    // 시리얼 칸(고르는 칸 다음)이 그 시리얼인 줄의 보증 칩. 이어받은 장비 열에도 같은 시리얼 링크가 있다.
+    const chipOf = (table: HTMLElement, serialNo: string) => {
+      const rows = within(table)
+        .getAllByRole("row")
+        .filter((tr) => within(tr).queryAllByRole("cell")[1]?.textContent === serialNo);
+      expect(rows).toHaveLength(1);
+      return within(rows[0]!).getAllByRole("cell")[2]!.textContent;
+    };
+
+    const router = open("/warranty");
+    let table = await screen.findByRole("table", { name: "보증 목록" });
+    await within(table).findByRole("link", { name: "SN-OLD2" });
+    expect(chipOf(table, "SN-OLD1")).toBe("SN-NEW가 이어받음");
+    expect(chipOf(table, "SN-OLD2")).toBe("새 장비가 이어받음");
+    expect(chipOf(table, "SN-OLD3")).toBe("만료 임박");
+    expect(chipOf(table, "SN-NEW")).toBe("만료 임박");
+
+    // 만료 임박 필터(고객에게 있는 장비)에는 이어받음 칩이 나오지 않는다.
+    await act(() => router.navigate("/warranty?expiringWithinDays=30"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("expiringWithinDays")).toBe("30"));
+    table = await screen.findByRole("table", { name: "보증 목록" });
+    await waitFor(() =>
+      expect(within(table).queryByRole("link", { name: "SN-OLD2" })).not.toBeInTheDocument(),
+    );
+    expect(chipOf(table, "SN-OLD3")).toBe("만료 임박");
+    expect(chipOf(table, "SN-NEW")).toBe("만료 임박");
+    expect(within(table).queryByText(/이어받음/)).not.toBeInTheDocument();
+
+    // 이어받은 보증 필터: 이어받은 장비는 넘겨준 장비를 잇고, 넘겨준 장비는 '이어받지 않은 것만'에서 이어받음이다.
+    await act(() => router.navigate("/warranty?inherited=true"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("inherited")).toBe("true"));
+    table = await screen.findByRole("table", { name: "보증 목록" });
+    await waitFor(() =>
+      expect(within(table).queryByRole("link", { name: "SN-OLD3" })).not.toBeInTheDocument(),
+    );
+    expect(chipOf(table, "SN-NEW")).toBe("만료 임박");
+    expect(within(table).getByRole("link", { name: "SN-OLD1" })).toHaveAttribute(
+      "href",
+      `/equipment/${returned.equipment.id}`,
+    );
+    await act(() => router.navigate("/warranty?inherited=false"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("inherited")).toBe("false"));
+    table = await screen.findByRole("table", { name: "보증 목록" });
+    await waitFor(() =>
+      expect(within(table).queryByRole("link", { name: "SN-NEW" })).not.toBeInTheDocument(),
+    );
+    expect(chipOf(table, "SN-OLD1")).toBe("SN-NEW가 이어받음");
+    expect(chipOf(table, "SN-OLD2")).toBe("새 장비가 이어받음");
+    expect(chipOf(table, "SN-OLD3")).toBe("만료 임박");
+  });
+
   it("만료 알림 주소(30일 안)로 열면 조건과 안내를 보이고, 필터는 주소에 담는다", async () => {
     const router = open("/warranty?expiringWithinDays=30");
     await screen.findByRole("table", { name: "보증 목록" });

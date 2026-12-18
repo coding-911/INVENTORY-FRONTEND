@@ -58,13 +58,13 @@ import {
   type Equipment,
   type EquipmentEvent,
 } from "./equipment";
-import { warrantyBrief, type WarrantyHolder } from "./warranties";
+import { warrantyBrief, warrantyHolder, warrantyPassedOn } from "./warranties";
 
 /**
  * S-46 장비 상세. 장비 한 대의 위치·상태·소유·메모와 이력을 보고, 시리얼·메모를 고친다. 머리 보조 줄에 제품·납품일·보증을
  * 한 줄로 보인다. 이력은 처리 날짜순이고, 처리로 생긴 줄은 그 처리로 간다(취소된 줄은 "취소됨"). 활성 배정이 있으면 배정된
  * 프로젝트를 보여 준다(출고할 수 있는 프로젝트가 정해져 있다). 교체로 이어진 장비는 서로의 시리얼로 잇고, 교체된 옛 장비는 머리
- * 아래에 새 장비를 알린다. 상태에 맞는 처리(수리 보내기·받기, 검수 판정, 폐기 요청)를 이 장비로 채워 열고, 고객에게 나가 있는
+ * 아래에 새 장비를 알린다(다시 납품해 지금 고객에게 있으면 전에 교체로 회수한 사실만, 보증도 제 것으로 본다). 상태에 맞는 처리(수리 보내기·받기, 검수 판정, 폐기 요청)를 이 장비로 채워 열고, 고객에게 나가 있는
  * 장비는 현장 수리를 기록한다(STOCK_OPERATE). 타사 소유 장비는 수리·폐기 화면이 자사 소유만 다루므로 버튼을 두지 않는다.
  * 보증은 {@link WarrantySection}이 보이고 고친다.
  */
@@ -99,15 +99,14 @@ function EquipmentDetail({
 }) {
   const [editing, setEditing] = useState({ open: false, key: 0 });
   const [fieldRepair, setFieldRepair] = useState({ open: false, key: 0 });
-  // 교체로 이어진 장비는 id만 오므로 시리얼·상태를 한 번 더 읽는다.
+  // 대신한 장비는 시리얼이 함께 온다. 상태(지금 고객에게 있는지)와 대신 받은 옛 장비는 한 번 더 읽는다.
   const successor = useEquipment(e.replacedByEquipmentId ?? "").data;
   const predecessor = useEquipment(e.replacesEquipmentId ?? "").data;
-  const successorName = otherName(successor, "새 장비");
+  const successorName = e.replacedBySerialNo ?? otherName(successor, "새 장비");
   const predecessorName = otherName(predecessor, "원래 장비");
-  const holder: WarrantyHolder = {
-    status: e.status,
-    replacedBy: e.replacedByEquipmentId ? (successor?.serialNo ?? "") : undefined,
-  };
+  // 보증 목록·거래처 상세와 같은 판정: 교체로 회수했어도 다시 납품해 지금 고객에게 있으면 제 보증을 가진다.
+  const holder = warrantyHolder(e);
+  const passedOn = warrantyPassedOn(holder);
   const delivered = deliveredDateOf(e.events);
   const showWarranty =
     e.status !== "RECEIPT_CANCELLED" &&
@@ -166,12 +165,19 @@ function EquipmentDetail({
             </Button>
           }
         >
-          이 장비를 교체했습니다.
-          {/* 새 장비를 읽은 뒤에 그 장비가 지금 고객에게 있는지 말한다. */}
-          {successor &&
-            (AT_CUSTOMER.includes(successor.status ?? "")
-              ? ` 지금 고객에게 있는 장비는 ${successorName}입니다.`
-              : ` 대신한 장비는 ${successorName}입니다.`)}
+          {passedOn ? (
+            <>
+              이 장비를 교체했습니다.
+              {/* 새 장비를 읽은 뒤에 그 장비가 지금 고객에게 있는지 말한다. */}
+              {successor &&
+                (AT_CUSTOMER.includes(successor.status ?? "")
+                  ? ` 지금 고객에게 있는 장비는 ${successorName}입니다.`
+                  : ` 대신한 장비는 ${successorName}입니다.`)}
+            </>
+          ) : (
+            // 회수한 뒤 다시 납품해 지금 고객에게 있다. 지금 일이 아니라 그때의 사실만 말한다.
+            `전에 교체로 회수한 장비입니다(그때 대신한 장비 ${successorName}).`
+          )}
         </Alert>
       )}
       {e.replacesEquipmentId && (
