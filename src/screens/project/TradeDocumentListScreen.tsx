@@ -53,6 +53,18 @@ const COLUMNS: { label: string; sort?: DocumentSortField }[] = [
 ];
 
 /**
+ * 넘어온 조건(필터 칸이 없는 프로젝트·거래처·제품)을 합친 안내 말. 진행표 숫자는 프로젝트와 제품을 함께 넘긴다.
+ * 예: "한 프로젝트의", "한 프로젝트·한 제품이 든".
+ */
+function narrowedTo(query: { projectId?: string; partnerId?: string; productId?: string }) {
+  const owners = [query.projectId && "한 프로젝트", query.partnerId && "한 거래처"]
+    .filter(Boolean)
+    .join("·");
+  if (!query.productId) return `${owners}의`;
+  return `${owners ? `${owners}·` : ""}한 제품이 든`;
+}
+
+/**
  * S-32 거래 문서 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 문서는 나오지 않는다.
  * 프로젝트·거래처 조건은 프로젝트 상세·거래처 상세에서 넘어올 때 주소에 담겨 온다. 금액 열은 cost 묶음에서 더한다.
  */
@@ -105,8 +117,7 @@ export function TradeDocumentListScreen() {
             </Button>
           }
         >
-          {query.projectId ? "한 프로젝트의" : query.partnerId ? "한 거래처의" : "한 제품이 든"}{" "}
-          문서만 보고 있습니다.
+          {narrowedTo(query)} 문서만 보고 있습니다.
         </Alert>
       )}
 

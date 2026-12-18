@@ -27,6 +27,23 @@ describe("warrantyState", () => {
     }
   });
 
+  it("미확인·만료는 고객에게 없는 장비도 그대로 보인다(보증 목록의 보증 필터와 맞게)", () => {
+    expect(warrantyState({ status: "UNKNOWN" }, TODAY, { status: "IN_STOCK" })).toEqual({
+      label: "미확인",
+      tone: "warning",
+    });
+    expect(warrantyState({ status: "CONFIRMED" }, TODAY, { status: "DISPOSED" }).label).toBe(
+      "미확인",
+    );
+    expect(
+      warrantyState({ status: "CONFIRMED", endDate: "2026-01-01" }, TODAY, { status: "IN_STOCK" }),
+    ).toEqual({ label: "만료", tone: "neutral" });
+    // 교체로 넘긴 장비는 이어받은 사실이 먼저다.
+    expect(warrantyState({ status: "UNKNOWN" }, TODAY, { status: "REPLACED" }).label).toBe(
+      "새 장비가 이어받음",
+    );
+  });
+
   it("교체로 보증을 넘긴 장비는 새 장비가 이어받았다고 보인다", () => {
     expect(warrantyState(CONFIRMED, TODAY, { status: "INSPECTION", replacedBy: "SN-B" })).toEqual({
       label: "SN-B가 이어받음",

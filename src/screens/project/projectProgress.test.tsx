@@ -119,6 +119,7 @@ describe("S-31 진행표", () => {
     expect(pdu).toHaveTextContent("0456 PDU00 · 직납 2523 (직납 3)—모자람 3");
   });
 
+  // 진행표는 확정·완료 문서만 세므로(Q2) 문서 목록도 그 상태로 연다.
   it("숫자를 누르면 그 제품의 문서·납품·배정 목록으로 간다", async () => {
     open();
     const table = await screen.findByRole("table", { name: "제품별 진행" });
@@ -128,11 +129,11 @@ describe("S-31 진행표", () => {
     );
     expect(within(table).getByRole("link", { name: "0123 발주 문서 10" })).toHaveAttribute(
       "href",
-      `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=PURCHASE&tradeType=PRE_ORDER`,
+      `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=PURCHASE&tradeType=PRE_ORDER&status=CONFIRMED&status=COMPLETED`,
     );
     expect(within(table).getByRole("link", { name: "0123 매출 문서 10" })).toHaveAttribute(
       "href",
-      `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=SALES`,
+      `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=SALES&status=CONFIRMED&status=COMPLETED`,
     );
     expect(within(table).getByRole("link", { name: "0123 납품 회차 3" })).toHaveAttribute(
       "href",

@@ -30,6 +30,7 @@ import {
   EQUIPMENT_PATH,
   EQUIPMENT_STATUSES,
   equipmentStatusLabel,
+  equipmentStatusHelp,
   equipmentStatusTone,
   MIN_SERIAL_SEARCH,
   toEquipmentQuery,
@@ -180,6 +181,7 @@ export function EquipmentListScreen() {
               <StatusChip
                 label={equipmentStatusLabel(e.status)}
                 tone={equipmentStatusTone(e.status)}
+                description={equipmentStatusHelp(e.status)}
               />
             </TableCell>
             <TableCell>{e.product?.itemCode}</TableCell>

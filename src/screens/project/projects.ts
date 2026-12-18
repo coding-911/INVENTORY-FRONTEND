@@ -98,7 +98,7 @@ export const PROGRESS_STATE_HELP: Record<ProgressState, string> = {
   IN_PROGRESS:
     "납품할 것이 남았고, 남은 수량은 이 프로젝트의 배정과 남은 직납 발주로 채워져 있습니다.",
   SHORT:
-    "남은 납품을 채울 것이 모자랍니다. 창고 경유는 남은 납품에서 이 프로젝트의 배정(보유·검수 대기·예정)을, 직납은 남은 직납에서 남은 직납 발주를 빼서 셉니다.",
+    "남은 납품을 채울 것이 모자랍니다. 창고 경유는 남은 납품에서 이 프로젝트의 배정(보유·검수 대기·예정)을, 직납은 남은 직납에서 이 프로젝트의 남은 직납 발주를 빼서 셉니다(다른 프로젝트의 발주로 직납할 것은 모자람으로 보입니다).",
   PURCHASE_LEFT:
     "납품은 끝났지만 발주에서 아직 받지 않은 수량이 있습니다. 더 받지 않을 것이면 잔량을 마감하세요.",
   NO_SALES: "이 제품의 확정한 매출서가 없습니다. 발주·배정만 있습니다.",
@@ -295,10 +295,15 @@ export function useProjectProgress(projectId: string) {
   });
 }
 
-/** 거래 문서 목록 주소: 한 프로젝트의 한 제품, 고른 구분. 진행표 숫자가 연다. */
+/**
+ * 거래 문서 목록 주소: 한 프로젝트의 한 제품, 고른 구분. 진행표 숫자가 연다. 진행표는 확정·완료 문서만 세므로 목록도
+ * 그 상태로 연다(작성 중·취소 문서는 빼고).
+ */
 export function documentsOf(projectId: string, productId: string, types: TradeType[]): string {
   const search = new URLSearchParams({ projectId, productId });
   for (const t of types) search.append("tradeType", t);
+  search.append("status", "CONFIRMED");
+  search.append("status", "COMPLETED");
   return `${TRADE_DOCUMENTS_PATH}?${search}`;
 }
 

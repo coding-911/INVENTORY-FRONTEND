@@ -136,6 +136,11 @@ const server = setupServer(
         startDate: "2026-01-01",
         endDate: plusDays(10),
       },
+      // 고객에게 없어도 미확인은 미확인이다(보증 필터와 맞게).
+      {
+        equipment: { ...DELIVERED, id: "eq-unknown", serialNo: "SN-U", status: "IN_STOCK" },
+        status: "UNKNOWN",
+      },
     ]);
   }),
   http.get("*/api/v1/equipment/:id/warranty", ({ params }) =>
@@ -401,7 +406,7 @@ describe("S-45·S-47 목록 조건 (U5-15)", () => {
     expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue("P-1 서울");
   });
 
-  it("보증 목록은 납품처로 찾고, 고객에게 없는 장비는 만료 임박 대신 회색으로 보인다", async () => {
+  it("보증 목록은 납품처로 찾고, 고객에게 없는 장비는 만료 임박 대신 회색이며 미확인은 그대로 보인다", async () => {
     me = withPermissions();
     open(`/warranty?deliveredPartnerId=${CUSTOMER.id}`);
     const table = await screen.findByRole("table", { name: "보증 목록" });
@@ -411,5 +416,6 @@ describe("S-45·S-47 목록 조건 (U5-15)", () => {
     expect(await screen.findByDisplayValue("가나병원")).toBeInTheDocument();
     expect(await within(table).findByText("고객에게 없음")).toBeInTheDocument();
     expect(within(table).queryByText("만료 임박")).not.toBeInTheDocument();
+    expect(within(table).getByText("미확인")).toBeInTheDocument();
   });
 });

@@ -18,6 +18,7 @@ import { today } from "../common/work";
 import {
   EQUIPMENT_PATH,
   equipmentStatusLabel,
+  equipmentStatusHelp,
   equipmentStatusTone,
   useEquipmentList,
 } from "../equipment/equipment";
@@ -89,6 +90,7 @@ export function PartnerEquipment({
                       <StatusChip
                         label={equipmentStatusLabel(e.status)}
                         tone={equipmentStatusTone(e.status)}
+                        description={equipmentStatusHelp(e.status)}
                       />
                     </TableCell>
                     <TableCell>

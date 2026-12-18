@@ -709,12 +709,25 @@ describe("S-31 프로젝트 상세", () => {
 });
 
 describe("S-32 거래 문서 목록", () => {
+  it("진행표 숫자에서 오면 프로젝트·제품 조건을 함께 알리고 그 조건으로 부른다", async () => {
+    open(
+      `/trade-documents?projectId=${PJ}&productId=p-1&tradeType=SALES&status=CONFIRMED&status=COMPLETED`,
+    );
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    expect(
+      await screen.findByText("한 프로젝트·한 제품이 든 문서만 보고 있습니다."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("productId")).toBe("p-1"));
+    expect(urls.at(-1)!.searchParams.getAll("status")).toEqual(["CONFIRMED", "COMPLETED"]);
+  });
+
   it("문서를 보고 프로젝트 조건을 뺄 수 있다", async () => {
     const ui = userEvent.setup();
     open(`/trade-documents?projectId=${PJ}`);
     const table = await screen.findByRole("table", { name: "거래 문서 목록" });
     expect(await within(table).findByText("PO-1")).toBeInTheDocument();
     expect(urls.at(-1)!.searchParams.get("projectId")).toBe(PJ);
+    expect(screen.getByText("한 프로젝트의 문서만 보고 있습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "거래 문서 만들기" })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("projectId")).toBeNull());

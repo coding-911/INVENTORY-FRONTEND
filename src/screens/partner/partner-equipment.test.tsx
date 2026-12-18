@@ -87,7 +87,13 @@ describe("S-27 거래처 상세의 납품한 장비", () => {
           lastEventDate: "2026-12-01",
           warranty: { status: "CONFIRMED", endDate: "2099-01-01" },
         },
-        { ...EQUIPMENT, id: "equipment-2", serialNo: null, status: "INSPECTION" },
+        {
+          ...EQUIPMENT,
+          id: "equipment-2",
+          serialNo: null,
+          status: "INSPECTION",
+          warranty: { status: "CONFIRMED", endDate: "2099-01-01" },
+        },
       ],
       totalCount: 12,
     };
@@ -106,7 +112,7 @@ describe("S-27 거래처 상세의 납품한 장비", () => {
     expect(within(rows[1]!).getByText(`${UPS.itemCode} ${UPS.productName}`)).toBeInTheDocument();
     expect(within(rows[1]!).getByText("보증 중")).toBeInTheDocument();
     expect(within(rows[2]!).getByRole("link", { name: "시리얼 미확인 장비" })).toBeInTheDocument();
-    // 고객에게 없는 장비는 보증을 회색으로.
+    // 고객에게 없는 장비는 보증 중 대신 회색으로(미확인·만료는 그대로).
     expect(within(rows[2]!).getByText("고객에게 없음")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "모두 보기 (12)" })).toHaveAttribute(
       "href",

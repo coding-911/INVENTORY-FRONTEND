@@ -54,24 +54,36 @@ export interface WarrantyHolder {
   replacedBy?: string;
 }
 
+/** 보증을 다른 장비가 이어받았으면(교체) "SN-B가 이어받음". */
+function inheritedLabel(holder: WarrantyHolder | undefined): string | undefined {
+  if (holder?.replacedBy === undefined && holder?.status !== "REPLACED") return undefined;
+  return `${holder.replacedBy || "새 장비"}가 이어받음`;
+}
+
+/** 교체로 보증을 넘겼거나 고객에게 없는 장비(재고·폐기 등)면 그 사실. 고객에게 있거나 장비를 모르면 없다. */
+function awayLabel(holder: WarrantyHolder | undefined): string | undefined {
+  const inherited = inheritedLabel(holder);
+  if (inherited) return inherited;
+  return holder && !AT_CUSTOMER.includes(holder.status ?? "") ? "고객에게 없음" : undefined;
+}
+
 /**
  * 보증 표시 상태. 만료일이 지났으면 만료, 오늘부터 30일 안이면 만료 임박(만료 알림과 같은 기간), 날짜를 모르면
- * 미확인. 장비(holder)를 주면 고객에게 있는 장비만 이렇게 보이고, 보증을 다른 장비가 이어받았거나(교체) 고객에게 없는
- * 장비(재고·폐기 등)는 날짜와 상관없이 회색으로 그 사실만 보인다(만료 임박 경고를 내지 않는다).
+ * 미확인. 장비(holder)를 주면 보증을 다른 장비가 이어받은(교체) 장비는 그 사실만 보인다. 고객에게 없는 장비(재고·폐기
+ * 등)는 보증 중·만료 임박 대신 회색 "고객에게 없음"이다(만료 임박 경고를 내지 않는다). 미확인·만료는 보증 기록의
+ * 사실이라 그대로 보인다(보증 목록의 보증 필터와 칩이 맞는다).
  */
 export function warrantyState(
   w: Pick<Warranty, "status" | "endDate">,
   today: string,
   holder?: WarrantyHolder,
 ): { label: string; tone: Tone } {
-  if (holder?.replacedBy !== undefined || holder?.status === "REPLACED") {
-    return { label: `${holder.replacedBy || "새 장비"}가 이어받음`, tone: "neutral" };
-  }
-  if (holder && !AT_CUSTOMER.includes(holder.status ?? "")) {
-    return { label: "고객에게 없음", tone: "neutral" };
-  }
+  const inherited = inheritedLabel(holder);
+  if (inherited) return { label: inherited, tone: "neutral" };
   if (w.status !== "CONFIRMED" || !w.endDate) return { label: "미확인", tone: "warning" };
   if (w.endDate < today) return { label: "만료", tone: "neutral" };
+  const away = awayLabel(holder);
+  if (away) return { label: away, tone: "neutral" };
   if (w.endDate <= addDays(today, NOTICE_DAYS)) return { label: "만료 임박", tone: "negative" };
   return { label: "보증 중", tone: "positive" };
 }
@@ -86,11 +98,10 @@ export function warrantyBrief(
   holder: WarrantyHolder,
 ): string {
   const summary = w ?? {};
-  const state = warrantyState(summary, today, holder);
   const known = summary.status === "CONFIRMED" && !!summary.endDate;
-  if (state.tone === "neutral" && state.label !== "만료") {
-    return `${known ? `보증 ~${summary.endDate}` : "보증 미확인"} · ${state.label}`;
-  }
+  const away = awayLabel(holder);
+  if (away) return `${known ? `보증 ~${summary.endDate}` : "보증 미확인"} · ${away}`;
+  const state = warrantyState(summary, today, holder);
   if (!known) return "보증 미확인";
   if (state.label === "만료") return `보증 만료 ${summary.endDate}`;
   return `${state.label} ~${summary.endDate}(${daysBetween(today, summary.endDate!)}일 남음)`;
