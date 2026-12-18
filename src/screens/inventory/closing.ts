@@ -26,6 +26,26 @@ export function toClosingQuery(search: URLSearchParams) {
   return pageOf(search);
 }
 
+/**
+ * 달 목록 첫 페이지(이번 달부터). 마감 체크리스트가 기준일·이번 달·앞 달 상태·열린 점검 결과 수를 여기서 읽는다. 조건 없는 목록
+ * 화면과 같은 캐시다.
+ */
+export const FIRST_CLOSING_PAGE = toClosingQuery(new URLSearchParams());
+
+const monthParts = (period: string) => period.split("-").map(Number) as [number, number];
+
+/** yyyy-MM에서 n달 뒤(음수면 앞)의 yyyy-MM. */
+export function addMonths(period: string, n: number): string {
+  const [year, month] = monthParts(period);
+  return new Date(Date.UTC(year, month - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+/** yyyy-MM의 마지막 날 yyyy-MM-dd. */
+export function monthEnd(period: string): string {
+  const [year, month] = monthParts(period);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
 /** 기준일이 속한 달부터 이번 달까지(최근 달부터) 한 페이지와 열린 정합성 점검 결과 수. */
 export function usePeriodClosingList(query: { page?: number; size?: number }) {
   return useQuery({
@@ -49,13 +69,17 @@ const periodClosingQuery = (period: string | undefined) => ({
 /** 범위 밖 달(기준일이 속한 달부터 이번 달까지가 아님)은 404로 답한다. */
 const isOutOfRange = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-/** 달 하나(yyyy-MM). 기준일이 속한 달부터 이번 달까지가 아니면 404. */
-export function usePeriodClosing(period: string | undefined) {
+/**
+ * 달 하나(yyyy-MM). 기준일이 속한 달부터 이번 달까지가 아니면 404. keepPrevious면 달이 바뀌어 새 달을 읽는 동안 앞서 본 달을
+ * 그대로 둔다(다음 마감 카드: 마감하면 다음 달로 넘어가는 동안 카드가 사라지지 않게).
+ */
+export function usePeriodClosing(period: string | undefined, keepPrevious = false) {
   return useQuery({
     ...periodClosingQuery(period),
     enabled: !!period,
     // 범위 밖 달은 다시 물어도 같다.
     retry: (count, error) => !isOutOfRange(error) && count < 3,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 

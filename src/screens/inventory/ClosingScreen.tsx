@@ -1,59 +1,35 @@
-import { Button, Stack, TableCell, Typography, Box, Alert } from "@mui/material";
+import { Box, TableCell, Typography } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { Can } from "../../auth/can";
-import { INTEGRITY_PATH, runSummary, useIntegrityRun } from "../admin/integrity";
 import { DEFAULT_PAGE_SIZE, formatDateTime, formatQuantity, nextSearch } from "../common/lists";
-import { WorkError } from "../common/work";
 import { ListRow, ListTable } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
-import { closingPath, periodStatusLabel, toClosingQuery, usePeriodClosingList } from "./closing";
+import {
+  closingPath,
+  FIRST_CLOSING_PAGE,
+  periodStatusLabel,
+  toClosingQuery,
+  usePeriodClosing,
+  usePeriodClosingList,
+} from "./closing";
+import { ClosingChecklist } from "./ClosingChecklist";
 import { PageHeader } from "../common/PageHeader";
 
 /**
- * S-82 월 마감 (재고 원장 처리 규칙 9.3). 기준일이 속한 달부터 이번 달까지 최근 달부터 페이지로 보고, 달을 고르면
- * 그 달의 이력·끝나지 않은 실사와 마감·해제(S-82-detail)를 본다. 점검 실행은 AUDIT_VIEW.
+ * S-82 월 마감 (재고 원장 처리 규칙 9.3). 위 "다음 마감" 카드가 마감할 차례인 달(없으면 아직 끝나지 않은 이번 달)을 무엇이
+ * 막는지와 마감(`CLOSING`)·점검 다시 돌리기(`AUDIT_VIEW`), 해제할 수 있는 달을 보인다. 아래는 기준일이 속한 달부터 이번 달까지
+ * 최근 달부터의 페이지이고, 달을 고르면 그 달의 이력과 마감·해제(S-82-detail)를 본다.
  */
 export function ClosingScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toClosingQuery(search);
   const list = usePeriodClosingList(query);
-  const run = useIntegrityRun();
   const data = list.data;
 
   return (
     <Box>
-      <PageHeader
-        title="월 마감"
-        actions={
-          <Can need="AUDIT_VIEW">
-            <Button variant="outlined" onClick={() => run.mutate()} disabled={run.isPending}>
-              정합성 점검 지금 실행
-            </Button>
-          </Can>
-        }
-      />
-      {data && (
-        <Stack direction="row" spacing={3} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
-          <Typography>기준일: {data.cutoverDate ?? "정하지 않음"}</Typography>
-          <Typography>
-            해결 안 된 정합성 점검 결과: {formatQuantity(data.openIntegrityCount ?? 0)}건{" "}
-            <Can need="AUDIT_VIEW">
-              <Link to={INTEGRITY_PATH}>결과 보기</Link>
-            </Can>
-          </Typography>
-        </Stack>
-      )}
-      {run.isSuccess && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          {runSummary(run.data)}
-        </Alert>
-      )}
-      {run.isError && <WorkError error={run.error} />}
-      {data && !data.cutoverDate && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          기준일을 정한 뒤 마감할 수 있습니다.
-        </Alert>
-      )}
+      <PageHeader title="월 마감" />
+      {data?.cutoverDate && <Typography sx={{ mb: 2 }}>기준일: {data.cutoverDate}</Typography>}
+      <NextClosing />
       <ListTable
         label="월 마감 목록"
         columns={[
@@ -97,5 +73,24 @@ export function ClosingScreen() {
         ))}
       </ListTable>
     </Box>
+  );
+}
+
+/**
+ * 다음 마감: 마감할 차례인 달, 없으면 이번 달(끝난 달이 모두 마감됨). 첫 페이지(이번 달부터)로 정해 목록의 쪽을 넘겨도 같다.
+ * 해제할 수 있는 달(마감된 마지막 달)은 카드 아래 한 줄.
+ */
+function NextClosing() {
+  const items = usePeriodClosingList(FIRST_CLOSING_PAGE).data?.items ?? [];
+  const next = items.find((p) => p.closable)?.period ?? items[0]?.period;
+  const closing = usePeriodClosing(next, true).data;
+  // 달이 있으면 그 달을 읽은 뒤에 그린다(막는 줄 없이 먼저 보이지 않게). 제목은 그린 달(새 달을 읽는 동안은 앞 달)이다.
+  if (next && !closing) return null;
+  return (
+    <ClosingChecklist
+      closing={closing}
+      title={closing ? `다음 마감: ${closing.period}` : "다음 마감"}
+      reopenable={items.find((p) => p.reopenable)?.period}
+    />
   );
 }
