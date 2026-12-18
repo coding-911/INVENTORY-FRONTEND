@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, detail, headerStatus, pick } from "./helpers";
+import { call, detail, headerStatus, pick, entryLine } from "./helpers";
 import { login } from "./login";
 
 // ⑪ 스모크: 바로가기 입고 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
@@ -69,7 +69,7 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await form.getByRole("combobox", { name: "사유 구분" }).click();
   await page.getByRole("option", { name: "샘플" }).click();
   await form.getByRole("textbox", { name: "사유" }).fill(reason);
-  const line = form.getByRole("rowgroup", { name: "1번 줄" });
+  const line = entryLine(form, "1번 줄");
   await pick(page, line, "제품", itemCode);
   await pick(page, line, "위치", location);
   await line.getByLabel("수량").fill("2");

@@ -55,3 +55,11 @@ export function detail(page: Page, label: string) {
 export function headerStatus(page: Page) {
   return page.locator("main header .MuiChip-label").first();
 }
+
+/**
+ * 줄 입력 표의 줄 하나. 표가 자리에 들어가면 이름 붙은 tbody(rowgroup), 넘치면 카드(group)라
+ * 역할 대신 이름으로 찾는다.
+ */
+export function entryLine(scope: Page | ReturnType<Page["getByRole"]>, name: string) {
+  return scope.locator(`[aria-label="${name}"]`);
+}
