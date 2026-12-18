@@ -71,6 +71,44 @@ it("반려면 사유·결정한 사람·때를 보인다", () => {
   );
 });
 
+it("요청자가 대상을 지우거나 취소해 닫힌 요청은 반려 색 없이 '요청 닫힘'으로 보인다", () => {
+  open([
+    {
+      ...REJECTED,
+      decidedBy: OTHER,
+      decisionReason: "실사 취소: 다시 준비",
+    },
+  ]);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent(
+    "폐기 요청 닫힘 · 사유: 실사 취소: 다시 준비 · 최재고 · 2026-12-01 15:04",
+  );
+  expect(alert).not.toHaveTextContent("반려");
+  expect(alert).toHaveClass("MuiAlert-colorInfo");
+});
+
+it("승인자가 반려한 요청은 반려 색으로 보이고, 대상 화면이 closed로 닫힘 여부를 정할 수 있다", () => {
+  open([REJECTED]);
+  expect(screen.getByRole("alert")).toHaveClass("MuiAlert-colorWarning");
+
+  const queryClient = createQueryClient();
+  queryClient.setQueryData(ME_KEY, { id: ME, name: "김조회", permissions: [] });
+  const byOther = { ...REJECTED, id: "r2", decisionReason: "대차 문서 삭제" };
+  const ownReject = { ...REJECTED, id: "r3", decidedBy: OTHER };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ReviewNotice reviews={[byOther, ownReject]} closed={(r) => r === byOther} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const [, closedByScreen, keptRejected] = screen.getAllByRole("alert");
+  expect(closedByScreen).toHaveTextContent(/^폐기 요청 닫힘 · 사유: 대차 문서 삭제 · 박승인/);
+  expect(closedByScreen).toHaveClass("MuiAlert-colorInfo");
+  expect(keptRejected).toHaveTextContent(/^폐기 반려됨 · 사유: 수량을 다시 확인해 주세요 · 최재고/);
+  expect(keptRejected).toHaveClass("MuiAlert-colorWarning");
+});
+
 it("승인이면 승인한 때를, 사후 확인이면 확인 대기·확인한 때를 보인다", () => {
   open([
     { ...PENDING, status: "APPROVED", decidedBy: APPROVER, decidedAt: "2026-12-02T10:30:00+09:00" },

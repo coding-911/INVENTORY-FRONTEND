@@ -489,6 +489,44 @@ describe("S-72 대차 문서 상세", () => {
     expect(screen.getAllByText(/반려/, { selector: ".MuiAlert-message" })).toHaveLength(1);
   });
 
+  it("문서를 지워 닫힌 대여 출고 요청은 '요청 닫힘'으로 보이고 승인 요청 안내와 한 줄로 합친다", async () => {
+    const approver = { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" };
+    const other = { id: "0195f0b2-0000-7000-8000-0000000000e9", name: "최재고" };
+    me = OPERATOR;
+    // 요청은 내가 냈고, 다른 담당자가 문서를 지웠다가 되살렸다(서버는 요청을 REJECTED로 닫고 문서는 승인 요청 전으로).
+    current = loan({
+      approval: { status: "REQUIRED" },
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c2",
+          requestType: "LOAN_OUT",
+          kind: "APPROVAL",
+          status: "REJECTED",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T01:00:00+09:00",
+          reviewer: approver,
+          decidedBy: other,
+          decidedAt: "2026-12-09T15:04:00+09:00",
+          decisionReason: "대차 문서 삭제",
+        },
+      ],
+    });
+    open(`/stock/loans/${LOAN}`);
+    const out = await screen.findByText(
+      /^대여 출고 요청 닫힘 · 사유: 대차 문서 삭제 · 최재고 · 2026-12-09 15:04/,
+    );
+    expect(out).toHaveTextContent("내보내려면 승인을 요청해 주세요.");
+    const asking = screen
+      .getAllByRole("alert")
+      .filter((a) => a.textContent?.includes("승인을 요청해 주세요"));
+    expect(asking).toHaveLength(1);
+    expect(screen.queryByText(/승인 요청이 없습니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/반려/, { selector: ".MuiAlert-message" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "대여 LN-20261209-000001 승인 요청" }),
+    ).toBeInTheDocument();
+  });
+
   it("COST_VIEW가 없으면 대여료를 부르지 않는다", async () => {
     me = OPERATOR;
     open(`/stock/loans/${LOAN}`);
