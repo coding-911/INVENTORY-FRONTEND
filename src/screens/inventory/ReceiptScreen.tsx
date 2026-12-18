@@ -6,7 +6,9 @@ import {
   Checkbox,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   InputLabel,
+  ListItemText,
   MenuItem,
   Select,
   Stack,
@@ -57,11 +59,13 @@ import {
   type TradeLinePrefill,
 } from "./correction";
 import {
+  conditionLabel,
   STOCK_CONDITIONS,
   TRANSACTIONS_PATH,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
+import { useAvailable } from "../allocation/allocations";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { RECEIPT_TABS } from "../inventory/inventory";
@@ -69,6 +73,14 @@ import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList"
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
+type ReceiptCondition = Exclude<StockCondition, "IN_REPAIR">;
+
+/** 입고 상태를 고르면 달라지는 것(규칙 #88). 고르는 목록에 이름 아래 한 줄로 보인다. */
+const CONDITION_HELP: Record<ReceiptCondition, string> = {
+  AVAILABLE: "검수 없이 바로 배정·출고할 수 있습니다",
+  INSPECTION: "검수 판정을 거쳐야 배정·출고할 수 있습니다",
+  DEFECTIVE: "쓸 수 없는 재고로 들어가고, 이 품목의 예정 배정이 받은 수량만큼 풀립니다",
+};
 
 const COLUMNS = [
   { key: "product", header: "제품", minWidth: 200 },
@@ -166,7 +178,10 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
   }
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="입고" />
+      <PageHeader
+        title="입고"
+        meta="확정된 발주서·선발주에서 받은 물건을 창고에 넣습니다. 발주에 없는 물건이나 발주보다 더 온 것은 발주 없이 입고에서 넣습니다."
+      />
       <PageTabs label="입고" tabs={RECEIPT_TABS} />
       {documentId ? (
         <>
@@ -308,10 +323,7 @@ function ReceiptEntry({
           serialManaged: serialManaged(line.product?.id),
           quantity: before ? String(before.quantity) : "",
           location: before?.location ?? null,
-          stockCondition: (before?.stockCondition ?? "INSPECTION") as Exclude<
-            StockCondition,
-            "IN_REPAIR"
-          >,
+          stockCondition: (before?.stockCondition ?? "INSPECTION") as ReceiptCondition,
           serials: before?.serials.join("\n") ?? "",
           closeRemaining: false,
           closeReason: "",
@@ -321,6 +333,8 @@ function ReceiptEntry({
   });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const watched = useWatch({ control: form.control, name: "lines" });
+  const productIdOf = (tradeLineId: string) =>
+    lines.find((line) => line.id === tradeLineId)?.product?.id;
   const [allLocation, setAllLocation] = useState<Location | null>(null);
   const release = useLeaveGuard(form.formState.isDirty || !!correction.reason);
 
@@ -465,13 +479,30 @@ function ReceiptEntry({
                   label="상태"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
+                  renderValue={(value) => conditionLabel(value)}
+                  SelectDisplayProps={
+                    field.value === "DEFECTIVE"
+                      ? { "aria-describedby": `condition-${index}-help` }
+                      : undefined
+                  }
                 >
                   {CONDITIONS.map((c) => (
                     <MenuItem key={c.value} value={c.value}>
-                      {c.label}
+                      <ListItemText
+                        primary={c.label}
+                        secondary={CONDITION_HELP[c.value as ReceiptCondition]}
+                      />
                     </MenuItem>
                   ))}
                 </Select>
+                {field.value === "DEFECTIVE" && (
+                  <PlannedRelease
+                    id={`condition-${index}-help`}
+                    productId={productIdOf(values.tradeLineId)}
+                    tradeLineId={values.tradeLineId}
+                    quantity={quantity}
+                  />
+                )}
               </FormControl>
             )}
           />
@@ -614,6 +645,35 @@ function ReceiptEntry({
         <SubmitButton busy={receive.isPending}>{correcting ? "정정" : "입고"}</SubmitButton>
       </Box>
     </Stack>
+  );
+}
+
+/**
+ * 불량으로 받을 때 풀릴 예정 배정. 서버는 받은 불량 수량만큼 나중에 만든 예정 배정부터 푼다(규칙 #88). 그 발주 품목의 예정
+ * 배정은 배정 가능 수량 조회(plannedCandidates)에서 읽고, 불량을 고른 줄만 읽는다. 못 읽으면 말하지 않는다(서버가 처리한다).
+ */
+function PlannedRelease({
+  id,
+  productId,
+  tradeLineId,
+  quantity,
+}: {
+  id: string;
+  productId: string | undefined;
+  tradeLineId: string;
+  quantity: number;
+}) {
+  const available = useAvailable(productId);
+  const planned =
+    available.data?.plannedCandidates?.find((c) => c.tradeLine?.id === tradeLineId)
+      ?.plannedAllocated ?? 0;
+  if (planned <= 0) return null;
+  return (
+    <FormHelperText id={id} sx={{ color: "warning.main" }}>
+      {quantity > 0
+        ? `예정 배정 ${formatQuantity(Math.min(quantity, planned))}개가 풀립니다`
+        : `예정 배정 ${formatQuantity(planned)}개 중 받은 수량만큼 풀립니다`}
+    </FormHelperText>
   );
 }
 

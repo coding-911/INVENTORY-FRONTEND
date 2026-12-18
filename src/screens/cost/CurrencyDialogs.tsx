@@ -138,7 +138,7 @@ export function CurrencyAddDialog({ open, onClose }: { open: boolean; onClose: (
             name="isActive"
             render={({ field }) => (
               <FormControlLabel
-                label="바로 켜기"
+                label="바로 사용"
                 control={
                   <Checkbox
                     checked={field.value}
@@ -247,7 +247,7 @@ export function CurrencyRenameDialog({
 }
 
 /**
- * S-93 통화 켜기·끄기 확인. 켜고 끄는 것은 모든 금액 입력 화면에 영향이 있어 한 번 더 묻는다
+ * S-93 통화 사용 중지·다시 사용 확인. 모든 금액 입력 화면에 영향이 있어 한 번 더 묻는다
  * (가이드 O3 "하고 나면 바뀌는 것").
  */
 export function CurrencyActiveDialog({
@@ -272,7 +272,9 @@ export function CurrencyActiveDialog({
       ),
     onSuccess: async () => {
       await afterCurrencyChange(queryClient);
-      notify({ message: `${currency?.name} 통화를 ${turnOn ? "켰습니다" : "껐습니다"}` });
+      notify({
+        message: `${currency?.name} 통화를 ${turnOn ? "다시 사용합니다" : "사용 중지했습니다"}`,
+      });
       close();
     },
   });
@@ -287,8 +289,8 @@ export function CurrencyActiveDialog({
   return (
     <ConfirmDialog
       open={open}
-      title={`${label} ${turnOn ? "켜기" : "끄기"}`}
-      confirmLabel={turnOn ? "켜기" : "끄기"}
+      title={`${label} ${turnOn ? "다시 사용" : "사용 중지"}`}
+      confirmLabel={turnOn ? "다시 사용" : "사용 중지"}
       pending={change.isPending}
       error={change.error}
       onConfirm={() => change.mutate()}

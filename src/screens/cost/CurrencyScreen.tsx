@@ -6,7 +6,7 @@ import { PageHeader } from "../common/PageHeader";
 import { ListTable } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
-/** S-93 통화 관리. 통화는 지우지 않고 끈다. 몇 개뿐인 코드 표라 페이지·필터 없이 모두 보여 준다. */
+/** S-93 통화 관리. 통화는 지우지 않고 사용 중지한다. 몇 개뿐인 코드 표라 페이지·필터 없이 모두 보여 준다. */
 export function CurrencyScreen() {
   const list = useCurrencies();
   const [adding, setAdding] = useState(false);
@@ -30,8 +30,8 @@ export function CurrencyScreen() {
         }
       />
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        외화를 켜면 금액을 넣는 곳에 통화·환율 칸이 보입니다. 끈 통화는 새 금액에 고를 수 없고, 이미
-        넣은 금액은 그대로입니다.
+        외화를 사용하면 금액을 넣는 곳에 통화·환율 칸이 보입니다. 사용 중지한 통화는 새 금액에 고를
+        수 없고, 이미 넣은 금액은 그대로입니다.
       </Typography>
 
       <ListTable
@@ -53,7 +53,7 @@ export function CurrencyScreen() {
             <TableCell>{currency.name}</TableCell>
             <TableCell>
               <StatusChip
-                label={currency.isActive ? "켜짐" : "꺼짐"}
+                label={currency.isActive ? "사용" : "사용 중지"}
                 tone={currency.isActive ? "positive" : "neutral"}
               />
             </TableCell>
@@ -68,14 +68,14 @@ export function CurrencyScreen() {
                 </Button>
                 {currency.code === KRW ? (
                   <Typography variant="caption" color="text.secondary" sx={{ alignSelf: "center" }}>
-                    원화는 끌 수 없습니다
+                    원화는 사용 중지할 수 없습니다
                   </Typography>
                 ) : (
                   <Button
-                    aria-label={`${currency.code} ${currency.isActive ? "끄기" : "켜기"}`}
+                    aria-label={`${currency.code} ${currency.isActive ? "사용 중지" : "다시 사용"}`}
                     onClick={() => start(currency, "toggle")}
                   >
-                    {currency.isActive ? "끄기" : "켜기"}
+                    {currency.isActive ? "사용 중지" : "다시 사용"}
                   </Button>
                 )}
               </Stack>
