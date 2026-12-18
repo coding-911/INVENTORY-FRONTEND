@@ -409,7 +409,16 @@ function Lines({
         </ToggleButtonGroup>
       </Stack>
       <ChangedByOthersAlert lines={others} drafts={drafts} />
-      <TableContainer>
+      <TableContainer
+        onFocus={(e) => {
+          // 버튼은 누르는 도중에 스크롤하면 누른 자리가 바뀌므로, 수량 칸만 옮긴다.
+          if (e.target instanceof HTMLInputElement) showAboveSaveBar(e.currentTarget, e.target);
+        }}
+        sx={{
+          // 화면 아래에 붙은 저장 막대 뒤로 숨지 않게, 포커스로 스크롤할 때 막대 높이만큼 띄운다.
+          "& td, & input, & button": { scrollMarginBottom: "calc(var(--save-bar, 0px) + 8px)" },
+        }}
+      >
         <Table size="small" aria-label="실사 품목" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
             <TableRow>
@@ -542,6 +551,7 @@ function Lines({
         (editable && (changed.length > 0 || blockedNames.length > 0 || enter.isError))) && (
         // 긴 표의 아래에서도 저장이 보이게 화면 아래에 붙인다. 저장하다 난 오류도 누른 자리에서 본다.
         <Paper
+          ref={keepClearOfSaveBar}
           component="section"
           aria-label="수량 저장"
           elevation={3}
@@ -574,6 +584,34 @@ function Lines({
       )}
     </Box>
   );
+}
+
+/**
+ * 저장 막대의 ref. 막대 높이를 품목 표와 막대를 함께 담은 상자의 --save-bar에 두어 칸의 scroll-margin이 쓰게 하고,
+ * 막대가 나타나거나 (오류 글로) 커지면 넣고 있던 칸을 막대 위로 올린다.
+ */
+function keepClearOfSaveBar(bar: HTMLElement | null) {
+  const area = bar?.parentElement;
+  if (!bar || !area) return;
+  const fit = () => {
+    area.style.setProperty("--save-bar", `${bar.offsetHeight}px`);
+    showAboveSaveBar(area, document.activeElement);
+  };
+  // 화면 테스트(jsdom)에는 없다.
+  const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+  if (observer) observer.observe(bar);
+  else fit();
+  return () => {
+    observer?.disconnect();
+    area.style.removeProperty("--save-bar");
+  };
+}
+
+/** 표 안에서 포커스된 것의 칸을 막대 위에 보이게 한다. 칸째로 옮겨 칸 아래의 안내 글까지 보인다. */
+function showAboveSaveBar(area: HTMLElement, focused: Element | null) {
+  if (!focused || !area.contains(focused)) return;
+  // jsdom에는 scrollIntoView가 없다.
+  focused.closest("td")?.scrollIntoView?.({ block: "nearest" });
 }
 
 /** 시리얼 대조 (재고 원장 처리 규칙 12.2). 승인하면 장부에만 있는 장비는 분실, 실물에만 있는 시리얼은 되돌리거나 새 장비. */

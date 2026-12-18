@@ -496,6 +496,44 @@ describe("S-81 실사 상세", () => {
     expect(screen.queryByRole("region", { name: "수량 저장" })).not.toBeInTheDocument();
   });
 
+  it("저장 막대가 나타나거나 Tab으로 다음 수량 칸에 가면 그 칸을 막대 위로 올린다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = countOf("IN_PROGRESS", [plainLine(), secondLine()]);
+    const shown: Element[] = [];
+    // jsdom에는 scrollIntoView가 없다.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      open(`/stock/count/${ID}`);
+      const ui = userEvent.setup();
+      const first = await screen.findByLabelText("02000001 A-01 실물 수량");
+      const second = screen.getByLabelText("02000002 A-01 실물 수량");
+      await ui.click(first);
+      shown.length = 0;
+      await ui.keyboard("4");
+      // 막대가 나타나면 넣고 있던 칸을 막대 높이만큼 띄워 올린다.
+      const box = screen.getByRole("region", { name: "수량 저장" }).parentElement!;
+      expect(box).toContainElement(screen.getByRole("table", { name: "실사 품목" }));
+      expect(box.style.getPropertyValue("--save-bar")).toBe("0px");
+      expect(shown).toEqual([first.closest("td")]);
+
+      shown.length = 0;
+      // 다음 줄의 수량 칸은 "입력" 버튼 다음이다.
+      await ui.tab();
+      await ui.tab();
+      expect(second).toHaveFocus();
+      expect(shown).toEqual([second.closest("td")]);
+
+      await ui.clear(second);
+      await ui.clear(first);
+      expect(screen.queryByRole("region", { name: "수량 저장" })).not.toBeInTheDocument();
+      expect(box.style.getPropertyValue("--save-bar")).toBe("");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("시리얼 품목은 모르는 장비만큼 빈 값을 채워 보내고, 서버 오류를 그 품목에 보여 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [serialLine(), plainLine(5)]);
