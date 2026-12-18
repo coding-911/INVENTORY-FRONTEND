@@ -10,7 +10,7 @@ import { routes } from "../../router";
 import { layoutHandlers, periodClosingHandler, serverMessage } from "../../test-handlers";
 import { notificationPath, targetPath } from "./reviews";
 
-// S-90 승인·확인 대기함, S-03 알림.
+// S-90 승인·확인 대기함. 알림 목록(S-03)은 notification.test.tsx.
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -308,90 +308,6 @@ describe("S-90 승인·확인 대기함", () => {
     const dialog = await screen.findByRole("dialog");
     await ui.click(within(dialog).getByRole("button", { name: "승인" }));
     expect(await within(dialog).findByText("이미 처리된 승인·확인 요청입니다")).toBeInTheDocument();
-  });
-});
-
-describe("S-03 알림", () => {
-  const NOTE = {
-    id: "0195f0b2-0000-7000-8000-0000000008a1",
-    notificationType: "REVIEW_REJECTED",
-    title: "요청이 반려되었습니다",
-    message: "수량 다시 세기",
-    target: { type: "REVIEW_REQUEST", id: APPROVAL_ID },
-    createdAt: "2026-12-01T11:00:00+09:00",
-  };
-  let reads: unknown[] = [];
-
-  function notifications(unreadCount: number, note: object = NOTE) {
-    server.use(
-      http.get("*/api/v1/admin/notification", () =>
-        ok({ items: [note], page: 1, size: 20, totalCount: 1, unreadCount }),
-      ),
-      http.post("*/api/v1/admin/notification/read", async ({ request }) => {
-        reads.push(await request.json());
-        return ok({ updatedCount: 1 });
-      }),
-    );
-  }
-  afterEach(() => {
-    reads = [];
-  });
-
-  it("읽지 않은 수를 보이고, 알림을 누르면 읽음으로 바꾸고 대상으로 간다", async () => {
-    notifications(1);
-    requests = { [APPROVAL_ID]: APPROVAL_REQUEST };
-    const router = open("/admin/review");
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "알림 1개 읽지 않음" }));
-    const list = await screen.findByRole("region", { name: "알림 목록" });
-    await ui.click(within(list).getByText(/요청이 반려되었습니다/));
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/admin/review/${APPROVAL_ID}`),
-    );
-    expect(reads).toEqual([{ ids: [NOTE.id] }]);
-  });
-
-  it("갈 화면이 없는 알림은 글로만 보이고, 읽음 버튼으로 읽는다", async () => {
-    notifications(1, { ...NOTE, title: "새 종류 알림", target: { type: "UNKNOWN", id: TX } });
-    const router = open("/admin/review");
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "알림 1개 읽지 않음" }));
-    const list = await screen.findByRole("region", { name: "알림 목록" });
-    expect(within(list).getByText(/새 종류 알림/)).toBeInTheDocument();
-    // 누를 수 있는 것은 "모두 읽음"과 이 알림의 "읽음"뿐이다.
-    expect(within(list).getAllByRole("button")).toHaveLength(2);
-    await ui.click(within(list).getByRole("button", { name: "새 종류 알림 읽음" }));
-    await waitFor(() => expect(reads).toEqual([{ ids: [NOTE.id] }]));
-    expect(router.state.location.pathname).toBe("/admin/review");
-    expect(screen.getByRole("region", { name: "알림 목록" })).toBeInTheDocument();
-  });
-
-  it("갈 화면이 없는 알림을 이미 읽었으면 읽음 버튼이 없다", async () => {
-    notifications(0, { ...NOTE, target: undefined, readAt: "2026-12-02T09:00:00+09:00" });
-    open("/admin/review");
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "알림" }));
-    const list = await screen.findByRole("region", { name: "알림 목록" });
-    expect(await within(list).findByText("요청이 반려되었습니다")).toBeInTheDocument();
-    expect(within(list).getAllByRole("button")).toHaveLength(1);
-  });
-
-  it("모두 읽음", async () => {
-    notifications(1);
-    open("/admin/review");
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "알림 1개 읽지 않음" }));
-    await ui.click(await screen.findByRole("button", { name: "모두 읽음" }));
-    await waitFor(() => expect(reads).toEqual([{ all: true }]));
-  });
-
-  it("알림이 없으면 수를 보이지 않는다", async () => {
-    open("/admin/review");
-    const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "알림" }));
-    expect(await screen.findByText("알림이 없습니다.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "모두 읽음" })).toBeDisabled();
   });
 });
 

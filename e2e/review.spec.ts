@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { call, detail, headerStatus, pick, entryLine } from "./helpers";
 import { login } from "./login";
 
-// ⑪ 스모크: 바로가기 입고 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 요청 알림 → S-90 대기함에서
+// ⑪ 스모크: 바로가기 입고 → S-42 발주 없이 입고(승인자 = 나) → S-49 처리 상세 → S-03 알림의 승인·확인 줄 → S-90 대기함에서
 // 확인.
 // 재고 원장은 지울 수 없어 만든 데이터가 남는다(코드는 매번 새로 만든다). 반려 알림은 승인 종류(⑫ 실사
 // 차이 등)가 생긴 뒤 더한다.
@@ -88,15 +88,12 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   );
   await expect(page.getByRole("table", { name: "원장 줄" })).toContainText("검수 대기");
 
-  // S-03: 고른 승인자(나)에게 요청 알림이 오고, 누르면 요청 상세로 간다.
+  // S-03: 요청 알림은 목록에서 빠지고 맨 위 "처리할 승인·확인 N건" 한 줄로 묶이며, 누르면 대기함으로 간다.
   await page.getByRole("button", { name: /^알림/ }).click();
   const notes = page.getByRole("region", { name: "알림 목록" });
-  await notes
-    .getByText(/확인 요청이 왔습니다/)
-    .first()
-    .click();
-  await expect(page).toHaveURL(/\/admin\/review\/[0-9a-f-]{36}$/);
-  await expect(detail(page, "승인자")).toBeVisible();
+  await expect(notes.getByText(/확인 요청이 왔습니다/)).toHaveCount(0);
+  await notes.getByRole("button", { name: /처리할 승인·확인 \d+건/ }).click();
+  await expect(page).toHaveURL(/\/admin\/review$/);
 
   // S-90: "나에게 온 요청만"으로 찾아 확인한다.
   // 메뉴 링크 이름에 대기 건수가 붙는다("승인·확인, 대기 3건").

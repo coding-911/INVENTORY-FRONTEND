@@ -237,6 +237,8 @@ export function useNotifications({ unreadOnly, excludeTypes }: NotificationOptio
       const first = data.pages[0];
       return { items, unreadCount: first?.unreadCount ?? 0, totalCount: first?.totalCount ?? 0 };
     },
+    // 조건을 바꾸는 동안 읽지 않은 수(배지)가 비지 않게 앞 조건의 값을 둔다. 목록은 isPlaceholderData로 가린다.
+    placeholderData: keepPreviousData,
     refetchInterval: NOTIFICATION_REFRESH_MS,
   });
 }
