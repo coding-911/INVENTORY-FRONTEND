@@ -284,6 +284,32 @@ describe("S-40 재고 한 제품 조건", () => {
     expect(lastStock().searchParams.has("productId")).toBe(false);
   });
 
+  it("검색어를 바꾸고 정렬 머리를 눌러도 숨은 제품 조건을 뺀다", async () => {
+    const router = open(`/stock?productId=${UPS.id}&keyword=UPS`);
+    await screen.findByText(NOTICE);
+    const ui = userEvent.setup();
+    const keyword = screen.getByRole("textbox", { name: "Item Code·제품명" });
+    await ui.clear(keyword);
+    await ui.type(keyword, "RU5S60944");
+    await ui.click(screen.getByRole("button", { name: /^Item Code/ }));
+
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("keyword")).toBe("RU5S60944");
+    expect(search.get("sort")).toBe("itemCode,desc");
+    expect(search.has("productId")).toBe(false);
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("검색어를 그대로 두고 정렬 머리를 누르면 제품 조건은 남는다", async () => {
+    const router = open(`/stock?productId=${UPS.id}&keyword=UPS`);
+    await screen.findByText(NOTICE);
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Item Code/ }));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("sort")).toBe("itemCode,desc");
+    expect(search.get("productId")).toBe(UPS.id);
+    expect(screen.getByText(NOTICE)).toBeVisible();
+  });
+
   it("검색어를 그대로 두고 다른 필터를 바꾸면 제품 조건은 남는다", async () => {
     const router = open(`/stock?productId=${UPS.id}&keyword=UPS`);
     await screen.findByText(NOTICE);

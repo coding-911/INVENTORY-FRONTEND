@@ -107,17 +107,17 @@ function PartnerDetail({ partner }: { partner: Partner }) {
           </Can>
         }
       />
+      {/* 폼만 720 칸에 둔다. 아래 표(담당자·프로젝트·거래 문서·장비)는 본문 폭을 써서 뒤 열이 옆으로 밀리지 않게 한다. */}
       <Box sx={{ maxWidth: 720 }}>
         <Can need="PARTNER_MANAGE" otherwise={<PartnerInfo partner={partner} />}>
           <EditForm partner={partner} />
         </Can>
-        <Divider sx={{ my: 4 }} />
-        <ContactsSection partner={partner} />
-        <Divider sx={{ my: 4 }} />
-        <PartnerLinks partnerId={partner.id!} />
-        <Divider sx={{ my: 4 }} />
       </Box>
-      {/* 열이 많은 표라 본문 폭 전체를 쓴다(보증·마지막 처리일이 옆으로 밀리지 않게). 폼·담당자만 720 칸에 둔다. */}
+      <Divider sx={{ my: 4 }} />
+      <ContactsSection partner={partner} />
+      <Divider sx={{ my: 4 }} />
+      <PartnerLinks partnerId={partner.id!} />
+      <Divider sx={{ my: 4 }} />
       <PartnerEquipment
         partnerId={partner.id!}
         customer={(partner.roles ?? []).includes("CUSTOMER")}

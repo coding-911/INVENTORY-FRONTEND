@@ -377,6 +377,43 @@ describe("S-27 거래처로 프로젝트 찾기", () => {
     expect(await screen.findByText("이 거래처의 거래 문서가 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("거래 문서 표의 긴 프로젝트 이름은 200 칸으로 줄이고 전체는 마우스를 올려 본다", async () => {
+    const long = {
+      id: "p-long",
+      projectCode: "P-2026-0012",
+      projectName: "u5-verify2 프로젝트B 828886",
+    };
+    server.use(
+      http.get("*/api/v1/project", () => page([])),
+      http.get("*/api/v1/project/trade-document", () =>
+        page([
+          {
+            id: "d-1",
+            documentNo: "SO-1",
+            status: "CONFIRMED",
+            tradeType: "SALES",
+            project: long,
+            documentDate: "2026-12-01",
+          },
+        ]),
+      ),
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter>
+          <PartnerLinks partnerId={SUPPLIER.id} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const table = await screen.findByRole("table", { name: "이 거래처의 거래 문서" });
+    const cell = within(table).getByRole("cell", {
+      name: "P-2026-0012 u5-verify2 프로젝트B 828886",
+    });
+    expect(cell).toHaveAttribute("title", "P-2026-0012 u5-verify2 프로젝트B 828886");
+    expect(cell).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    expect(within(table).getByRole("cell", { name: "2026-12-01" })).toBeInTheDocument();
+  });
 });
 
 describe("S-31 프로젝트 상세", () => {

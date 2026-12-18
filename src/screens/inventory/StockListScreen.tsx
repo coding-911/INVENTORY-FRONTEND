@@ -152,19 +152,21 @@ export function StockListScreen() {
   // 제품 상세의 사용 현황·펼친 행의 "위치별 보기에서 모두 보기"가 거는 제품 조건. 필터 칸이 없어 표 위에 알린다.
   const product = useProduct(query.productId ?? "", !!query.productId);
   const conditions = query.stockCondition ?? [];
+  // 칸의 글자를 주소에 거는 변경. 검색어를 바꿔 찾으면(검색·필터·정렬 머리 모두) 다른 제품을 찾는 것이라 보이지 않는
+  // 제품 조건을 뺀다. 두면 있는 재고를 없다고 보인다.
+  const searchesAnother = keyword.changes.keyword !== (query.keyword || undefined);
+  const keywordChanges = searchesAnother
+    ? { ...keyword.changes, productId: undefined }
+    : keyword.changes;
   const sort = useListSort(
     columns,
     view === "LOCATION" ? "locationCode,asc" : "itemCode,asc",
-    keyword.changes,
+    keywordChanges,
   );
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
-    // 검색어를 바꿔 찾으면 다른 제품을 찾는 것이라 보이지 않는 제품 조건을 뺀다. 두면 있는 재고를 없다고 보인다.
-    const searchesAnother = !keepPage && keyword.changes.keyword !== (query.keyword || undefined);
-    const own = searchesAnother ? { productId: undefined } : {};
-    setSearch(
-      nextSearch(search, keepPage ? changes : { ...keyword.changes, ...own, ...changes }, keepPage),
-    );
+    // 쪽을 넘길 때는 치던 글자를 걸지 않으므로 제품 조건도 그대로 둔다.
+    setSearch(nextSearch(search, keepPage ? changes : { ...keywordChanges, ...changes }, keepPage));
   }
 
   return (
