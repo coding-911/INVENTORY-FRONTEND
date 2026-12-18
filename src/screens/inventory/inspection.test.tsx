@@ -223,6 +223,38 @@ describe("S-44 고른 줄 판정", () => {
     // 판정한 뒤에는 고른 줄을 비운다.
     expect(screen.getByRole("button", { name: "고른 줄 판정" })).toBeDisabled();
   });
+
+  it("고른 줄 판정과 한 줄 판정을 어떤 순서로 열어도 저마다 판정하면 닫히고 취소로 닫힌다", async () => {
+    const ui = open();
+    const batch = await screen.findByRole("button", { name: "고른 줄 판정" });
+    const pickAll = await screen.findByRole("checkbox", { name: "수량 제품 줄 모두 고르기" });
+
+    // 고른 줄 판정 → 한 줄 판정
+    await ui.click(pickAll);
+    await ui.click(batch);
+    let dialog = await screen.findByRole("dialog", { name: "고른 줄 판정 (1줄)" });
+    await ui.click(within(dialog).getByRole("button", { name: "판정" }));
+    expect(await screen.findByText("1줄 5개를 정상으로 판정했습니다")).toBeInTheDocument();
+    await closed();
+
+    dialog = await judge(ui, "09990001 A-01");
+    await within(dialog).findByRole("textbox", { name: "수량" });
+    await ui.click(within(dialog).getByRole("button", { name: "판정" }));
+    expect(await screen.findByText("09990001 5개를 정상으로 판정했습니다")).toBeInTheDocument();
+    await closed();
+
+    dialog = await judge(ui, "09990001 A-01");
+    await within(dialog).findByRole("textbox", { name: "수량" });
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    await closed();
+
+    // 한 줄 판정 다음의 고른 줄 판정도 취소로 닫힌다.
+    await ui.click(pickAll);
+    await ui.click(batch);
+    dialog = await screen.findByRole("dialog", { name: "고른 줄 판정 (1줄)" });
+    await ui.click(within(dialog).getByRole("button", { name: "취소" }));
+    await closed();
+  });
 });
 
 describe("S-44 검수 판정 대화상자", () => {
