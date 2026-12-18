@@ -1,4 +1,4 @@
-import { Button, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -26,7 +26,8 @@ export function loanCheck(id: string): CheckPlace {
 
 /**
  * 기한 바꾸기 (STOCK_OPERATE, 진행 중인 문서). 기한은 바로 바뀌고 사유가 변경 이력에 남으며, 고른 사람에게 사후 확인 요청이
- * 간다(확인 전인 요청이 있으면 그 요청을 그대로 둔다).
+ * 간다. 확인 전인 기한 변경 요청이 있으면 서버는 새 요청을 만들지 않고 그 요청에서 이 변경도 함께 확인하므로, 확인자를 고르지
+ * 않고 그 요청의 확인자를 알린다(서버가 확인자를 꼭 받으므로 그 확인자를 보낸다).
  */
 export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const queryClient = useQueryClient();
@@ -37,12 +38,17 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
   const [dueDate, setDueDate] = useState("");
   const [reviewer, setReviewer] = useState<Approver | null>(null);
   const [checked, setChecked] = useState(false);
+  // 연 때 확인 전인 기한 변경 요청(그 확인자가 이 변경도 확인한다).
+  const waiting = opened.reviews?.find(
+    (r) => r.requestType === "LOAN_DUE_CHANGE" && r.status === "PENDING" && r.reviewer?.id,
+  );
+  const reviewerId = waiting ? waiting.reviewer?.id : reviewer?.id;
   const change = useMutation({
     mutationFn: async (reason: string) =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/due-date", {
           params: { path: { id: loan.id! } },
-          body: { dueDate, reason, reviewerId: reviewer?.id, version: opened.version! },
+          body: { dueDate, reason, reviewerId, version: opened.version! },
         }),
       ),
     onSuccess: async () => {
@@ -56,7 +62,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       ? change.error.fieldErrors.find((e) => e.field === "dueDate")?.message
       : undefined;
   const dateError = checked && !dueDate ? "새 기한을 넣어 주세요" : serverDateError;
-  const reviewerMissing = checked && !reviewer;
+  const reviewerMissing = checked && !reviewerId;
 
   function start() {
     change.reset();
@@ -82,7 +88,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
         error={serverDateError ? undefined : change.error}
         check={loanCheck(loan.id!)}
         dirty={reviewer !== null || dueDate !== (opened.dueDate ?? "")}
-        invalid={!dueDate || !reviewer}
+        invalid={!dueDate || !reviewerId}
         onInvalid={() => setChecked(true)}
         onConfirm={(reason) => change.mutate(reason)}
         onClose={() => {
@@ -92,8 +98,16 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>
-            지금 기한: {loan.dueDate ?? "없음"}. 기한은 바로 바뀌고, 고른 사람이 나중에 확인합니다.
+            지금 기한: {loan.dueDate ?? "없음"}.{" "}
+            {waiting
+              ? "기한은 바로 바뀝니다."
+              : "기한은 바로 바뀌고, 고른 사람이 나중에 확인합니다."}
           </Typography>
+          {waiting && (
+            <Alert severity="info">
+              확인 대기 중인 요청(확인자 {waiting.reviewer?.name})에서 이 변경도 함께 확인합니다.
+            </Alert>
+          )}
           <TextField
             type="date"
             label="새 기한"
@@ -104,15 +118,17 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
             helperText={dateError}
             slotProps={{ inputLabel: { shrink: true } }}
           />
-          <ApproverPicker
-            label="확인자"
-            value={reviewer}
-            onChange={setReviewer}
-            error={reviewerMissing}
-            helperText={
-              reviewerMissing ? "확인자를 골라 주세요" : "고른 사람에게 확인 요청 알림이 갑니다"
-            }
-          />
+          {!waiting && (
+            <ApproverPicker
+              label="확인자"
+              value={reviewer}
+              onChange={setReviewer}
+              error={reviewerMissing}
+              helperText={
+                reviewerMissing ? "확인자를 골라 주세요" : "고른 사람에게 확인 요청 알림이 갑니다"
+              }
+            />
+          )}
         </Stack>
       </ConfirmDialog>
     </>

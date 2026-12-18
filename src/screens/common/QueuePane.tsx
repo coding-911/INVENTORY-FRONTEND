@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Link as RouterLink, type To } from "react-router";
+import { Link as RouterLink, useLocation, type To } from "react-router";
 
 /**
  * 두 단으로 그릴 최소 자리 폭. 왼쪽 목록(360–420px)과 오른쪽 상세(500px쯤)가 함께 들어가야 한다. 창 폭(md)이 아니라
@@ -49,7 +49,7 @@ export function nextAfter(ids: readonly string[], id: string): string | undefine
  * 링크라 키보드·새 탭·뒤로 가기가 되고, 고른 건은 주소(selectedId)로 정한다. 자리가 좁으면 한 단으로 고른 건이 있으면
  * 상세만, 없으면 목록만 보인다. 넓고 좁음이 바뀌어도 상세는 다시 만들지 않는다(넣던 사유가 남는다).
  * renderRow 안에는 링크·버튼을 넣지 않는다(줄 전체가 링크다). focusList면(마지막 건을 처리해 남은 건이 없을 때) 목록 자리로
- * 포커스를 옮긴다.
+ * 포커스를 옮긴다. focusId면(한 단에서 상세의 "← 목록"으로 돌아왔을 때) 그 줄이 보이게 스크롤하고 그 줄로 포커스를 옮긴다.
  */
 export function QueuePane<T>({
   label,
@@ -63,6 +63,7 @@ export function QueuePane<T>({
   placeholder = "목록에서 고르세요.",
   listFooter,
   focusList = false,
+  focusId,
 }: {
   /** 목록의 이름(화면 읽기 프로그램·테스트가 찾는다). */
   label: string;
@@ -81,6 +82,8 @@ export function QueuePane<T>({
   listFooter?: ReactNode;
   /** 목록 자리(줄 또는 빈 목록 글)로 포커스를 옮긴다. */
   focusList?: boolean;
+  /** 이 줄이 보이게 스크롤하고 포커스를 옮긴다(이동마다 한 번). */
+  focusId?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const listBox = useRef<HTMLDivElement>(null);
@@ -89,6 +92,21 @@ export function QueuePane<T>({
   useEffect(() => {
     if (focusList && showList) listBox.current?.focus();
   }, [focusList, showList]);
+  // 이동마다 한 번만 옮긴다(목록을 다시 읽어 와도 보던 자리를 빼앗지 않게).
+  const { key } = useLocation();
+  const focusedAt = useRef<string | undefined>(undefined);
+  const hasRow = focusId !== undefined && items.some((item) => getId(item) === focusId);
+  useEffect(() => {
+    if (!showList || !hasRow || focusedAt.current === key) return;
+    const row = [...(listBox.current?.querySelectorAll<HTMLElement>("[data-queue-id]") ?? [])].find(
+      (el) => el.dataset.queueId === focusId,
+    );
+    if (!row) return;
+    focusedAt.current = key;
+    row.focus({ preventScroll: true });
+    // 화면을 옮길 때 맨 위로 올리는 것(AppLayout)이 끝난 뒤에 그 줄로 내린다.
+    requestAnimationFrame(() => row.scrollIntoView?.({ block: "center" }));
+  }, [showList, hasRow, focusId, key]);
   const showDetail = wide ? selectedId !== undefined || items.length > 0 : !!selectedId;
 
   return (
@@ -127,6 +145,7 @@ export function QueuePane<T>({
                       to={rowTo(item)}
                       selected={selected}
                       aria-current={selected ? "page" : undefined}
+                      data-queue-id={id}
                       sx={{ display: "block", py: 1 }}
                     >
                       {renderRow(item, selected)}

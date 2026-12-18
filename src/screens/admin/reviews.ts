@@ -127,12 +127,16 @@ export function toReviewQuery(search: URLSearchParams): ReviewQuery {
   };
 }
 
-export function useReviewList(query: ReviewQuery) {
-  return useQuery({
+/** 대기함 목록 한 쪽의 조회. 화면의 목록과 처리한 뒤 앞 쪽을 읽는 것이 같은 캐시를 쓴다. */
+export function reviewListQuery(query: ReviewQuery) {
+  return {
     queryKey: reviewKeys.list(query),
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/review", { params: { query } })),
-    placeholderData: keepPreviousData,
-  });
+  };
+}
+
+export function useReviewList(query: ReviewQuery) {
+  return useQuery({ ...reviewListQuery(query), placeholderData: keepPreviousData });
 }
 
 /**

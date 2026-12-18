@@ -522,6 +522,50 @@ describe("S-72 대차 문서 상세", () => {
     });
   });
 
+  it("확인 대기 중인 기한 변경 요청이 있으면 확인자를 고르지 않고 그 요청에서 함께 확인한다고 알린다", async () => {
+    me = OPERATOR;
+    current = loan({
+      reviews: [
+        {
+          id: "0195f0b2-0000-7000-8000-0000000009c1",
+          requestType: "LOAN_DUE_CHANGE",
+          kind: "CONFIRM",
+          status: "PENDING",
+          requestedBy: { id: ME.id, name: ME.name },
+          requestedAt: "2026-12-09T02:00:00+09:00",
+          reviewer: APPROVERS[1],
+        },
+      ],
+    });
+    capture("post", "*/api/v1/loan/:id/due-date");
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}`);
+    await ui.click(
+      await screen.findByRole("button", { name: "대여 LN-20261209-000001 기한 바꾸기" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText("확인 대기 중인 요청(확인자 박승인)에서 이 변경도 함께 확인합니다."),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("combobox", { name: "확인자" })).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("고른 사람에게 확인 요청 알림이 갑니다"),
+    ).not.toBeInTheDocument();
+    const date = within(dialog).getByLabelText(/새 기한/);
+    await ui.clear(date);
+    await ui.type(date, "2027-01-10");
+    await ui.type(within(dialog).getByLabelText(/사유/), "2차 연장");
+    await ui.click(within(dialog).getByRole("button", { name: "기한 바꾸기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 서버는 확인자를 꼭 받으므로 기다리는 요청의 확인자를 보낸다(서버는 그 요청을 그대로 둔다).
+    expect(sent[0]!.body).toEqual({
+      dueDate: "2027-01-10",
+      reason: "2차 연장",
+      reviewerId: APPROVERS[1]!.id,
+      version: 4,
+    });
+  });
+
   it("기한 바꾸기에서 빈 새 기한·확인자는 누른 뒤 칸에 까닭을 보이고 첫 칸으로 간다", async () => {
     me = OPERATOR;
     capture("post", "*/api/v1/loan/:id/due-date");
