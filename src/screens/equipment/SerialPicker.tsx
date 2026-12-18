@@ -34,6 +34,7 @@ export function SerialPicker<T>({
   labelOf,
   detailOf,
   exclude = [],
+  blocked,
   disabled,
   required,
   error,
@@ -63,6 +64,8 @@ export function SerialPicker<T>({
   /** 목록에서 옆에 흐리게 보이는 설명. */
   detailOf?: (option: T) => string;
   exclude?: string[];
+  /** 고를 수 없는 까닭(예: "P-1 센터 배정"). 있으면 목록에서 흐리게 두고 스캔해도 고르지 않는다. */
+  blocked?: (option: T) => string | undefined;
   disabled?: boolean;
   required?: boolean;
   error?: boolean;
@@ -86,9 +89,9 @@ export function SerialPicker<T>({
   // 화살표로 옮긴 항목. 마우스가 목록 위에 있을 뿐이면 친 시리얼을 먼저 본다.
   const keyboardHighlight = useRef(false);
   // 서버에 묻는 동안 다른 줄에서 고른 장비와 부모의 새 onChange를 결과에서 읽는다.
-  const latest = useRef({ exclude, onChange });
+  const latest = useRef({ exclude, blocked, onChange });
   useEffect(() => {
-    latest.current = { exclude, onChange };
+    latest.current = { exclude, blocked, onChange };
   });
   useEffect(() => {
     const timer = setTimeout(() => onKeyword(input.trim()), SEARCH_DELAY_MS);
@@ -131,6 +134,8 @@ export function SerialPicker<T>({
       setNotice(`${serial} 시리얼의 장비가 여러 대입니다. 목록에서 골라 주세요`);
     } else if (latest.current.exclude.includes(idOf(equipment))) {
       setNotice(`${serial}은(는) 다른 줄에서 이미 골랐습니다`);
+    } else if (latest.current.blocked?.(equipment)) {
+      setNotice(`${serial}은(는) ${latest.current.blocked(equipment)}이라 고를 수 없습니다`);
     } else {
       latest.current.onChange(equipment);
       // 칸의 글자를 장비와 같은 렌더에서 맞춘다. MUI가 나중에 맞추면 모두 선택한 것이 풀린다.
@@ -198,7 +203,7 @@ export function SerialPicker<T>({
       // 검색은 서버가 한다.
       filterOptions={(options) => options}
       getOptionLabel={labelOf}
-      getOptionDisabled={(e) => exclude.includes(idOf(e))}
+      getOptionDisabled={(e) => exclude.includes(idOf(e)) || !!blocked?.(e)}
       renderOption={({ key, ...props }, option) => (
         <li key={key} {...props}>
           {labelOf(option)}

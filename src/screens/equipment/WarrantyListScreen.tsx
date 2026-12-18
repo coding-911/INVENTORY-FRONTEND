@@ -1,6 +1,7 @@
 import {
   Alert,
   Box,
+  Button,
   Checkbox,
   FormControl,
   InputLabel,
@@ -10,7 +11,9 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useCan } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -41,7 +44,9 @@ import {
   toWarrantyQuery,
   useWarrantyList,
   warrantyState,
+  type Warranty,
 } from "./warranties";
+import { WarrantyBulkDialog, type BulkResult } from "./WarrantyBulkDialog";
 
 // 보증 상태·만료일을 시리얼 바로 뒤에 둔다(좁은 화면에서도 먼저 보이게).
 const COLUMNS: ListColumn[] = [
@@ -63,6 +68,7 @@ const COLUMNS: ListColumn[] = [
  * S-47 보증 목록. 만료일이 다가오거나 보증이 미확인인 장비를 찾는다. 보증 기록이 없는 장비도 미확인으로 나온다.
  * 기본 정렬은 만료일이 이른 것부터(만료일 모름은 뒤). "만료 임박 30일"은 만료 알림과 같은 목록(납품 완료·임시
  * 설치 장비)이고, 여러 대를 알린 만료 알림이 이 조건으로 연다. 행을 누르면 장비 상세(S-46)의 보증으로 간다.
+ * STOCK_OPERATE면 장비를 골라 같은 보증을 한 번에 넣는다(행마다 상세로 들어가지 않게). 고른 것은 쪽을 넘겨도 남는다.
  */
 export function WarrantyListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -73,6 +79,40 @@ export function WarrantyListScreen() {
   const statuses = query.equipmentStatus ?? [];
   const sort = useListSort(COLUMNS, "endDate,asc", serialNo.changes);
   const now = today();
+  const canEdit = useCan("STOCK_OPERATE");
+  // 장비 id → 고른 때의 보증(그 version으로 보낸다).
+  const [picked, setPicked] = useState<Map<string, Warranty>>(new Map());
+  const [bulk, setBulk] = useState({ open: false, key: 0 });
+  const [result, setResult] = useState<BulkResult | null>(null);
+  const items = list.data?.items ?? [];
+  const idOf = (w: Warranty) => w.equipment?.id ?? "";
+  const allPicked = items.length > 0 && items.every((w) => picked.has(idOf(w)));
+  function toggle(rows: Warranty[], on: boolean) {
+    setPicked((before) => {
+      const next = new Map(before);
+      for (const w of rows) {
+        if (on) next.set(idOf(w), w);
+        else next.delete(idOf(w));
+      }
+      return next;
+    });
+  }
+  const columns: ListColumn[] = canEdit
+    ? [
+        {
+          key: "pick",
+          label: (
+            <Checkbox
+              checked={allPicked}
+              indeterminate={!allPicked && items.some((w) => picked.has(idOf(w)))}
+              onChange={(e) => toggle(items, e.target.checked)}
+              slotProps={{ input: { "aria-label": "이 쪽 장비 모두 고르기" } }}
+            />
+          ),
+        },
+        ...COLUMNS,
+      ]
+    : COLUMNS;
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
@@ -83,7 +123,41 @@ export function WarrantyListScreen() {
 
   return (
     <Box>
-      <PageHeader title="보증" />
+      <PageHeader
+        title="보증"
+        actions={
+          canEdit && (
+            <Button
+              variant="contained"
+              disabled={picked.size === 0}
+              onClick={() => {
+                setResult(null);
+                setBulk((b) => ({ open: true, key: b.key + 1 }));
+              }}
+            >
+              고른 장비에 보증 넣기 ({picked.size}대)
+            </Button>
+          )
+        }
+      />
+      {result && <BulkResultAlert result={result} onClose={() => setResult(null)} />}
+      {bulk.key > 0 && (
+        <WarrantyBulkDialog
+          key={bulk.key}
+          open={bulk.open}
+          targets={[...picked.values()]}
+          onClose={() => setBulk((b) => ({ ...b, open: false }))}
+          onDone={(done) => {
+            setBulk((b) => ({ ...b, open: false }));
+            setResult(done);
+            // 실패한 장비만 고른 채로 남겨 다시 넣을 수 있게 한다.
+            setPicked((before) => {
+              const failed = new Set(done.failed.map((f) => f.equipmentId));
+              return new Map([...before].filter(([id]) => failed.has(id)));
+            });
+          }}
+        />
+      )}
 
       <FilterBar
         onSubmit={() => serialNo.check() && update({})}
@@ -188,7 +262,7 @@ export function WarrantyListScreen() {
 
       <ListTable
         label="보증 목록"
-        columns={COLUMNS}
+        columns={columns}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 장비가 없습니다."
@@ -205,6 +279,15 @@ export function WarrantyListScreen() {
           const state = warrantyState(w, now);
           return (
             <ListRow key={e?.id} to={`${EQUIPMENT_PATH}/${e?.id}`}>
+              {canEdit && (
+                <TableCell padding="checkbox">
+                  <Checkbox
+                    checked={picked.has(idOf(w))}
+                    onChange={(event) => toggle([w], event.target.checked)}
+                    slotProps={{ input: { "aria-label": `${serialLabel(e?.serialNo)} 고르기` } }}
+                  />
+                </TableCell>
+              )}
               <TableCell>
                 <Link to={`${EQUIPMENT_PATH}/${e?.id}`}>{serialLabel(e?.serialNo)}</Link>
               </TableCell>
@@ -236,5 +319,28 @@ export function WarrantyListScreen() {
         })}
       </ListTable>
     </Box>
+  );
+}
+
+/** 여러 대에 넣은 결과. 넣은 대수와, 못 넣은 장비의 시리얼·까닭을 보인다. */
+function BulkResultAlert({ result, onClose }: { result: BulkResult; onClose: () => void }) {
+  return (
+    <Alert severity={result.failed.length ? "warning" : "success"} onClose={onClose} sx={{ mb: 2 }}>
+      <Box>{result.done}대에 보증을 넣었습니다.</Box>
+      {result.failed.length > 0 && (
+        <>
+          <Box sx={{ mt: 1 }}>
+            {result.failed.length}대는 넣지 못했습니다. 고친 뒤 다시 넣을 수 있게 골라 둡니다.
+          </Box>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {result.failed.map((f) => (
+              <li key={f.equipmentId}>
+                {f.serial}: {f.reason}
+              </li>
+            ))}
+          </Box>
+        </>
+      )}
+    </Alert>
   );
 }

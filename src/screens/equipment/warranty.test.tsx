@@ -147,6 +147,81 @@ describe("S-47 보증 목록", () => {
       "href",
       `/equipment/${SOURCE.equipmentId}`,
     );
+    // 보증을 넣을 권한이 없으면 고르는 칸과 여러 대 넣기가 없다.
+    expect(within(table).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /고른 장비에 보증 넣기/ })).not.toBeInTheDocument();
+  });
+
+  it("고른 장비에 같은 보증을 장비마다 보내고, 넣은 대수와 못 넣은 장비만 남겨 보인다", async () => {
+    server.use(
+      http.patch("*/api/v1/equipment/:id/warranty", async ({ request, params }) => {
+        bodies.push({ id: params.id, ...((await request.json()) as Record<string, unknown>) });
+        if (params.id === UNKNOWN.equipment.id) {
+          return HttpResponse.json(
+            {
+              status: 409,
+              code: "VERSION_CONFLICT",
+              message: "다른 사람이 먼저 고쳤습니다",
+              data: null,
+            },
+            { status: 409 },
+          );
+        }
+        return ok(CONFIRMED);
+      }),
+    );
+    const router = open("/warranty");
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "보증 목록" });
+    await within(table).findByRole("link", { name: "SN-001" });
+    const button = screen.getByRole("button", { name: "고른 장비에 보증 넣기 (0대)" });
+    expect(button).toBeDisabled();
+    await ui.click(within(table).getByRole("checkbox", { name: "이 쪽 장비 모두 고르기" }));
+    expect(within(table).getByRole("checkbox", { name: "SN-001 고르기" })).toBeChecked();
+    // 고르는 칸을 눌러도 장비 상세로 가지 않는다.
+    expect(router.state.location.pathname).toBe("/warranty");
+    await ui.click(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (2대)" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "고른 장비에 보증 넣기" });
+    expect(within(dialog).getByText(/날짜가 있는 장비 1대는 바꿉니다/)).toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "2대에 넣기" }));
+    expect(within(dialog).getByText("시작일을 넣어 주세요")).toBeInTheDocument();
+    expect(within(dialog).getByText("날짜를 바꾸는 사유를 넣어 주세요")).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await ui.type(within(dialog).getByLabelText(/^시작일/), "2026-01-01");
+    await ui.type(within(dialog).getByLabelText(/^만료일/), "2025-01-01");
+    await ui.type(within(dialog).getByLabelText(/^바꾸는 사유/), "연장 계약");
+    await ui.click(within(dialog).getByRole("button", { name: "2대에 넣기" }));
+    expect(within(dialog).getByText("만료일이 시작일보다 앞섭니다")).toBeInTheDocument();
+    await ui.clear(within(dialog).getByLabelText(/^만료일/));
+    await ui.type(within(dialog).getByLabelText(/^만료일/), "2028-01-01");
+    await ui.click(within(dialog).getByRole("button", { name: "2대에 넣기" }));
+
+    expect(await screen.findByText("1대에 보증을 넣었습니다.")).toBeInTheDocument();
+    expect(screen.getByText("미확인: 다른 사람이 먼저 고쳤습니다")).toBeInTheDocument();
+    // 날짜가 있던 장비에만 사유를 보내고, 장비마다 그 version을 보낸다.
+    expect(bodies).toEqual([
+      {
+        id: EQUIPMENT.id,
+        startDate: "2026-01-01",
+        endDate: "2028-01-01",
+        basis: "DELIVERY",
+        reason: "연장 계약",
+        version: 0,
+      },
+      {
+        id: UNKNOWN.equipment.id,
+        startDate: "2026-01-01",
+        endDate: "2028-01-01",
+        basis: "DELIVERY",
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // 못 넣은 장비만 고른 채로 남는다.
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
+    expect(within(table).getByRole("checkbox", { name: "미확인 고르기" })).toBeChecked();
+    expect(within(table).getByRole("checkbox", { name: "SN-001 고르기" })).not.toBeChecked();
   });
 
   it("만료 알림 주소(30일 안)로 열면 조건과 안내를 보이고, 필터는 주소에 담는다", async () => {

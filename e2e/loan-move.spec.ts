@@ -79,7 +79,7 @@ test("S-72 차입 받기 → S-51 차입 상환 배정 → 처리 취소", async
   await page.getByRole("link", { name: `${title} 받기` }).click();
   const form = page.getByRole("form", { name: "차입 받기" });
   await pick(page, form, "받는 위치", shelfCode);
-  await form.getByRole("group", { name: "1번 품목" }).getByLabel("받은 수량").fill("2");
+  await form.getByRole("rowgroup", { name: "1번 품목" }).getByLabel("받은 수량").fill("2");
   await form.getByRole("button", { name: "받기" }).click();
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
   const receiveUrl = page.url();

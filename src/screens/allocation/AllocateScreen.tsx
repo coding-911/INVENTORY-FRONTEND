@@ -26,7 +26,7 @@ import { onInvalid } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { useCancelTo } from "../common/trail";
 import {
@@ -80,7 +80,6 @@ export function AllocateScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
-  const notify = useNotice();
   const lookingUp = useSerialLookupBusy();
   const presetProject = useProject(search.get("projectId") ?? "");
   const presetLoan = useLoan(search.get("loanDocumentId") ?? "");
@@ -202,11 +201,14 @@ export function AllocateScreen() {
     onSuccess: async (created) => {
       idempotency.renew();
       await afterAllocationChange(queryClient);
-      notify({
-        message: `${created.product?.itemCode ?? ""} ${formatQuantity(created.quantity)}개를 ${planned ? "예정 배정" : "배정"}했습니다`,
-      });
       release();
-      void navigate(allocationPath(created.id!));
+      // 배정 상세가 결과와 이어서 할 일(같은 대상에 더 배정·출고)을 보인다.
+      void navigate(allocationPath(created.id!), {
+        replace: true,
+        state: doneState(
+          `${created.product?.itemCode ?? ""} ${formatQuantity(created.quantity)}개를 ${planned ? "예정 배정" : "배정"}했습니다`,
+        ),
+      });
     },
     onError: (error) => {
       idempotency.afterError(error);

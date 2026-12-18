@@ -288,9 +288,9 @@ describe("S-61 현장 직납", () => {
     await userEvent.setup().click(screen.getByRole("link", { name: "매출서 SO-101 현장 직납" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/direct-delivery"));
     expect(router.state.location.search).toBe(`?documentId=${SO_ID}`);
-    expect(await screen.findByRole("group", { name: "1번 품목" })).toBeInTheDocument();
+    expect(await screen.findByRole("rowgroup", { name: "1번 품목" })).toBeInTheDocument();
     // 창고 경로 품목은 직납하지 않는다.
-    expect(screen.queryByRole("group", { name: "3번 품목" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("rowgroup", { name: "3번 품목" })).not.toBeInTheDocument();
   });
 
   it("발주 품목과 받은 수량·시리얼을 넣어 보내고 직납 번호를 보여 준다", async () => {
@@ -307,7 +307,7 @@ describe("S-61 현장 직납", () => {
     expect(pendingSearch.get("route")).toBe("DIRECT");
     expect(pendingSearch.get("hasRemaining")).toBe("true");
 
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     await pick(ui, cable, "발주 문서", /PO-001/);
     // 이 제품의 직납 품목이 하나면 바로 고른다.
     expect(await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4")).toBeInTheDocument();
@@ -321,7 +321,7 @@ describe("S-61 현장 직납", () => {
     expect(purchaseSearch.get("route")).toBe("DIRECT");
     await ui.type(within(cable).getByLabelText("받은 수량"), "3");
 
-    const ups = screen.getByRole("group", { name: "2번 품목" });
+    const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
     await pick(ui, ups, "발주 문서", /PO-001/);
     await pick(ui, ups, "발주 품목", /^3번 · 잔량 1/);
     await ui.type(within(ups).getByLabelText("받은 수량"), "1");
@@ -332,10 +332,25 @@ describe("S-61 현장 직납", () => {
     expect(
       await screen.findByText(/직납 DL-20261204-000002을\(를\) 기록했습니다/),
     ).toBeInTheDocument();
+    const done = screen.getByRole("status");
+    // 무엇을 몇 개 기록했는지와 다음 일. 납품 보기가 주 동작이다.
+    expect(
+      within(done).getByText("09990001 전원 케이블 3개, 01230850 UPS 3kVA 1개"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "납품 보기" })).toHaveAttribute(
       "href",
       `/deliveries/${DIRECT_ID}`,
     );
+    // 다시 읽은 매출서에 직납 잔량이 남았으면 같은 문서로 이어 간다.
+    const more = await within(done).findByRole("link", { name: "이 문서에서 더 직납" });
+    expect(
+      within(done)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["납품 보기", "이 문서에서 더 직납", "매출서 보기"]);
+    await ui.click(more);
+    expect(await screen.findByRole("rowgroup", { name: "1번 품목" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       salesDocumentId: SO_ID,
@@ -382,7 +397,7 @@ describe("S-61 현장 직납", () => {
     capture("direct", () => ok(DIRECT, 201));
     open(`/stock/direct-delivery?documentId=${SO_ID}`);
     const ui = userEvent.setup();
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     await ui.click(within(cable).getByRole("radio", { name: "차입" }));
     await ui.click(within(cable).getByRole("combobox", { name: "차입 문서" }));
     expect(await screen.findByRole("option", { name: /LN-20261210-000002/ })).toHaveAttribute(
@@ -415,7 +430,7 @@ describe("S-61 현장 직납", () => {
     capture("direct", () => ok(DIRECT, 201));
     open(`/stock/direct-delivery?documentId=${SO_ID}`);
     const ui = userEvent.setup();
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     await ui.click(screen.getByRole("button", { name: "직납 기록" }));
     expect(
       await screen.findByText("현장에서 받은 수량을 하나 이상 넣어 주세요"),
@@ -440,15 +455,41 @@ describe("S-61 현장 직납", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("품목을 표로 보이고, 잔량 모두 채우기는 수량 품목만 채우며 넘은 수는 누르기 전에 보인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/direct-delivery?documentId=${SO_ID}`);
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "직납할 품목" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toEqual(["제품", "주문", "잔량", "받은 곳", "발주·대차 품목", "받은 수량"]);
+    const cable = screen.getByRole("rowgroup", { name: "1번 품목" });
+    const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
+
+    await ui.type(within(cable).getByLabelText("받은 수량"), "6");
+    expect(within(cable).getByText("6 / 잔량 5")).toBeInTheDocument();
+    expect(within(cable).getByLabelText("받은 수량")).toBeInvalid();
+
+    // 고른 발주 품목의 잔량이 매출 잔량보다 적으면 그만큼만 채운다. 시리얼 품목은 장비를 넣어야 하니 건너뛴다.
+    await pick(ui, cable, "발주 문서", /PO-001/);
+    await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4");
+    await ui.click(screen.getByRole("button", { name: "잔량 모두 채우기" }));
+    expect(within(cable).getByLabelText("받은 수량")).toHaveValue("4");
+    expect(within(cable).getByLabelText("받은 수량")).toBeValid();
+    expect(within(ups).getByLabelText("받은 수량")).toHaveValue("");
+  });
+
   it("시리얼만 넣고 수량을 비운 품목이 있으면, 말없이 빼지 않고 막는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("direct", () => ok(DIRECT, 201));
     open(`/stock/direct-delivery?documentId=${SO_ID}`);
     const ui = userEvent.setup();
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     await pick(ui, cable, "발주 문서", /PO-001/);
     await ui.type(within(cable).getByLabelText("받은 수량"), "1");
-    const ups = screen.getByRole("group", { name: "2번 품목" });
+    const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
     const serials = within(ups).getByRole("textbox", { name: /시리얼/ });
     await ui.type(serials, "SN-9");
     await ui.click(screen.getByRole("button", { name: "직납 기록" }));
@@ -478,7 +519,7 @@ describe("S-61 현장 직납", () => {
     );
     open(`/stock/direct-delivery?documentId=${SO_ID}`);
     const ui = userEvent.setup();
-    const ups = await screen.findByRole("group", { name: "2번 품목" });
+    const ups = await screen.findByRole("rowgroup", { name: "2번 품목" });
     await pick(ui, ups, "발주 문서", /PO-001/);
     await pick(ui, ups, "발주 품목", /^2번 · 잔량 2/);
     await ui.type(within(ups).getByLabelText("받은 수량"), "2");
@@ -508,7 +549,7 @@ describe("S-61 현장 직납", () => {
     );
     open(`/stock/direct-delivery?documentId=${SO_ID}`);
     const ui = userEvent.setup();
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     await pick(ui, cable, "발주 문서", /PO-001/);
     await within(cable).findByText("PO-001 1번 품목 · 발주 잔량 4");
     await ui.type(within(cable).getByLabelText("받은 수량"), "3");

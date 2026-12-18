@@ -4,16 +4,11 @@ import {
   Box,
   Button,
   Checkbox,
+  FormControlLabel,
   FormHelperText,
   IconButton,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -28,7 +23,8 @@ import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
-import { useNotice } from "../common/notice";
+import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
@@ -136,13 +132,15 @@ function FromDelivery({ id }: { id: string }) {
   );
 }
 
-/** 넣은 반품 수량을 보낼 수 없는 까닭. 비워 두거나 0이면 반품 받지 않는 품목이다. */
+/** 넣은 반품 수량을 보낼 수 없는 까닭. 비워 두거나 0이면 반품 받지 않는 품목이다. 넘은 수는 "4 / 받을 수 있음 3". */
 function returnProblem(line: DeliveryLine, value: string | undefined): string | undefined {
   if (!value) return undefined;
   const left = returnableOf(line);
   return (
     quantityProblem(value, { zero: true }) ??
-    (Number(value) > left ? `${formatQuantity(left)}까지` : undefined)
+    (Number(value) > left
+      ? `${formatQuantity(Number(value))} / 받을 수 있음 ${formatQuantity(left)}`
+      : undefined)
   );
 }
 
@@ -165,7 +163,6 @@ function CustomerReturnForm({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const idempotency = useIdempotencyKey();
-  const notify = useNotice();
   const left = delivery ? returnableLines(delivery).length : 0;
   const form = useForm<Form>({
     resolver: zodResolver(schema),
@@ -218,9 +215,11 @@ function CustomerReturnForm({
     onSuccess: async (transaction) => {
       idempotency.renew();
       await afterReturn(queryClient);
-      notify({ message: "고객 반품을 받았습니다" });
       release();
-      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, { replace: true });
+      void navigate(`${TRANSACTIONS_PATH}/${transaction?.id}`, {
+        replace: true,
+        state: doneState("고객 반품을 받았습니다"),
+      });
     },
     onError: idempotency.afterError,
   });
@@ -375,59 +374,72 @@ function DeliveryLines({
     if (!value) delete next[id];
     form.setValue("quantities", next, { shouldDirty: true });
   }
+  // 시리얼 품목은 장비를 하나씩 확인해 고르게 두고, 수량 품목만 받을 수 있는 수로 채운다.
+  const quantityLines = lines.filter((l) => !l.equipment && returnableOf(l) > 0);
+  function fillAll() {
+    form.clearErrors("root");
+    const next = { ...form.getValues("quantities") };
+    for (const l of quantityLines) next[l.id!] = String(returnableOf(l));
+    form.setValue("quantities", next, { shouldDirty: true });
+  }
   return (
-    <TableContainer>
-      <Table size="small" aria-label="반품 받을 품목" sx={{ whiteSpace: "nowrap" }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>품목</TableCell>
-            <TableCell>Item Code</TableCell>
-            <TableCell>제품명</TableCell>
-            <TableCell>시리얼</TableCell>
-            <TableCell align="right">받을 수 있음</TableCell>
-            <TableCell>반품 수량</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {lines.map((l) => {
-            const value = quantities[l.id!] ?? "";
-            const problem = sending ? undefined : returnProblem(l, value);
-            return (
-              <TableRow key={l.id}>
-                <TableCell>{l.lineNo}번</TableCell>
-                <TableCell>{l.product?.itemCode}</TableCell>
-                <TableCell>{l.product?.productName}</TableCell>
-                <TableCell>{l.equipment && serialLabel(l.equipment.serialNo)}</TableCell>
-                <TableCell align="right">{formatQuantity(returnableOf(l))}</TableCell>
-                <TableCell>
-                  {l.equipment ? (
-                    <Checkbox
-                      checked={value === "1"}
-                      onChange={(e) => set(l.id!, e.target.checked ? "1" : "")}
-                      slotProps={{
-                        input: {
-                          "aria-label": `${l.lineNo}번 품목 ${serialLabel(l.equipment.serialNo)} 반품`,
-                        },
-                      }}
-                    />
-                  ) : (
-                    <NumberField
-                      size="small"
-                      sx={{ width: 100 }}
-                      value={value}
-                      onChange={(e) => set(l.id!, e.target.value)}
-                      error={!!problem}
-                      helperText={problem}
-                      slotProps={{ htmlInput: { "aria-label": `${l.lineNo}번 품목 반품 수량` } }}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <LineEntryTable
+      label="반품 받을 품목"
+      columns={[
+        { key: "line", header: "품목" },
+        { key: "itemCode", header: "Item Code" },
+        { key: "productName", header: "제품명", minWidth: 160 },
+        { key: "returnable", header: "받을 수 있음", align: "right" },
+        { key: "quantity", header: "반품 수량", minWidth: 120 },
+      ]}
+      actions={
+        quantityLines.length > 0 && (
+          <Button variant="outlined" onClick={fillAll}>
+            받을 수 있음 모두 채우기
+          </Button>
+        )
+      }
+      lines={lines.map((l): EntryLine => {
+        const value = quantities[l.id!] ?? "";
+        const problem = sending ? undefined : returnProblem(l, value);
+        return {
+          key: l.id!,
+          name: `${l.lineNo}번 품목`,
+          cells: {
+            line: `${l.lineNo}번`,
+            itemCode: l.product?.itemCode,
+            productName: l.product?.productName,
+            returnable: formatQuantity(returnableOf(l)),
+            quantity: l.equipment ? (
+              <FormControlLabel
+                label={serialLabel(l.equipment.serialNo)}
+                control={
+                  <Checkbox
+                    checked={value === "1"}
+                    onChange={(e) => set(l.id!, e.target.checked ? "1" : "")}
+                    slotProps={{
+                      input: {
+                        "aria-label": `${l.lineNo}번 품목 ${serialLabel(l.equipment.serialNo)} 반품`,
+                      },
+                    }}
+                  />
+                }
+              />
+            ) : (
+              <NumberField
+                size="small"
+                sx={{ width: 120 }}
+                value={value}
+                onChange={(e) => set(l.id!, e.target.value)}
+                error={!!problem}
+                helperText={problem}
+                slotProps={{ htmlInput: { "aria-label": `${l.lineNo}번 품목 반품 수량` } }}
+              />
+            ),
+          },
+        };
+      })}
+    />
   );
 }
 

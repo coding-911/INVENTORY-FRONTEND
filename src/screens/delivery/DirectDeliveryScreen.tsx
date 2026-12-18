@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   FormControlLabel,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -13,13 +12,15 @@ import {
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useState } from "react";
-import { Controller, useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
-import { Link, useSearchParams } from "react-router";
+import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterDirectDelivery, productKeys } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
+import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { NextSteps } from "../common/NextSteps";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -45,7 +46,7 @@ import {
   type TradeDocument,
   type TradeLine,
 } from "../project/projects";
-import { deliveryPath, ISSUE_TABS, type Delivery } from "./deliveries";
+import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
 import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
 import { LoanLinePicker, type LoanLineChoice } from "../loan/LoanPicker";
 
@@ -136,18 +137,25 @@ type DirectForm = z.infer<typeof directSchema>;
 export function DirectDeliveryScreen() {
   const [search] = useSearchParams();
   const documentId = search.get("documentId") ?? "";
-  const [result, setResult] = useState<Delivery | null>(null);
+  // 끝 화면은 기록한 그 주소에서만 보인다. "이 문서에서 더 직납"으로 같은 주소를 새로 열면 폼이 다시 열린다.
+  const at = useLocation().key;
+  const [result, setResult] = useState<{ delivery: Delivery; at: string } | null>(null);
+  const done = result?.at === at ? result.delivery : null;
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader title="출고" />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
-      {result ? (
-        <DirectDone delivery={result} onNext={() => setResult(null)} />
+      {done ? (
+        <DirectDone delivery={done} />
       ) : documentId ? (
         <>
           <OtherDocumentButton />
-          <DirectForDocument key={documentId} documentId={documentId} onDone={setResult} />
+          <DirectForDocument
+            key={documentId}
+            documentId={documentId}
+            onDone={(delivery) => setResult({ delivery, at })}
+          />
         </>
       ) : (
         <PendingDocumentList
@@ -161,25 +169,43 @@ export function DirectDeliveryScreen() {
   );
 }
 
-function DirectDone({ delivery, onNext }: { delivery: Delivery; onNext: () => void }) {
+/** 기록한 품목과 수량. 시리얼 제품은 장비마다 한 줄이라 제품별로 더한다. */
+function deliveredSummary(delivery: Delivery): string {
+  const byProduct = new Map<string, { label: string; quantity: number }>();
+  for (const line of delivery.lines ?? []) {
+    const id = line.product?.id ?? "";
+    const at = byProduct.get(id);
+    if (at) at.quantity += line.quantity ?? 0;
+    else byProduct.set(id, { label: productLabel(line.product), quantity: line.quantity ?? 0 });
+  }
+  return [...byProduct.values()]
+    .map((p) => `${p.label} ${formatQuantity(p.quantity)}개`)
+    .join(", ");
+}
+
+function DirectDone({ delivery }: { delivery: Delivery }) {
+  const salesId = delivery.salesDocument?.id ?? "";
+  // 기록 뒤 다시 읽은 매출서로 직납할 잔량이 남았는지 본다.
+  const sales = useTradeDocument(salesId);
+  const more = (sales.data?.lines ?? []).some(directable);
   return (
-    <Stack spacing={2}>
-      <Alert severity="success">
-        직납 {delivery.deliveryNo}을(를) 기록했습니다 · {delivery.customer?.partnerName} ·{" "}
-        {delivery.deliveryDate}
-      </Alert>
-      <Stack direction="row" spacing={2}>
-        <Button component={Link} to={deliveryPath(delivery.id!)}>
-          납품 보기
-        </Button>
-        <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}/${delivery.salesDocument?.id}`}>
-          매출서 보기
-        </Button>
-        <Button variant="contained" onClick={onNext}>
-          이 문서에서 더 직납
-        </Button>
-      </Stack>
-    </Stack>
+    <NextSteps
+      message={`직납 ${delivery.deliveryNo}을(를) 기록했습니다 · ${delivery.customer?.partnerName ?? ""} · ${delivery.deliveryDate}`}
+      steps={[
+        { label: "납품 보기", to: deliveryPath(delivery.id!), primary: true },
+        ...(more
+          ? [
+              {
+                label: "이 문서에서 더 직납",
+                to: `${DIRECT_DELIVERY_PATH}?documentId=${salesId}`,
+              },
+            ]
+          : []),
+        { label: "매출서 보기", to: `${TRADE_DOCUMENTS_PATH}/${salesId}` },
+      ]}
+    >
+      {deliveredSummary(delivery)}
+    </NextSteps>
   );
 }
 
@@ -346,6 +372,16 @@ function DirectEntry({
 
   const linesError =
     form.formState.errors.lines?.root?.message ?? form.formState.errors.lines?.message;
+  const watched = useWatch({ control: form.control, name: "lines" });
+  // 시리얼 품목은 시리얼을 넣어야 하니 수량 품목만 채운다. 고른 발주·대차 품목의 잔량이 더 적으면 그만큼만.
+  const fillRemaining = () => {
+    form.getValues("lines").forEach((line, i) => {
+      if (line.serialManaged) return;
+      const limit = Math.min(...limitsOf(line).map(([, n]) => n));
+      if (limit > 0) form.setValue(`lines.${i}.quantity`, String(limit), { shouldDirty: true });
+    });
+    if (form.formState.isSubmitted) void form.trigger();
+  };
 
   return (
     <Stack
@@ -390,9 +426,20 @@ function DirectEntry({
         기록하지 않습니다.
       </Typography>
       {linesError && <Alert severity="error">{linesError}</Alert>}
-      {fields.fields.map((item, index) => (
-        <DirectLineFields key={item.id} form={form} index={index} />
-      ))}
+      <LineEntryTable
+        label="직납할 품목"
+        columns={DIRECT_COLUMNS}
+        lines={fields.fields.map((item, index) =>
+          directLine(form, index, item.id, watched[index] ?? item),
+        )}
+        actions={
+          watched.some((line) => !line.serialManaged) && (
+            <Button variant="outlined" onClick={fillRemaining}>
+              잔량 모두 채우기
+            </Button>
+          )
+        }
+      />
       <TextField
         label="메모"
         multiline
@@ -408,23 +455,62 @@ function DirectEntry({
   );
 }
 
-function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; index: number }) {
-  const values = form.watch(`lines.${index}`);
+const DIRECT_COLUMNS = [
+  { key: "product", header: "제품", minWidth: 180 },
+  { key: "ordered", header: "주문", align: "right" as const },
+  { key: "remaining", header: "잔량", align: "right" as const },
+  { key: "source", header: "받은 곳", minWidth: 200 },
+  { key: "sourceLine", header: "발주·대차 품목", minWidth: 300 },
+  { key: "quantity", header: "받은 수량", align: "right" as const, minWidth: 130 },
+];
+
+/** 받은 수량이 넘지 말아야 할 수: 매출 잔량과 고른 발주 잔량(또는 대차 남은 수량). */
+function limitsOf(line: DirectFormLine): [string, number][] {
+  const limits: [string, number][] = [["잔량", line.remaining]];
+  if (line.source === "PURCHASE" && line.purchase)
+    limits.push(["발주 잔량", line.purchase.remaining]);
+  if (line.source === "LOAN" && line.loan) limits.push(["대차 남은", line.loan.movable]);
+  return limits;
+}
+
+/** 넘은 수를 누르기 전에 그 칸에 바로 보인다("6 / 잔량 5"). */
+function overText(line: DirectFormLine): string | undefined {
+  if (!isDelivered(line) || quantityProblem(line.quantity, { serial: line.serialManaged })) {
+    return undefined;
+  }
+  const quantity = Number(line.quantity);
+  const over = limitsOf(line).find(([, n]) => quantity > n);
+  return over && `${formatQuantity(quantity)} / ${over[0]} ${formatQuantity(over[1])}`;
+}
+
+function directLine(
+  form: UseFormReturn<DirectForm>,
+  index: number,
+  key: string,
+  values: DirectFormLine,
+): EntryLine {
   const errors = form.formState.errors.lines?.[index];
   const quantity = quantityProblem(values.quantity) ? undefined : Number(values.quantity);
+  const over = overText(values);
+  const name = `${values.lineNo}번 품목`;
 
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${values.lineNo}번 품목`}>
-      <Typography sx={{ mb: 1 }}>
-        {values.lineNo}. {values.product} · 수량 {formatQuantity(values.ordered)} · 잔량{" "}
-        <b>{formatQuantity(values.remaining)}</b>
-        {values.serialManaged && " · 시리얼 관리"}
-      </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
+  return {
+    key,
+    name,
+    cells: {
+      product: (
+        <>
+          {values.product}
+          {values.serialManaged && (
+            <Typography variant="body2" color="text.secondary">
+              시리얼 관리
+            </Typography>
+          )}
+        </>
+      ),
+      ordered: formatQuantity(values.ordered),
+      remaining: <b>{formatQuantity(values.remaining)}</b>,
+      source: (
         <Controller
           control={form.control}
           name={`lines.${index}.source`}
@@ -433,14 +519,16 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
               row
               value={field.value}
               onChange={(e) => field.onChange(e.target.value)}
-              aria-label={`${values.lineNo}번 품목 받은 곳`}
+              aria-label={`${name} 받은 곳`}
             >
               <FormControlLabel value="PURCHASE" control={<Radio />} label="공급사 발주" />
               <FormControlLabel value="LOAN" control={<Radio />} label="차입" />
             </RadioGroup>
           )}
         />
-        {values.source === "LOAN" ? (
+      ),
+      sourceLine:
+        values.source === "LOAN" ? (
           <Controller
             control={form.control}
             name={`lines.${index}.loan`}
@@ -471,36 +559,37 @@ function DirectLineFields({ form, index }: { form: UseFormReturn<DirectForm>; in
               />
             )}
           />
-        )}
+        ),
+      quantity: (
         <NumberField
           label="받은 수량"
-          sx={{ width: 140 }}
+          sx={{ width: 130 }}
           {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={errors?.quantity?.message}
+          error={!!errors?.quantity || !!over}
+          helperText={errors?.quantity?.message ?? over}
         />
-        {values.serialManaged && (
-          <Controller
-            control={form.control}
-            name={`lines.${index}.serials`}
-            render={({ field: { ref, ...field }, fieldState }) => (
-              <SerialListField
-                {...field}
-                inputRef={ref}
-                quantity={quantity}
-                onChange={(text) => {
-                  field.onChange(text);
-                  // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
-                  if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
-                }}
-                error={fieldState.error?.message}
-              />
-            )}
+      ),
+    },
+    detail: values.serialManaged && (
+      <Controller
+        control={form.control}
+        name={`lines.${index}.serials`}
+        render={({ field: { ref, ...field }, fieldState }) => (
+          <SerialListField
+            {...field}
+            inputRef={ref}
+            quantity={quantity}
+            onChange={(text) => {
+              field.onChange(text);
+              // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
+              if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
+            }}
+            error={fieldState.error?.message}
           />
         )}
-      </Stack>
-    </Paper>
-  );
+      />
+    ),
+  };
 }
 
 interface ExceedsDetails {

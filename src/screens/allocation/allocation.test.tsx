@@ -726,9 +726,67 @@ describe("S-51 배정하기", () => {
       quantity: 3,
     });
     expect(sent[0]!.key).toBeTruthy();
-    // 저장했으니 묻지 않고 옮기고, 무엇을 배정했는지 알린다.
+    // 저장했으니 묻지 않고 옮기고, 무엇을 배정했는지와 이어서 할 일을 보인다.
     await waitFor(() => expect(router.state.location.pathname).toBe(`/allocations/${A2_ID}`));
-    expect(screen.getByText("01230850 5개를 배정했습니다")).toBeInTheDocument();
+    const done = await screen.findByRole("status");
+    expect(within(done).getByText("01230850 5개를 배정했습니다")).toBeInTheDocument();
+    expect(
+      within(done)
+        .getAllByRole("link")
+        .map((l) => [l.textContent, l.getAttribute("href")]),
+    ).toEqual([
+      ["같은 프로젝트에 더 배정", `/allocations/new?projectId=${P1.id}`],
+      ["프로젝트 배정 현황", `/projects/${P1.id}`],
+      ["출고하기", "/stock/issue"],
+    ]);
+    // 같은 프로젝트에 이어 배정하면 프로젝트를 채워 연다.
+    await ui.click(within(done).getByRole("link", { name: "같은 프로젝트에 더 배정" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+  });
+
+  it("차입 상환 배정을 마치면 같은 차입에 더 배정하거나 대차 문서로 간다", async () => {
+    loginWith("STOCK_OPERATE");
+    const LOAN_ID = "0195f0b2-0000-7000-8000-0000000000d7";
+    server.use(
+      http.get("*/api/v1/allocation/:id", () =>
+        ok({
+          ...A1_DETAIL,
+          target: { type: "LOAN_REPAY", loanDocument: { id: LOAN_ID, loanNo: "LN-1" } },
+        }),
+      ),
+    );
+    const router = createMemoryRouter(routes, {
+      initialEntries: [
+        {
+          pathname: `/allocations/${A1.id}`,
+          state: { done: { message: "01230850 2개를 배정했습니다" } },
+        },
+      ],
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const done = await screen.findByRole("status");
+    expect(
+      within(done)
+        .getAllByRole("link")
+        .map((l) => [l.textContent, l.getAttribute("href")]),
+    ).toEqual([
+      ["같은 차입에 더 배정", `/allocations/new?loanDocumentId=${LOAN_ID}`],
+      ["대차 문서 보기", `/stock/loans/${LOAN_ID}`],
+    ]);
+  });
+
+  it("주소로 바로 연 배정 상세에는 다음 할 일이 없다", async () => {
+    open(`/allocations/${A1.id}`);
+    await screen.findByRole("table", { name: "배정 이력" });
+    expect(screen.queryByText("같은 프로젝트에 더 배정")).not.toBeInTheDocument();
   });
 
   it("프로젝트로 찾은 배정 현황에서 열었으면 보던 현황으로 돌아간다", async () => {
