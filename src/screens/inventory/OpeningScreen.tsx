@@ -952,8 +952,8 @@ interface LineWarnings {
 
 function openingColumns(loan: Loan | undefined, lineCount: number): LineColumn[] {
   return [
-    { key: "product", header: loan ? "대차 품목" : "제품", minWidth: 260 },
-    { key: "location", header: "위치", minWidth: 260 },
+    { key: "product", header: loan ? "대차 품목" : "제품", minWidth: 200 },
+    { key: "location", header: "위치", minWidth: 200 },
     { key: "condition", header: "상태", minWidth: 120 },
     { key: "quantity", header: "수량", align: "right" },
     ...removeColumn(lineCount),

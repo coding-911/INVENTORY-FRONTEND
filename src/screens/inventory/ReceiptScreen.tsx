@@ -75,7 +75,7 @@ const COLUMNS = [
   { key: "ordered", header: "주문", align: "right" as const },
   { key: "remaining", header: "잔량", align: "right" as const },
   { key: "quantity", header: "받은 수량", align: "right" as const },
-  { key: "location", header: "위치", minWidth: 240 },
+  { key: "location", header: "위치", minWidth: 200 },
   { key: "condition", header: "상태" },
 ];
 

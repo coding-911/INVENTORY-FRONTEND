@@ -284,10 +284,10 @@ type Form = UseFormReturn<TransferForm>;
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const COLUMNS: LineColumn[] = [
-  { key: "product", header: "제품", minWidth: 260 },
+  { key: "product", header: "제품", minWidth: 200 },
   { key: "condition", header: "상태", minWidth: 120 },
-  { key: "from", header: "출발 위치", minWidth: 260 },
-  { key: "to", header: "도착 위치", minWidth: 260 },
+  { key: "from", header: "출발 위치", minWidth: 200 },
+  { key: "to", header: "도착 위치", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
 ];
 

@@ -471,9 +471,9 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
 }
 
 const LINE_COLUMNS = [
-  { key: "candidate", header: "품목", minWidth: 280 },
+  { key: "candidate", header: "품목", minWidth: 200 },
   { key: "condition", header: "상태", minWidth: 130 },
-  { key: "location", header: "보낼 위치", minWidth: 280 },
+  { key: "location", header: "보낼 위치", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" as const, minWidth: 110 },
   { key: "remove", header: "" },
 ];
