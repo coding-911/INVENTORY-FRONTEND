@@ -138,3 +138,35 @@ export function ConfirmDialog({
     </Dialog>
   );
 }
+
+interface Asked {
+  title: string;
+  message: ReactNode;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
+
+/**
+ * 넣은 값을 지우게 되는 바꾸기(위치를 바꾸면 고른 장비를 비움 등)를 하기 전에 묻는다. confirm에 무엇을 지우는지와 바꿀
+ * 일을 넘기고, dialog를 화면에 둔다. 지울 것이 없으면 묻지 말고 바로 바꾼다.
+ */
+export function useConfirm() {
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [shown, setShown] = useState<Asked | null>(null);
+  if (asked && asked !== shown) setShown(asked);
+  const dialog = (
+    <ConfirmDialog
+      open={!!asked}
+      title={shown?.title ?? ""}
+      confirmLabel={shown?.confirmLabel ?? ""}
+      onConfirm={() => {
+        asked?.onConfirm();
+        setAsked(null);
+      }}
+      onClose={() => setAsked(null)}
+    >
+      {shown?.message}
+    </ConfirmDialog>
+  );
+  return { confirm: setAsked, dialog };
+}

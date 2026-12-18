@@ -1,7 +1,8 @@
-import { Alert, Button, TextField, type ButtonProps } from "@mui/material";
+import { Alert, Button, CircularProgress, Link, TextField, type ButtonProps } from "@mui/material";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, errorMessage } from "../../api/errors";
 import { useCan } from "../../auth/can";
+import { TRANSACTIONS_PATH } from "../inventory/inventory";
 import { showFailure } from "./focus";
 import { unplacedErrors } from "./forms";
 
@@ -201,6 +202,11 @@ export function SubmitButton({ busy, onClick, ...props }: ButtonProps & { busy: 
       type="submit"
       variant="contained"
       {...props}
+      // 응답이 늦으면 회색만으로는 눌렸는지 모른다. 이름은 그대로 둔다(같은 버튼을 찾을 수 있게).
+      startIcon={
+        busy ? <CircularProgress size={14} color="inherit" aria-hidden /> : props.startIcon
+      }
+      aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
       className={busy ? "Mui-disabled" : undefined}
       onClick={busy ? (e) => e.preventDefault() : onClick}
@@ -261,7 +267,7 @@ export function WorkError({
   const renew =
     typeof error === "object" && error !== null ? renewAfterCheck.get(error) : undefined;
   if (renew && renewedFor === error) {
-    return <Alert severity="info">새 요청으로 보낼 수 있습니다. 처리 버튼을 다시 누르세요</Alert>;
+    return <Alert severity="info">이제 처리 버튼을 누르면 새 요청으로 보냅니다</Alert>;
   }
   const message = lost
     ? typeof error === "object" && error !== null && lostWithKey.has(error)
@@ -283,12 +289,21 @@ export function WorkError({
               setRenewedFor(error);
             }}
           >
-            반영 안 됨 · 새로 보내기
+            반영되지 않았음
           </Button>
         )
       }
     >
       {message}
+      {(lost || renew) && (
+        <>
+          {" "}
+          {/* 같은 탭에서 보러 가면 넣던 폼이 사라진다. */}
+          <Link href={TRANSACTIONS_PATH} target="_blank" rel="noopener" color="inherit">
+            처리 이력 새 탭으로 열기
+          </Link>
+        </>
+      )}
       {fields.length > 0 && (
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           {fields.map((f) => (

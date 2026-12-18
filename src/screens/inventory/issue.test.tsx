@@ -554,9 +554,9 @@ describe("S-60 창고 출고", () => {
     await waitFor(() => expect(posts).toHaveLength(3));
     expect(posts[2]!.key).toBe(posts[0]!.key);
 
-    await ui.click(await screen.findByRole("button", { name: "반영 안 됨 · 새로 보내기" }));
+    await ui.click(await screen.findByRole("button", { name: "반영되지 않았음" }));
     expect(
-      screen.getByText("새 요청으로 보낼 수 있습니다. 처리 버튼을 다시 누르세요"),
+      screen.getByText("이제 처리 버튼을 누르면 새 요청으로 보냅니다"),
     ).toBeInTheDocument();
     reply = () => ok(RESULT, 201);
     await ui.click(screen.getByRole("button", { name: "출고" }));
