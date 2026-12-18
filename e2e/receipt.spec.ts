@@ -80,13 +80,17 @@ test("S-41 발주 입고부터 S-44 검수 판정·S-46 메모·S-85 기준일 �
   await page.getByRole("link", { name: `발주서 ${documentNo} 입고` }).click();
   const receipt = page.getByRole("form", { name: "발주 입고" });
   await pick(page, receipt, "모든 품목 위치", location);
-  await receipt.getByRole("group", { name: "1번 품목" }).getByLabel("받은 수량").fill("3");
-  const upsLine = receipt.getByRole("group", { name: "2번 품목" });
+  await receipt.getByRole("rowgroup", { name: "1번 품목" }).getByLabel("받은 수량").fill("3");
+  const upsLine = receipt.getByRole("rowgroup", { name: "2번 품목" });
   await upsLine.getByLabel("받은 수량").fill("1");
   await upsLine.getByLabel("시리얼 (한 줄에 하나)").fill(serial);
   await receipt.getByRole("button", { name: "입고" }).click();
   await expect(page).toHaveURL(/\/stock\/transactions\/[0-9a-f-]{36}$/);
   await expect(detail(page, "유형")).toHaveText("입고");
+  // 처리 상세 맨 위에 다음 할 일: 검수 대기로 받았고 잔량이 남았다.
+  await expect(page.getByText("발주 입고를 처리했습니다")).toBeVisible();
+  await expect(page.getByRole("link", { name: "검수하기" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "이어서 입고" })).toBeVisible();
 
   await page.goto(`/trade-documents/${document.id}`);
   const lines = page.getByRole("table", { name: "품목", exact: true });

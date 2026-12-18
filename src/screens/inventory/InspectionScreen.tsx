@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -20,14 +21,15 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
-import { afterReversal, afterStockMove } from "../../api/invalidation";
-import { Can } from "../../auth/can";
+import { afterReversal, afterStockMove, productKeys } from "../../api/invalidation";
+import { Can, useCan } from "../../auth/can";
 import { focusInvalid } from "../common/focus";
+import { LineEntryTable } from "../common/LineEntryTable";
 import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
@@ -88,13 +90,19 @@ export function InspectionScreen() {
   const { page, size } = pageOf(search);
   const keywordParam = search.get("keyword") ?? "";
   const warehouseId = search.get("warehouseId") || undefined;
+  // 입고 직후 "검수하기"는 그 제품·위치만 보이게 연다.
+  const productId = search.get("productId") || undefined;
+  const locationId = search.get("locationId") || undefined;
   const list = useStockList({
     stockCondition: [from],
     keyword: keywordParam || undefined,
     warehouseId,
+    productId,
+    locationId,
     page,
     size,
   });
+  const canJudge = useCan("STOCK_OPERATE");
   const keyword = useSearchText("keyword");
   // 대상과 열림을 따로 두어 닫히는 동안 내용이 비지 않게 한다. key를 바꿔 열 때마다 빈 폼으로 새로 만든다.
   const [dialog, setDialog] = useState<{ target: StockBalance | null; open: boolean; key: number }>(
@@ -113,6 +121,39 @@ export function InspectionScreen() {
     );
   const filtered = hasFilters(search);
   const rows = list.data?.items ?? [];
+  // 시리얼 제품은 장비를 골라야 해 줄마다 판정한다. 수량 제품만 여러 줄을 골라 한 번에 판정한다.
+  const products = useQueries({
+    queries: [...new Set(rows.map((row) => row.product?.id ?? ""))].filter(Boolean).map((id) => ({
+      queryKey: productKeys.detail(id),
+      queryFn: async () =>
+        unwrap(await api.GET("/api/v1/product/{id}", { params: { path: { id } } })),
+    })),
+  });
+  const serialOf = new Map(products.map((p) => [p.data?.id, p.data?.serialManaged === true]));
+  const pickable = rows.filter((row) => serialOf.get(row.product?.id) === false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  // 고른 줄은 지금 보이는 줄에서만 센다(보기·조건·쪽을 바꾸면 빠진다).
+  const chosen = pickable.filter((row) => picked.has(stockKey(row)));
+  const toggle = (key: string, on: boolean) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  const [batch, setBatch] = useState<{ rows: StockBalance[]; open: boolean; key: number }>({
+    rows: [],
+    open: false,
+    key: 0,
+  });
+  const narrowed = useProduct(productId ?? "", !!productId);
+  const narrowedTo = [
+    productId && (narrowed.data ? productLabel(narrowed.data) : "고른 제품"),
+    locationId &&
+      (rows[0]?.location
+        ? `${rows[0].location.locationCode} ${rows[0].location.locationName}`
+        : "고른 위치"),
+  ].filter(Boolean);
 
   return (
     <Box>
@@ -154,9 +195,43 @@ export function InspectionScreen() {
           앞서 보낸 판정이 반영됐을 수 있습니다. 재고를 다시 읽어야 판정할 수 있습니다.
         </Alert>
       )}
+      {narrowedTo.length > 0 && (
+        <Typography color="text.secondary" sx={{ mb: 1 }}>
+          {narrowedTo.join(" · ")}의 재고만 봅니다. 모두 보려면 조건을 지웁니다.
+        </Typography>
+      )}
+      {canJudge && pickable.length > 0 && (
+        <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "center" }}>
+          <Button
+            variant="outlined"
+            disabled={stale || chosen.length === 0}
+            onClick={() => setBatch((b) => ({ rows: chosen, open: true, key: b.key + 1 }))}
+          >
+            고른 줄 판정
+          </Button>
+          <Typography variant="body2" color="text.secondary">
+            {chosen.length > 0
+              ? `${formatQuantity(chosen.length)}줄 고름`
+              : "수량 제품은 여러 줄을 골라 한 번에 판정합니다. 시리얼 제품은 줄마다 장비를 골라 판정합니다."}
+          </Typography>
+        </Stack>
+      )}
       <ListTable
         label="판정할 재고"
         columns={[
+          {
+            key: "pick",
+            label: canJudge && pickable.length > 0 && (
+              <Checkbox
+                size="small"
+                disabled={stale}
+                checked={chosen.length === pickable.length}
+                indeterminate={chosen.length > 0 && chosen.length < pickable.length}
+                onChange={(e) => setPicked(new Set(e.target.checked ? pickable.map(stockKey) : []))}
+                slotProps={{ input: { "aria-label": "수량 제품 줄 모두 고르기" } }}
+              />
+            ),
+          },
           { label: "제품" },
           { label: "창고" },
           { label: "위치" },
@@ -180,10 +255,20 @@ export function InspectionScreen() {
       >
         {rows.map((row) => {
           const name = `${row.product?.itemCode} ${row.location?.locationCode}`;
+          const key = stockKey(row);
           return (
-            <TableRow
-              key={`${row.product?.id}-${row.location?.id}-${row.ownerType}-${row.ownerPartner?.id}`}
-            >
+            <TableRow key={key}>
+              <TableCell padding="checkbox">
+                {canJudge && serialOf.get(row.product?.id) === false && (
+                  <Checkbox
+                    size="small"
+                    disabled={stale}
+                    checked={picked.has(key)}
+                    onChange={(e) => toggle(key, e.target.checked)}
+                    slotProps={{ input: { "aria-label": `${name} 고르기` } }}
+                  />
+                )}
+              </TableCell>
               {/* 노트북 폭에서도 판정 버튼이 보이게 네 칸을 좁게 둔다. */}
               <LongCell text={productLabel(row.product)} />
               <LongCell text={row.warehouse?.warehouseName} maxWidth={160} />
@@ -225,9 +310,29 @@ export function InspectionScreen() {
           onDone={closeDialog}
         />
       )}
+      {batch.key > 0 && (
+        <BatchInspectionDialog
+          key={batch.key}
+          open={batch.open}
+          from={from}
+          rows={batch.rows}
+          onClose={(unsure) => {
+            setBatch((b) => ({ ...b, open: false }));
+            if (unsure) setUnsureAt(markUnsure());
+          }}
+          onDone={() => {
+            setBatch((b) => ({ ...b, open: false }));
+            setPicked(new Set());
+          }}
+        />
+      )}
     </Box>
   );
 }
+
+/** 재고 줄 하나: 제품 × 위치 × 소유. */
+const stockKey = (row: StockBalance) =>
+  `${row.product?.id}-${row.location?.id}-${row.ownerType}-${row.ownerPartner?.id}`;
 
 /**
  * 판정 대화상자. 재고 줄(stock)의 from 상태를 판정한다. correcting이 있으면 그 검수 판정의 정정이다(원래
@@ -263,7 +368,8 @@ export function InspectionDialog({
   const [initial] = useState(() => ({
     businessDate: correcting?.businessDate ?? today(),
     to: prefill?.to ?? TARGETS[from][0]!,
-    quantity: String(prefill?.quantity ?? 1),
+    // 판정 수량은 그 줄 수량 전체로 연다(대개 한 번에 모두 판정한다). 고칠 수 있다.
+    quantity: String(prefill?.quantity ?? stock.quantity ?? 1),
     equipment: prefill?.equipment ?? [],
     reason: prefill?.reason ?? "",
   }));
@@ -477,6 +583,208 @@ export function InspectionDialog({
           onClick={submit}
         >
           {correcting ? "정정" : "판정"}
+        </SubmitButton>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * 고른 줄 판정. 수량 제품의 재고 줄 여러 개를 한 판정(정상·불량)과 사유로 한 번에 보낸다(API "검수 판정"의 lines 여러 개).
+ * 줄마다 판정 수량은 그 줄 수량 전체로 열고 고칠 수 있다.
+ */
+function BatchInspectionDialog({
+  open,
+  from,
+  rows,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  from: From;
+  rows: StockBalance[];
+  /** unsure: 오류로 끝난 채 닫아 판정이 반영됐는지 모른다. */
+  onClose: (unsure: boolean) => void;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const notify = useNotice();
+  const navigate = useNavigate();
+  const idempotency = useIdempotencyKey();
+  const [initial] = useState(() => ({
+    businessDate: today(),
+    to: TARGETS[from][0]!,
+    quantities: rows.map((row) => String(row.quantity ?? "")),
+  }));
+  const [businessDate, setBusinessDate] = useState(initial.businessDate);
+  const [to, setTo] = useState<StockCondition>(initial.to);
+  const [quantities, setQuantities] = useState(initial.quantities);
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const dirty =
+    businessDate !== initial.businessDate ||
+    to !== initial.to ||
+    quantities.some((q, i) => q !== initial.quantities[i]) ||
+    reason !== "";
+
+  const problems = rows.map((row, i) => {
+    const text = quantities[i] ?? "";
+    const problem = quantityProblem(text);
+    if (problem) return problem;
+    const count = Number(text);
+    return row.quantity !== undefined && count > row.quantity
+      ? `재고(${formatQuantity(row.quantity)})보다 많습니다`
+      : undefined;
+  });
+  const dateError = !businessDate && "처리 날짜를 넣어 주세요";
+  const reasonError =
+    from === "AVAILABLE" && !reason.trim() && "불량으로 바꾸는 사유를 넣어 주세요";
+  const nameOf = (row: StockBalance) => `${row.product?.itemCode} ${row.location?.locationCode}`;
+
+  const judge = useMutation({
+    /** 보낸 줄 수·수량 합과 판정. 기다리는 동안 폼을 고쳐도 알림이 보낸 것을 말한다. */
+    mutationFn: async (sent: { total: number; to: StockCondition }) =>
+      unwrap(
+        await api.POST("/api/v1/inventory/inspection-result", {
+          params: { header: { "Idempotency-Key": idempotency.key } },
+          body: {
+            businessDate,
+            lines: rows.map((row, i) => ({
+              productId: row.product!.id!,
+              locationId: row.location!.id!,
+              ownerType: row.ownerType,
+              ownerPartnerId: row.ownerPartner?.id,
+              fromCondition: from,
+              toCondition: sent.to,
+              quantity: Number(quantities[i]),
+              reason: reason.trim() || undefined,
+            })),
+          },
+        }),
+      ),
+    onSuccess: async (transaction, sent) => {
+      idempotency.renew();
+      await afterStockMove(queryClient);
+      const id = transaction?.id ?? "";
+      notify({
+        message: `${formatQuantity(rows.length)}줄 ${formatQuantity(sent.total)}개를 ${conditionLabel(sent.to)}으로 판정했습니다`,
+        action: {
+          label: "처리 보기",
+          onClick: () => void navigate(`${TRANSACTIONS_PATH}/${id}`),
+        },
+      });
+      onDone();
+    },
+    onError: (error) => {
+      markUnsure();
+      idempotency.afterError(error);
+    },
+  });
+
+  function close() {
+    onClose(judge.isError);
+    // 오류로 끝났어도 반영됐을 수 있다.
+    if (judge.isError) void afterStockMove(queryClient);
+  }
+
+  function submit() {
+    setChecked(true);
+    if (!dateError && !reasonError && problems.every((p) => !p)) {
+      const total = quantities.reduce((sum, q) => sum + Number(q), 0);
+      judge.mutate({ total, to });
+    } else setTimeout(() => content.current && focusInvalid(content.current));
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={dialogClose(close, { dirty, pending: judge.isPending })}
+      aria-labelledby="batch-inspection-title"
+      maxWidth="md"
+      fullWidth
+    >
+      <DialogTitle id="batch-inspection-title">
+        고른 줄 판정 ({formatQuantity(rows.length)}줄)
+      </DialogTitle>
+      <DialogContent ref={content}>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {judge.isError && (
+            <WorkError error={judge.error} fieldLabel={sentLineLabel(rows.map(nameOf))} />
+          )}
+          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+            <BusinessDateField
+              required
+              value={businessDate}
+              onChange={setBusinessDate}
+              error={checked && !!dateError}
+              helperText={checked && dateError ? dateError : undefined}
+            />
+            <FormControl sx={{ minWidth: 160 }}>
+              <InputLabel id="batch-to-condition">판정</InputLabel>
+              <Select
+                labelId="batch-to-condition"
+                label="판정"
+                value={to}
+                onChange={(e) => setTo(e.target.value as StockCondition)}
+              >
+                {TARGETS[from].map((c) => (
+                  <MenuItem key={c} value={c}>
+                    {conditionLabel(c)}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Stack>
+          <LineEntryTable
+            label="판정할 줄"
+            columns={[
+              { key: "product", header: "제품", minWidth: 180 },
+              { key: "location", header: "위치" },
+              { key: "owner", header: "소유" },
+              { key: "stock", header: conditionLabel(from), align: "right" },
+              { key: "quantity", header: "판정 수량", align: "right" },
+            ]}
+            lines={rows.map((row, i) => ({
+              key: stockKey(row),
+              name: nameOf(row),
+              cells: {
+                product: productLabel(row.product),
+                location: row.location?.locationCode,
+                owner: ownerLabel(row.ownerType, row.ownerPartner?.partnerName),
+                stock: formatQuantity(row.quantity),
+                quantity: (
+                  <NumberField
+                    label="판정 수량"
+                    required
+                    sx={{ width: 120 }}
+                    value={quantities[i]}
+                    onChange={(e) =>
+                      setQuantities((now) => now.map((q, j) => (j === i ? e.target.value : q)))
+                    }
+                    error={checked && !!problems[i]}
+                    helperText={checked ? problems[i] : undefined}
+                  />
+                ),
+              },
+            }))}
+          />
+          <TextField
+            label={from === "AVAILABLE" ? "사유" : "사유 (선택)"}
+            required={from === "AVAILABLE"}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            error={checked && !!reasonError}
+            helperText={checked && reasonError ? reasonError : "모든 줄에 같은 사유가 남습니다"}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={close} disabled={judge.isPending}>
+          취소
+        </Button>
+        <SubmitButton type="button" busy={judge.isPending} onClick={submit}>
+          판정
         </SubmitButton>
       </DialogActions>
     </Dialog>

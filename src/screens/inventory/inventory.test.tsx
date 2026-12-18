@@ -970,7 +970,9 @@ describe("S-48 처리 이력", () => {
 describe("S-49 처리 상세", () => {
   it("묶음 정보와 원장 줄(나가는 줄·들어오는 줄)을 보여 준다", async () => {
     open(`/stock/transactions/${TX}`);
-    expect(await screen.findByRole("heading", { name: "ST-20261201-000001" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "이동 ST-20261201-000001" }),
+    ).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "원장 줄" });
     expect(within(table).getByText("−1")).toBeInTheDocument();
     expect(within(table).getByText("+1")).toBeInTheDocument();

@@ -111,8 +111,8 @@ test("S-60 매출서에서 창고 출고", async ({ page }) => {
   const issue = page.getByRole("form", { name: "창고 출고" });
   await issue.getByLabel("납품 장소").fill("E2E 현장");
   await pick(page, issue, "모든 품목 위치", location);
-  await issue.getByRole("group", { name: "1번 품목" }).getByLabel("내보낼 수량").fill("2");
-  await pick(page, issue.getByRole("group", { name: "2번 품목" }), "내보낼 장비", serial);
+  await issue.getByRole("rowgroup", { name: "1번 품목" }).getByLabel("내보낼 수량").fill("2");
+  await pick(page, issue.getByRole("rowgroup", { name: "2번 품목" }), "내보낼 장비", serial);
   await issue.getByRole("button", { name: "출고" }).click();
   await expect(page.getByText(/납품 DL-\d{8}-\d{6}을\(를\) 만들었습니다/)).toBeVisible();
 

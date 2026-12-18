@@ -173,6 +173,7 @@ const server = setupServer(
   http.get("*/api/v1/project/trade-document/:id", () => ok(DOC)),
   http.get("*/api/v1/equipment", () => page([E1, E2])),
   http.get("*/api/v1/allocation", () => page(ALLOCATIONS)),
+  http.get("*/api/v1/inventory/stock", () => page([])),
   http.post("*/api/v1/delivery/issue", async ({ request }) => {
     posts.push({ body: await request.json(), key: request.headers.get("Idempotency-Key") });
     return ok(RESULT, 201);
@@ -243,9 +244,9 @@ describe("S-63 구성 묶음 납품", () => {
     await ui.click(screen.getByRole("option", { name: /GXE3 GXE3 세트/ }));
     await setSets(ui, "2");
 
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
-    expect(screen.getByRole("group", { name: "2번 품목" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "3번 품목" })).not.toBeInTheDocument();
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    expect(screen.getByRole("rowgroup", { name: "2번 품목" })).toBeInTheDocument();
+    expect(screen.queryByRole("rowgroup", { name: "3번 품목" })).not.toBeInTheDocument();
     // 케이블은 4 × 2 = 8개가 필요하지만 잔량 6개까지 채운다.
     expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue("6");
     const summary = screen.getByText(/GXE3 GXE3 세트 2세트/).closest("[role=alert]")!;
@@ -261,6 +262,10 @@ describe("S-63 구성 묶음 납품", () => {
     expect(
       await screen.findByText(/납품 DL-20261204-000001을\(를\) 만들었습니다/),
     ).toBeInTheDocument();
+    // 끝 화면에 세트 수와 구성품 부족이 보인다.
+    const status = screen.getByRole("status");
+    expect(within(status).getByText(/묶음 GXE3 2세트/)).toBeInTheDocument();
+    expect(within(status).getByText(/"구성품 부족" 납품으로 남았습니다/)).toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),
@@ -276,14 +281,14 @@ describe("S-63 구성 묶음 납품", () => {
     const ui = userEvent.setup();
     await screen.findByRole("combobox", { name: "구성 묶음" });
     await pick(ui, document.body, "구성 묶음", /GXE3 GXE3 세트/);
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     const quantity = () => within(cable).getByLabelText("내보낼 수량");
     expect(quantity()).toHaveValue("4");
     await pick(ui, cable, "위치", /^A-01/);
 
     // 칸을 비우는 동안에도 품목 입력은 남고 보내기만 막는다.
     await ui.clear(screen.getByLabelText("세트 수"));
-    expect(screen.getByRole("group", { name: "1번 품목" })).toBe(cable);
+    expect(screen.getByRole("rowgroup", { name: "1번 품목" })).toBe(cable);
     expect(screen.getByRole("button", { name: "출고" })).toBeDisabled();
     await ui.type(screen.getByLabelText("세트 수"), "2");
     expect(quantity()).toHaveValue("6");
@@ -317,10 +322,13 @@ describe("S-63 구성 묶음 납품", () => {
     const ui = userEvent.setup();
     await screen.findByRole("combobox", { name: "구성 묶음" });
     await pick(ui, document.body, "구성 묶음", /GXE3 GXE3 세트/);
-    const cable = await screen.findByRole("group", { name: "1번 품목" });
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
     expect(within(cable).getByLabelText("내보낼 수량")).toHaveValue("4");
     await ui.clear(within(cable).getByLabelText("내보낼 수량"));
     await ui.type(within(cable).getByLabelText("내보낼 수량"), "5");
+    // 누르기 전에 그 칸과 묶음 요약에 초과가 보인다.
+    expect(within(cable).getByLabelText("내보낼 수량")).toHaveAccessibleDescription("5 / 세트 4");
+    expect(screen.getByText("09990001 전원 케이블: 5 / 4 (1 초과)")).toBeInTheDocument();
     await pick(ui, document.body, "모든 품목 위치", /^A-01/);
     await ui.click(screen.getByRole("button", { name: "출고" }));
     expect(await within(cable).findByText("세트 수량(4)보다 많습니다")).toBeInTheDocument();
