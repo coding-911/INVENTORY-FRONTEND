@@ -368,8 +368,10 @@ export function InspectionDialog({
   const [initial] = useState(() => ({
     businessDate: correcting?.businessDate ?? today(),
     to: prefill?.to ?? TARGETS[from][0]!,
-    // 판정 수량은 그 줄 수량 전체로 연다(대개 한 번에 모두 판정한다). 고칠 수 있다.
-    quantity: String(prefill?.quantity ?? stock.quantity ?? 1),
+    // 검수 대기는 그 줄 수량 전체로 연다(대개 한 번에 모두 판정한다). 정상 → 불량은 고장 난 몇 개만 바꾸므로 1로 연다.
+    quantity: String(
+      prefill?.quantity ?? (from === "INSPECTION" ? stock.quantity : undefined) ?? 1,
+    ),
     equipment: prefill?.equipment ?? [],
     reason: prefill?.reason ?? "",
   }));
@@ -614,7 +616,8 @@ function BatchInspectionDialog({
   const [initial] = useState(() => ({
     businessDate: today(),
     to: TARGETS[from][0]!,
-    quantities: rows.map((row) => String(row.quantity ?? "")),
+    // 검수 대기는 줄 수량 전체, 정상 → 불량은 비워 둔다(줄마다 고장 난 수를 넣는다).
+    quantities: rows.map((row) => (from === "INSPECTION" ? String(row.quantity ?? "") : "")),
   }));
   const [businessDate, setBusinessDate] = useState(initial.businessDate);
   const [to, setTo] = useState<StockCondition>(initial.to);

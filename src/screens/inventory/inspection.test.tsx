@@ -226,6 +226,12 @@ describe("S-44 고른 줄 판정", () => {
 });
 
 describe("S-44 검수 판정 대화상자", () => {
+  it("정상 → 불량은 고장 난 몇 개만 바꾸므로 수량 1로 연다", async () => {
+    const ui = open(createQueryClient(), "/stock/inspection?from=AVAILABLE");
+    const dialog = await judge(ui, "09990001 A-01");
+    expect(await within(dialog).findByRole("textbox", { name: "수량" })).toHaveValue("1");
+  });
+
   it("취소하거나 판정한 뒤 같은 줄을 다시 열면 빈 폼이다", async () => {
     const ui = open();
     async function fill(dialog: HTMLElement) {

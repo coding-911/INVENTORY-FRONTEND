@@ -9,11 +9,11 @@ import {
   Stack,
   TextField,
 } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
-import { afterWarrantyChange } from "../../api/invalidation";
+import { afterWarrantyChange, warrantyKeys } from "../../api/invalidation";
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
 import { preventEnterSubmit, SubmitButton } from "../common/work";
@@ -47,6 +47,8 @@ function failureOf(error: unknown): string {
  * 고른 장비 여러 대에 같은 보증을 넣는다 (S-47, STOCK_OPERATE). 칸과 검사는 장비 상세의 보증 대화상자와 같고, 장비마다
  * 보증 넣기(PATCH)를 차례로 보낸다(각 장비의 version). 여러 대에 같은 값을 넣는 것이라 두 날짜를 모두 받는다. 이미 날짜가
  * 있는 장비는 바꾸게 되므로 사유를 받아 그 장비에만 보낸다. 비고를 비우면 장비마다 있던 비고를 그대로 둔다.
+ * 고른 뒤 다른 사람이 고쳤을 수 있어 열 때 장비마다 보증을 새로 읽고, 그 값(version·날짜·비고)으로 보낸다. 못 읽은 장비는
+ * 목록에서 본 값으로 보내고 서버가 마지막에 검사한다.
  * 한 대가 실패해도 나머지는 보내고, 끝나면 넣은 대수와 실패한 장비를 돌려준다.
  */
 export function WarrantyBulkDialog({
@@ -61,6 +63,22 @@ export function WarrantyBulkDialog({
   onDone: (result: BulkResult) => void;
 }) {
   const queryClient = useQueryClient();
+  const latest = useQueries({
+    queries: targets.map((w) => ({
+      queryKey: warrantyKeys.detail(w.equipment?.id ?? ""),
+      queryFn: async () =>
+        unwrap(
+          await api.GET("/api/v1/equipment/{id}/warranty", {
+            params: { path: { id: w.equipment?.id ?? "" } },
+          }),
+        ),
+      refetchOnMount: "always" as const,
+      retry: false,
+    })),
+  });
+  const reading = latest.some((q) => q.isFetching);
+  // 새로 읽은 보증. 못 읽었으면 목록에서 본 값.
+  const current = targets.map((w, i) => latest[i]?.data ?? w);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [basis, setBasis] = useState<WarrantyBasis>("DELIVERY");
@@ -68,7 +86,7 @@ export function WarrantyBulkDialog({
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const [sent, setSent] = useState(0);
-  const dated = targets.filter(hasDate).length;
+  const dated = current.filter(hasDate).length;
 
   const startError = !startDate && "시작일을 넣어 주세요";
   const endError = !endDate
@@ -80,7 +98,7 @@ export function WarrantyBulkDialog({
     mutationFn: async (): Promise<BulkResult> => {
       const result: BulkResult = { done: 0, failed: [] };
       // 서버가 한 대씩 받으므로 차례로 보낸다. 앞 장비가 실패해도 다음 장비를 보낸다.
-      for (const [i, w] of targets.entries()) {
+      for (const [i, w] of current.entries()) {
         setSent(i);
         const id = w.equipment?.id ?? "";
         try {
@@ -120,6 +138,7 @@ export function WarrantyBulkDialog({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setChecked(true);
+    if (reading) return;
     if (startError || endError || reasonError) onInvalid(undefined, event);
     else save.mutate();
   }
@@ -150,6 +169,11 @@ export function WarrantyBulkDialog({
             고른 장비 {targets.length}대에 같은 보증을 넣습니다.
             {dated > 0 && ` 날짜가 있는 장비 ${dated}대는 바꿉니다.`}
           </Alert>
+          {reading && (
+            <Alert severity="info" role="status">
+              고른 장비의 지금 보증을 읽는 중입니다
+            </Alert>
+          )}
           {save.isPending && (
             <Alert severity="info" role="status">
               넣는 중 {sent + 1}/{targets.length}
@@ -216,7 +240,7 @@ export function WarrantyBulkDialog({
         <Button onClick={onClose} disabled={save.isPending}>
           취소
         </Button>
-        <SubmitButton form="warranty-bulk-form" busy={save.isPending}>
+        <SubmitButton form="warranty-bulk-form" busy={save.isPending || reading}>
           {targets.length}대에 넣기
         </SubmitButton>
       </DialogActions>

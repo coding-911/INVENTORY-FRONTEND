@@ -126,7 +126,7 @@ export function TransactionDetailScreen() {
   const [reversal, setReversal] = useState({ open: false, key: 0 });
   const reversedBy = new Map(t?.reversedBy?.map((r) => [r.lineNo, r.transactionId]));
   // 처리하고 옮겨 왔으면 다음 할 일을 보인다. 발주 입고는 이어서 입고·배정을 정하려고 출처 문서를 다시 읽는다.
-  const justDone = useJustDone();
+  const [justDone, dismissDone] = useJustDone();
   const sourceDocument = useTradeDocument(
     t?.source?.type === "TRADE_DOCUMENT" ? (t.source.id ?? "") : "",
     !!justDone && t?.transactionType === "RECEIPT",
@@ -179,7 +179,10 @@ export function TransactionDetailScreen() {
                   <Button
                     variant="outlined"
                     color="error"
-                    onClick={() => setReversal((r) => ({ open: true, key: r.key + 1 }))}
+                    onClick={() => {
+                      dismissDone();
+                      setReversal((r) => ({ open: true, key: r.key + 1 }));
+                    }}
                   >
                     처리 취소
                   </Button>

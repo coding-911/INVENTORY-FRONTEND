@@ -80,7 +80,7 @@ export function WarrantyListScreen() {
   const sort = useListSort(COLUMNS, "endDate,asc", serialNo.changes);
   const now = today();
   const canEdit = useCan("STOCK_OPERATE");
-  // 장비 id → 고른 때의 보증(그 version으로 보낸다).
+  // 장비 id → 고른 때의 보증. 넣을 때는 대화상자가 장비마다 새로 읽은 값을 쓴다.
   const [picked, setPicked] = useState<Map<string, Warranty>>(new Map());
   const [bulk, setBulk] = useState({ open: false, key: 0 });
   const [result, setResult] = useState<BulkResult | null>(null);

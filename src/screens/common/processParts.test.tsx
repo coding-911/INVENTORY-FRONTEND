@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { useState } from "react";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/errors";
 import { createQueryClient } from "../../queryClient";
@@ -163,6 +163,8 @@ describe("재고 있는 위치 고르기", () => {
     expect(stockQueries[0]?.get("productId")).toBe("p1");
     expect(stockQueries[0]?.getAll("stockCondition")).toEqual(["AVAILABLE"]);
     expect(stockQueries[0]?.get("internalOnly")).toBe("true");
+    // 소유를 말하지 않으면 자사 재고만 본다(처리 API도 자사 재고에서 뺀다).
+    expect(stockQueries[0]?.get("ownerType")).toBe("OWN");
 
     await ui.click(within(listbox).getByText("C-01 선반 (본사 창고)"));
     expect(screen.getByText("이 위치 정상 3")).toBeInTheDocument();
@@ -225,17 +227,22 @@ describe("코드를 치고 Enter로 고르기", () => {
 
 describe("다음 할 일", () => {
   function Done() {
-    const message = useJustDone();
+    const [message, dismiss] = useJustDone();
+    const carried = !!useLocation().state;
     return message ? (
-      <NextSteps
-        message={message}
-        steps={[
-          { label: "처리 보기", to: "/t" },
-          { label: "검수하기", to: "/i", primary: true },
-        ]}
-      >
-        UPS 3개
-      </NextSteps>
+      <>
+        <p>{carried ? "상태 남음" : "상태 지움"}</p>
+        <button onClick={dismiss}>다른 일 시작</button>
+        <NextSteps
+          message={message}
+          steps={[
+            { label: "처리 보기", to: "/t" },
+            { label: "검수하기", to: "/i", primary: true },
+          ]}
+        >
+          UPS 3개
+        </NextSteps>
+      </>
     ) : (
       <p>보통 화면</p>
     );
@@ -268,6 +275,11 @@ describe("다음 할 일", () => {
         .getAllByRole("link")
         .map((l) => l.textContent),
     ).toEqual(["검수하기", "처리 보기"]);
+    // 읽은 뒤 주소의 상태를 지운다(새로 고침·뒤로 가기로 다시 보이지 않는다). 보이던 것은 남는다.
+    expect(await screen.findByText("상태 지움")).toBeInTheDocument();
+    expect(within(status).getByText("입고를 처리했습니다")).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "다른 일 시작" }));
+    expect(screen.getByText("보통 화면")).toBeInTheDocument();
   });
 
   it("주소로 바로 열면 보이지 않는다", () => {

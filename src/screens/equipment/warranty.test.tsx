@@ -169,6 +169,14 @@ describe("S-47 보증 목록", () => {
         }
         return ok(CONFIRMED);
       }),
+      // 목록을 본 뒤 다른 사람이 SN-001의 비고를 고쳐 version이 올랐다. 넣을 때는 새로 읽은 값으로 보낸다.
+      http.get("*/api/v1/equipment/:id/warranty", ({ params }) =>
+        ok(
+          params.id === UNKNOWN.equipment.id
+            ? UNKNOWN
+            : { ...CONFIRMED, note: "새 비고", version: 2 },
+        ),
+      ),
     );
     const router = open("/warranty");
     const ui = userEvent.setup();
@@ -183,7 +191,12 @@ describe("S-47 보증 목록", () => {
     await ui.click(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (2대)" }));
 
     const dialog = await screen.findByRole("dialog", { name: "고른 장비에 보증 넣기" });
-    expect(within(dialog).getByText(/날짜가 있는 장비 1대는 바꿉니다/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/날짜가 있는 장비 1대는 바꿉니다/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByText("고른 장비의 지금 보증을 읽는 중입니다"),
+      ).not.toBeInTheDocument(),
+    );
     await ui.click(within(dialog).getByRole("button", { name: "2대에 넣기" }));
     expect(within(dialog).getByText("시작일을 넣어 주세요")).toBeInTheDocument();
     expect(within(dialog).getByText("날짜를 바꾸는 사유를 넣어 주세요")).toBeInTheDocument();
@@ -200,15 +213,16 @@ describe("S-47 보증 목록", () => {
 
     expect(await screen.findByText("1대에 보증을 넣었습니다.")).toBeInTheDocument();
     expect(screen.getByText("미확인: 다른 사람이 먼저 고쳤습니다")).toBeInTheDocument();
-    // 날짜가 있던 장비에만 사유를 보내고, 장비마다 그 version을 보낸다.
+    // 날짜가 있던 장비에만 사유를 보내고, 장비마다 새로 읽은 version·비고를 보낸다.
     expect(bodies).toEqual([
       {
         id: EQUIPMENT.id,
         startDate: "2026-01-01",
         endDate: "2028-01-01",
         basis: "DELIVERY",
+        note: "새 비고",
         reason: "연장 계약",
-        version: 0,
+        version: 2,
       },
       {
         id: UNKNOWN.equipment.id,

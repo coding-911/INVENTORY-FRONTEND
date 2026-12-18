@@ -62,10 +62,12 @@ function AllocationDetail({ id }: { id: string }) {
     key: 0,
   });
   const [moved, setMoved] = useState<Allocation | null>(null);
-  const justDone = useJustDone();
+  const [justDone, dismissDone] = useJustDone();
 
   function start(action: AllocationAction) {
     setMoved(null);
+    // 배정을 바꾸기 시작하면 방금 배정한 수량·다음 일이 맞지 않게 된다.
+    dismissDone();
     setDialog((d) => ({ action, open: true, key: d.key + 1 }));
   }
   const close = () => setDialog((d) => ({ ...d, open: false }));
@@ -117,7 +119,7 @@ function AllocationDetail({ id }: { id: string }) {
               )
             }
           />
-          {justDone && (
+          {justDone && a.status === "ACTIVE" && (
             <NextSteps message={justDone} steps={nextStepsOf(a)}>
               배정 대상 {targetLabel(a.target)}
             </NextSteps>

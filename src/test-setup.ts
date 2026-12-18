@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// 파일 여러 개를 함께 돌리면 화면이 늦게 그려져, 기본 1초로는 기다리던 칸을 못 찾고 실패할 때가 있다.
+configure({ asyncUtilTimeout: 5000 });
 
 // vitest globals를 쓰지 않아 Testing Library가 화면을 자동으로 치우지 못한다.
 afterEach(() => {

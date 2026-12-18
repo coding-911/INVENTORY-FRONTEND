@@ -1,8 +1,8 @@
 import { Alert, Box, Button, Stack } from "@mui/material";
-import type { ReactNode } from "react";
-import { Link, useLocation } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 
-/** 처리가 끝나 결과 화면으로 옮길 때 넘기는 화면 상태. 주소가 아니라 상태라 새로고침하면 사라진다. */
+/** 처리가 끝나 결과 화면으로 옮길 때 넘기는 화면 상태. 결과 화면이 읽은 뒤 지우므로 새로 고침·뒤로 가기로는 다시 보이지 않는다. */
 export interface DoneState {
   done?: { message: string };
 }
@@ -11,10 +11,23 @@ export function doneState(message: string): DoneState {
   return { done: { message } };
 }
 
-/** 방금 끝낸 처리의 알림 글자. 처리하고 옮겨 온 것이 아니면 없다. */
-export function useJustDone(): string | undefined {
-  const state = useLocation().state as DoneState | null;
-  return state?.done?.message;
+/**
+ * 방금 끝낸 처리의 알림 글자와 그것을 치우는 함수. 처리하고 옮겨 온 것이 아니면 없다. 읽은 뒤 주소의 상태를 지워 새로 고침·
+ * 뒤로 가기로 돌아와도 다시 보이지 않게 한다. 그 화면에서 다른 일(수량 바꾸기·해제·처리 취소)을 시작하면 치운다.
+ */
+export function useJustDone(): [string | undefined, () => void] {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [message, setMessage] = useState(() => (location.state as DoneState | null)?.done?.message);
+  const carried = !!(location.state as DoneState | null)?.done;
+  useEffect(() => {
+    if (!carried) return;
+    void navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: null },
+    );
+  }, [carried, navigate, location.pathname, location.search, location.hash]);
+  return [message, () => setMessage(undefined)];
 }
 
 export interface NextStep {

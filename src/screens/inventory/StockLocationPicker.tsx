@@ -13,6 +13,9 @@ const STOCK_ROWS = 200;
 export type StockOwner =
   { ownerType: "OWN" } | { ownerType: "THIRD_PARTY"; ownerPartnerId?: string };
 
+/** 처리 API는 소유를 보내지 않으면 자사(OWN) 재고에서 뺀다. 그래서 소유를 말하지 않으면 자사 재고만 본다. */
+export const OWN_STOCK: StockOwner = { ownerType: "OWN" };
+
 interface StockAt {
   location: Location;
   quantity: number;
@@ -20,18 +23,18 @@ interface StockAt {
 
 /**
  * 한 제품의 자사 창고 위치별 재고(그 상태·소유만). 위치 고르기와 화면의 수량 검사가 같은 캐시를 읽는다.
- * 재고 줄은 위치 × 상태 × 소유 단위라 위치마다 더한다.
+ * 재고 줄은 위치 × 상태 × 소유 단위라 위치마다 더한다. 소유를 주지 않으면 자사 재고다(차입 재고는 넣지 않는다).
  */
 export function useLocationStock(
   productId: string | undefined,
   stockCondition: StockCondition,
-  owner?: StockOwner,
+  owner: StockOwner = OWN_STOCK,
 ) {
   const stock = useStockList(
     {
       productId,
       stockCondition: [stockCondition],
-      ownerType: owner?.ownerType,
+      ownerType: owner.ownerType,
       ownerPartnerId: owner?.ownerType === "THIRD_PARTY" ? owner.ownerPartnerId : undefined,
       internalOnly: true,
       size: STOCK_ROWS,
