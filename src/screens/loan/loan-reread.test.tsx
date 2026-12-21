@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { expect, it } from "vitest";
@@ -16,6 +16,7 @@ import {
 } from "../../test-fixtures";
 import {
   api,
+  backAndForth,
   comeBack,
   conflictReloadFails,
   leftGrows,
@@ -29,10 +30,10 @@ import {
   RETRY,
   sendsPart,
   server,
-  shown,
   STALE,
   startServer,
   typeIn,
+  type RowCells,
 } from "../../test-reread";
 
 // 대차 화면의 다시 읽기 사례. 시나리오는 test-reread.tsx에 있다.
@@ -40,8 +41,11 @@ import {
 const LOAN = "/stock/loans/loan-1";
 const OUT = { "/loan/loan-1": LOAN_OUT };
 
-/** 대차 이동 줄 입력 표의 케이블 줄. 제품·수량·남은 칸이 이어 보인다. */
-const row = (quantity: number, left: number) => new RegExp(`0999 케이블${quantity}${left}(?!\\d)`);
+/** 대차 이동 줄 입력 표의 케이블 줄의 수량·남은 칸. */
+const row = (quantity: number, left: number): RowCells => ({
+  row: /0999 케이블/,
+  cells: { 수량: String(quantity), 남은: String(left) },
+});
 
 startServer();
 
@@ -136,32 +140,21 @@ opensFresh([
   },
 ]);
 
-// 공용 backAndForth는 "남은 N" 글을 찾는다. 받기는 남은 수가 표의 칸이라 같은 시나리오를 여기서 표 줄로 본다.
-it("S-72 차입 받기: 넣다가 떠나면 묻고, 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다", async () => {
-  const of = (id: number, left: number) => ({
-    [`/loan/loan-${id}`]: {
-      ...LOAN_IN,
-      id: `loan-${id}`,
-      lines: [{ ...LOAN_IN.lines[0], movedQuantity: 5 - left }],
-    },
-  });
-  const sees = (left: number) => waitFor(() => expect(shown()).toMatch(row(5, left)));
-  Object.assign(api.answers, of(1, 5), of(2, 4));
-  const { router } = open(`${LOAN}/receive`);
-  const ui = userEvent.setup();
-  await sees(5);
-  await ui.type(screen.getByLabelText("받은 수량"), "3");
-  await act(() => router.navigate("/stock/loans/loan-2/receive"));
-  await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
-  await sees(4);
-  Object.assign(api.answers, of(1, 2));
-  await act(() => router.navigate(-1));
-  await sees(2);
-  expect(screen.getByLabelText("받은 수량")).toHaveValue("");
-  Object.assign(api.answers, of(2, 1));
-  await act(() => router.navigate(1));
-  await sees(1);
-});
+backAndForth([
+  {
+    name: "S-72 차입 받기",
+    paths: [`${LOAN}/receive`, "/stock/loans/loan-2/receive"],
+    of: (id, left) => ({
+      [`/loan/loan-${id}`]: {
+        ...LOAN_IN,
+        id: `loan-${id}`,
+        lines: [{ ...LOAN_IN.lines[0], movedQuantity: 5 - left }],
+      },
+    }),
+    field: "받은 수량",
+    left: (n) => row(5, n),
+  },
+]);
 
 offlineBack(
   [
@@ -191,7 +184,7 @@ rereadShows([
     path: `${LOAN}/receive`,
     field: /^받은 수량/,
     later: loanWith(LOAN_IN, { movedQuantity: 5 }),
-    shows: new RegExp(`남은 수량이 있는 품목이 없습니다.*${row(5, 0).source}`),
+    shows: [/남은 수량이 있는 품목이 없습니다/, row(5, 0)],
   },
   {
     name: "S-72 대여 출고: 품목이 빠졌다",
@@ -199,7 +192,7 @@ rereadShows([
     answers: OUT,
     field: /^수량/,
     later: { "/loan/loan-1": { ...LOAN_OUT, lines: [loanLine(2, OTHER)] } },
-    shows: new RegExp(`${row(0, 0).source}.*0777 다른 케이블`),
+    shows: [row(0, 0), /0777 다른 케이블/],
   },
   {
     name: "S-72 임시 설치: 품목의 제품이 바뀌었다",
@@ -214,7 +207,7 @@ rereadShows([
     answers: OUT,
     field: /^수량/,
     later: loanWith(LOAN_OUT, { movedQuantity: 5 }),
-    shows: new RegExp(`남은 수량이 있는 품목이 없습니다.*${row(5, 0).source}`),
+    shows: [/남은 수량이 있는 품목이 없습니다/, row(5, 0)],
   },
   {
     name: "S-72 정산: 정산 방식이 바뀌었다",

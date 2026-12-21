@@ -312,32 +312,6 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     expect(await within(info).findByText("외관 긁힘 추가")).toBeInTheDocument();
   });
 
-  // 처리 메뉴 안에서 여는 대화상자라 공용 사례(test-dialogs)가 아니라 여기서 본다.
-  it("보내는 동안에는 닫을 수 없고, 응답이 오면 닫는다", async () => {
-    me = withPermissions("STOCK_OPERATE");
-    let answer: (() => void) | undefined;
-    server.use(
-      http.patch("*/api/v1/equipment/:id", async () => {
-        await new Promise<void>((resolve) => (answer = resolve));
-        return HttpResponse.error();
-      }),
-    );
-    open(`/equipment/${EQUIPMENT.id}`);
-    const ui = userEvent.setup();
-    await openEdit(ui);
-    const dialog = await screen.findByRole("dialog");
-    await ui.type(within(dialog).getByLabelText("메모"), " 긁힘");
-    await ui.click(within(dialog).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(answer).toBeDefined());
-    const cancel = within(dialog).getByRole("button", { name: "취소" });
-    expect(cancel).toBeDisabled();
-
-    answer!();
-    await waitFor(() => expect(cancel).toBeEnabled());
-    await ui.click(cancel);
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  });
-
   it("서버가 준 칸별 오류를 칸 이름과 함께 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("patch", "*/api/v1/equipment/:id", () =>

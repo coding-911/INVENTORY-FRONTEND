@@ -23,11 +23,13 @@ import {
 } from "../../test-fixtures";
 import {
   api,
+  backAndForth,
   comeBack,
   hold,
   leave,
   leftGrows,
   LOADING,
+  matches,
   offlineBack,
   open,
   type Opening,
@@ -39,8 +41,8 @@ import {
   sendsPart,
   server,
   settle,
-  shown,
   startServer,
+  type RowCells,
   watchForm,
 } from "../../test-reread";
 
@@ -52,13 +54,11 @@ const REPAIR_IN = "/stock/repair-in?source=tx-1";
 const CORRECTION = "/stock/transactions/tx-1/correction";
 const ADJUSTMENT = "/stock/transactions/tx-1/adjustment";
 
-/** 입고·출고 줄 입력 표의 1번 품목. 제품·주문·잔량 칸이 이어 보인다. */
-const row = (ordered: number, left: number) =>
-  new RegExp(`1\\. 0999 케이블${ordered}${left}(?!\\d)`);
-
-/** 출고 줄은 품목 아래에 이 프로젝트 출고 가능 수를 보인다(배정 가능 수량 조회가 비어 0). */
-const issueRow = (ordered: number, left: number) =>
-  new RegExp(`1\\. 0999 케이블이 프로젝트 출고 가능 0${ordered}${left}(?!\\d)`);
+/** 입고·출고 줄 입력 표의 1번 품목의 주문·잔량 칸. */
+const row = (ordered: number, left: number): RowCells => ({
+  row: /1\. 0999 케이블/,
+  cells: { 주문: String(ordered), 잔량: String(left) },
+});
 
 startServer();
 
@@ -150,9 +150,9 @@ opensFresh([
     name: "S-60 출고",
     path: ISSUE,
     old: tradeWith(SALES, { remainingQuantity: 2 }),
-    before: issueRow(5, 2),
+    before: row(5, 2),
     later: doc(SALES),
-    after: issueRow(5, 5),
+    after: row(5, 5),
   },
   {
     name: "S-49 정정",
@@ -210,7 +210,7 @@ it.each([
   fail();
   await act(() => router.navigate(RECEIPT));
   expect(await screen.findByLabelText("받은 수량")).toBeInTheDocument();
-  expect(shown()).toMatch(row(5, 5));
+  expect(matches(row(5, 5))).toBe(true);
 });
 
 it("S-84 초기 재고: 다시 열면 새로 읽는 동안에도 폼이 보인다", async () => {
@@ -224,32 +224,21 @@ it("S-84 초기 재고: 다시 열면 새로 읽는 동안에도 폼이 보인�
   release();
 });
 
-// 공용 backAndForth는 "잔량 N" 글을 찾는다. 입고는 잔량이 표의 칸이라 같은 시나리오를 여기서 표 줄로 본다.
-it("S-41 입고: 넣다가 떠나면 묻고, 두 문서를 뒤로·앞으로 오가도 새 잔량과 빈 칸으로 연다", async () => {
-  const of = (id: number, remainingQuantity: number) => ({
-    [`/project/trade-document/document-${id}`]: {
-      ...PURCHASE,
-      id: `document-${id}`,
-      lines: [tradeLine(1, CABLE, { remainingQuantity })],
-    },
-  });
-  const sees = (left: number) => waitFor(() => expect(shown()).toMatch(row(5, left)));
-  Object.assign(api.answers, of(1, 5), of(2, 4));
-  const { router } = open(RECEIPT);
-  const ui = userEvent.setup();
-  await sees(5);
-  await ui.type(screen.getByLabelText("받은 수량"), "3");
-  await act(() => router.navigate("/stock/receipt?documentId=document-2"));
-  await ui.click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
-  await sees(4);
-  Object.assign(api.answers, of(1, 2));
-  await act(() => router.navigate(-1));
-  await sees(2);
-  expect(screen.getByLabelText("받은 수량")).toHaveValue("");
-  Object.assign(api.answers, of(2, 1));
-  await act(() => router.navigate(1));
-  await sees(1);
-});
+backAndForth([
+  {
+    name: "S-41 입고",
+    paths: [RECEIPT, "/stock/receipt?documentId=document-2"],
+    of: (id, remainingQuantity) => ({
+      [`/project/trade-document/document-${id}`]: {
+        ...PURCHASE,
+        id: `document-${id}`,
+        lines: [tradeLine(1, CABLE, { remainingQuantity })],
+      },
+    }),
+    field: "받은 수량",
+    left: (n) => row(5, n),
+  },
+]);
 
 const transaction = (id: number) => ({
   [`/inventory/stock-transaction/tx-${id}`]: { ...TRANSACTION, id: `tx-${id}` },
@@ -298,7 +287,7 @@ rereadShows([
     answers: doc(SALES),
     field: /^내보낼 수량/,
     later: doc({ ...SALES, lines: [tradeLine(2, CABLE, { remainingQuantity: 4 })] }),
-    shows: issueRow(0, 0),
+    shows: row(0, 0),
   },
 ]);
 
@@ -334,7 +323,7 @@ leftGrows([
     submit: "출고",
     over: /잔량\(2\)보다 많습니다/,
     error: /보다 많습니다/,
-    after: issueRow(5, 5),
+    after: row(5, 5),
   },
 ]);
 

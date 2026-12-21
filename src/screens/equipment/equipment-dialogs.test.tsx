@@ -1,6 +1,5 @@
 import { lostResponseDialogs } from "../../test-dialogs";
 
-// 시리얼·메모 수정은 처리 메뉴 안에서 열어 equipment-change.test.tsx에서 같은 것을 본다.
 lostResponseDialogs(
   [
     {
@@ -17,6 +16,15 @@ lostResponseDialogs(
       opener: "현장 수리 기록",
       type: { "고친 내용": "팬 교체" },
       submit: "기록",
+      cancel: "취소",
+    },
+    {
+      name: "S-46 시리얼·메모 수정",
+      path: "/equipment/equipment-1",
+      menu: "처리",
+      opener: "시리얼·메모 수정",
+      type: { 메모: "외관 긁힘" },
+      submit: "저장",
       cancel: "취소",
     },
   ],

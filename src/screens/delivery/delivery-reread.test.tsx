@@ -14,6 +14,7 @@ import {
   rereadShows,
   sendsPart,
   startServer,
+  type RowCells,
 } from "../../test-reread";
 
 // 납품 화면(직납·반품·교체·구성 묶음)의 다시 읽기 사례. 시나리오는 test-reread.tsx에 있다.
@@ -21,9 +22,17 @@ import {
 const DIRECT_DELIVERY = "/stock/direct-delivery?documentId=document-1";
 const RETURN = "/stock/customer-return?delivery=delivery-1";
 
-/** 직납 줄 입력 표의 1번 품목. 제품·주문·잔량 칸이 이어 보인다. */
-const directRow = (left: number, product = "0999 케이블") =>
-  new RegExp(`${product}5${left}(?!\\d)`);
+/** 직납 줄 입력 표의 1번 품목(주문 5)의 잔량 칸. */
+const directRow = (left: number, product = "0999 케이블"): RowCells => ({
+  row: new RegExp(product),
+  cells: { 주문: "5", 잔량: String(left) },
+});
+
+/** 반품 받을 품목 표의 케이블 줄(납품 5)의 받을 수 있음 칸. */
+const returnRow = (left: number): RowCells => ({
+  row: /케이블/,
+  cells: { "받을 수 있음": String(left) },
+});
 
 startServer();
 
@@ -82,9 +91,9 @@ opensFresh([
     name: "S-64 고객 반품",
     path: RETURN,
     old: returned(3),
-    before: /케이블2/,
+    before: returnRow(2),
     later: returned(0),
-    after: /케이블5/,
+    after: returnRow(5),
   },
 ]);
 
@@ -112,7 +121,7 @@ rereadShows([
     answers: returned(0),
     field: /반품 수량$/,
     later: returned(3),
-    shows: /케이블2.*12 \/ 받을 수 있음 2/,
+    shows: [returnRow(2), /12 \/ 받을 수 있음 2/],
   },
 ]);
 
@@ -154,6 +163,6 @@ sendsPart([
     reason: /^반품 사유/,
     submit: "반품 받기",
     error: /보다 많습니다|까지| \/ 받을 수 있음 \d/,
-    after: /케이블2/,
+    after: returnRow(2),
   },
 ]);
