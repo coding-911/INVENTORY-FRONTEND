@@ -1022,7 +1022,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "LINE_PRICE", "EXTRA_COST", "LOAN_FEE", "OPENING_COST" ]
+            "enum" : [ "LINE_PRICE", "EXTRA_COST", "LOAN_FEE", "OPENING_COST", "UNPLANNED_RECEIPT_COST" ]
           }
         }, {
           "in" : "query",
@@ -1517,6 +1517,14 @@
             "type" : "boolean"
           }
         }, {
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -1659,6 +1667,14 @@
             "type" : "string"
           }
         }, {
+          "in" : "query",
+          "name" : "unknownOnly",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
           "description" : "One-based page index (1..N)",
           "in" : "query",
           "name" : "page",
@@ -1765,6 +1781,104 @@
           }
         },
         "tags" : [ "line-price-controller" ]
+      }
+    },
+    "/api/v1/cost/unplanned-receipt-cost" : {
+      "get" : {
+        "operationId" : "unplannedReceiptCostList",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "missing",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "transactionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseOpeningCostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "unplanned-receipt-cost-controller" ]
+      },
+      "patch" : {
+        "operationId" : "unplannedReceiptCostChange",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpeningCostRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListOpeningCostResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "unplanned-receipt-cost-controller" ]
       }
     },
     "/api/v1/dashboard/home" : {
@@ -6284,6 +6398,14 @@
         }, {
           "in" : "query",
           "name" : "deleted",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "query",
+          "name" : "priceMissing",
           "required" : false,
           "schema" : {
             "type" : "boolean",
@@ -10885,6 +11007,20 @@
           }
         }
       },
+      "CostChangeField" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          }
+        }
+      },
       "CostChangeResponse" : {
         "type" : "object",
         "properties" : {
@@ -10895,8 +11031,17 @@
           "changedBy" : {
             "$ref" : "#/components/schemas/UserRef"
           },
-          "field" : {
+          "currencyAfter" : {
             "type" : "string"
+          },
+          "currencyBefore" : {
+            "type" : "string"
+          },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CostChangeField"
+            }
           },
           "id" : {
             "type" : "string",
@@ -10904,12 +11049,6 @@
           },
           "link" : {
             "$ref" : "#/components/schemas/Link"
-          },
-          "newValue" : {
-            "type" : "string"
-          },
-          "oldValue" : {
-            "type" : "string"
           },
           "reason" : {
             "type" : "string"
@@ -13720,7 +13859,7 @@
         "properties" : {
           "attributionBasis" : {
             "type" : "string",
-            "enum" : [ "CUTOVER_DATE", "MANUAL" ]
+            "enum" : [ "CUTOVER_DATE", "RECEIPT_DATE", "MANUAL" ]
           },
           "attributionDate" : {
             "type" : "string",
@@ -13783,7 +13922,7 @@
           },
           "attributionBasis" : {
             "type" : "string",
-            "enum" : [ "CUTOVER_DATE", "MANUAL" ]
+            "enum" : [ "CUTOVER_DATE", "RECEIPT_DATE", "MANUAL" ]
           },
           "attributionDate" : {
             "type" : "string",
@@ -16490,6 +16629,9 @@
           "asOfDate" : {
             "type" : "string",
             "format" : "date"
+          },
+          "closedPeriod" : {
+            "type" : "string"
           },
           "items" : {
             "type" : "array",

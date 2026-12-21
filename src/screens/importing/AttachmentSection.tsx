@@ -158,7 +158,7 @@ export function AttachmentSection({
           {/* 이름만 보이고 열 수 없는 파일이 있으면 까닭을 한 번 적는다(U4-17). 열 수 있는지는 서버가 파일마다 준다. */}
           {data?.items?.some((a) => !a.canOpen) && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              파일 열기·내려받기는 금액 보기 권한이 있어야 합니다.
+              파일 열기·내려받기는 금액 보기 권한이 있거나 자기가 올린 파일이어야 합니다.
             </Typography>
           )}
           <ListTable

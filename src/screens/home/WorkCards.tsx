@@ -69,6 +69,10 @@ export function WorkCards() {
       </Can>
       <Can need="DOCUMENT_MANAGE">
         <DraftTask />
+        <OpenSalesTask />
+      </Can>
+      <Can need={["DOCUMENT_MANAGE", "COST_VIEW", "COST_EDIT"]}>
+        <PriceMissingTask />
       </Can>
       {!canApprove && <ReviewTask />}
     </Box>
@@ -81,11 +85,12 @@ const documentLine = (d: TradeDocument) =>
 const documentName = (d: TradeDocument) =>
   `${tradeTypeLabel(d.tradeType)} ${d.documentNo ?? "(번호 없음)"}`;
 
-const documentRow = (d: TradeDocument, path: string): Row => ({
+/** detail이면 그 문서 상세로, 아니면 그 문서가 골라진 처리 화면으로 간다. */
+const documentRow = (d: TradeDocument, path: string, detail = false): Row => ({
   key: d.id ?? "",
   primary: documentName(d),
   secondary: `${d.documentDate ?? ""} · ${documentLine(d)}`,
-  to: `${path}?documentId=${d.id}`,
+  to: detail ? `${path}/${d.id}` : `${path}?documentId=${d.id}`,
 });
 
 /** 창고 경유 품목에 잔량이 남은 확정 문서(직납 품목만 남은 문서는 입고·출고할 것이 없다). */
@@ -181,6 +186,51 @@ function DraftTask() {
       }))}
       empty="작성 중인 문서가 없습니다"
       allTo={`${TRADE_DOCUMENTS_PATH}?status=DRAFT&sort=createdAt,asc`}
+    />
+  );
+}
+
+/**
+ * 잔량 남은 매출 문서: 확정했는데 아직 다 납품하지 않은 매출서(창고 출고·현장 직납 모두). 출고 대기는 창고에서 내보낼
+ * 사람의 일이고, 이 칸은 문서를 맡은 사람이 납품이 밀린 문서를 챙기는 곳이다. 문서일이 오래된 것부터.
+ */
+function OpenSalesTask() {
+  const sales = useTradeDocumentList({
+    tradeType: ["SALES"],
+    status: ["CONFIRMED"],
+    hasRemaining: true,
+    page: 1,
+    size: ROWS,
+    sort: ["documentDate,asc"],
+  });
+  return (
+    <TaskCard
+      title="잔량 남은 매출 문서"
+      count={sales.data?.totalCount}
+      query={sales}
+      rows={(sales.data?.items ?? []).map((d) => documentRow(d, TRADE_DOCUMENTS_PATH, true))}
+      empty="잔량이 남은 확정 매출서가 없습니다"
+      allTo={`${TRADE_DOCUMENTS_PATH}?tradeType=SALES&status=CONFIRMED&hasRemaining=true&sort=documentDate,asc`}
+    />
+  );
+}
+
+/** 단가 빠진 문서: 단가가 없는 품목이 있는 작성 중·확정·완료 문서(RL9). 단가를 넣을 수 있는 사람에게만 보인다. */
+function PriceMissingTask() {
+  const documents = useTradeDocumentList({
+    priceMissing: true,
+    page: 1,
+    size: ROWS,
+    sort: ["documentDate,asc"],
+  });
+  return (
+    <TaskCard
+      title="단가 빠진 문서"
+      count={documents.data?.totalCount}
+      query={documents}
+      rows={(documents.data?.items ?? []).map((d) => documentRow(d, TRADE_DOCUMENTS_PATH, true))}
+      empty="단가가 빠진 문서가 없습니다"
+      allTo={`${TRADE_DOCUMENTS_PATH}?priceMissing=true&sort=documentDate,asc`}
     />
   );
 }

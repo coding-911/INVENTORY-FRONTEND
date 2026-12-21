@@ -44,6 +44,7 @@ import {
 } from "./inventory";
 import { adjustmentPath } from "./AdjustmentScreen";
 import { useClosedMonth } from "./closing";
+import { OPENING_COSTS_PATH, unplannedCostsOf } from "../cost/prices";
 import { correctable, correctionPath, useCanCorrect } from "./correction";
 import { LOANS_PATH } from "../loan/loans";
 import { nextStepsFor, type NextPlan } from "./nextSteps";
@@ -143,6 +144,14 @@ function JustDone({ message, plan }: { message: string; plan: NextPlan }) {
  * STOCK_ADJUST). 마감된 달의 처리는 취소·정정 대신 재고 조정(S-83, STOCK_ADJUST)으로 이번 달에 바로잡는다.
  * 제목은 유형 이름과 처리 번호다. 처리 화면이 성공 뒤 이리로 옮기며 doneState를 넘기면 맨 위에 결과와 유형별 다음 할 일을 보인다.
  */
+/** 이 처리의 줄에 단가를 넣는 화면. 초기 재고와 발주 없이 입고만 있다. */
+function entryCostPath(t: { id?: string; transactionType?: string }): string | undefined {
+  if (!t.id) return undefined;
+  if (t.transactionType === "OPENING") return `${OPENING_COSTS_PATH}?transactionId=${t.id}`;
+  if (t.transactionType === "UNPLANNED_RECEIPT") return unplannedCostsOf(t.id);
+  return undefined;
+}
+
 export function TransactionDetailScreen() {
   const { id = "" } = useParams();
   const transaction = useTransaction(id);
@@ -151,6 +160,7 @@ export function TransactionDetailScreen() {
   const canReverse = useCan(isOpening ? ["STOCK_OPERATE", "STOCK_ADJUST"] : "STOCK_OPERATE");
   const canCorrect = useCanCorrect(t);
   const canAdjust = useCan("STOCK_ADJUST");
+  const canViewCost = useCan("COST_VIEW");
   const canRepairIn = useCan("STOCK_OPERATE");
   // 마감된 달의 처리는 취소·정정이 막히므로(PERIOD_CLOSED) 그 버튼 대신 재고 조정을 보인다.
   const closed = useClosedMonth(t?.businessDate).closed;
@@ -204,6 +214,12 @@ export function TransactionDetailScreen() {
                   canRepairIn &&
                   t.transactionType === "REPAIR_OUT" &&
                   t.status === "POSTED" && <RepairInButton transaction={t} />}
+                {/* 발주가 없는 입고는 단가를 입고 줄에 넣는다(초기 재고·발주 없이 입고, INV-74). */}
+                {canViewCost && t.status === "POSTED" && entryCostPath(t) && (
+                  <Button variant="outlined" component={Link} to={entryCostPath(t)!}>
+                    단가
+                  </Button>
+                )}
                 {canRepairIn &&
                   t.transactionType === "UNPLANNED_RECEIPT" &&
                   reversibleLines(t).length > 0 && (

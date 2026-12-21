@@ -197,6 +197,7 @@ describe("내 할 일", () => {
       "검수 대기",
       "내 실사",
       "확정할 문서",
+      "잔량 남은 매출 문서",
     ]);
 
     // 입고 대기 = 발주서 + 선발주를 한 번에, 오래된 것부터.
@@ -220,7 +221,7 @@ describe("내 할 일", () => {
       "href",
       "/stock/issue",
     );
-    const waiting = sent("trade-document").filter((u) => !u.searchParams.has("status", "DRAFT"));
+    const waiting = sent("trade-document").filter((u) => u.searchParams.has("route"));
     expect(waiting.map((u) => u.searchParams.getAll("tradeType"))).toEqual(
       expect.arrayContaining([["PURCHASE", "PRE_ORDER"], ["SALES"]]),
     );
@@ -263,6 +264,44 @@ describe("내 할 일", () => {
     expect(within(issue).queryByText(/일 지남/)).not.toBeInTheDocument();
   });
 
+  it("문서 담당의 칸: 잔량 남은 매출 문서는 경로와 상관없이, 단가 빠진 문서는 단가를 넣을 수 있는 사람에게만", async () => {
+    me = withPermissions("DOCUMENT_MANAGE", "COST_VIEW", "COST_EDIT");
+    open();
+    const sales = await card("잔량 남은 매출 문서");
+    expect(await within(sales).findByRole("link", { name: /매출서 SO-1/ })).toHaveAttribute(
+      "href",
+      "/trade-documents/d-so",
+    );
+    expect(
+      within(sales).getByRole("link", { name: "잔량 남은 매출 문서 모두 보기" }),
+    ).toHaveAttribute(
+      "href",
+      "/trade-documents?tradeType=SALES&status=CONFIRMED&hasRemaining=true&sort=documentDate,asc",
+    );
+    const open1 = sent("trade-document").find(
+      (u) => u.searchParams.get("hasRemaining") === "true" && !u.searchParams.has("route"),
+    );
+    expect(open1!.searchParams.getAll("tradeType")).toEqual(["SALES"]);
+    expect(open1!.searchParams.getAll("status")).toEqual(["CONFIRMED"]);
+
+    const missing = await card("단가 빠진 문서");
+    expect(within(missing).getByRole("link", { name: "단가 빠진 문서 모두 보기" })).toHaveAttribute(
+      "href",
+      "/trade-documents?priceMissing=true&sort=documentDate,asc",
+    );
+    expect(sent("trade-document").some((u) => u.searchParams.get("priceMissing") === "true")).toBe(
+      true,
+    );
+  });
+
+  it("단가 빠진 문서 칸은 금액 권한이 없으면 보이지 않고 묻지도 않는다", async () => {
+    me = withPermissions("DOCUMENT_MANAGE");
+    open();
+    await card("확정할 문서");
+    expect(screen.queryByRole("heading", { name: "단가 빠진 문서" })).not.toBeInTheDocument();
+    expect(sent("trade-document").some((u) => u.searchParams.has("priceMissing"))).toBe(false);
+  });
+
   it("확정할 문서: 작성 중인 문서를 오래된 것부터 보이고, 7일 넘게 기다린 것은 며칠 지났는지 보인다", async () => {
     me = withPermissions("DOCUMENT_MANAGE");
     open();
@@ -280,7 +319,11 @@ describe("내 할 일", () => {
     expect(query!.searchParams.getAll("status")).toEqual(["DRAFT"]);
     expect(query!.searchParams.get("sort")).toBe("createdAt,asc");
     // 승인 권한이 없으면 내가 낸 요청은 맨 뒤다. 재고 칸은 없다.
-    expect(headings(await card("내 할 일"))).toEqual(["확정할 문서", "승인 기다리는 내 요청"]);
+    expect(headings(await card("내 할 일"))).toEqual([
+      "확정할 문서",
+      "잔량 남은 매출 문서",
+      "승인 기다리는 내 요청",
+    ]);
     expect(
       await within(await card("승인 기다리는 내 요청")).findByText("10일 지남"),
     ).toBeInTheDocument();

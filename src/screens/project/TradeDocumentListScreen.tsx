@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Checkbox,
+  FormControlLabel,
   FormControl,
   InputLabel,
   ListItemText,
@@ -12,7 +13,7 @@ import {
   TextField,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
-import { Can } from "../../auth/can";
+import { Can, useCan } from "../../auth/can";
 import {
   DEFAULT_PAGE_SIZE,
   nextSearch,
@@ -83,11 +84,15 @@ function narrowedTo(query: { projectId?: string; partnerId?: string; productId?:
 
 /**
  * S-32 거래 문서 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 문서는 나오지 않는다.
- * 프로젝트·거래처 조건은 프로젝트 상세·거래처 상세에서 넘어올 때 주소에 담겨 온다. 금액 열은 cost 묶음에서 더한다.
+ * 프로젝트·거래처 조건은 프로젝트 상세·거래처 상세에서 넘어올 때 주소에 담겨 온다. "단가 빠진 문서만"은 금액 보기
+ * 권한(COST_VIEW)이 있을 때만 보인다(RL9).
  */
 export function TradeDocumentListScreen() {
   const [search, setSearch] = useSearchParams();
-  const query = toDocumentQuery(search);
+  const canViewCost = useCan("COST_VIEW");
+  const fromSearch = toDocumentQuery(search);
+  // 금액 보기 권한이 없으면 주소에 있어도 보내지 않는다(서버가 403을 준다).
+  const query = canViewCost ? fromSearch : { ...fromSearch, priceMissing: undefined };
   const list = useTradeDocumentList(query);
   const documentNo = useSearchText("documentNo");
   const selectedStatuses = query.status ?? [];
@@ -216,6 +221,18 @@ export function TradeDocumentListScreen() {
           value={query.documentDateTo}
           onChange={(date) => update({ documentDateTo: date || undefined })}
         />
+        {/* 금액 정보라 금액 보기 권한이 있을 때만 보인다(서버도 403, RL9). */}
+        {canViewCost && (
+          <FormControlLabel
+            label="단가 빠진 문서만"
+            control={
+              <Checkbox
+                checked={!!query.priceMissing}
+                onChange={(e) => update({ priceMissing: e.target.checked ? "true" : undefined })}
+              />
+            }
+          />
+        )}
       </FilterBar>
 
       <ListTable

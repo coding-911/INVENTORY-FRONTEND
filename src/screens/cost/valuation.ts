@@ -16,13 +16,16 @@ export const VALUATION_PATH = "/stock/valuation";
 
 /** 주소의 검색 조건 → API 쿼리. 기준일이 없으면 서버가 오늘로 본다. */
 export function toValuationQuery(search: URLSearchParams): StockValuationQuery {
+  const sort = search.get("sort");
   return {
     asOfDate: search.get("asOfDate") || undefined,
     categoryId: search.get("categoryId") || undefined,
     productId: search.get("productId") || undefined,
     warehouseId: search.get("warehouseId") || undefined,
     keyword: search.get("keyword") || undefined,
+    unknownOnly: search.get("unknownOnly") === "true" || undefined,
     ...pageOf(search),
+    sort: sort ? [sort] : undefined,
   };
 }
 

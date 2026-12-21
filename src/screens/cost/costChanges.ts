@@ -18,6 +18,7 @@ import {
   LINE_PRICE_BASES,
   OPENING_COST_BASES,
   taxTypeLabel,
+  UNPLANNED_COST_BASES,
   type TaxType,
 } from "./prices";
 
@@ -39,6 +40,7 @@ export const COST_TARGET_TYPES: { value: CostTargetType; label: string }[] = [
   { value: "EXTRA_COST", label: "부대비용" },
   { value: "LOAN_FEE", label: "대여료" },
   { value: "OPENING_COST", label: "초기 재고 단가" },
+  { value: "UNPLANNED_RECEIPT_COST", label: "발주 없이 입고 단가" },
 ];
 
 export const costTargetLabel = (v: string | undefined) =>
@@ -66,7 +68,7 @@ export function useCostChanges(query: CostChangeQuery) {
   });
 }
 
-/** 대상을 보는 화면: 품목 단가는 거래 문서, 부대비용은 프로젝트, 대여료는 대차, 초기 재고 단가는 그 처리. */
+/** 대상을 보는 화면: 품목 단가는 거래 문서, 부대비용은 프로젝트, 대여료는 대차, 초기 재고·발주 없이 입고 단가는 그 처리. */
 export function costChangePath(change: CostChange): string | undefined {
   const id = change.link?.id;
   if (!id) return undefined;
@@ -100,40 +102,58 @@ const FIELD_LABELS: Record<string, string> = {
   loanDocumentId: "연결 대차",
 };
 
-const BASES = [...LINE_PRICE_BASES, ...OPENING_COST_BASES, ...EXTRA_COST_BASES, ...LOAN_FEE_BASES];
-const AMOUNT_FIELDS = ["unitPrice", "unitCost", "amount", "exchangeRate"];
+const BASES = [
+  ...LINE_PRICE_BASES,
+  ...OPENING_COST_BASES,
+  ...UNPLANNED_COST_BASES,
+  ...EXTRA_COST_BASES,
+  ...LOAN_FEE_BASES,
+];
+/** 그 통화로 적힌 금액. 값 옆에 통화를 붙인다(환율은 통화가 아니다). */
+const MONEY_FIELDS = ["unitPrice", "unitCost", "amount"];
+const AMOUNT_FIELDS = [...MONEY_FIELDS, "exchangeRate"];
 
-/**
- * 이력 한 줄의 항목·전·후. 값은 서버가 남긴 그대로(금액은 끝의 0을 뺀 표기, 날짜는 yyyy-MM-dd)라 이름만 바꾼다.
- * 연결 문서는 id라 "연결"로만 보이고, 문서는 대상 링크에서 본다. 처음 넣으면 전이, 비우거나 지우면 후가 비어 있다.
- */
-export function describeCostChange(change: CostChange): {
+export interface CostChangeRow {
   item: string;
   before: string;
   after: string;
-} {
-  const field = change.field ?? "";
-  const text = (value: string | undefined) => {
-    if (value == null || value === "") return "—";
-    if (AMOUNT_FIELDS.includes(field)) return formatAmount(value);
-    switch (field) {
-      case "taxType":
-        return taxTypeLabel(value as TaxType);
-      case "attributionBasis":
-        return BASES.find((b) => b.value === value)?.label ?? value;
-      case "costType":
-        return extraCostTypeLabel(value as ExtraCostType);
-      case "tradeDocumentId":
-      case "loanDocumentId":
-        return "연결";
-      default:
-        return value;
-    }
-  };
-  const note = change.targetType === "OPENING_COST" ? "평가 근거" : "메모";
-  return {
-    item: field === "note" ? note : (FIELD_LABELS[field] ?? field),
-    before: text(change.oldValue),
-    after: text(change.newValue),
-  };
+}
+
+/**
+ * 이력 한 건(한 번에 한 대상을 바꾼 것)의 항목·전·후 줄들. 값은 서버가 남긴 그대로(금액은 끝의 0을 뺀 표기, 날짜는
+ * yyyy-MM-dd)라 이름만 바꾼다. 단가·금액은 그때의 통화를 붙인다(CO10: 통화만 바꾼 변경과 금액을 바꾼 변경을 함께 읽게).
+ * 연결 문서는 id라 "연결"로만 보이고, 문서는 대상 링크에서 본다. 처음 넣으면 전이, 비우거나 지우면 후가 비어 있다.
+ */
+export function describeCostChange(change: CostChange): CostChangeRow[] {
+  const note =
+    change.targetType === "OPENING_COST" || change.targetType === "UNPLANNED_RECEIPT_COST"
+      ? "평가 근거"
+      : "메모";
+  return (change.fields ?? []).map((f) => {
+    const field = f.field ?? "";
+    return {
+      item: field === "note" ? note : (FIELD_LABELS[field] ?? field),
+      before: valueText(field, f.oldValue, change.currencyBefore),
+      after: valueText(field, f.newValue, change.currencyAfter),
+    };
+  });
+}
+
+function valueText(field: string, value: string | undefined, currency: string | undefined): string {
+  if (value == null || value === "") return "—";
+  if (MONEY_FIELDS.includes(field)) return `${formatAmount(value)} ${currency ?? ""}`.trim();
+  if (AMOUNT_FIELDS.includes(field)) return formatAmount(value);
+  switch (field) {
+    case "taxType":
+      return taxTypeLabel(value as TaxType);
+    case "attributionBasis":
+      return BASES.find((b) => b.value === value)?.label ?? value;
+    case "costType":
+      return extraCostTypeLabel(value as ExtraCostType);
+    case "tradeDocumentId":
+    case "loanDocumentId":
+      return "연결";
+    default:
+      return value;
+  }
 }

@@ -232,6 +232,7 @@ export function toDocumentQuery(search: URLSearchParams): TradeDocumentListQuery
     documentDateFrom: search.get("documentDateFrom") || undefined,
     documentDateTo: search.get("documentDateTo") || undefined,
     hasRemaining: booleanOf(search.get("hasRemaining")),
+    priceMissing: search.get("priceMissing") === "true" || undefined,
     ...pageOf(search),
     sort: sort ? [sort] : undefined,
   };
