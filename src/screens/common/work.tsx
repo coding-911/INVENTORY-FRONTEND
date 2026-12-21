@@ -128,6 +128,9 @@ const DAY_LIMIT = 7;
  * 업무 날짜 선택기. 미래 날짜는 막고, 오늘부터 7일 전까지만 고르게 한다. RECORD_CORRECT가 있거나
  * STOCK_ADJUST 동작(noDayLimit)이면 앞쪽 제한이 없다. notBefore를 주면 그날보다 앞은 고를 수 없다(장비의 마지막
  * 처리일 등). 마감된 달은 서버가 막는다(PERIOD_CLOSED).
+ *
+ * 7일 제한이 있으면 도움말로 늘 알리고, 범위 밖 날짜를 직접 치면 보내기 전에 바로 그 칸에 오류를 보인다(RL11). 제한은
+ * 권한에 따라 달라 화면마다의 고정 스키마로는 검사할 수 없어 이 칸이 맡는다. 보내면 서버도 막는다(BUSINESS_DATE_TOO_OLD).
  */
 export function BusinessDateField({
   label = "처리 날짜",
@@ -153,6 +156,18 @@ export function BusinessDateField({
   const limit = noDayLimit || canCorrect ? undefined : daysBefore(max, DAY_LIMIT);
   const lower = notBefore && (!limit || notBefore > limit) ? notBefore : limit;
   const min = lower && lower > MIN_DATE ? lower : MIN_DATE;
+  const rangeError = !value
+    ? undefined
+    : value > max
+      ? "오늘 뒤 날짜는 넣을 수 없습니다"
+      : lower && value < lower
+        ? lower === limit
+          ? `${DAY_LIMIT}일 전(${limit})보다 지난 날짜는 기록 정정 권한자가 넣습니다`
+          : `${lower}보다 앞 날짜는 넣을 수 없습니다`
+        : undefined;
+  const hint = limit
+    ? `${DAY_LIMIT}일 전까지. 더 지난 날짜는 기록 정정 권한자가 넣습니다`
+    : undefined;
   return (
     <TextField
       type="date"
@@ -160,8 +175,8 @@ export function BusinessDateField({
       required={required}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      error={error}
-      helperText={helperText}
+      error={error || !!rangeError}
+      helperText={(error && helperText) || rangeError || helperText || hint}
       sx={{ width: 200 }}
       slotProps={{ inputLabel: { shrink: true }, htmlInput: { min, max } }}
     />

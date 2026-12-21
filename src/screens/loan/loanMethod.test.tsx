@@ -160,14 +160,19 @@ function open(path: string, retry?: false) {
   return router;
 }
 
-const TITLE = "차입 LN-20261210-000001 정산 방식 바꾸기";
+/** 상세의 "더 보기"(있으면 열어서)에 정산 방식 바꾸기가 없다. */
+async function expectNoMethodItem() {
+  const more = screen.queryByRole("button", { name: "더 보기" });
+  if (more) await userEvent.setup().click(more);
+  expect(screen.queryByRole("menuitem", { name: "정산 방식 바꾸기" })).not.toBeInTheDocument();
+}
 
 describe("S-72-method 정산 방식 바꾸기", () => {
   it("STOCK_OPERATE만 있으면 상세에 버튼이 없고 화면도 막는다", async () => {
     me = OPERATOR;
     open(`/stock/loans/${LOAN}`);
     expect(await screen.findByRole("link", { name: "차입 LN-20261210-000001 수정" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: TITLE })).not.toBeInTheDocument();
+    await expectNoMethodItem();
   });
 
   it("권한이 없으면 화면을 보여 주지 않는다", async () => {
@@ -196,7 +201,7 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     const row = within(history).getByRole("row", { name: /정산 방식/ });
     expect(within(row).getByText("현물")).toBeVisible();
     expect(within(row).getByText("원물 반환")).toBeVisible();
-    expect(screen.queryByRole("link", { name: TITLE })).not.toBeInTheDocument();
+    await expectNoMethodItem();
   });
 
   it("방식만 바꾸면 사유와 version만 보내고 상세로 돌아간다", async () => {
@@ -204,7 +209,8 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     current = loan({ settlementMethod: "IN_KIND" });
     const ui = userEvent.setup();
     const router = open(`/stock/loans/${LOAN}`);
-    await ui.click(await screen.findByRole("link", { name: TITLE }));
+    await ui.click(await screen.findByRole("button", { name: "더 보기" }));
+    await ui.click(screen.getByRole("menuitem", { name: "정산 방식 바꾸기" }));
     const form = await screen.findByRole("form", { name: "정산 방식 바꾸기" });
     expect(within(form).queryByRole("radio", { name: /^현물/ })).not.toBeInTheDocument();
     expect(within(form).getByText(/차입 상환 배정이 있으면/)).toBeVisible();

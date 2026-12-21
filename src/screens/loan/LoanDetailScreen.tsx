@@ -2,6 +2,9 @@ import {
   Alert,
   Box,
   Button,
+  Step,
+  StepLabel,
+  Stepper,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +20,7 @@ import { Can } from "../../auth/can";
 import { LoanFeeSection, LoanRentalCostSection } from "../cost/LoanFeeSection";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { HiddenText } from "../common/HiddenText";
+import { MoreActions } from "../common/MoreActions";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
@@ -38,6 +42,7 @@ import {
   directionLabel,
   lineMoved,
   loanIssuePath,
+  loanProgress,
   loanReceivePath,
   loanStatusLabel,
   loanTempInstallPath,
@@ -51,6 +56,7 @@ import {
   methodChangeable,
   pendingQuantity,
   settlableQuantity,
+  SETTLEMENT_METHODS,
   settlementLabel,
   type SettlementMethod,
   settlementStatusLabel,
@@ -85,6 +91,52 @@ export function LoanDetailScreen() {
   );
 }
 
+/**
+ * 대차 진행 단계(OP8): 등록 → (대여면) 승인 → 받기·내보내기 → 정산 → 완료. 받기·내보내기와 정산은 같이 진행될 수 있어,
+ * 다 받거나 내보낼 때까지는 그 단계를 지금 단계로 둔다. 기준일 전 대여는 승인이 없다.
+ */
+function LoanSteps({ loan }: { loan: Loan }) {
+  const p = loanProgress(loan);
+  const out = loan.direction === "OUT";
+  const approvalStep = out && !loan.preCutover;
+  const of = (n: number) => `${formatQuantity(n)}/${formatQuantity(p.quantity)}`;
+  const steps = [
+    { label: "등록" },
+    ...(approvalStep ? [{ label: "승인", key: "approval" }] : []),
+    { label: out ? "내보내기" : "받기", key: "move", caption: of(p.moved) },
+    { label: "정산", key: "settle", caption: of(p.settled) },
+    { label: "완료" },
+  ];
+  const indexOf = (key: string) => steps.findIndex((s) => s.key === key);
+  const active =
+    loan.status === "SETTLED"
+      ? steps.length
+      : approvalStep && loan.approval?.status !== "APPROVED"
+        ? indexOf("approval")
+        : p.moved < p.quantity
+          ? indexOf("move")
+          : indexOf("settle");
+  return (
+    <Stepper activeStep={active} alternativeLabel aria-label="진행 단계" sx={{ mb: 3 }}>
+      {steps.map((s) => (
+        <Step key={s.label}>
+          <StepLabel
+            optional={
+              s.caption && (
+                <Typography variant="caption" color="text.secondary">
+                  {s.caption}
+                </Typography>
+              )
+            }
+          >
+            {s.label}
+          </StepLabel>
+        </Step>
+      ))}
+    </Stepper>
+  );
+}
+
 function LoanDetail({ loan }: { loan: Loan }) {
   const deleted = !!loan.deletedAt;
   const open = !deleted && loan.status === "OPEN";
@@ -106,6 +158,8 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const borrowed = loan.direction === "IN";
   const issuable = !borrowed && (loan.preCutover || approval === "APPROVED");
   const settlable = lines.some((l) => settlableQuantity(loan, l) > 0);
+  // 주 동작은 하나(OP8): 더 받거나 내보낼 수 있으면 그것, 아니면 정산.
+  const movePrimary = movable && (borrowed || issuable);
 
   return (
     <Box sx={{ maxWidth: 1100 }}>
@@ -130,16 +184,6 @@ function LoanDetail({ loan }: { loan: Loan }) {
                     받기
                   </Button>
                 )}
-                {borrowed && received && loan.settlementMethod === "RETURN_ORIGINAL" && (
-                  <Button
-                    variant="outlined"
-                    component={Link}
-                    to={loanTempInstallPath(loan.id!)}
-                    aria-label={`${title} 임시 설치`}
-                  >
-                    임시 설치
-                  </Button>
-                )}
                 {issuable && movable && (
                   <Button
                     variant="contained"
@@ -152,7 +196,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
                 )}
                 {settlable && (
                   <Button
-                    variant="contained"
+                    variant={movePrimary ? "outlined" : "contained"}
                     component={Link}
                     to={loanSettlePath(loan.id!)}
                     aria-label={`${title} 정산`}
@@ -172,34 +216,34 @@ function LoanDetail({ loan }: { loan: Loan }) {
                 <DueDateButton loan={loan} title={title} />
                 {!lines.some(lineMoved) && <DeleteLoanButton loan={loan} title={title} />}
               </Can>
-              {methodChangeable(loan) && (
-                <Can need={["STOCK_OPERATE", "RECORD_CORRECT"]}>
-                  <Button
-                    variant="outlined"
-                    component={Link}
-                    to={loanMethodPath(loan.id!)}
-                    aria-label={`${title} 정산 방식 바꾸기`}
-                  >
-                    정산 방식 바꾸기
-                  </Button>
-                </Can>
-              )}
-              {loan.preCutover && movable && (
-                <Can need="STOCK_ADJUST">
-                  <Button
-                    variant="outlined"
-                    component={Link}
-                    to={`${OPENING_PATH}?loanId=${loan.id}`}
-                    aria-label={`${title} 초기 재고 넣기`}
-                  >
-                    초기 재고 넣기
-                  </Button>
-                </Can>
-              )}
+              {/* 드문 동작은 "더 보기"에 둔다(OP8). */}
+              <MoreActions
+                items={[
+                  borrowed &&
+                    received &&
+                    loan.settlementMethod === "RETURN_ORIGINAL" && {
+                      label: "임시 설치",
+                      to: loanTempInstallPath(loan.id!),
+                      need: "STOCK_OPERATE",
+                    },
+                  methodChangeable(loan) && {
+                    label: "정산 방식 바꾸기",
+                    to: loanMethodPath(loan.id!),
+                    need: ["STOCK_OPERATE", "RECORD_CORRECT"],
+                  },
+                  loan.preCutover &&
+                    movable && {
+                      label: "초기 재고 넣기",
+                      to: `${OPENING_PATH}?loanId=${loan.id}`,
+                      need: "STOCK_ADJUST",
+                    },
+                ]}
+              />
             </>
           )
         }
       />
+      {!deleted && loan.status !== "CANCELLED" && <LoanSteps loan={loan} />}
       {deleted && (
         <Alert
           severity="warning"
@@ -235,7 +279,18 @@ function LoanDetail({ loan }: { loan: Loan }) {
             <Link to={`${PROJECTS_PATH}/${loan.project.id}`}>{projectLabel(loan.project)}</Link>
           )}
         </DetailItem>
-        <DetailItem label="정산 방식">{settlementLabel(loan.settlementMethod)}</DetailItem>
+        <DetailItem label="정산 방식">
+          {settlementLabel(loan.settlementMethod)}
+          {/* 나중에 연 사람도 뜻을 다시 본다(NE10). */}
+          <Typography
+            component="span"
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block" }}
+          >
+            {SETTLEMENT_METHODS.find((m) => m.value === loan.settlementMethod)?.help}
+          </Typography>
+        </DetailItem>
         <DetailItem label="기한">
           <DueDate dueDate={loan.dueDate} overdueDays={loan.overdueDays} />
         </DetailItem>

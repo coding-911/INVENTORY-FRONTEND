@@ -136,6 +136,9 @@ const server = setupServer(
     ok({
       id: DOC,
       documentNo: "PO-0001",
+      documentDate: "2026-12-09",
+      status: "CONFIRMED",
+      partner: PARTNER,
       lines: [
         { id: TL1, lineNo: 1, product: UPS, quantity: 5, remainingQuantity: 5 },
         {
@@ -499,11 +502,25 @@ describe("S-72-settle 대차 정산", () => {
     current = loan({ settlementMethod: "CONVERT" });
     open(`/stock/loans/${LOAN}/settle`);
     const form = await screen.findByRole("form", { name: "대차 정산" });
-    expect(within(form).getByRole("link", { name: "거래 문서를 먼저 만듭니다" })).toHaveAttribute(
-      "href",
-      "/trade-documents/new",
-    );
+    expect(
+      within(form).getByRole("link", { name: "이 대차의 품목으로 거래 문서를 만듭니다" }),
+    ).toHaveAttribute("href", `/trade-documents/new?loanId=${LOAN}`);
     expect(within(form).queryByText(/거래 문서 관리 권한자에게/)).toBeNull();
+  });
+
+  it("입고·납품한 문서는 고르기에서 빼고, 만들고 돌아온 확정 문서는 골라 둔다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "CONVERT" });
+    open(`/stock/loans/${LOAN}/settle?tradeDocumentId=${DOC}`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    await waitFor(() =>
+      expect(within(form).getByRole("combobox", { name: "발주서" })).toHaveValue(
+        "PO-0001 · 2026-12-09",
+      ),
+    );
+    const list = urls.filter((u) => u.pathname.endsWith("/project/trade-document"));
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((u) => u.searchParams.get("fulfilled") === "false")).toBe(true);
   });
 
   it("이미 전환한 문서가 있으면 그 문서로만 전환한다", async () => {

@@ -199,6 +199,10 @@ const server = setupServer(
     return page(url.searchParams.getAll("status").includes("IN_STOCK") ? [SPARE] : [DELIVERED]);
   }),
   http.get("*/api/v1/equipment/:id", () => ok(DELIVERED)),
+  http.get("*/api/v1/delivery", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page([DELIVERY]);
+  }),
   http.get("*/api/v1/delivery/:id", () => ok(DELIVERY)),
   http.get("*/api/v1/project/trade-document", () => page([DOC])),
   http.get("*/api/v1/project/trade-document/:id", () => ok(DOC)),
@@ -257,6 +261,20 @@ describe("S-64 고객 반품 받기", () => {
   it("STOCK_OPERATE가 없으면 화면을 보여 주지 않고 납품 상세에 반품 받기가 없다", async () => {
     open("/stock/customer-return");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("화면을 나가지 않고 납품 회차를 골라 그 회차의 품목을 연다 (OP6)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const router = open("/stock/customer-return");
+    const ui = userEvent.setup();
+    const box = await screen.findByRole("combobox", { name: "납품 회차" });
+    await ui.click(box);
+    await ui.click(await screen.findByRole("option", { name: /^DL-20261201-000001 · 2026-12-01/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?delivery=${DELIVERY.id}`));
+    const form = await screen.findByRole("form", { name: "고객 반품 받기" });
+    expect(await within(form).findByRole("table", { name: "반품 받을 품목" })).toBeVisible();
+    const sent = urls.find((u) => u.pathname.endsWith("/api/v1/delivery"));
+    expect(sent?.searchParams.get("status")).toBe("POSTED");
   });
 
   it("납품 회차에서 열어 수량 품목과 시리얼 장비를 받는다(다 받은 품목은 빠진다)", async () => {
@@ -650,7 +668,7 @@ describe("S-65 공급사 반품", () => {
     const quantity = within(line).getByLabelText(/^수량/);
     await ui.clear(quantity);
     await ui.type(quantity, "2");
-    await pick(ui, form, "반품 종류", /반품 환불/);
+    await ui.click(within(form).getByRole("radio", { name: /^반품 환불/ }));
     failWith = {
       code: "VALIDATION_FAILED",
       message: "입력 내용을 확인해 주세요",

@@ -194,6 +194,12 @@ describe("S-70 대차 목록", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/loans/${LOAN}`));
   });
 
+  it("진행 열에 내보낸·정산한 수량을 문서 전체로 보인다 (OP8)", async () => {
+    open("/stock/loans");
+    const table = await screen.findByRole("table", { name: "대차 목록" });
+    expect(await within(table).findByText("내보냄 0/5 · 정산 0/5")).toBeVisible();
+  });
+
   it("조건을 지우면 대차 번호 칸도 비운다", async () => {
     const ui = userEvent.setup();
     const router = open("/stock/loans?loanNo=LN-1&size=20");
@@ -209,6 +215,23 @@ describe("S-71 대차 문서 만들기·수정", () => {
   it("권한이 없으면 만들기 화면에 들어오지 못한다", async () => {
     open("/stock/loans/new");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("정산 방식 셋을 뜻과 함께 견주어 고른다 (NE10)", async () => {
+    me = OPERATOR;
+    const ui = userEvent.setup();
+    open("/stock/loans/new");
+    const group = await screen.findByRole("radiogroup", { name: "정산 방식" });
+    const names = within(group)
+      .getAllByRole("radio")
+      .map((r) => r.closest("label")?.textContent);
+    expect(names).toEqual([
+      "현물 — 같은 제품(다른 장비)으로 갚거나 돌려받는다",
+      "거래 전환 — 빌린 것을 사들이거나 빌려준 것을 판다",
+      "원물 반환 — 빌린 장비를 그대로 돌려주거나 돌려받는다",
+    ]);
+    await ui.click(within(group).getByRole("radio", { name: /^거래 전환/ }));
+    expect(within(group).getByRole("radio", { name: /^거래 전환/ })).toBeChecked();
   });
 
   it("대여는 승인자를 골라 만들고 상세로 간다", async () => {
@@ -416,6 +439,15 @@ describe("S-71 대차 문서 만들기·수정", () => {
 });
 
 describe("S-72 대차 문서 상세", () => {
+  it("진행 단계를 보이고 승인 전 대여는 승인이 지금 단계다. 정산 방식의 뜻도 보인다 (OP8·NE10)", async () => {
+    open(`/stock/loans/${LOAN}`);
+    const steps = await screen.findByLabelText("진행 단계");
+    expect(within(steps).getByText("승인")).toHaveClass("Mui-active");
+    expect(within(steps).getByText("내보내기")).not.toHaveClass("Mui-active");
+    expect(within(steps).getAllByText("0/5")).toHaveLength(2);
+    expect(screen.getByText("빌린 장비를 그대로 돌려주거나 돌려받는다")).toBeVisible();
+  });
+
   it("권한이 없으면 보기만 하고 변경 이력을 읽을 수 있게 보인다", async () => {
     open(`/stock/loans/${LOAN}`);
     expect(await screen.findByRole("heading", { name: "대여 LN-20261209-000001" })).toBeVisible();

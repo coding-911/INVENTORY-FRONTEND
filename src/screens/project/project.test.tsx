@@ -31,6 +31,22 @@ const ME = {
   mustChangePassword: false,
 };
 const MANAGER = { ...ME, permissions: ["DOCUMENT_MANAGE"] };
+const LOAN = "0195f0b2-0000-7000-8000-0000000000a1";
+/** 거래 전환용 문서를 만들 차입. 2번 품목은 다 정산했다. */
+const BORROWED = {
+  id: LOAN,
+  loanNo: "LN-20261210-000001",
+  direction: "IN",
+  partner: SUPPLIER,
+  project: { id: PJ, projectCode: "P-2026-000001", projectName: "서울 데이터센터" },
+  settlementMethod: "CONVERT",
+  status: "OPEN",
+  lines: [
+    { id: L1, lineNo: 1, product: UPS, quantity: 5, movedQuantity: 5, settledQuantity: 2 },
+    { id: L2, lineNo: 2, product: PDU, quantity: 1, movedQuantity: 1, settledQuantity: 1 },
+  ],
+  version: 1,
+};
 
 function project(extra: Record<string, unknown> = {}) {
   return {
@@ -127,6 +143,7 @@ const server = setupServer(
     return page([{ ...currentDocument, lines: undefined }]);
   }),
   http.get("*/api/v1/project/trade-document/:id", () => ok(currentDocument)),
+  http.get("*/api/v1/loan/:id", () => ok(BORROWED)),
   http.get("*/api/v1/project/:id", ({ params }) =>
     params.id === STOCK ? ok(STOCK_PROJECT) : ok(currentProject),
   ),
@@ -943,6 +960,43 @@ describe("S-33 거래 문서 만들기·수정", () => {
       documentNo: "PO-9",
       lines: [{ productId: UPS.id, quantity: 3, route: "WAREHOUSE" }],
     });
+  });
+
+  it("대차에서 오면 구분·업체·프로젝트와 정산하지 않은 품목을 채우고, 만든 뒤 대차 정산으로 잇는다", async () => {
+    me = MANAGER;
+    capture("post", "*/api/v1/project/trade-document", () =>
+      ok(document({ status: "DRAFT" }), 201),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/trade-documents/new?loanId=${LOAN}`);
+    const form = await screen.findByRole("form", { name: "거래 문서 만들기" });
+    expect(within(form).getByRole("combobox", { name: "거래처" })).toHaveValue("버티브코리아");
+    expect(within(form).getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+      "P-2026-000001 서울 데이터센터",
+    );
+    expect(screen.getByRole("link", { name: "← 대차 정산" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}/settle`,
+    );
+    await ui.click(within(form).getByRole("button", { name: "만들기" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC}`));
+    expect(router.state.location.search).toBe(`?loanId=${LOAN}`);
+    expect(sent[0]!.body).toMatchObject({
+      tradeType: "PURCHASE",
+      projectId: PJ,
+      partnerId: SUPPLIER.id,
+      lines: [{ productId: UPS.id, quantity: 3, route: "WAREHOUSE" }],
+    });
+  });
+
+  it("대차 전환용으로 만든 문서는 확정하면 대차 정산으로 돌아가는 길을 보인다", async () => {
+    currentDocument = document({ status: "CONFIRMED" });
+    open(`/trade-documents/${DOC}?loanId=${LOAN}`);
+    expect(await screen.findByRole("link", { name: "대차 정산으로 돌아가기" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}/settle?tradeDocumentId=${DOC}`,
+    );
   });
 
   it("매출서는 프로젝트 고객사를 거래처로 미리 넣는다", async () => {

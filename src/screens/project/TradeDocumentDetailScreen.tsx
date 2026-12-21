@@ -17,6 +17,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
+import { loanSettlePath } from "../loan/loans";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterTradeDocumentChange } from "../../api/invalidation";
@@ -135,6 +136,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
   const { hash } = useLocation();
   const focusLineId = costView && hash.startsWith("#price-") ? hash.slice(7) : undefined;
   const asked = search.get("view");
+  // 대차 정산에서 전환용으로 만들고 왔으면(?loanId=) 확정한 뒤 그 정산으로 돌아가는 길을 보인다(OP10).
+  const loanId = search.get("loanId") ?? "";
   const view: LineView =
     costView && (asked === "amount" || (asked !== "quantity" && focusLineId))
       ? "amount"
@@ -156,7 +159,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
     lines.some((line) => line.route === "DIRECT" && (line.remainingQuantity ?? 0) > 0);
   // 주 동작은 하나: 작성 중이면 확정, 확정이면 입고·출고(창고 잔량이 없고 직납만 남았으면 현장 직납).
   const confirmFirst = !deleted && canManage && document.status === "DRAFT";
-  const stockPrimary = !confirmFirst && canStock && stockWork;
+  // 대차 전환용으로 연 문서는 재고가 이미 움직였으니 입고·출고를 주 동작으로 내세우지 않는다.
+  const stockPrimary = !confirmFirst && canStock && stockWork && !loanId;
   const directPrimary = !confirmFirst && !stockPrimary && canStock && directWork;
 
   return (
@@ -258,6 +262,27 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
           </>
         }
       />
+      {loanId && !deleted && (document.status === "DRAFT" || document.status === "CONFIRMED") && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            document.status === "CONFIRMED" ? (
+              <Button
+                component={Link}
+                to={`${loanSettlePath(loanId)}?tradeDocumentId=${document.id}`}
+                color="inherit"
+              >
+                대차 정산으로 돌아가기
+              </Button>
+            ) : undefined
+          }
+        >
+          {document.status === "DRAFT"
+            ? "대차 거래 전환에 쓸 문서입니다. 확정하면 대차 정산에서 이 문서로 전환합니다. 입고·출고는 하지 않습니다."
+            : "확정했습니다. 대차 정산으로 돌아가 이 문서로 전환합니다. 입고·출고는 하지 않습니다."}
+        </Alert>
+      )}
       {deleted && (
         <Alert
           severity="warning"

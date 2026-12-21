@@ -50,6 +50,7 @@ import {
 } from "../equipment/EquipmentPicker";
 import type { Equipment } from "../equipment/equipment";
 import { STOCK_CONDITIONS, TRANSACTIONS_PATH, type StockCondition } from "../inventory/inventory";
+import { sameStockTotal, useOverStock } from "../inventory/overStock";
 import { StockLocationPicker } from "../inventory/StockLocationPicker";
 import { productLabel } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
@@ -653,15 +654,7 @@ function outEntry({
           {value.equipment.length}대
         </Typography>
       ) : (
-        <NumberField
-          label="수량"
-          size="small"
-          sx={{ width: 110 }}
-          value={value.quantity}
-          onChange={(e) => out.update(line, { quantity: e.target.value })}
-          error={!!quantityError}
-          helperText={quantityError}
-        />
+        <OutQuantityField out={out} line={line} owner={owner} error={quantityError} />
       ),
     },
     detail: line.serial && (
@@ -679,6 +672,52 @@ function outEntry({
       />
     ),
   };
+}
+
+/**
+ * 수량 줄의 이번 수량. 고른 출발 위치의 정상 재고(같은 위치에서 나가는 줄의 합)보다 많으면 옮기기·출고처럼 칸에 알린다.
+ * 막지는 않는다: 마지막 검사는 서버가 한다.
+ */
+function OutQuantityField({
+  out,
+  line,
+  owner,
+  error,
+}: {
+  out: ReturnType<typeof useOutLines>;
+  line: OutLine;
+  owner: EquipmentOwner;
+  error?: string;
+}) {
+  const value = out.valueOf(line);
+  const index = out.lines.indexOf(line);
+  const over = useOverStock({
+    productId: line.productId,
+    stockCondition: "AVAILABLE",
+    owner,
+    locationId: value.from?.id,
+    quantity: value.quantity,
+    total: sameStockTotal(
+      out.lines.map((l) => ({
+        productId: l.serial ? undefined : l.productId,
+        locationId: out.valueOf(l).from?.id,
+        stockCondition: "AVAILABLE" as const,
+        quantity: out.valueOf(l).quantity,
+      })),
+      index,
+    ),
+  });
+  return (
+    <NumberField
+      label="수량"
+      size="small"
+      sx={{ width: 110 }}
+      value={value.quantity}
+      onChange={(e) => out.update(line, { quantity: e.target.value })}
+      error={!!error || !!over}
+      helperText={error ?? over}
+    />
+  );
 }
 
 function FillRemaining({ out }: { out: ReturnType<typeof useOutLines> }) {

@@ -15,7 +15,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { pickerList } from "../common/picker";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterLoanSettle } from "../../api/invalidation";
@@ -225,7 +225,18 @@ function SettleForm({
   const [businessDate, setBusinessDate] = useState(today());
   const [to, setTo] = useState<Location | null>(null);
   const linked = loan.convertedTradeDocument;
-  const [picked, setPicked] = useState<DocumentChoice | null>(null);
+  // 여기서 만들기로 간 거래 문서(?tradeDocumentId=)는 확정돼 돌아오면 골라 둔다(OP10). 사람이 고르거나 비우면 그것을 따른다.
+  const [search] = useSearchParams();
+  const createdId = search.get("tradeDocumentId") ?? "";
+  const created = useTradeDocument(createdId, convert && !linked && !!createdId).data;
+  const createdChoice =
+    created?.status === "CONFIRMED" &&
+    !created.deletedAt &&
+    created.partner?.id === loan.partner?.id
+      ? created
+      : null;
+  const [choice, setPicked] = useState<{ value: DocumentChoice | null } | null>(null);
+  const picked = choice ? choice.value : createdChoice;
   const documentId = linked?.id ?? picked?.id ?? "";
   const document = useTradeDocument(documentId, convert && !!documentId);
   const [note, setNote] = useState("");
@@ -438,7 +449,7 @@ function SettleForm({
               loan={loan}
               kind={kind}
               value={picked}
-              onChange={setPicked}
+              onChange={(next) => setPicked({ value: next })}
               error={checked ? documentError : undefined}
             />
           ))}
@@ -451,7 +462,9 @@ function SettleForm({
             need="DOCUMENT_MANAGE"
             text="거래 문서 관리 권한자에게 거래 문서를 먼저 만들어 달라고 요청합니다"
           >
-            <Link to={TRADE_DOCUMENT_NEW_PATH}>거래 문서를 먼저 만듭니다</Link>
+            <Link to={`${TRADE_DOCUMENT_NEW_PATH}?loanId=${loan.id}`}>
+              이 대차의 품목으로 거래 문서를 만듭니다
+            </Link>
           </PermissionHint>
           .
         </Typography>
@@ -717,6 +730,8 @@ function TradeDocumentPicker({
     tradeType: [purchase ? "PURCHASE" : "SALES"],
     partnerId: loan.partner?.id,
     status: ["CONFIRMED"],
+    // 입고·납품한 것이 있는 문서는 서버가 전환을 거절한다(TRADE_DOCUMENT_HAS_PROCESSING).
+    fulfilled: false,
     documentNo: keyword && keyword !== (value ? documentLabel(value) : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,desc"],

@@ -69,6 +69,7 @@ import {
   fillLineQuantities,
 } from "../common/lineParts";
 import { sameStockTotal, useOverStock } from "./overStock";
+import { RepairOutstanding, type OutstandingStock } from "./RepairOutstanding";
 import { reversibleLines } from "./ReversalDialog";
 import { StockLocationPicker } from "./StockLocationPicker";
 
@@ -838,6 +839,45 @@ function RepairInForm({
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
 
+  // "수리처에 나가 있는 것" 표의 체크로 받을 줄을 채우고 뺀다(OP5). 제품을 아직 고르지 않은 빈 줄이 있으면 그 줄을 쓴다.
+  const currentLines = () => form.getValues("lines");
+  const putLine = (line: InLine) => {
+    const empty = currentLines().findIndex((l) => !l.product);
+    if (empty >= 0) lines.update(empty, line);
+    else lines.append(line);
+  };
+  const dropLine = (index: number) => {
+    if (currentLines().length > 1) lines.remove(index);
+    else lines.update(index, EMPTY_IN_LINE);
+  };
+  const toggleEquipment = (e: Equipment, checked: boolean) => {
+    const all = currentLines();
+    const index = all.findIndex((l) => l.product?.serialManaged && l.product.id === e.product?.id);
+    const line = all[index];
+    if (checked) {
+      if (!line) {
+        putLine({ product: productOfEquipment(e), quantity: "1", equipment: [e], newSerials: {} });
+      } else if (!line.equipment.some((x) => x.id === e.id)) {
+        form.setValue(`lines.${index}.equipment`, [...line.equipment, e], { shouldDirty: true });
+      }
+      return;
+    }
+    if (!line) return;
+    const rest = line.equipment.filter((x) => x.id !== e.id);
+    if (rest.length === 0) dropLine(index);
+    else form.setValue(`lines.${index}.equipment`, rest, { shouldDirty: true });
+  };
+  const toggleStock = (s: OutstandingStock, checked: boolean) => {
+    const index = currentLines().findIndex(
+      (l) => l.product && !l.product.serialManaged && l.product.id === s.product.id,
+    );
+    if (checked && index < 0) {
+      putLine({ ...EMPTY_IN_LINE, product: s.product, quantity: String(s.quantity) });
+    } else if (!checked && index >= 0) {
+      dropLine(index);
+    }
+  };
+
   const receive = useMutation({
     mutationFn: async (values: InForm) =>
       unwrap(
@@ -964,6 +1004,21 @@ function RepairInForm({
             )}
           />
         </Stack>
+        {!source && repair?.id && (
+          <RepairOutstanding
+            repairLocationId={repair.id}
+            isEquipmentChosen={(e) =>
+              (watched ?? []).some((l) => l.equipment.some((x) => x.id === e.id))
+            }
+            isStockChosen={(productId) =>
+              (watched ?? []).some(
+                (l) => l.product && !l.product.serialManaged && l.product.id === productId,
+              )
+            }
+            onEquipment={toggleEquipment}
+            onStock={toggleStock}
+          />
+        )}
         <LineEntryTable
           label="받을 품목"
           columns={[

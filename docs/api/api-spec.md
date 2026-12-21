@@ -289,6 +289,7 @@
 - 거래 문서 품목 단가·초기 재고 단가·대여료는 거래 문서·원장·대차 응답에 넣지 않고 `COST_VIEW` 전용 조회(`GET /api/v1/cost/trade-document/{id}/line-price`, `GET /api/v1/cost/opening-cost`, `GET /api/v1/cost/unplanned-receipt-cost`, `GET /api/v1/cost/loan-fee/{loanDocumentId}`)로 준다.
 - 발주 없이 입고 단가(`/api/v1/cost/unplanned-receipt-cost`)는 요청·응답이 초기 재고 단가와 같다(`OpeningCost`). 귀속 기준은 `RECEIPT_DATE`(입고일)뿐이고 다른 값은 `VALIDATION_FAILED`. 두 목록은 `keyword`·`missing`·`transactionId`(그 처리 묶음의 행만)를 받는다.
 - 거래 문서 목록의 `priceMissing=true`는 단가가 빠진 품목이 있는 문서만 준다(취소된 문서는 뺀다). 금액 정보라 `COST_VIEW`가 없으면 403.
+- 거래 문서 목록의 `fulfilled=false`는 입고·납품한 품목이 없는 문서만 준다(기준일 이전 처리는 보지 않는다). 대차 거래 전환이 받는 문서와 같은 기준이라, 전환 정산에서 문서를 고를 때 쓴다.
 - 창고 재고 평가액은 `unknownOnly=true`(단가 모르는 수량이 있는 제품만, 합계도 그 제품만)와 정렬 `itemCode`(기본)·`productName`·`quantity`·`movingAverageKrw`·`amountKrw`·`unknownQuantity`를 받는다. 단가 모름(이동평균 null)은 늘 뒤에 둔다. 기준일이 마감된 달의 말일이면 마감 때 저장한 값을 주고 `closedPeriod`에 그 달을 넣는다.
 - 단가 쓰기 요청의 줄은 그 단가의 값 전체다(빠진 항목은 비운다). 이미 있는 단가는 받은 `version`을 함께 보낸다(없던 단가는 생략). 넣은 단가를 바꾸거나 비울 때 사유가 필요하다(거래 문서는 작성 중이 아닐 때). 대여료도 같다.
 - 부대비용·대여료는 금액(단가 아님)이라 통화의 소수 자리(원화 0, 달러 2)까지만 받고(넘으면 `VALIDATION_FAILED` field `amount`), 원화 환산은 원 단위 반올림. 부대비용 고치기는 프로젝트 외 값 전체를 보내고, 바뀐 것이 있으면 사유가 필요하다. 삭제는 본문 {version, reason}(사유 필수).

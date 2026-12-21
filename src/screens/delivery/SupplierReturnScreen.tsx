@@ -7,6 +7,7 @@ import {
   FormControl,
   FormControlLabel,
   FormHelperText,
+  FormLabel,
   IconButton,
   InputLabel,
   MenuItem,
@@ -221,7 +222,6 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const current = useWatch({ control: form.control, name: "kind" });
   const currentId = useWatch({ control: form.control, name: "sourceId" });
-  const reasonCode = useWatch({ control: form.control, name: "reasonCode" });
   const document = useTradeDocument(currentId, current === "PURCHASE" && !!currentId);
   const receipt = useTransaction(currentId, current === "UNPLANNED" && !!currentId);
   const candidates =
@@ -311,7 +311,6 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
     send.mutate({ values, names });
   }
 
-  const reasonHelp = SUPPLIER_RETURN_REASONS.find((r) => r.value === reasonCode)?.help;
   return (
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
@@ -398,24 +397,27 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
           <Controller
             control={form.control}
             name="reasonCode"
+            // 두 종류를 견주어 고르게 뜻을 함께 보인다(NE10). 발주가 없으면 문서에 남는 차이가 없어 이름만 보인다.
             render={({ field }) => (
-              <FormControl sx={{ minWidth: 160 }}>
-                <InputLabel id="supplier-return-reason">반품 종류</InputLabel>
-                <Select
-                  labelId="supplier-return-reason"
-                  label="반품 종류"
+              <FormControl>
+                <FormLabel id="supplier-return-reason">반품 종류</FormLabel>
+                <RadioGroup
+                  aria-labelledby="supplier-return-reason"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value as SupplierReturnReason)}
                 >
                   {SUPPLIER_RETURN_REASONS.map((r) => (
-                    <MenuItem key={r.value} value={r.value}>
-                      {r.label}
-                    </MenuItem>
+                    <FormControlLabel
+                      key={r.value}
+                      value={r.value}
+                      control={<Radio size="small" />}
+                      label={current === "UNPLANNED" ? r.label : `${r.label} — ${r.help}`}
+                    />
                   ))}
-                </Select>
-                <FormHelperText>
-                  {current === "UNPLANNED" ? "발주가 없어 문서는 바뀌지 않습니다" : reasonHelp}
-                </FormHelperText>
+                </RadioGroup>
+                {current === "UNPLANNED" && (
+                  <FormHelperText>발주가 없어 문서는 바뀌지 않습니다</FormHelperText>
+                )}
               </FormControl>
             )}
           />

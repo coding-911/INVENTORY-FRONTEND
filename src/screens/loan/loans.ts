@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { loanKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
-import { booleanOf, pageOf } from "../common/lists";
+import { booleanOf, formatQuantity, pageOf } from "../common/lists";
 import { DELETED_DOCUMENTS_PATH } from "../project/projects";
 import type { Tone } from "../common/DetailList";
 
@@ -107,6 +107,26 @@ export const settlableQuantity = (loan: Loan, line: LoanLine) =>
     0,
     (line.movedQuantity ?? 0) - (line.settledQuantity ?? 0) - pendingQuantity(loan, line),
   );
+
+/** 문서 전체의 진행 수량: 수량·받은(내보낸) 수량·정산 수량 합. */
+export function loanProgress(loan: Pick<Loan, "lines">) {
+  const lines = loan.lines ?? [];
+  const sum = (pick: (l: LoanLine) => number | undefined) =>
+    lines.reduce((total, l) => total + (pick(l) ?? 0), 0);
+  return {
+    quantity: sum((l) => l.quantity),
+    moved: sum((l) => l.movedQuantity),
+    settled: sum((l) => l.settledQuantity),
+  };
+}
+
+/** 목록·상세의 진행 한 줄. 예: "받음 3/5 · 정산 2/5". */
+export function loanProgressText(loan: Pick<Loan, "lines" | "direction">): string {
+  const p = loanProgress(loan);
+  const moved = loan.direction === "OUT" ? "내보냄" : "받음";
+  const of = (n: number) => `${formatQuantity(n)}/${formatQuantity(p.quantity)}`;
+  return `${moved} ${of(p.moved)} · 정산 ${of(p.settled)}`;
+}
 
 /** 승인 대기 중인 동급 모델 정산이 있는지(문서마다 하나). */
 export const hasPendingSettlement = (loan: Loan) =>

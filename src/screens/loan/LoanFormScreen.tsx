@@ -5,9 +5,14 @@ import {
   Button,
   Checkbox,
   CircularProgress,
+  FormControl,
   FormControlLabel,
+  FormHelperText,
+  FormLabel,
   MenuItem,
   Paper,
+  Radio,
+  RadioGroup,
   Stack,
   TextField,
   Typography,
@@ -342,25 +347,26 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
             <Controller
               control={form.control}
               name="settlementMethod"
+              // 셋을 견주어 고르게 이름과 뜻을 모두 보인다(정산 방식 바꾸기 화면과 같게, NE10).
               render={({ field, fieldState }) => (
-                <TextField
-                  select
-                  label="정산 방식"
-                  value={field.value}
-                  onChange={(e) => field.onChange(e.target.value as SettlementMethod)}
-                  error={!!fieldState.error}
-                  helperText={
-                    fieldState.error?.message ??
-                    SETTLEMENT_METHODS.find((m) => m.value === field.value)?.help
-                  }
-                  sx={{ minWidth: 200 }}
-                >
-                  {SETTLEMENT_METHODS.map((m) => (
-                    <MenuItem key={m.value} value={m.value}>
-                      {m.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                <FormControl error={!!fieldState.error}>
+                  <FormLabel id="settlement-method">정산 방식</FormLabel>
+                  <RadioGroup
+                    aria-labelledby="settlement-method"
+                    value={field.value}
+                    onChange={(e) => field.onChange(e.target.value as SettlementMethod)}
+                  >
+                    {SETTLEMENT_METHODS.map((m) => (
+                      <FormControlLabel
+                        key={m.value}
+                        value={m.value}
+                        control={<Radio size="small" />}
+                        label={`${m.label} — ${m.help}`}
+                      />
+                    ))}
+                  </RadioGroup>
+                  {fieldState.error && <FormHelperText>{fieldState.error.message}</FormHelperText>}
+                </FormControl>
               )}
             />
             <TextField

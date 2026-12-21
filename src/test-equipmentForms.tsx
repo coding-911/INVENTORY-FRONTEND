@@ -139,10 +139,17 @@ export function equipmentForms(cases: Case[], answers: Record<string, unknown>) 
         await screen.findByRole("option", { name: "SN-001" });
         await ui.keyboard("SN-001{Enter}");
         const main = within(screen.getByRole("main"));
-        expect(await main.findByText("SN-001")).toBeInTheDocument();
+        // 고른 장비는 장비 고르기 칸 안의 칩이다(수리 받기의 "수리처에 나가 있는 것" 표에도 같은 시리얼이 있다).
+        const picked = () =>
+          within(
+            screen
+              .getByRole("combobox", { name: equipment })
+              .closest(".MuiAutocomplete-root") as HTMLElement,
+          );
+        expect(await picked().findByText("SN-001")).toBeInTheDocument();
         for (const [label, keyword] of fields) {
           await chooseAgain(ui, label, keyword);
-          expect(main.getByText("SN-001")).toBeInTheDocument();
+          expect(picked().getByText("SN-001")).toBeInTheDocument();
         }
 
         const button = main.getByRole("button", { name: send });
