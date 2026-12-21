@@ -53,6 +53,7 @@ import {
   type Delivery,
   type DeliveryLine,
 } from "./deliveries";
+import { DeliveryChooser } from "./DeliveryChooser";
 import { returnableOf, RETURN_TABS } from "./returns";
 import type { components } from "../../api/schema";
 
@@ -258,6 +259,11 @@ function CustomerReturnForm({
               ? "에서 더 반품 받을 품목이 없습니다."
               : "은 취소된 납품입니다."}
         </Alert>
+      )}
+      {!delivery && (
+        <Box sx={{ mb: 2 }}>
+          <DeliveryChooser />
+        </Box>
       )}
       <Stack
         component="form"
@@ -498,8 +504,7 @@ function EquipmentRows({ form }: { form: UseFormReturn<Form> }) {
         <Button onClick={() => rows.append({ value: null })}>장비 추가</Button>
       </Box>
       <FormHelperText>
-        한 번에 한 프로젝트·납품처의 장비만 받습니다. 수량 제품은{" "}
-        <Link to={DELIVERIES_PATH}>납품 현황</Link>에서 그 납품 회차를 열고 "반품 받기"를 누릅니다.
+        한 번에 한 프로젝트·납품처의 장비만 받습니다. 수량 제품은 위에서 납품 회차를 고릅니다.
       </FormHelperText>
     </Stack>
   );

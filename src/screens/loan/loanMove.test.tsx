@@ -187,12 +187,15 @@ describe("S-72 대차 문서 상세의 이동 버튼", () => {
 
   it("원물 반환 차입은 받기·임시 설치, 현물 차입은 받기와 상환 배정을 연다", async () => {
     me = OPERATOR;
+    const ui = userEvent.setup();
     open(`/stock/loans/${LOAN}`);
     expect(await screen.findByRole("link", { name: /LN-20261210-000001 받기/ })).toHaveAttribute(
       "href",
       `/stock/loans/${LOAN}/receive`,
     );
-    expect(screen.getByRole("link", { name: /임시 설치/ })).toHaveAttribute(
+    // 드문 동작은 "더 보기"에 있다.
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    expect(screen.getByRole("menuitem", { name: "임시 설치" })).toHaveAttribute(
       "href",
       `/stock/loans/${LOAN}/temp-install`,
     );
@@ -225,13 +228,15 @@ describe("S-72 대차 문서 상세의 이동 버튼", () => {
   it("기준일 전 대차는 STOCK_ADJUST에게 초기 재고 넣기를 보인다", async () => {
     me = ADJUSTER;
     current = loan({ preCutover: true, direction: "OUT" });
+    const ui = userEvent.setup();
     open(`/stock/loans/${LOAN}`);
-    expect(await screen.findByRole("link", { name: /초기 재고 넣기/ })).toHaveAttribute(
+    // 기준일 전 대여는 승인 없이 내보낸다.
+    expect(await screen.findByRole("link", { name: /내보내기/ })).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "더 보기" }));
+    expect(screen.getByRole("menuitem", { name: "초기 재고 넣기" })).toHaveAttribute(
       "href",
       `/admin/opening?loanId=${LOAN}`,
     );
-    // 기준일 전 대여는 승인 없이 내보낸다.
-    expect(screen.getByRole("link", { name: /내보내기/ })).toBeVisible();
   });
 });
 
@@ -437,6 +442,28 @@ describe("S-72-issue 대여 출고", () => {
       toLocationId: RENT.id,
       lines: [{ loanLineId: L1, fromLocationId: A01.id, quantity: 2 }],
     });
+  });
+
+  it("고른 위치의 정상 재고보다 많이 넣으면 누르기 전에 그 칸에 보인다", async () => {
+    me = OPERATOR;
+    current = loan({
+      direction: "OUT",
+      approval: { status: "APPROVED" },
+      lines: [line(L1, 1, UPS, { quantity: 10, remainingQuantity: 10 })],
+    });
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/issue`);
+    const form = await screen.findByRole("form", { name: "대여 출고" });
+    const ups = within(form).getByRole("rowgroup", { name: "1번 품목" });
+    await pick(ui, ups, "출발 위치", /A-01/);
+    const quantity = within(ups).getByLabelText("수량");
+    // 남은 수량(10) 안이지만 A-01에는 5개뿐이다.
+    await ui.type(quantity, "6");
+    expect(quantity).toHaveAccessibleDescription(/이 위치 정상 재고 5/);
+    expect(quantity).toBeInvalid();
+    await ui.clear(quantity);
+    await ui.type(quantity, "5");
+    expect(quantity).toBeValid();
   });
 
   it("남은 수량은 바로 보이고 모두 채울 수 있으며, 장비를 고른 뒤 출발 위치를 바꾸면 먼저 묻는다", async () => {

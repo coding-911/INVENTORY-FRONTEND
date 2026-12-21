@@ -38,6 +38,7 @@ import {
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
+import { loanSettlePath, useLoan, type Loan } from "../loan/loans";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
 import { readLatest } from "../common/useEditForm";
@@ -123,32 +124,44 @@ const EMPTY_LINE: LineForm = {
 
 /**
  * S-33 거래 문서 만들기. ?projectId=로 프로젝트를, ?tradeType=으로 구분을 미리 고를 수 있다. 프로젝트에서
- * 왔으면 뒤로 가기는 그 프로젝트 상세(S-31)다.
+ * 왔으면 뒤로 가기는 그 프로젝트 상세(S-31)다. ?loanId=면 대차 거래 전환용으로 그 대차의 구분(차입 → 발주서, 대여 →
+ * 매출서)·업체·프로젝트와 정산하지 않은 품목을 채우고, 뒤로 가기와 만든 뒤 안내는 대차 정산으로 잇는다(OP10).
  */
 export function TradeDocumentCreateScreen() {
   const [search] = useSearchParams();
-  const projectId = search.get("projectId") ?? "";
+  const loanId = search.get("loanId") ?? "";
+  const loanQuery = useLoan(loanId);
+  const loan = loanQuery.data && !loanQuery.data.deletedAt ? loanQuery.data : undefined;
+  const projectId = search.get("projectId") ?? loan?.project?.id ?? "";
   const project = useProject(projectId);
-  const tradeType = TRADE_TYPES.find((t) => t.value === search.get("tradeType"))?.value;
+  const tradeType = loan
+    ? loan.direction === "IN"
+      ? "PURCHASE"
+      : "SALES"
+    : TRADE_TYPES.find((t) => t.value === search.get("tradeType"))?.value;
+  const loanLines = loan ? conversionLines(loan) : [];
 
   const initial: DocumentForm = {
     tradeType: tradeType ?? "PURCHASE",
     // 진행 중인 프로젝트만 문서를 받는다.
     project: project.data?.status === "ACTIVE" ? project.data : null,
-    partner: null,
+    partner: loan?.partner ?? null,
     documentNo: "",
     documentDate: today(),
     note: "",
-    lines: [EMPTY_LINE],
+    lines: loanLines.length > 0 ? loanLines : [EMPTY_LINE],
   };
-  const back =
-    projectId && project.data
+  const back = loan
+    ? { to: loanSettlePath(loanId), label: "대차 정산" }
+    : projectId && project.data
       ? { to: `${PROJECTS_PATH}/${projectId}`, label: "프로젝트 상세" }
       : undefined;
-  // 프로젝트를 못 읽어도 비워 두고 연다. 읽은 것이 없으면 다시 읽을 때마다 isPending이 되므로, 연 폼을 내리지 않게 붙잡는다.
+  // 프로젝트·대차를 못 읽어도 비워 두고 연다. 읽은 것이 없으면 다시 읽을 때마다 isPending이 되므로, 연 폼을 내리지 않게 붙잡는다.
   const opened = useOpened(
-    projectId,
-    projectId && project.isPending ? undefined : { initial, back },
+    `${projectId}|${loanId}`,
+    (loanId && loanQuery.isPending) || (projectId && project.isPending)
+      ? undefined
+      : { initial, back, loanId: loan ? loanId : undefined },
     true,
   );
   if (opened) return <DocumentFormBody {...opened} />;
@@ -198,6 +211,15 @@ export function TradeDocumentEditScreen() {
   );
 }
 
+/** 대차 거래 전환용 품목: 대차 품목마다 정산하지 않은 수량(승인 대기 포함, 0이면 뺀다). */
+function conversionLines(loan: Loan): LineForm[] {
+  return (loan.lines ?? []).flatMap((line) => {
+    const left = (line.quantity ?? 0) - (line.settledQuantity ?? 0);
+    if (left <= 0 || !line.product) return [];
+    return [{ ...EMPTY_LINE, product: line.product, quantity: String(left) }];
+  });
+}
+
 const documentTitle = (doc: TradeDocument) =>
   `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo || "(번호 없음)"}`;
 
@@ -242,10 +264,12 @@ function DocumentFormBody(props: {
   initial: DocumentForm;
   document?: TradeDocument;
   back?: { to: string; label: string };
+  /** 대차 거래 전환용으로 만들 때. 만든 뒤 문서 상세에서 대차 정산으로 돌아가는 길을 보인다. */
+  loanId?: string;
 }) {
   // 폼을 연 때의 문서를 붙잡는다. 화면에 돌아올 때 다시 받아 온 문서의 version을 쓰면 다른 사람이 먼저 고친 것을
   // 충돌 없이 덮어쓴다. "최신 내용 다시 보기"로만 새 문서로 바꾸고, 그때 고치던 값도 새 문서로 되돌린다.
-  const [{ initial, document, back }, setBase] = useState(props);
+  const [{ initial, document, back, loanId }, setBase] = useState(props);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const notify = useNotice();
@@ -296,7 +320,8 @@ function DocumentFormBody(props: {
         message: `${documentTitle(saved ?? {})} 문서를 ${editing ? "저장했" : "만들었"}습니다`,
       });
       release();
-      void navigate(`${TRADE_DOCUMENTS_PATH}/${saved?.id}`, { replace: editing });
+      const from = loanId ? `?loanId=${loanId}` : "";
+      void navigate(`${TRADE_DOCUMENTS_PATH}/${saved?.id}${from}`, { replace: editing });
     },
     onError: (error, sent) =>
       setFieldErrors(form, error, (field) => {

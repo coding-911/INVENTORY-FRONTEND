@@ -311,6 +311,41 @@ describe("S-66 수리 보내기·받기", () => {
       lines: [{ productId: CABLE.id, quantity: 3 }],
     });
   });
+
+  it("수리처를 고르면 나가 있는 장비·수량 재고를 표로 보이고, 체크한 것으로 받을 줄을 채운다 (OP5)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    inRepair = [{ ...EQUIPMENT, status: "IN_REPAIR", currentLocation: RMA }];
+    repairStock = [
+      {
+        product: { id: UPS.id, itemCode: UPS.itemCode, productName: UPS.productName },
+        quantity: 1,
+      },
+      {
+        product: { id: CABLE.id, itemCode: CABLE.itemCode, productName: CABLE.productName },
+        quantity: 4,
+      },
+    ];
+    open("/stock/repair-in");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "수리 받기" });
+    await pick(ui, form, "수리처", /RMA-1/);
+    const table = await within(form).findByRole("table", { name: /수리처에 나가 있는 것/ });
+    // 장비가 있는 제품은 재고 줄로 다시 보이지 않는다.
+    expect(within(table).getAllByRole("checkbox")).toHaveLength(2);
+    await ui.click(within(table).getByRole("checkbox", { name: "SN-001 받기" }));
+    await ui.click(within(table).getByRole("checkbox", { name: "C-100 케이블 받기" }));
+    await pick(ui, form, "받을 위치", /^A-01/);
+    await ui.click(within(form).getByRole("button", { name: "수리 받기" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      repairLocationId: RMA.id,
+      lines: [
+        { productId: UPS.id, quantity: 1, equipment: [{ equipmentId: EQUIPMENT.id }] },
+        { productId: CABLE.id, quantity: 4 },
+      ],
+    });
+  });
 });
 
 describe("S-66 수리 보내기: 보낼 위치와 지우기 전 묻기", () => {

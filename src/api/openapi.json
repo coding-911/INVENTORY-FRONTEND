@@ -6442,6 +6442,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "fulfilled",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
           "name" : "deleted",
           "required" : false,
           "schema" : {

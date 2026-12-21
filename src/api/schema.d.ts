@@ -9365,6 +9365,7 @@ export interface operations {
                 productId?: string;
                 route?: "WAREHOUSE" | "DIRECT";
                 hasRemaining?: boolean;
+                fulfilled?: boolean;
                 deleted?: boolean;
                 priceMissing?: boolean;
                 /** @description One-based page index (1..N) */

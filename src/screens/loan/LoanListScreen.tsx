@@ -38,6 +38,7 @@ import {
   LOAN_STATUSES,
   LOANS_PATH,
   loanStatusLabel,
+  loanProgressText,
   loanStatusTone,
   SETTLEMENT_METHODS,
   settlementLabel,
@@ -55,6 +56,7 @@ const COLUMNS: (ListColumn & { sort?: LoanSortField })[] = [
   { label: "상대 업체" },
   { label: "프로젝트" },
   { label: "정산 방식" },
+  { label: "진행" },
   { label: "기한", sort: "dueDate" },
   { label: "만든 때", sort: "createdAt" },
 ];
@@ -230,6 +232,7 @@ export function LoanListScreen() {
               )}
             </LongCell>
             <TableCell>{settlementLabel(loan.settlementMethod)}</TableCell>
+            <TableCell>{loanProgressText(loan)}</TableCell>
             <TableCell>
               <DueDate dueDate={loan.dueDate} overdueDays={loan.overdueDays} />
             </TableCell>
