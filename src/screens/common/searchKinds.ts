@@ -39,7 +39,7 @@ type Schemas = components["schemas"];
 export const MIN_SEARCH = 2;
 /** 종류마다 보이는 줄 수. */
 const ROWS = 3;
-/** 종류마다 받는 줄 수. 똑같은 것이 이름에 그 글자가 든 다른 것에 밀려 빠지지 않게 보이는 것보다 많이 받아 앞으로 옮긴다. */
+/** 종류마다 받는 줄 수. 서버가 똑같은 것을 먼저 주므로(api-spec 1.7) 똑같은 것이 몇 개인지 알 만큼 넉넉히 받는다. */
 const FETCHED = 50;
 
 export interface SearchRow {
@@ -61,7 +61,7 @@ export interface SearchGroup {
   total: number;
   /** 받은 것 중 똑같은 것의 수. 보이는 줄보다 많을 수 있다. */
   exactCount: number;
-  /** 받은 것 말고 똑같은 것이 더 있을 수 없다. */
+  /** 받은 것 말고 똑같은 것이 더 있을 수 없다(받은 것에 똑같지 않은 것이 섞였거나 전부 받았다). */
   sure: boolean;
   /** 보인 것 말고도 더 있으면 같은 조건의 목록으로 가는 줄. */
   more?: SearchRow;
@@ -112,10 +112,6 @@ function kindOf<T extends { id?: string }>(kind: {
   title: (item: T) => string;
   note: (item: T) => string;
   exact: (item: T, text: string) => boolean;
-  /** 겹칠 수 없는 번호가 똑같은지. */
-  unique?: (item: T, text: string) => boolean;
-  /** 번호순으로 받는다. 똑같은 것들이 이어져 있어, 다른 것이 뒤따르면 더는 없다. */
-  ordered?: boolean;
 }): SearchKind {
   const { label, path } = kind;
   return {
@@ -133,9 +129,8 @@ function kindOf<T extends { id?: string }>(kind: {
       }));
       const total = found.totalCount ?? all.length;
       const exactCount = all.filter((r) => r.exact).length;
-      const passed = !!kind.ordered && exactCount > 0 && !all.at(-1)!.exact;
-      const unique = ((found.items ?? []) as T[]).some((item) => kind.unique?.(item, text));
-      const sure = total <= all.length || passed || unique;
+      // 서버가 똑같은 것을 먼저 주므로 똑같지 않은 것이 하나라도 왔으면 똑같은 것은 다 왔다.
+      const sure = total <= all.length || exactCount < all.length;
       const rows = all.sort((a, b) => Number(b.exact) - Number(a.exact)).slice(0, ROWS);
       return {
         kind: label,
@@ -158,7 +153,7 @@ function kindOf<T extends { id?: string }>(kind: {
   };
 }
 
-/** 묶음 순서. 번호·시리얼은 짧은 것이 앞에 오게 번호순으로 받아, 똑같은 것이 뒤에 더 붙은 것에 밀리지 않게 한다. */
+/** 묶음 순서. 번호·시리얼은 번호순으로 받는다(똑같은 것은 서버가 맨 앞에 둔다). */
 const KINDS: SearchKind[] = [
   kindOf<Schemas["ProjectResponse"]>({
     label: "프로젝트",
@@ -176,7 +171,6 @@ const KINDS: SearchKind[] = [
     note: (p) => join(p.customer?.partnerName, projectStatusLabel(p.status)),
     exact: (p, text) =>
       same(p.projectCode, text) || same(p.projectName, text) || same(projectLabel(p), text),
-    unique: (p, text) => same(p.projectCode, text),
   }),
   kindOf<Schemas["TradeDocumentResponse"]>({
     label: "거래 문서",
@@ -199,7 +193,6 @@ const KINDS: SearchKind[] = [
         documentStatusLabel(d.status),
       ),
     exact: (d, text) => same(d.documentNo, text),
-    ordered: true,
   }),
   kindOf<Schemas["EquipmentResponse"]>({
     label: "장비",
@@ -222,7 +215,6 @@ const KINDS: SearchKind[] = [
         projectLabel(e.project) || e.currentLocation?.locationName,
       ),
     exact: (e, text) => same(e.serialNo, text),
-    ordered: true,
   }),
   kindOf<Schemas["LoanDocumentResponse"]>({
     label: "대차",
@@ -246,7 +238,6 @@ const KINDS: SearchKind[] = [
         loanStatusLabel(l.status),
       ),
     exact: (l, text) => same(l.loanNo, text),
-    unique: (l, text) => same(l.loanNo, text),
   }),
   kindOf<Schemas["StockTransactionResponse"]>({
     label: "처리 이력",
@@ -272,7 +263,6 @@ const KINDS: SearchKind[] = [
         transactionStatusLabel(t.status),
       ),
     exact: (t, text) => same(t.transactionNo, text),
-    unique: (t, text) => same(t.transactionNo, text),
   }),
   kindOf<Schemas["StockCountResponse"]>({
     label: "재고 실사",
@@ -295,7 +285,6 @@ const KINDS: SearchKind[] = [
         stockCountStatusLabel(c.status),
       ),
     exact: (c, text) => same(c.countNo, text),
-    unique: (c, text) => same(c.countNo, text),
   }),
   kindOf<Schemas["ProductResponse"]>({
     label: "제품",
@@ -314,7 +303,6 @@ const KINDS: SearchKind[] = [
       join(p.category?.name, p.manufacturer, p.modelName, p.isActive === false && "사용 중지"),
     exact: (p, text) =>
       same(p.itemCode, text) || same(p.productName, text) || same(p.modelName, text),
-    unique: (p, text) => same(p.itemCode, text),
   }),
   kindOf<Schemas["PartnerResponse"]>({
     label: "거래처",
@@ -334,7 +322,6 @@ const KINDS: SearchKind[] = [
     // 사업자등록번호는 서버처럼 하이픈을 빼고 맞춘다.
     exact: (p, text) =>
       same(p.partnerName, text) || same(p.businessRegNo, text.replaceAll("-", "")),
-    unique: (p, text) => same(p.businessRegNo, text.replaceAll("-", "")),
   }),
 ];
 

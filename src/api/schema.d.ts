@@ -2162,6 +2162,8 @@ export interface components {
             events?: components["schemas"]["AllocationEventResponse"][];
             /** Format: uuid */
             id?: string;
+            /** @enum {string} */
+            lastAction?: "ALLOCATE" | "CHANGE" | "RELEASE" | "CONSUME" | "CONVERT" | "MOVE_OUT" | "MOVE_IN";
             note?: string;
             ownerPartner?: components["schemas"]["PartnerRef"];
             /** @enum {string} */
@@ -4871,6 +4873,7 @@ export interface components {
         ReleasedAllocationRef: {
             /** Format: uuid */
             id?: string;
+            loanDocument?: components["schemas"]["LoanDocumentRef"];
             product?: components["schemas"]["ProductRef"];
             project?: components["schemas"]["ProjectRef"];
             /** Format: int32 */
@@ -5176,6 +5179,7 @@ export interface components {
             transaction?: components["schemas"]["TransactionRef"];
         };
         StockTransactionResponse: {
+            allocations?: components["schemas"]["TransactionAllocationRef"][];
             /** Format: date-time */
             approvedAt?: string;
             approvedBy?: components["schemas"]["UserRef"];
@@ -5190,15 +5194,15 @@ export interface components {
             id?: string;
             lines?: components["schemas"]["LedgerLineResponse"][];
             note?: string;
+            quantity?: components["schemas"]["TransactionQuantity"];
             reason?: string;
             reasonCode?: string;
             referenceNo?: string;
             /** Format: uuid */
             relatedTransactionId?: string;
-            releasedAllocations?: components["schemas"]["ReleasedAllocationRef"][];
             reversedBy?: components["schemas"]["ReversedBy"][];
             reviews?: components["schemas"]["ReviewSummary"][];
-            source?: components["schemas"]["SourceRef"];
+            source?: components["schemas"]["TransactionSourceRef"];
             status?: string;
             transactionNo?: string;
             /** @enum {string} */
@@ -5289,6 +5293,14 @@ export interface components {
             missingCount?: number;
             totalAmountKrw?: string;
         };
+        TradeDocumentProgress: {
+            /** Format: int32 */
+            closedQuantity?: number;
+            /** Format: int32 */
+            fulfilledQuantity?: number;
+            /** Format: int32 */
+            quantity?: number;
+        };
         TradeDocumentRef: {
             documentNo?: string;
             /** Format: uuid */
@@ -5313,6 +5325,7 @@ export interface components {
             lines?: components["schemas"]["TradeLineResponse"][];
             note?: string;
             partner?: components["schemas"]["PartnerRef"];
+            progress?: components["schemas"]["TradeDocumentProgress"];
             project?: components["schemas"]["ProjectRef"];
             releasedAllocations?: components["schemas"]["ReleasedAllocationRef"][];
             /** @enum {string} */
@@ -5393,6 +5406,27 @@ export interface components {
             /** @enum {string} */
             route?: "WAREHOUSE" | "DIRECT";
         };
+        TransactionAllocationRef: {
+            action?: string;
+            fromSourceType?: string;
+            /** Format: uuid */
+            id?: string;
+            loanDocument?: components["schemas"]["LoanDocumentRef"];
+            product?: components["schemas"]["ProductRef"];
+            project?: components["schemas"]["ProjectRef"];
+            /** Format: int32 */
+            quantity?: number;
+            sourceType?: string;
+            targetType?: string;
+        };
+        TransactionQuantity: {
+            /** Format: int32 */
+            decrease?: number;
+            /** Format: int32 */
+            increase?: number;
+            /** Format: int32 */
+            lineCount?: number;
+        };
         TransactionRef: {
             /** Format: date */
             businessDate?: string;
@@ -5402,6 +5436,12 @@ export interface components {
             transactionNo?: string;
             /** @enum {string} */
             transactionType?: "OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL";
+        };
+        TransactionSourceRef: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            type?: string;
         };
         TransferCorrectionRequest: {
             /** Format: date */
@@ -5662,6 +5702,7 @@ export interface operations {
             query?: {
                 targetType?: ("TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD")[];
                 targetId?: string;
+                projectId?: string;
                 keyword?: string;
                 changedBy?: string;
                 changedFrom?: string;

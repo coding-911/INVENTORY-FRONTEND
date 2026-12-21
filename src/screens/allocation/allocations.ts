@@ -67,13 +67,12 @@ export const usedWord = (sourceType?: string) => (converts(sourceType) ? "전환
 /** 검수 대기·발주 예정 배정은 수량을 줄이기만 한다(늘리려면 새로 배정한다). 보유 재고 배정만 늘릴 수 있다. */
 export const onlyShrinks = converts;
 
-type StatusSubject = { status?: string; sourceType?: string; events?: AllocationEvent[] };
+type StatusSubject = { status?: string; sourceType?: string; lastAction?: string };
 
-/** 남은 수량을 모두 다른 대상으로 옮겨 끝났는지. 서버 상태는 해제지만 마지막 이력이 옮김이다(AL10). */
-const movedOut = (a: StatusSubject) =>
-  a.status !== "ACTIVE" && a.events?.at(-1)?.action === "MOVE_OUT";
+/** 남은 수량을 모두 다른 대상으로 옮겨 끝났는지. 서버 상태는 해제지만 마지막 이력이 옮김이다(AL8·AL10). */
+const movedOut = (a: StatusSubject) => a.status !== "ACTIVE" && a.lastAction === "MOVE_OUT";
 
-/** 상태 칩 글자. 상세는 이력을 알아 옮겨서 끝난 배정을 "옮김"으로 보인다. 목록은 이력이 없어 서버 상태대로다. */
+/** 상태 칩 글자. 옮겨서 끝난 배정은 목록·상세 모두 "옮김"이다. */
 export const allocationStatusText = (a: StatusSubject) =>
   movedOut(a)
     ? "옮김"
@@ -83,18 +82,13 @@ export const allocationStatusText = (a: StatusSubject) =>
         : "소진"
       : allocationStatusLabel(a.status);
 
-/**
- * 상태 칩의 뜻(StatusChip.description). 목록은 이력(events)이 없어 "해제"가 푼 것인지 옮겨서 끝난 것인지 모르므로 둘 다
- * 말한다.
- */
+/** 상태 칩의 뜻(StatusChip.description). */
 export function allocationStatusHelp(a: StatusSubject): string {
   if (movedOut(a)) return "남은 수량을 모두 다른 대상으로 옮겨 끝난 배정입니다.";
   if (a.status === "CONSUMED")
     return converts(a.sourceType) ? GLOSSARY.convert : "출고해 배정한 수량을 모두 쓴 배정입니다.";
   if (a.status === "RELEASED")
-    return a.events
-      ? "남은 수량을 풀어 끝난 배정입니다. 다시 쓰려면 새로 배정합니다."
-      : "남은 수량을 풀었거나 다른 대상으로 모두 옮겨 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.";
+    return "남은 수량을 풀어 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.";
   return "남은 수량이 이 대상 몫으로 잡혀 있습니다.";
 }
 

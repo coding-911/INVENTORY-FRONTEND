@@ -459,6 +459,17 @@ describe("S-31 프로젝트 상세", () => {
     expect(items).toEqual(["매입·매출 비교", "납품 현황", "대차", "삭제"]);
   });
 
+  it("AUDIT_VIEW면 더 보기에서 이 프로젝트의 변경 이력을 연다", async () => {
+    me = { ...ME, permissions: ["AUDIT_VIEW"] };
+    const ui = userEvent.setup();
+    open(`/projects/${PJ}`);
+    await ui.click(await screen.findByRole("button", { name: "더 보기" }));
+    expect(await screen.findByRole("menuitem", { name: "변경 이력" })).toHaveAttribute(
+      "href",
+      `/admin/changes?projectId=${PJ}`,
+    );
+  });
+
   it("진행표·거래 문서·배정·정보 순으로 보인다", async () => {
     open(`/projects/${PJ}`);
     await screen.findByRole("heading", { name: "서울 데이터센터" });
@@ -833,6 +844,23 @@ describe("S-32 거래 문서 목록", () => {
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("documentNo")).toBeNull());
     await ui.click(await screen.findByText("2026-12-01"));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/trade-documents/${DOC}`));
+  });
+
+  it("처리 열은 품목 수량 중 처리한 수량과 잔량 마감한 수량을 보인다", async () => {
+    server.use(
+      http.get("*/api/v1/project/trade-document", () =>
+        page([
+          {
+            ...currentDocument,
+            lines: undefined,
+            progress: { quantity: 5, fulfilledQuantity: 2, closedQuantity: 1 },
+          },
+        ]),
+      ),
+    );
+    open("/trade-documents");
+    const table = await screen.findByRole("table", { name: "거래 문서 목록" });
+    expect(await within(table).findByText("2/5 · 마감 1")).toBeInTheDocument();
   });
 
   it("구분은 여러 개를 함께 고른다", async () => {

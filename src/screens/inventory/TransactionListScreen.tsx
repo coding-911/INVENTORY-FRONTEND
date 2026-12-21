@@ -46,6 +46,7 @@ import {
   type StockTransaction,
 } from "./inventory";
 import { PageHeader } from "../common/PageHeader";
+import { sourcePath, sourceText, transactionQuantityText } from "./transactionSource";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 
 type View = "transaction" | "line";
@@ -55,6 +56,8 @@ const TRANSACTION_COLUMNS: ListColumn[] = [
   { label: "상태" },
   { label: "유형" },
   { label: "처리 날짜", sort: "businessDate" },
+  { label: "출처" },
+  { label: "수량", numeric: true },
   { label: "메모" },
   { label: "처리한 사람" },
   { label: "처리한 때", sort: "createdAt" },
@@ -208,6 +211,14 @@ export function TransactionListScreen() {
               </TableCell>
               <TableCell>{transactionTypeLabel(t.transactionType)}</TableCell>
               <TableCell>{t.businessDate}</TableCell>
+              <TableCell>
+                {sourcePath(t.source) ? (
+                  <Link to={sourcePath(t.source)}>{sourceText(t.source)}</Link>
+                ) : (
+                  sourceText(t.source)
+                )}
+              </TableCell>
+              <TableCell align="right">{transactionQuantityText(t.quantity)}</TableCell>
               <LongCell text={t.note} />
               <TableCell>{t.createdBy?.name}</TableCell>
               <TableCell>{formatDateTime(t.createdAt)}</TableCell>

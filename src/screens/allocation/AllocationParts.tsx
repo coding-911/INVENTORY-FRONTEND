@@ -16,11 +16,13 @@ import {
 import { Link } from "react-router";
 import type { components } from "../../api/schema";
 import { formatQuantity } from "../common/lists";
-import { projectLabel, TRADE_DOCUMENTS_PATH } from "../project/projects";
+import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ALLOCATION_SOURCES,
   allocationPath,
   allocationSourceLabel,
+  targetLabel,
+  targetPath,
   tradeLineLabel,
   type Allocation,
   type AllocationSummary,
@@ -63,11 +65,16 @@ export function AllocationSummaryLine({ summary }: { summary?: AllocationSummary
 }
 
 export type ReleasedAllocation = components["schemas"]["ReleasedAllocationRef"];
+export type TransactionAllocation = components["schemas"]["TransactionAllocationRef"];
 
-/**
- * 처리·잔량 마감으로 자동으로 풀린 배정 (규칙 #88, 배정한 사람에게는 알림도 간다). 응답에는 프로젝트만 있어, 프로젝트가 없는
- * 배정(차입 상환)은 "차입 상환"으로 보인다(AL9).
- */
+/** 풀린 배정의 대상. 프로젝트가 없으면 차입 상환 배정이다. */
+const releasedTarget = (r: ReleasedAllocation) => ({
+  type: r.loanDocument ? ("LOAN_REPAY" as const) : ("PROJECT" as const),
+  project: r.project,
+  loanDocument: r.loanDocument,
+});
+
+/** 잔량 마감으로 자동으로 풀린 배정 (규칙 #88, 배정한 사람에게는 알림도 간다). */
 export function ReleasedAllocationsTable({ released }: { released: ReleasedAllocation[] }) {
   return (
     <TableContainer>
@@ -84,13 +91,70 @@ export function ReleasedAllocationsTable({ released }: { released: ReleasedAlloc
           {released.map((r) => (
             <TableRow key={r.id}>
               <TableCell>
-                <Link to={allocationPath(r.id!)}>{projectLabel(r.project) || "차입 상환"}</Link>
+                <Link to={allocationPath(r.id!)}>{targetLabel(releasedTarget(r))}</Link>
               </TableCell>
               <TableCell>{r.product?.itemCode}</TableCell>
               <TableCell>{r.product?.productName}</TableCell>
               <TableCell align="right">{formatQuantity(r.quantity)}</TableCell>
             </TableRow>
           ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+/** 처리 상세의 배정 동작 이름. 전환은 전환 전·뒤 출처를 함께 보인다(예: "전환 (예정 → 보유)"). */
+export function transactionAllocationAction(a: TransactionAllocation): string {
+  if (a.action === "CONSUME") return "소진";
+  if (a.action === "RELEASE") return "자동 해제";
+  return `전환 (${allocationSourceLabel(a.fromSourceType)} → ${allocationSourceLabel(a.sourceType)})`;
+}
+
+/**
+ * 이 처리가 소진(출고)·전환(입고·검수)하거나 자동으로 푼 배정 (AL3, 규칙 #88). 처리 취소로 되돌린 만큼은 서버가 빼서 준다.
+ * 배정은 배정 상세로, 대상은 프로젝트·대차 상세로 간다.
+ */
+export function TransactionAllocationsTable({
+  allocations,
+}: {
+  allocations: TransactionAllocation[];
+}) {
+  return (
+    <TableContainer>
+      <Table size="small" aria-label="이 처리의 배정" sx={{ whiteSpace: "nowrap" }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>한 일</TableCell>
+            <TableCell>배정 대상</TableCell>
+            <TableCell>Item Code</TableCell>
+            <TableCell>제품명</TableCell>
+            <TableCell align="right">수량</TableCell>
+            <TableCell>배정</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {allocations.map((a) => {
+            const target = {
+              type: a.targetType === "LOAN_REPAY" ? ("LOAN_REPAY" as const) : ("PROJECT" as const),
+              project: a.project,
+              loanDocument: a.loanDocument,
+            };
+            return (
+              <TableRow key={`${a.id}-${a.action}-${a.fromSourceType ?? ""}`}>
+                <TableCell>{transactionAllocationAction(a)}</TableCell>
+                <TableCell>
+                  <Link to={targetPath(target)}>{targetLabel(target)}</Link>
+                </TableCell>
+                <TableCell>{a.product?.itemCode}</TableCell>
+                <TableCell>{a.product?.productName}</TableCell>
+                <TableCell align="right">{formatQuantity(a.quantity)}</TableCell>
+                <TableCell>
+                  <Link to={allocationPath(a.id!)}>배정 보기</Link>
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </TableContainer>

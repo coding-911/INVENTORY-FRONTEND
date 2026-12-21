@@ -33,6 +33,14 @@
           }
         }, {
           "in" : "query",
+          "name" : "projectId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
           "name" : "keyword",
           "required" : false,
           "schema" : {
@@ -8118,6 +8126,10 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "lastAction" : {
+            "type" : "string",
+            "enum" : [ "ALLOCATE", "CHANGE", "RELEASE", "CONSUME", "CONVERT", "MOVE_OUT", "MOVE_IN" ]
+          },
           "note" : {
             "type" : "string"
           },
@@ -15576,6 +15588,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "loanDocument" : {
+            "$ref" : "#/components/schemas/LoanDocumentRef"
+          },
           "product" : {
             "$ref" : "#/components/schemas/ProductRef"
           },
@@ -16383,6 +16398,12 @@
       "StockTransactionResponse" : {
         "type" : "object",
         "properties" : {
+          "allocations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TransactionAllocationRef"
+            }
+          },
           "approvedAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -16420,6 +16441,9 @@
           "note" : {
             "type" : "string"
           },
+          "quantity" : {
+            "$ref" : "#/components/schemas/TransactionQuantity"
+          },
           "reason" : {
             "type" : "string"
           },
@@ -16432,12 +16456,6 @@
           "relatedTransactionId" : {
             "type" : "string",
             "format" : "uuid"
-          },
-          "releasedAllocations" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ReleasedAllocationRef"
-            }
           },
           "reversedBy" : {
             "type" : "array",
@@ -16452,7 +16470,7 @@
             }
           },
           "source" : {
-            "$ref" : "#/components/schemas/SourceRef"
+            "$ref" : "#/components/schemas/TransactionSourceRef"
           },
           "status" : {
             "type" : "string"
@@ -16694,6 +16712,23 @@
           }
         }
       },
+      "TradeDocumentProgress" : {
+        "type" : "object",
+        "properties" : {
+          "closedQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fulfilledQuantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "TradeDocumentRef" : {
         "type" : "object",
         "properties" : {
@@ -16753,6 +16788,9 @@
           },
           "partner" : {
             "$ref" : "#/components/schemas/PartnerRef"
+          },
+          "progress" : {
+            "$ref" : "#/components/schemas/TradeDocumentProgress"
           },
           "project" : {
             "$ref" : "#/components/schemas/ProjectRef"
@@ -16946,6 +16984,57 @@
         },
         "required" : [ "productId", "quantity" ]
       },
+      "TransactionAllocationRef" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "fromSourceType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "loanDocument" : {
+            "$ref" : "#/components/schemas/LoanDocumentRef"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ProductRef"
+          },
+          "project" : {
+            "$ref" : "#/components/schemas/ProjectRef"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceType" : {
+            "type" : "string"
+          },
+          "targetType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TransactionQuantity" : {
+        "type" : "object",
+        "properties" : {
+          "decrease" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "increase" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "TransactionRef" : {
         "type" : "object",
         "properties" : {
@@ -16966,6 +17055,21 @@
           "transactionType" : {
             "type" : "string",
             "enum" : [ "OPENING", "RECEIPT", "UNPLANNED_RECEIPT", "ISSUE", "TRANSFER", "ADJUSTMENT", "CUSTOMER_RETURN", "INSPECTION_RESULT", "SUPPLIER_RETURN", "REPAIR_OUT", "REPAIR_IN", "EXCHANGE", "DISPOSAL", "LOAN_IN_RECEIPT", "LOAN_IN_REPAY", "LOAN_IN_RETURN", "TEMP_INSTALL", "LOAN_OUT_ISSUE", "LOAN_OUT_RETURN", "LOAN_OUT_SETTLE", "OWNERSHIP_TRANSFER", "REVERSAL" ]
+          }
+        }
+      },
+      "TransactionSourceRef" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
           }
         }
       },

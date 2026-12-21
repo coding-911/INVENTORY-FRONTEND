@@ -20,6 +20,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterProjectChange, afterProjectDelete, projectKeys } from "../../api/invalidation";
 import { Can } from "../../auth/can";
+import { projectChangesOf } from "../admin/changes";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
 import { LOANS_PATH } from "../loan/loans";
 import { ProjectAllocations } from "../allocation/ProjectAllocations";
@@ -155,6 +156,7 @@ function ProjectDetail({ project }: { project: Project }) {
                   to: `${DELIVERIES_PATH}?projectId=${project.id}`,
                 },
                 { label: "대차", to: `${LOANS_PATH}?projectId=${project.id}` },
+                { label: "변경 이력", need: "AUDIT_VIEW", to: projectChangesOf(project.id!) },
                 !project.isStock && {
                   label: "삭제",
                   need: "DOCUMENT_MANAGE",
