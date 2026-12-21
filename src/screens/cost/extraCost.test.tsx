@@ -133,9 +133,12 @@ const CHANGES = [
     targetId: C1,
     targetLabel: "P-1 · 운송 · 2026-12-05",
     link: { type: "PROJECT", id: PJ },
-    field: "amount",
-    oldValue: "250000",
-    newValue: "300000",
+    currencyBefore: "KRW",
+    currencyAfter: "USD",
+    fields: [
+      { field: "amount", oldValue: "250000", newValue: "200" },
+      { field: "currency", oldValue: "KRW", newValue: "USD" },
+    ],
     reason: "견적 정정",
     changedBy: { name: "김비용" },
     changedAt: "2026-12-09T01:00:00Z",
@@ -146,8 +149,9 @@ const CHANGES = [
     targetId: LOAN,
     targetLabel: "LN-1",
     link: { type: "LOAN", id: LOAN },
-    field: "attributionBasis",
-    newValue: "DUE_DATE",
+    currencyBefore: "KRW",
+    currencyAfter: "KRW",
+    fields: [{ field: "attributionBasis", newValue: "DUE_DATE" }],
     changedAt: "2026-12-09T00:00:00Z",
   },
   {
@@ -156,8 +160,9 @@ const CHANGES = [
     targetId: "e1",
     targetLabel: "ST-1 · 0123 UPS",
     link: { type: "STOCK_TRANSACTION", id: "t1" },
-    field: "note",
-    oldValue: "견적",
+    currencyBefore: "KRW",
+    currencyAfter: "KRW",
+    fields: [{ field: "note", oldValue: "견적" }],
     changedAt: "2026-12-08T00:00:00Z",
   },
 ];
@@ -851,7 +856,7 @@ describe("S-87 금액 변경 이력", () => {
     expect(called("cost/change")).toHaveLength(0);
   });
 
-  it("대상·항목·전·후를 읽을 수 있게 보이고 대상 화면으로 링크한다", async () => {
+  it("한 번에 바꾼 항목을 한 건으로 묶고 금액에 통화를 붙이며 대상 화면으로 링크한다", async () => {
     open("/admin/cost-changes", "COST_VIEW");
     const table = await screen.findByRole("table", { name: "금액 변경 이력" });
     await within(table).findByText("견적 정정");
@@ -863,16 +868,18 @@ describe("S-87 금액 변경 이력", () => {
     expect(cells(0).slice(1)).toEqual([
       "부대비용 · P-1 · 운송 · 2026-12-05",
       "금액",
-      "250,000",
-      "300,000",
+      "250,000 KRW",
+      "200 USD",
       "견적 정정",
       "김비용",
     ]);
     expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", `/projects/${PJ}`);
-    expect(cells(1).slice(1, 5)).toEqual(["대여료 · LN-1", "귀속 기준", "—", "기한"]);
-    expect(within(rows[1]!).getByRole("link")).toHaveAttribute("href", `/stock/loans/${LOAN}`);
-    expect(cells(2).slice(2, 5)).toEqual(["평가 근거", "견적", "—"]);
-    expect(within(rows[2]!).getByRole("link")).toHaveAttribute("href", "/stock/transactions/t1");
+    // 같은 건의 둘째 줄은 항목·전·후만 있다(바꾼 때·대상·사유·바꾼 사람은 첫 줄에 합쳤다).
+    expect(cells(1)).toEqual(["통화", "KRW", "USD"]);
+    expect(cells(2).slice(1, 5)).toEqual(["대여료 · LN-1", "귀속 기준", "—", "기한"]);
+    expect(within(rows[2]!).getByRole("link")).toHaveAttribute("href", `/stock/loans/${LOAN}`);
+    expect(cells(3).slice(2, 5)).toEqual(["평가 근거", "견적", "—"]);
+    expect(within(rows[3]!).getByRole("link")).toHaveAttribute("href", "/stock/transactions/t1");
   });
 
   it("대상 종류·바꾼 날을 조회 조건으로 넘기고, 프로젝트만 보다가 넓힌다", async () => {

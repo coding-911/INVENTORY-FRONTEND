@@ -49,8 +49,9 @@ const SCOPE_TEXT: Record<string, string> = {
 };
 
 /**
- * S-87 금액 변경 이력 (COST_VIEW, 가이드 K1·O4). 품목 단가·부대비용·대여료·초기 재고 단가를 누가 언제 바꿨는지 최근
- * 것부터 본다. 통합 변경 이력(S-94)에는 섞지 않는다(금액은 COST_VIEW만 본다, INV-83). 프로젝트(S-31)·거래 문서(S-34)·
+ * S-87 금액 변경 이력 (COST_VIEW, 가이드 K1·O4). 품목 단가·부대비용·대여료·초기 재고 단가·발주 없이 입고 단가를 누가
+ * 언제 바꿨는지 최근 것부터 본다. 한 번에 바꾼 항목들은 한 건으로 묶어 보이고(바꾼 때·대상·사유·바꾼 사람은 한 번만),
+ * 단가·금액에는 그때의 통화를 붙인다(CO10). 통합 변경 이력(S-94)에는 섞지 않는다(금액은 COST_VIEW만 본다, INV-83). 프로젝트(S-31)·거래 문서(S-34)·
  * 대차(S-72)에서 오면 그것만 보인다.
  */
 export function CostChangeScreen() {
@@ -130,23 +131,33 @@ export function CostChangeScreen() {
           onChange: (changes) => update(changes, !!changes.page),
         }}
       >
-        {items.map((change) => {
-          const row = describeCostChange(change);
-          return (
-            <TableRow key={change.id}>
-              <TableCell>{formatDateTime(change.changedAt)}</TableCell>
-              <TableCell>
-                <TargetCell change={change} />
-              </TableCell>
+        {items.flatMap((change) => {
+          const rows = describeCostChange(change);
+          const span = rows.length || 1;
+          // 묶음의 첫 줄에만 바꾼 때·대상·사유·바꾼 사람을 두고 아래 줄까지 합친다.
+          return (rows.length ? rows : [{ item: "—", before: "—", after: "—" }]).map((row, i) => (
+            <TableRow key={`${change.id}-${i}`}>
+              {i === 0 && (
+                <>
+                  <TableCell rowSpan={span}>{formatDateTime(change.changedAt)}</TableCell>
+                  <TableCell rowSpan={span}>
+                    <TargetCell change={change} />
+                  </TableCell>
+                </>
+              )}
               <TableCell>{row.item}</TableCell>
               <TableCell sx={{ whiteSpace: "normal" }}>{row.before}</TableCell>
               <TableCell sx={{ whiteSpace: "normal" }}>{row.after}</TableCell>
-              <TableCell sx={{ whiteSpace: "normal", minWidth: 160 }}>
-                {change.reason ?? "—"}
-              </TableCell>
-              <TableCell>{change.changedBy?.name ?? "—"}</TableCell>
+              {i === 0 && (
+                <>
+                  <TableCell rowSpan={span} sx={{ whiteSpace: "normal", minWidth: 160 }}>
+                    {change.reason ?? "—"}
+                  </TableCell>
+                  <TableCell rowSpan={span}>{change.changedBy?.name ?? "—"}</TableCell>
+                </>
+              )}
             </TableRow>
-          );
+          ));
         })}
       </ListTable>
     </Box>

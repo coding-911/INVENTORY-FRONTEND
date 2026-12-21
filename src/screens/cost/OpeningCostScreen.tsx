@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   Checkbox,
@@ -13,7 +14,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterOpeningCostChange } from "../../api/invalidation";
-import { useCan } from "../../auth/can";
+import { useCan, type Permission } from "../../auth/can";
 import { FilterBar, ListTable, type ListColumn } from "../common/ListTable";
 import {
   clearedSearch,
@@ -31,14 +32,18 @@ import { LockedChip } from "./attribution";
 import { KRW } from "./currencies";
 import { PriceDialog, termsOf, type PriceValues } from "./PriceDialog";
 import {
+  entryCostUrl,
   formatAmount,
   OPENING_COST_BASES,
   periodLabel,
   plainAmount,
-  useOpeningCosts,
+  UNPLANNED_COST_BASES,
+  useEntryCosts,
+  type EntryCostKind,
   type OpeningCost,
   type OpeningCostBasis,
 } from "./prices";
+import { VALUATION_PATH } from "./valuation";
 
 const COLUMNS: ListColumn[] = [
   { label: "처리 번호" },
@@ -53,10 +58,36 @@ const COLUMNS: ListColumn[] = [
   { label: "금액 (원)", numeric: true },
   { label: "평가 근거" },
   { label: "귀속월" },
-  { label: "기준일" },
 ];
 
-function initialOf(cost: OpeningCost | undefined): PriceValues {
+/** 종류마다 다른 것: 이름, 넣는 권한, 귀속 기준, 날짜 열. */
+const KINDS: Record<
+  EntryCostKind,
+  {
+    title: string;
+    need: Permission[];
+    bases: { value: OpeningCostBasis; label: string }[];
+    dateLabel: string;
+    empty: string;
+  }
+> = {
+  OPENING: {
+    title: "초기 단가",
+    need: ["STOCK_ADJUST", "COST_EDIT"],
+    bases: OPENING_COST_BASES,
+    dateLabel: "기준일",
+    empty: "조건에 맞는 초기 재고가 없습니다.",
+  },
+  UNPLANNED_RECEIPT: {
+    title: "발주 없이 입고 단가",
+    need: ["STOCK_OPERATE", "COST_EDIT"],
+    bases: UNPLANNED_COST_BASES,
+    dateLabel: "입고일",
+    empty: "조건에 맞는 발주 없이 입고한 재고가 없습니다.",
+  },
+};
+
+function initialOf(cost: OpeningCost | undefined, basis: OpeningCostBasis): PriceValues {
   const priced = !!cost?.unitCost;
   return {
     amount: plainAmount(cost?.unitCost),
@@ -65,7 +96,7 @@ function initialOf(cost: OpeningCost | undefined): PriceValues {
     exchangeRateDate: cost?.exchangeRateDate ?? "",
     taxType: "",
     note: cost?.note ?? "",
-    attributionBasis: cost?.attributionBasis ?? "CUTOVER_DATE",
+    attributionBasis: cost?.attributionBasis ?? basis,
     attributionDate: cost?.attributionDate ?? "",
     reason: "",
   };
@@ -78,22 +109,38 @@ function initialOf(cost: OpeningCost | undefined): PriceValues {
  * 단가 모름에서 `?keyword=Item Code&missing=true`로 넘어온다.
  */
 export function OpeningCostScreen() {
+  return <EntryCostScreen kind="OPENING" />;
+}
+
+/**
+ * S-86-unplanned 발주 없이 입고 단가 (COST_VIEW, CO4). 발주가 없어 품목 단가를 쓸 수 없으므로 초기 단가처럼 입고 줄에
+ * 넣는다. STOCK_OPERATE 그리고 COST_EDIT이면 넣고 고치고 비운다. 귀속일은 입고일이다. 재고 평가액(S-86)의 단가 모름과
+ * 그 입고의 처리 상세(S-49, `?transactionId=`)에서 넘어온다.
+ */
+export function UnplannedReceiptCostScreen() {
+  return <EntryCostScreen kind="UNPLANNED_RECEIPT" />;
+}
+
+function EntryCostScreen({ kind }: { kind: EntryCostKind }) {
+  const { title, need, bases, dateLabel, empty } = KINDS[kind];
+  const basis = bases[0]!.value;
   const [search, setSearch] = useSearchParams();
   const { page, size } = pageOf(search);
   const missing = search.get("missing") === "true";
   const query = {
     keyword: search.get("keyword") ?? undefined,
     missing: missing || undefined,
+    transactionId: search.get("transactionId") ?? undefined,
     page,
     size,
   };
-  const list = useOpeningCosts(query);
+  const list = useEntryCosts(kind, query);
   const keyword = useSearchText("keyword");
-  const canEdit = useCan(["STOCK_ADJUST", "COST_EDIT"]);
+  const canEdit = useCan(need);
   const queryClient = useQueryClient();
   const [target, setTarget] = useState<OpeningCost>();
   const [open, setOpen] = useState(false);
-  const initial = useMemo(() => initialOf(target), [target]);
+  const initial = useMemo(() => initialOf(target, basis), [target, basis]);
   const hasPrice = !!target?.unitCost;
 
   function update(changes: Record<string, string | undefined>, keepPage = false) {
@@ -104,7 +151,7 @@ export function OpeningCostScreen() {
 
   async function save(values: PriceValues, clear: boolean) {
     const result = unwrap(
-      await api.PATCH("/api/v1/cost/opening-cost", {
+      await api.PATCH(entryCostUrl(kind), {
         body: {
           lines: [
             clear
@@ -127,11 +174,18 @@ export function OpeningCostScreen() {
   }
 
   const items = list.data?.items ?? [];
-  const columns = canEdit ? [...COLUMNS, { label: "" }] : COLUMNS;
+  const withDate = [...COLUMNS, { label: dateLabel }];
+  const columns = canEdit ? [...withDate, { label: "" }] : withDate;
   return (
     <Box>
-      <PageHeader title="초기 단가" />
-      <PageTabs label="처음 시작" tabs={START_TABS} />
+      {kind === "OPENING" ? (
+        <>
+          <PageHeader title={title} />
+          <PageTabs label="처음 시작" tabs={START_TABS} />
+        </>
+      ) : (
+        <PageHeader title={title} back={{ to: VALUATION_PATH, label: "재고 평가액" }} />
+      )}
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
@@ -152,12 +206,29 @@ export function OpeningCostScreen() {
           }
         />
       </FilterBar>
+      {query.transactionId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => update({ transactionId: undefined })}
+            >
+              모든 줄 보기
+            </Button>
+          }
+        >
+          한 처리의 줄만 봅니다.
+        </Alert>
+      )}
       <ListTable
-        label="초기 단가"
+        label={title}
         columns={columns}
         query={list}
         rowCount={items.length}
-        empty="조건에 맞는 초기 재고가 없습니다."
+        empty={empty}
         pagination={{
           count: list.data?.totalCount ?? 0,
           page,
@@ -211,7 +282,7 @@ export function OpeningCostScreen() {
                         setTarget(cost);
                         setOpen(true);
                       }}
-                      aria-label={`${label} 초기 단가 ${priced ? "고치기" : "넣기"}`}
+                      aria-label={`${label} ${title} ${priced ? "고치기" : "넣기"}`}
                     >
                       {priced ? "고치기" : "넣기"}
                     </Button>
@@ -224,7 +295,7 @@ export function OpeningCostScreen() {
       </ListTable>
       <PriceDialog
         open={open}
-        title={`초기 단가 ${hasPrice ? "고치기" : "넣기"}`}
+        title={`${title} ${hasPrice ? "고치기" : "넣기"}`}
         summary={`${target?.product?.itemCode ?? ""} ${target?.product?.productName ?? ""}${
           target?.equipment ? ` · 시리얼 ${serialLabel(target.equipment.serialNo)}` : ""
         } · ${target?.location?.locationName ?? ""} · 수량 ${formatQuantity(target?.quantity)}`}
@@ -232,8 +303,8 @@ export function OpeningCostScreen() {
         initial={initial}
         hasPrice={hasPrice}
         reasonRequired={hasPrice}
-        bases={OPENING_COST_BASES}
-        attributionDates={{ CUTOVER_DATE: target?.businessDate }}
+        bases={bases}
+        attributionDates={{ [basis]: target?.businessDate }}
         extra="note"
         onSave={save}
         onReload={() => afterOpeningCostChange(queryClient)}

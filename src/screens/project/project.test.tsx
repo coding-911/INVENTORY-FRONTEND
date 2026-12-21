@@ -792,6 +792,23 @@ describe("S-31 프로젝트 상세", () => {
 });
 
 describe("S-32 거래 문서 목록", () => {
+  it("RL9 단가 빠진 문서만은 금액 보기 권한이 있을 때만 보이고 보낸다", async () => {
+    const user = userEvent.setup();
+    me = { ...ME, permissions: ["COST_VIEW"] };
+    open("/trade-documents");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    await user.click(screen.getByLabelText("단가 빠진 문서만"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("priceMissing")).toBe("true"));
+  });
+
+  it("RL9 금액 보기 권한이 없으면 주소에 있어도 단가 빠진 문서만을 보내지 않는다", async () => {
+    me = { ...ME, permissions: [] };
+    open("/trade-documents?priceMissing=true");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    expect(screen.queryByLabelText("단가 빠진 문서만")).not.toBeInTheDocument();
+    expect(urls.every((u) => !u.searchParams.has("priceMissing"))).toBe(true);
+  });
+
   it("진행표 숫자에서 오면 프로젝트·제품 조건을 함께 알리고 그 조건으로 부른다", async () => {
     open(
       `/trade-documents?projectId=${PJ}&productId=p-1&tradeType=SALES&status=CONFIRMED&status=COMPLETED`,

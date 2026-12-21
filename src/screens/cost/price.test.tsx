@@ -140,6 +140,14 @@ const server = setupServer(
     sent.push(await request.json());
     return ok(openings);
   }),
+  http.get("*/api/v1/cost/unplanned-receipt-cost", ({ request }) => {
+    urls.push(new URL(request.url));
+    return page(openings);
+  }),
+  http.patch("*/api/v1/cost/unplanned-receipt-cost", async ({ request }) => {
+    sent.push(await request.json());
+    return ok(openings);
+  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -947,6 +955,57 @@ describe("S-84-cost 초기 단가", () => {
     expect(
       await screen.findByRole("button", { name: "0123 초기 단가 고치기" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("S-86-unplanned 발주 없이 입고 단가", () => {
+  const PATH = "/stock/valuation/unplanned-receipt-costs";
+  const RECEIPT = { ...OPENING, transactionNo: "ST-20261105-000002", businessDate: "2026-11-05" };
+
+  it("COST_VIEW가 없으면 화면을 열 수 없다", async () => {
+    open(PATH, "STOCK_OPERATE", "COST_EDIT");
+    expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("한 처리의 줄만 보다가 넓히고, 입고일 열을 보이며 STOCK_OPERATE가 없으면 넣을 수 없다", async () => {
+    openings = [RECEIPT];
+    const user = userEvent.setup();
+    open(`${PATH}?transactionId=t9`, "STOCK_ADJUST", "COST_VIEW", "COST_EDIT");
+    const table = await screen.findByRole("table", { name: "발주 없이 입고 단가" });
+    await within(table).findByRole("link", { name: "ST-20261105-000002" });
+    expect(urls.at(-1)!.pathname).toContain("/cost/unplanned-receipt-cost");
+    expect(urls.at(-1)!.searchParams.get("transactionId")).toBe("t9");
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent)
+        .at(-1),
+    ).toBe("입고일");
+    expect(screen.queryByRole("button", { name: /단가 넣기/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "모든 줄 보기" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("transactionId")).toBeNull());
+  });
+
+  it("넣으면 귀속 기준을 입고일로 보낸다", async () => {
+    openings = [RECEIPT];
+    const user = userEvent.setup();
+    open(PATH, "STOCK_OPERATE", "COST_VIEW", "COST_EDIT");
+    await user.click(await screen.findByRole("button", { name: "0123 발주 없이 입고 단가 넣기" }));
+    const dialog = await screen.findByRole("dialog", { name: "발주 없이 입고 단가 넣기" });
+    await user.type(within(dialog).getByLabelText("평가 단가 *"), "700000");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      lines: [
+        {
+          ledgerEntryId: E1,
+          unitCost: "700000",
+          currency: "KRW",
+          attributionBasis: "RECEIPT_DATE",
+        },
+      ],
+    });
   });
 });
 

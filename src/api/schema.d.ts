@@ -436,6 +436,22 @@ export interface paths {
         patch: operations["linePriceChange"];
         trace?: never;
     };
+    "/api/v1/cost/unplanned-receipt-cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unplannedReceiptCostList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["unplannedReceiptCostChange"];
+        trace?: never;
+    };
     "/api/v1/dashboard/home": {
         parameters: {
             query?: never;
@@ -3104,16 +3120,21 @@ export interface components {
             correction?: components["schemas"]["StockTransactionResponse"];
             reversal?: components["schemas"]["StockTransactionResponse"];
         };
+        CostChangeField: {
+            field?: string;
+            newValue?: string;
+            oldValue?: string;
+        };
         CostChangeResponse: {
             /** Format: date-time */
             changedAt?: string;
             changedBy?: components["schemas"]["UserRef"];
-            field?: string;
+            currencyAfter?: string;
+            currencyBefore?: string;
+            fields?: components["schemas"]["CostChangeField"][];
             /** Format: uuid */
             id?: string;
             link?: components["schemas"]["Link"];
-            newValue?: string;
-            oldValue?: string;
             reason?: string;
             /** Format: uuid */
             targetId?: string;
@@ -4183,7 +4204,7 @@ export interface components {
         };
         OpeningCostLine: {
             /** @enum {string} */
-            attributionBasis?: "CUTOVER_DATE" | "MANUAL";
+            attributionBasis?: "CUTOVER_DATE" | "RECEIPT_DATE" | "MANUAL";
             /** Format: date */
             attributionDate?: string;
             currency?: string;
@@ -4206,7 +4227,7 @@ export interface components {
         OpeningCostResponse: {
             amountKrw?: string;
             /** @enum {string} */
-            attributionBasis?: "CUTOVER_DATE" | "MANUAL";
+            attributionBasis?: "CUTOVER_DATE" | "RECEIPT_DATE" | "MANUAL";
             /** Format: date */
             attributionDate?: string;
             attributionPeriod?: string;
@@ -5211,6 +5232,7 @@ export interface components {
         StockValuationResponse: {
             /** Format: date */
             asOfDate?: string;
+            closedPeriod?: string;
             items?: components["schemas"]["ValuationItem"][];
             /** Format: int32 */
             page?: number;
@@ -6220,7 +6242,7 @@ export interface operations {
     costChangeList: {
         parameters: {
             query?: {
-                targetType?: "LINE_PRICE" | "EXTRA_COST" | "LOAN_FEE" | "OPENING_COST";
+                targetType?: "LINE_PRICE" | "EXTRA_COST" | "LOAN_FEE" | "OPENING_COST" | "UNPLANNED_RECEIPT_COST";
                 targetId?: string;
                 tradeDocumentId?: string;
                 projectId?: string;
@@ -6509,6 +6531,7 @@ export interface operations {
             query?: {
                 keyword?: string;
                 missing?: boolean;
+                transactionId?: string;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -6587,6 +6610,7 @@ export interface operations {
                 productId?: string;
                 warehouseId?: string;
                 keyword?: string;
+                unknownOnly?: boolean;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -6655,6 +6679,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTradeDocumentPricesResponse"];
+                };
+            };
+        };
+    };
+    unplannedReceiptCostList: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                missing?: boolean;
+                transactionId?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseOpeningCostResponse"];
+                };
+            };
+        };
+    };
+    unplannedReceiptCostChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningCostRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListOpeningCostResponse"];
                 };
             };
         };
@@ -9237,6 +9315,7 @@ export interface operations {
                 route?: "WAREHOUSE" | "DIRECT";
                 hasRemaining?: boolean;
                 deleted?: boolean;
+                priceMissing?: boolean;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

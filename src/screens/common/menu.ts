@@ -6,7 +6,7 @@ import { REVIEWS_PATH, reviewsTitle } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { COST_CHANGES_PATH } from "../cost/costChanges";
 import { CURRENCIES_PATH } from "../cost/currencies";
-import { OPENING_COSTS_PATH } from "../cost/prices";
+import { OPENING_COSTS_PATH, UNPLANNED_COSTS_PATH } from "../cost/prices";
 import { VALUATION_PATH } from "../cost/valuation";
 import { BUNDLE_ISSUE_PATH, DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { CUSTOMER_RETURN_PATH, EXCHANGE_PATH, SUPPLIER_RETURN_PATH } from "../delivery/returns";
@@ -103,7 +103,12 @@ export const MENU_GROUPS: MenuGroup[] = [
       { label: "대차", to: LOANS_PATH, paths: [DELETED_LOANS_PATH] },
       { label: "처리 이력", to: TRANSACTIONS_PATH },
       { label: "재고 실사", to: STOCK_COUNTS_PATH },
-      { label: "재고 평가액", to: VALUATION_PATH, need: "COST_VIEW" },
+      {
+        label: "재고 평가액",
+        to: VALUATION_PATH,
+        need: "COST_VIEW",
+        paths: [UNPLANNED_COSTS_PATH],
+      },
     ],
   },
   {

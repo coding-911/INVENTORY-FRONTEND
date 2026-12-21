@@ -129,7 +129,7 @@ describe("S-86 창고 재고 평가액", () => {
     expect(screen.getByText("2026-12-10 평가액 합계 12,500,000원")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "단가를 모르는 재고 3개는 평가액에 넣지 않았습니다. 발주 품목 단가·초기 단가를 넣으면 반영됩니다. 발주 없이 입고한 재고는 지금 단가를 넣을 곳이 없습니다.",
+        "단가를 모르는 재고 3개는 평가액에 넣지 않았습니다. 발주 품목 단가·초기 단가·발주 없이 입고 단가를 넣으면 반영됩니다.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "재고 평가액" })).toHaveAttribute(
@@ -155,6 +155,32 @@ describe("S-86 창고 재고 평가액", () => {
       expect(last.searchParams.get("asOfDate")).toBe("2026-11-30");
     });
     expect(router.state.location.search).toContain("asOfDate=2026-11-30");
+  });
+
+  it("CO3 단가 모름만 보고, 열 제목으로 정렬한다", async () => {
+    const user = userEvent.setup();
+    open("/stock/valuation", "COST_VIEW");
+    const table = await screen.findByRole("table", { name: "재고 평가액" });
+
+    await user.click(screen.getByLabelText("단가 모름만"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("unknownOnly")).toBe("true"));
+    await user.click(within(table).getByRole("button", { name: /평가액/ }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("sort")).toBe("amountKrw,desc"));
+    expect(urls.at(-1)!.searchParams.get("unknownOnly")).toBe("true");
+  });
+
+  it("CO7 마감 때 저장한 값이면 그렇게 알린다", async () => {
+    server.use(
+      http.get("*/api/v1/cost/stock-valuation", () =>
+        ok({ ...VALUATION, asOfDate: "2026-11-30", closedPeriod: "2026-11" }),
+      ),
+    );
+    open("/stock/valuation?asOfDate=2026-11-30", "COST_VIEW");
+    expect(
+      await screen.findByText(
+        "2026-11 마감 때 저장한 값입니다. 마감 뒤에 넣은 단가는 들어가지 않습니다.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("미래 기준일은 부르지 않고 칸에 알린다", async () => {
@@ -229,6 +255,10 @@ describe("S-86 창고 재고 평가액", () => {
     expect(await screen.findByRole("menuitem", { name: "초기 단가" })).toHaveAttribute(
       "href",
       "/admin/opening/costs?keyword=0456&missing=true",
+    );
+    expect(screen.getByRole("menuitem", { name: "발주 없이 입고 단가" })).toHaveAttribute(
+      "href",
+      "/stock/valuation/unplanned-receipt-costs?keyword=0456&missing=true",
     );
     await user.click(screen.getByRole("menuitem", { name: "이 제품의 발주 문서" }));
     expect(await screen.findByText("한 제품이 든 문서만 보고 있습니다.")).toBeInTheDocument();

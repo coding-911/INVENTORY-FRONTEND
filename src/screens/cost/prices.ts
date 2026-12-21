@@ -22,6 +22,19 @@ export const linePricePath = (documentId: string, lineId: string) =>
 /** S-84-cost 초기 단가 주소. */
 export const OPENING_COSTS_PATH = "/admin/opening/costs";
 
+/** S-86-unplanned 발주 없이 입고 단가 주소 (재고 평가액 아래). */
+export const UNPLANNED_COSTS_PATH = "/stock/valuation/unplanned-receipt-costs";
+
+/** 그 발주 없이 입고 처리의 줄만 연다(처리 상세 S-49에서). */
+export const unplannedCostsOf = (transactionId: string) =>
+  `${UNPLANNED_COSTS_PATH}?transactionId=${transactionId}`;
+
+/**
+ * 원장 줄에 직접 넣는 입고 단가의 종류: 발주가 없어 거래 품목 단가를 쓸 수 없는 초기 재고와 발주 없이 입고(INV-74).
+ * 넣는 권한과 귀속 기준이 다르다.
+ */
+export type EntryCostKind = "OPENING" | "UNPLANNED_RECEIPT";
+
 export const TAX_TYPES: { value: TaxType; label: string }[] = [
   { value: "TAXABLE", label: "과세" },
   { value: "ZERO_RATED", label: "영세" },
@@ -37,6 +50,11 @@ export const LINE_PRICE_BASES: { value: LinePriceBasis; label: string }[] = [
 export const OPENING_COST_BASES: { value: OpeningCostBasis; label: string }[] = [
   { value: "CUTOVER_DATE", label: "기준일" },
   { value: "MANUAL", label: "직접 고름" },
+];
+
+/** 발주 없이 입고 단가의 귀속일은 입고일뿐이다. */
+export const UNPLANNED_COST_BASES: { value: OpeningCostBasis; label: string }[] = [
+  { value: "RECEIPT_DATE", label: "입고일" },
 ];
 
 export function taxTypeLabel(value: TaxType | undefined): string {
@@ -87,20 +105,21 @@ export function useLinePrices(documentId: string, enabled = true) {
 export interface OpeningCostQuery {
   keyword?: string;
   missing?: boolean;
+  transactionId?: string;
   page: number;
   size: number;
 }
 
-/** 초기 재고 단가 목록 (COST_VIEW). 기준일·처리 번호·줄 번호 순. */
-export function useOpeningCosts(query: OpeningCostQuery) {
+export const entryCostUrl = (kind: EntryCostKind) =>
+  kind === "OPENING"
+    ? ("/api/v1/cost/opening-cost" as const)
+    : ("/api/v1/cost/unplanned-receipt-cost" as const);
+
+/** 초기 재고·발주 없이 입고 단가 목록 (COST_VIEW). 업무 날짜·처리 번호·줄 번호 순. */
+export function useEntryCosts(kind: EntryCostKind, query: OpeningCostQuery) {
   return useQuery({
-    queryKey: priceKeys.openingList(query),
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/api/v1/cost/opening-cost", {
-          params: { query },
-        }),
-      ),
+    queryKey: priceKeys.openingList({ kind, ...query }),
+    queryFn: async () => unwrap(await api.GET(entryCostUrl(kind), { params: { query } })),
     placeholderData: keepPreviousData,
   });
 }

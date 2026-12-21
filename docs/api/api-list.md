@@ -187,6 +187,8 @@ API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | cost | 대여료 넣기·고치기·비우기 (빌려준 경우) | PATCH | `/api/v1/cost/loan-fee/{loanDocumentId}` | `STOCK_OPERATE` 그리고 `COST_EDIT` | ✓ |  | INV-68, INV-83 | [열기](https://app.notion.com/p/421b82ca31e58116b02be148a6c1decc) |
 | cost | 초기 재고 단가 목록 | GET | `/api/v1/cost/opening-cost` | `COST_VIEW` | ✓ |  | INV-74, INV-83 | [열기](https://app.notion.com/p/432b82ca31e581a29086d29816e818a3) |
 | cost | 초기 재고 단가 넣기·고치기·비우기 | PATCH | `/api/v1/cost/opening-cost` | `STOCK_ADJUST` 그리고 `COST_EDIT` | ✓ |  | INV-83 | [열기](https://app.notion.com/p/421b82ca31e581dab6fdc95927b5a3f7) |
+| cost | 발주 없이 입고 단가 목록 | GET | `/api/v1/cost/unplanned-receipt-cost` | `COST_VIEW` | ✓ |  | INV-74, INV-83 | [열기](https://app.notion.com/p/43db82ca31e58146b58cc40f7cdf1c73) |
+| cost | 발주 없이 입고 단가 넣기·고치기·비우기 | PATCH | `/api/v1/cost/unplanned-receipt-cost` | `STOCK_OPERATE` 그리고 `COST_EDIT` | ✓ |  | INV-74, INV-83 | [열기](https://app.notion.com/p/43db82ca31e581f28da6c92d3474c7e9) |
 | cost | 프로젝트 금액·마진 (예정·실제, 품목별) | GET | `/api/v1/cost/project/{projectId}/margin` | `COST_VIEW` | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e581e08629cb392c145835) |
 | cost | 창고 재고 평가액 | GET | `/api/v1/cost/stock-valuation` | `COST_VIEW` | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e5817eae09ffe8cafebdc3) |
 | cost | 거래 문서 품목 단가 | GET | `/api/v1/cost/trade-document/{id}/line-price` | `COST_VIEW` | ✓ |  | INV-50, INV-83 | [열기](https://app.notion.com/p/432b82ca31e58165828fd3d502fe01e1) |
@@ -204,4 +206,4 @@ API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | importing | 첨부 파일 목록 | GET | `/api/v1/importing/attachment` | 모두 |  |  | INV-86 | [열기](https://app.notion.com/p/422b82ca31e58153bff9e05a4496cfd7) |
 | importing | 첨부 파일 올리기 | POST | `/api/v1/importing/attachment` | `DOCUMENT_MANAGE` |  | ✓ | INV-86 | [열기](https://app.notion.com/p/422b82ca31e58105a93af81e2e4f1540) |
 | importing | 첨부 파일 삭제 | DELETE | `/api/v1/importing/attachment/{id}` | `DOCUMENT_MANAGE` |  |  | INV-86 | [열기](https://app.notion.com/p/422b82ca31e581fca0a3d2cab3eb3e0f) |
-| importing | 첨부 파일 열기·내려받기 | GET | `/api/v1/importing/attachment/{id}/content` | `COST_VIEW` |  |  | INV-86 | [열기](https://app.notion.com/p/422b82ca31e581ddbb51df921c427a14) |
+| importing | 첨부 파일 열기·내려받기 | GET | `/api/v1/importing/attachment/{id}/content` | `COST_VIEW` 또는 올린 본인 |  |  | INV-86 | [열기](https://app.notion.com/p/422b82ca31e581ddbb51df921c427a14) |

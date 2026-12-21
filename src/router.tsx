@@ -76,8 +76,8 @@ import { CLOSING_PATH } from "./screens/inventory/closing";
 import { ClosingScreen } from "./screens/inventory/ClosingScreen";
 import { ClosingDetailScreen } from "./screens/inventory/ClosingDetailScreen";
 import { OpeningScreen } from "./screens/inventory/OpeningScreen";
-import { OpeningCostScreen } from "./screens/cost/OpeningCostScreen";
-import { OPENING_COSTS_PATH } from "./screens/cost/prices";
+import { OpeningCostScreen, UnplannedReceiptCostScreen } from "./screens/cost/OpeningCostScreen";
+import { OPENING_COSTS_PATH, UNPLANNED_COSTS_PATH } from "./screens/cost/prices";
 import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
 import { StockCountDetailScreen } from "./screens/inventory/StockCountDetailScreen";
 import { StockCountListScreen } from "./screens/inventory/StockCountListScreen";
@@ -252,6 +252,12 @@ const screens: RouteObject[] = [
     id: "S-86",
     path: VALUATION_PATH,
     element: guard("COST_VIEW", "창고 재고 평가액", <StockValuationScreen />),
+  },
+  // 발주 없이 입고 단가는 보기 COST_VIEW, 넣기·고치기는 STOCK_OPERATE 그리고 COST_EDIT(INV-74).
+  {
+    id: "S-86-unplanned",
+    path: UNPLANNED_COSTS_PATH,
+    element: guard("COST_VIEW", "발주 없이 입고 단가", <UnplannedReceiptCostScreen />),
   },
   {
     id: "S-41",

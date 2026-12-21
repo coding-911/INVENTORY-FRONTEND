@@ -476,6 +476,18 @@ describe("S-49 반품 처리", () => {
       "href",
       `/stock/supplier-return?unplanned=${TX}`,
     );
+    // 금액 보기 권한이 없으면 단가로 가는 버튼이 없다.
+    expect(screen.queryByRole("link", { name: "단가" })).not.toBeInTheDocument();
+  });
+
+  it("CO4 발주 없이 입고한 처리에서 그 입고 줄의 단가로 간다", async () => {
+    me = withPermissions("COST_VIEW");
+    detail = UNPLANNED;
+    open();
+    expect(await screen.findByRole("link", { name: "단가" })).toHaveAttribute(
+      "href",
+      `/stock/valuation/unplanned-receipt-costs?transactionId=${TX}`,
+    );
   });
 
   it("고객 반품은 묶음 전체만 취소하고 프로젝트로 이어진다", async () => {

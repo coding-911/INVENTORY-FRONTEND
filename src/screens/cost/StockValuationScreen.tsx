@@ -2,7 +2,9 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
+  FormControlLabel,
   Menu,
   MenuItem,
   Stack,
@@ -18,10 +20,11 @@ import {
   formatQuantity,
   hasFilters,
   nextSearch,
+  useListSort,
   useSearchText,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
-import { FilterBar, ListRow, ListTable } from "../common/ListTable";
+import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { daysBefore, today } from "../common/work";
 import { periodStatusLabel, usePeriodClosing } from "../inventory/closing";
@@ -29,17 +32,17 @@ import { CategoryPicker } from "../product/CategoryPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
-import { formatAmount, OPENING_COSTS_PATH } from "./prices";
+import { formatAmount, OPENING_COSTS_PATH, UNPLANNED_COSTS_PATH } from "./prices";
 import { toValuationQuery, useStockValuation, type ValuationItem } from "./valuation";
 
-const COLUMNS = [
-  { label: "Item Code" },
-  { label: "제품명" },
+const COLUMNS: ListColumn[] = [
+  { label: "Item Code", sort: "itemCode" },
+  { label: "제품명", sort: "productName" },
   { label: "품목군" },
-  { label: "수량", numeric: true },
-  { label: "이동평균 단가", numeric: true },
-  { label: "평가액", numeric: true },
-  { label: "단가 모름", numeric: true },
+  { label: "수량", numeric: true, sort: "quantity" },
+  { label: "이동평균 단가", numeric: true, sort: "movingAverageKrw" },
+  { label: "평가액", numeric: true, sort: "amountKrw" },
+  { label: "단가 모름", numeric: true, sort: "unknownQuantity" },
 ];
 
 /**
@@ -47,8 +50,9 @@ const COLUMNS = [
  * 재고 제외)를 제품별 이동평균 단가로 평가한다. 단가를 모르는 수량은 평가액에 넣지 않고 따로 센다. 창고를 고르면 그
  * 창고 수량만 회사 전체 평균으로 평가한다. 합계는 모든 페이지의 것이다.
  *
- * 기준일 옆에 그 달이 마감됐는지와 "오늘·지난달 말" 빠른 버튼을 둔다. 단가 모름 수량을 누르면 단가를 넣을 곳(초기 단가, 이
- * 제품의 발주 문서)으로 간다.
+ * 기준일 옆에 그 달이 마감됐는지와 "오늘·지난달 말" 빠른 버튼을 둔다. 기준일이 마감된 달의 말일이면 마감 때 저장한 값을
+ * 보인다(뒤에 단가를 넣어도 마감한 숫자는 그대로다, CO7). 단가 모름 수량을 누르면 단가를 넣을 곳(초기 단가, 발주 없이 입고
+ * 단가, 이 제품의 발주 문서)으로 간다. "단가 모름만"으로 단가를 넣어야 할 제품만 본다(CO3).
  */
 export function StockValuationScreen() {
   const [search, setSearch] = useSearchParams();
@@ -57,6 +61,7 @@ export function StockValuationScreen() {
   const future = !!query.asOfDate && query.asOfDate > today();
   const valuation = useStockValuation(query, !future);
   const keyword = useSearchText("keyword");
+  const sort = useListSort(COLUMNS, "itemCode,asc", keyword.changes);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
@@ -119,6 +124,15 @@ export function StockValuationScreen() {
           onChange={(warehouseId) => update({ warehouseId })}
           placeholder="전체 (대여·수리 포함)"
         />
+        <FormControlLabel
+          label="단가 모름만"
+          control={
+            <Checkbox
+              checked={!!query.unknownOnly}
+              onChange={(e) => update({ unknownOnly: e.target.checked ? "true" : undefined })}
+            />
+          }
+        />
       </FilterBar>
 
       {query.productId && (
@@ -143,11 +157,15 @@ export function StockValuationScreen() {
           <Typography variant="body2" color="text.secondary">
             자사 소유 재고 × 제품별 이동평균 단가. 빌려 온 재고는 넣지 않습니다.
           </Typography>
+          {data.closedPeriod && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              {data.closedPeriod} 마감 때 저장한 값입니다. 마감 뒤에 넣은 단가는 들어가지 않습니다.
+            </Alert>
+          )}
           {unknown > 0 && (
             <Alert severity="warning" sx={{ mt: 1 }}>
               단가를 모르는 재고 {formatQuantity(unknown)}개는 평가액에 넣지 않았습니다. 발주 품목
-              단가·초기 단가를 넣으면 반영됩니다. 발주 없이 입고한 재고는 지금 단가를 넣을 곳이
-              없습니다.
+              단가·초기 단가·발주 없이 입고 단가를 넣으면 반영됩니다.
             </Alert>
           )}
         </Box>
@@ -156,6 +174,7 @@ export function StockValuationScreen() {
       <ListTable
         label="재고 평가액"
         columns={COLUMNS}
+        sort={sort}
         // 미래 기준일은 부르지 않는다. 앞 조건의 조회 상태로 "총 0건"이라 하지 않게 한다.
         query={future ? undefined : valuation}
         rowCount={items.length}
@@ -216,8 +235,8 @@ function MonthChip({ date }: { date: string }) {
 }
 
 /**
- * 단가 모름 수량. 누르면 단가를 넣을 곳을 고른다: 초기 단가(그 제품의 단가 없는 줄), 이 제품의 발주 문서(품목 단가).
- * 발주 없이 입고한 재고는 단가를 넣을 곳이 없다(위 안내).
+ * 단가 모름 수량. 누르면 단가를 넣을 곳을 고른다: 초기 단가·발주 없이 입고 단가(그 제품의 단가 없는 줄), 이 제품의 발주
+ * 문서(품목 단가).
  */
 function UnknownMenu({ item }: { item: ValuationItem }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -238,6 +257,9 @@ function UnknownMenu({ item }: { item: ValuationItem }) {
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
         <MenuItem component={Link} to={`${OPENING_COSTS_PATH}?${openings}`}>
           초기 단가
+        </MenuItem>
+        <MenuItem component={Link} to={`${UNPLANNED_COSTS_PATH}?${openings}`}>
+          발주 없이 입고 단가
         </MenuItem>
         <MenuItem component={Link} to={`${TRADE_DOCUMENTS_PATH}?${documents}`}>
           이 제품의 발주 문서

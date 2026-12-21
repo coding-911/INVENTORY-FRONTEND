@@ -180,7 +180,9 @@ describe("S-34 증빙 첨부", () => {
     ).not.toBeInTheDocument();
     // 열 수 없는 까닭을 표 위에 한 번 적는다(U4-17).
     expect(
-      screen.getByText("파일 열기·내려받기는 금액 보기 권한이 있어야 합니다."),
+      screen.getByText(
+        "파일 열기·내려받기는 금액 보기 권한이 있거나 자기가 올린 파일이어야 합니다.",
+      ),
     ).toBeInTheDocument();
   });
 
