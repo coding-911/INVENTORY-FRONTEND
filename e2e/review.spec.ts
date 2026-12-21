@@ -96,10 +96,10 @@ test("S-42 발주 없이 입고를 S-90에서 확인한다", async ({ page }) =>
   await expect(page).toHaveURL(/\/admin\/review$/);
 
   // S-90: 사후 확인 대기열에서 "나에게 온 요청만"으로 찾아 확인한다.
-  // 메뉴 링크 이름에 대기 건수가 붙는다("승인·확인, 처리할 요청 3건", APPROVE가 없으면 "내 요청 대기").
+  // 메뉴 링크 이름에 대기 건수가 붙는다("승인·확인 대기함, 처리할 요청 3건", APPROVE가 없으면 "내 요청, 대기 2건").
   await page
     .getByRole("navigation", { name: "주 메뉴" })
-    .getByRole("link", { name: /^승인·확인(, (처리할 요청|내 요청 대기) \d+건)?$/ })
+    .getByRole("link", { name: /^(승인·확인 대기함|내 요청)(, (처리할 요청|대기) \d+건)?$/ })
     .click();
   // 기본 보기는 승인 요청이라 발주 없이 입고(사후 확인)는 "사후 확인" 보기에 있다.
   const confirmView = page.getByRole("group", { name: "보기" }).getByRole("button", {

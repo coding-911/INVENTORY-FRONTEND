@@ -234,8 +234,13 @@ describe("S-34 화면 머리", () => {
     expect(
       within(cells[8]!).getByRole("button", { name: "발주서 PO-1 1번 품목 잔량 마감" }),
     ).toBeInTheDocument();
-    expect(cells[1]).toHaveAttribute("title", "0123 UPS");
-    expect(cells[1]).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    // 제품은 줄이지 않고 줄을 바꿔 다 보인다(터치 화면에서는 마우스를 올려 볼 수 없다).
+    expect(cells[1]).not.toHaveAttribute("title");
+    expect(cells[1]).toHaveStyle({ maxWidth: "180px", whiteSpace: "normal" });
+    expect(within(lines).getByRole("columnheader", { name: "기준일 이전 처리" })).toHaveStyle({
+      whiteSpace: "normal",
+      maxWidth: "80px",
+    });
     expect(cells[10]).toHaveAttribute("title", long);
     expect(cells[10]).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
   });

@@ -689,6 +689,73 @@ describe("U4 마감된 달의 부대비용·대여료", () => {
     expect(sent).toHaveLength(0);
   });
 
+  it("원래 귀속월이 마감된 부대비용은 열린 달로 옮길 수 없다", async () => {
+    server.use(closedIn("2026-12"));
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(
+      await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),
+    );
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "귀속 정정");
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-15");
+    expect(
+      await dialog.findByText("귀속월 2026-11. 그 달이 마감되면 바꿀 수 없습니다"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog.getByRole("alert")).getByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("삭제 확인을 띄워 둔 사이 귀속월이 마감되면 보내기 직전에 알고 지우지 않으며, 닫으면 목록을 다시 읽는다", async () => {
+    let status = "OPEN";
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 삭제" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 삭제" }));
+    await user.type(dialog.getByLabelText(/사유/), "중복 입력");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "삭제" })).toBeEnabled());
+
+    status = "CLOSED";
+    await user.click(dialog.getByRole("button", { name: "삭제" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "삭제" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+
+    const before = called("/extra-cost").length;
+    await user.click(dialog.getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(called("/extra-cost").length).toBeGreaterThan(before));
+  });
+
+  it("삭제 확인을 열 때 귀속월이 이미 마감됐으면 지우기를 막는다", async () => {
+    server.use(closedIn("2026-12"));
+    const user = userEvent.setup();
+    open(`/projects/${PJ}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 삭제" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "부대비용 삭제" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "삭제" })).toBeDisabled();
+  });
+
   it("U4-20 귀속월이 마감된 부대비용은 버튼 자리에 잠김과 까닭을 보인다", async () => {
     const user = userEvent.setup();
     open(`/projects/${PJ}`, ...EDITOR);

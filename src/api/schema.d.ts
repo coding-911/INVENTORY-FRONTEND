@@ -3093,6 +3093,11 @@ export interface components {
             /** Format: uuid */
             partnerId: string;
         };
+        CorrectedBy: {
+            /** Format: uuid */
+            transactionId?: string;
+            transactionNo?: string;
+        };
         CorrectionResponse: {
             correction?: components["schemas"]["StockTransactionResponse"];
             reversal?: components["schemas"]["StockTransactionResponse"];
@@ -5163,6 +5168,8 @@ export interface components {
             version: number;
         };
         StockTransactionLineResponse: {
+            /** Format: uuid */
+            correctedByTransactionId?: string;
             line?: components["schemas"]["LedgerLineResponse"];
             /** Format: uuid */
             reversedByTransactionId?: string;
@@ -5174,6 +5181,7 @@ export interface components {
             approvedBy?: components["schemas"]["UserRef"];
             /** Format: date */
             businessDate?: string;
+            correctedBy?: components["schemas"]["CorrectedBy"];
             counterpartyPartner?: components["schemas"]["PartnerRef"];
             /** Format: date-time */
             createdAt?: string;

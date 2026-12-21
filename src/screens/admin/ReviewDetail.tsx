@@ -19,6 +19,7 @@ import {
   reviewKindLabel,
   reviewStateLabel,
   reviewStateTone,
+  reviewsTitle,
   useReview,
   type ReviewRequest,
 } from "./reviews";
@@ -103,7 +104,7 @@ export function ReviewDetail({
       <QueryState
         query={review}
         notFound="없는 요청입니다."
-        back={{ to: REVIEWS_PATH, label: "승인·확인 대기함" }}
+        back={{ to: REVIEWS_PATH, label: reviewsTitle(canApprove) }}
       >
         {(r) => (
           <Box component="section" aria-label="요청 상세">

@@ -110,7 +110,7 @@ export function UserListScreen() {
           >
             <MenuItem value="">전체</MenuItem>
             <MenuItem value="true">사용</MenuItem>
-            <MenuItem value="false">사용 안 함</MenuItem>
+            <MenuItem value="false">사용 중지</MenuItem>
           </Select>
         </FormControl>
       </FilterBar>
@@ -138,7 +138,7 @@ export function UserListScreen() {
             <TableCell>
               <Stack direction="row" spacing={1}>
                 <StatusChip
-                  label={user.isActive ? "사용" : "사용 안 함"}
+                  label={user.isActive ? "사용" : "사용 중지"}
                   tone={user.isActive ? "positive" : "neutral"}
                 />
                 {user.mustChangePassword && (

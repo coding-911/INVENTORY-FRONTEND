@@ -697,11 +697,26 @@ describe("S-65 공급사 반품", () => {
     const quantity = within(line).getByLabelText(/^수량/);
     await ui.clear(quantity);
     await ui.type(quantity, "6");
-    expect(quantity).toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).toHaveAccessibleDescription("6 / 이 위치 정상 재고 5");
     expect(quantity).toBeInvalid();
     await ui.clear(quantity);
     await ui.type(quantity, "5");
     expect(quantity).toBeValid();
+
+    // 같은 품목을 두 줄에서 같은 위치로 보내면 합계로 견준다.
+    await ui.clear(quantity);
+    await ui.type(quantity, "3");
+    await ui.click(within(form).getByRole("button", { name: "줄 추가" }));
+    const second = await within(form).findByRole("rowgroup", { name: "2번 줄" });
+    await ui.click(within(second).getByRole("combobox", { name: "품목" }));
+    await ui.click(screen.getByRole("option", { name: /1번 · C-100/ }));
+    await pick(ui, second, "보낼 위치", /^A-01/);
+    const more = within(second).getByLabelText(/^수량/);
+    await ui.clear(more);
+    await ui.type(more, "3");
+    await waitFor(() => expect(more).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5"));
+    expect(quantity).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5");
+    expect(quantity).toBeInvalid();
   });
 
   it("고른 발주 문서 칸을 다시 열면 문서가 보이고, 같은 문서를 또 골라도 줄이 남는다", async () => {

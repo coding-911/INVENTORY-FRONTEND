@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
   Box,
-  Button,
   Checkbox,
   FormControl,
   FormControlLabel,
@@ -26,6 +25,7 @@ import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { formatQuantity } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { PermissionHint } from "../common/PermissionHint";
@@ -407,20 +407,18 @@ function ReceiptEntry({
   };
   /** 수량 품목에 잔량을 모두 넣는다. 시리얼 품목은 받은 장비의 시리얼을 넣어야 해 건너뛴다. */
   function fillRemaining() {
-    form.getValues("lines").forEach((line, i) => {
-      if (line.serialManaged || line.remaining <= 0) return;
-      form.setValue(`lines.${i}.quantity`, String(line.remaining), { shouldDirty: true });
-    });
+    fillLineQuantities(
+      form.getValues("lines"),
+      (line) => (line.serialManaged ? undefined : line.remaining),
+      (_, i, quantity) => form.setValue(`lines.${i}.quantity`, quantity, { shouldDirty: true }),
+    );
     recheck();
   }
   const entryLines: EntryLine[] = fields.fields.map((item, index) => {
     const values = watched[index] ?? form.getValues(`lines.${index}`);
     const errors = form.formState.errors.lines?.[index];
     const quantity = Number(values.quantity) || 0;
-    const over =
-      quantity > values.remaining
-        ? `${formatQuantity(quantity)} / 잔량 ${formatQuantity(values.remaining)}`
-        : undefined;
+    const over = overText(quantity, [["잔량", values.remaining]]);
     // 잔량보다 적게 받으면 남은 것을 더 받지 않을지(잔량 마감) 정할 수 있다. CLOSING이 없으면 누가 하는지만 보인다(U4-13).
     const partial = quantity > 0 && quantity < values.remaining;
     return {
@@ -623,7 +621,7 @@ function ReceiptEntry({
         actions={
           <>
             {watched.some((line) => !line.serialManaged) && (
-              <Button onClick={fillRemaining}>잔량 모두 채우기</Button>
+              <FillAllButton label="잔량 모두 채우기" onClick={fillRemaining} />
             )}
             <LocationPicker
               label="모든 품목 위치"

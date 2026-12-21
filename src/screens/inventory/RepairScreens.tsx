@@ -65,8 +65,10 @@ import {
   PickedCount,
   removeColumn,
   RemoveLineButton,
-  useOverStock,
-} from "./lineParts";
+  FillAllButton,
+  fillLineQuantities,
+} from "../common/lineParts";
+import { sameStockTotal, useOverStock } from "./overStock";
 import { reversibleLines } from "./ReversalDialog";
 import { StockLocationPicker } from "./StockLocationPicker";
 
@@ -492,12 +494,22 @@ function OutQuantityCell({ form, index }: { form: OutApi; index: number }) {
       `lines.${index}.equipment`,
     ],
   });
+  const lines = useWatch({ control: form.control, name: "lines" });
   const serial = !!product?.serialManaged;
   const over = useOverStock({
     productId: serial ? undefined : product?.id,
     stockCondition: condition,
     locationId: from?.id,
     quantity,
+    total: sameStockTotal(
+      lines.map((l) => ({
+        productId: l.product?.serialManaged ? undefined : l.product?.id,
+        locationId: l.from?.id,
+        stockCondition: l.stockCondition,
+        quantity: l.quantity,
+      })),
+      index,
+    ),
   });
   if (serial) return <PickedCount count={equipment.length} />;
   const error = form.formState.errors.lines?.[index]?.quantity;
@@ -817,11 +829,12 @@ function RepairInForm({
   const left = source?.left;
   // 시리얼 줄은 장비를 골라야 하니 건너뛴다.
   const fillRemaining = () =>
-    form.getValues("lines").forEach((line, i) => {
-      const n = line.product?.id ? left?.get(line.product.id) : undefined;
-      if (!line.product?.serialManaged && n !== undefined)
-        form.setValue(`lines.${i}.quantity`, String(n), { shouldDirty: true });
-    });
+    fillLineQuantities(
+      form.getValues("lines"),
+      (line) =>
+        line.product?.id && !line.product.serialManaged ? left?.get(line.product.id) : undefined,
+      (_, i, quantity) => form.setValue(`lines.${i}.quantity`, quantity, { shouldDirty: true }),
+    );
   const lookingUp = useSerialLookupBusy();
   const release = useLeaveGuard(form.formState.isDirty);
 
@@ -962,7 +975,7 @@ function RepairInForm({
           actions={
             left &&
             watched?.some((l) => l.product && !l.product.serialManaged) && (
-              <Button onClick={fillRemaining}>남은 수 모두 채우기</Button>
+              <FillAllButton label="남은 수 모두 채우기" onClick={fillRemaining} />
             )
           }
           lines={lines.fields.map((item, index) => ({

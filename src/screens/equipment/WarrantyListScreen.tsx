@@ -11,10 +11,9 @@ import {
   TableCell,
   TextField,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { useCan } from "../../auth/can";
-import { useMe } from "../../auth/me";
 import { StatusChip } from "../common/DetailList";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -24,7 +23,15 @@ import {
   nextSearch,
   useListSort,
 } from "../common/lists";
-import { FilterBar, ListRow, ListTable, LongCell, type ListColumn } from "../common/ListTable";
+import { useKept } from "../common/kept";
+import {
+  FilterBar,
+  ListRow,
+  ListTable,
+  LongCell,
+  PickCell,
+  type ListColumn,
+} from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { today } from "../common/work";
 import { PartnerPicker } from "../partner/PartnerPicker";
@@ -109,14 +116,14 @@ export function WarrantyListScreen() {
     ? [
         {
           key: "pick",
-          label: (
-            <Checkbox
-              checked={allPicked}
-              indeterminate={!allPicked && items.some((w) => picked.has(idOf(w)))}
-              onChange={(e) => toggle(items, e.target.checked)}
-              slotProps={{ input: { "aria-label": "이 쪽 장비 모두 고르기" } }}
-            />
-          ),
+          label: "",
+          pick: {
+            label: "이 쪽 장비 모두 고르기",
+            checked: allPicked,
+            indeterminate: !allPicked && items.some((w) => picked.has(idOf(w))),
+            disabled: items.length === 0,
+            onChange: (on) => toggle(items, on),
+          },
         },
         ...COLUMNS,
       ]
@@ -298,22 +305,11 @@ export function WarrantyListScreen() {
           return (
             <ListRow key={e?.id} to={`${EQUIPMENT_PATH}/${e?.id}`}>
               {canEdit && (
-                <TableCell
-                  padding="checkbox"
-                  // 칸 어디를 눌러도 고르기만 바뀌고, 줄을 누른 것으로 보아 상세로 가지 않는다.
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    // 체크박스를 누른 것은 onChange가 바꾼다.
-                    if (event.target instanceof HTMLInputElement) return;
-                    toggle([w], !picked.has(idOf(w)));
-                  }}
-                >
-                  <Checkbox
-                    checked={picked.has(idOf(w))}
-                    onChange={(event) => toggle([w], event.target.checked)}
-                    slotProps={{ input: { "aria-label": `${serialLabel(e?.serialNo)} 고르기` } }}
-                  />
-                </TableCell>
+                <PickCell
+                  label={`${serialLabel(e?.serialNo)} 고르기`}
+                  checked={picked.has(idOf(w))}
+                  onChange={(on) => toggle([w], on)}
+                />
               )}
               <TableCell>
                 <Link to={`${EQUIPMENT_PATH}/${e?.id}`}>{serialLabel(e?.serialNo)}</Link>
@@ -350,47 +346,15 @@ export function WarrantyListScreen() {
   );
 }
 
-/** 사람마다 따로 둔다. 같은 탭에서 다음 사람이 로그인해도 앞사람이 고른 것이 나오지 않는다. */
-const pickedKey = (userId: string) => `warrantyPicked.${userId}`;
-
-function readPicked(userId: string): Map<string, Warranty> {
-  try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(pickedKey(userId)) ?? "[]");
-    if (!Array.isArray(value)) return new Map();
-    return new Map(
-      value.filter(
-        (entry): entry is [string, Warranty] =>
-          Array.isArray(entry) &&
-          typeof entry[0] === "string" &&
-          !!entry[1] &&
-          typeof entry[1] === "object",
-      ),
-    );
-  } catch {
-    return new Map();
-  }
-}
-
 /**
- * 고른 장비. 장비 상세에 다녀오면 이 화면을 새로 그리므로 탭(sessionStorage)에 둔다. history state에는 두지 않는다: "← "
- * 링크는 새 기록으로 돌아와 읽을 수 없고, 고를 때마다 기록을 바꾸면 치고 아직 검색하지 않은 시리얼이 지워진다. 돌아온 것
- * (뒤로 가기·"← ")일 때만 되살리고, 새로 열면 비운다.
+ * 고른 장비. 장비 상세에 다녀오면 이 화면을 새로 그리므로 화면 틀에 맡겨 둔다(`useKept`). 돌아온 것(뒤로 가기·"← ")일 때만
+ * 되살리고, 메뉴로 새로 열면 비운다. 새로 고침하거나 주소창으로 다시 열면 화면 틀이 새로 떠 비워진다.
  */
 function usePicked() {
-  const userId = useMe().data?.id ?? "";
   const { state } = useLocation();
   const returned =
     useNavigationType() === "POP" || (!!state && typeof state === "object" && "goingBack" in state);
-  const picks = useState(() => (returned ? readPicked(userId) : new Map<string, Warranty>()));
-  const picked = picks[0];
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(pickedKey(userId), JSON.stringify([...picked]));
-    } catch {
-      // 저장하지 못해도 이 화면에 있는 동안은 쓴다.
-    }
-  }, [picked, userId]);
-  return picks;
+  return useKept("warrantyPicked", returned, () => new Map<string, Warranty>());
 }
 
 /** 여러 대에 넣은 결과. 넣은 대수와, 못 넣은 장비의 시리얼·까닭을 보인다. */

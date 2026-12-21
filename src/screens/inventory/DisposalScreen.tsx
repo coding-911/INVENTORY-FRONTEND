@@ -34,8 +34,8 @@ import {
   PickedCount,
   removeColumn,
   RemoveLineButton,
-  useOverStock,
-} from "./lineParts";
+} from "../common/lineParts";
+import { sameStockTotal, useOverStock } from "./overStock";
 import { locationOfEquipment, productOfEquipment, WithPrefillEquipment } from "./RepairScreens";
 import { StockLocationPicker } from "./StockLocationPicker";
 
@@ -332,6 +332,7 @@ function QuantityCell({ form, index }: { form: FormApi; index: number }) {
       `lines.${index}.equipment`,
     ],
   });
+  const lines = useWatch({ control: form.control, name: "lines" });
   const serial = !!product?.serialManaged;
   const over = useOverStock({
     productId: serial ? undefined : product?.id,
@@ -339,6 +340,14 @@ function QuantityCell({ form, index }: { form: FormApi; index: number }) {
     owner: OWN,
     locationId: location?.id,
     quantity,
+    total: sameStockTotal(
+      lines.map((l) => ({
+        productId: l.product?.serialManaged ? undefined : l.product?.id,
+        locationId: l.location?.id,
+        quantity: l.quantity,
+      })),
+      index,
+    ),
   });
   if (serial) return <PickedCount count={equipment.length} />;
   const error = form.formState.errors.lines?.[index]?.quantity;

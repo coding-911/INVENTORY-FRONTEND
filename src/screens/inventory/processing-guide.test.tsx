@@ -276,7 +276,7 @@ describe("처리 이름", () => {
 
   it("낯선 말 대신 흔한 말을 쓴다", () => {
     expect(reasonCodeLabel("OTHER")).toBe("기타");
-    expect(describeChange({ field: "deleted", newValue: "false" }).item).toBe("복구");
+    expect(describeChange({ field: "deleted", newValue: "false" }).item).toBe("되살리기");
     expect(describeChange({ field: "deleted", newValue: "true" }).item).toBe("삭제");
   });
 });

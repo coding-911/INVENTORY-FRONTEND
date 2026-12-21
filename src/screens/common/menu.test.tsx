@@ -91,7 +91,7 @@ describe("왼쪽 메뉴", () => {
   it("권한이 없으면 모두 볼 수 있는 화면만 있고, 바로가기와 빈 그룹(관리·설정)은 없다", async () => {
     open();
     const nav = await menu();
-    expect(linkNames(nav)[0]).toBe("승인·확인");
+    expect(linkNames(nav)[0]).toBe("내 요청");
     expect(within(nav).queryByRole("list", { name: "바로가기" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("button", { name: "모든 처리…" })).not.toBeInTheDocument();
     await userEvent.click(head(nav, "기준 정보"));
@@ -150,7 +150,7 @@ describe("왼쪽 메뉴", () => {
       "출고",
     ]);
     // 승인·확인은 바로가기가 아니라 그 위에 늘 있다.
-    expect(linkNames(nav)[0]).toBe("승인·확인");
+    expect(linkNames(nav)[0]).toBe("내 요청");
   });
 
   it("변경 이력은 볼 수 있는 탭으로 가고, 탭이 하나뿐이면 그 화면의 제목으로 보인다", async () => {
@@ -268,16 +268,18 @@ describe("왼쪽 메뉴", () => {
     );
     open();
     const nav = await menu();
-    const link = await within(nav).findByRole("link", { name: "승인·확인, 처리할 요청 3건" });
+    const link = await within(nav).findByRole("link", {
+      name: "승인·확인 대기함, 처리할 요청 3건",
+    });
     expect(link).toHaveTextContent("3");
 
     pending = 0;
     cleanup();
     open();
     await waitFor(() => expect(count).toBeGreaterThan(1));
-    expect(await within(await menu()).findByRole("link", { name: "승인·확인" })).toHaveTextContent(
-      /^승인·확인$/,
-    );
+    expect(
+      await within(await menu()).findByRole("link", { name: "승인·확인 대기함" }),
+    ).toHaveTextContent(/^승인·확인 대기함$/);
   });
 
   it("APPROVE가 없으면 건수는 내가 낸 요청 중 기다리는 것으로 읽는다", async () => {
@@ -293,7 +295,7 @@ describe("왼쪽 메뉴", () => {
     );
     open();
     const nav = await menu();
-    const link = await within(nav).findByRole("link", { name: "승인·확인, 내 요청 대기 2건" });
+    const link = await within(nav).findByRole("link", { name: "내 요청, 대기 2건" });
     expect(link).toHaveTextContent("2");
   });
 
@@ -413,6 +415,24 @@ describe("왼쪽 메뉴", () => {
   ])("%s에서는 %s 한 줄만 강조한다", async (path, label) => {
     emptyLists();
     me = withPermissions("STOCK_OPERATE");
+    open(path);
+    const nav = await menu();
+    expect(currents(nav)).toEqual([label]);
+  });
+
+  it.each([
+    // 바로가기 "고객 반품"만 켠 사람이 탭으로 교체해 주기·공급사 반품에 가도 그 바로가기를 강조한다.
+    [["return"], "/stock/exchange", "고객 반품"],
+    [["return"], "/stock/supplier-return", "고객 반품"],
+    // 그 화면의 바로가기도 켜 두었으면 그쪽이 이긴다.
+    [["return", "exchange"], "/stock/exchange", "교체해 주기"],
+    [["exchange", "supplierReturn"], "/stock/customer-return", "교체해 주기"],
+    // 셋 다 꺼 두었으면 그 주소가 든 목록.
+    [["issue"], "/stock/exchange", "재고"],
+  ])("바로가기 %j를 켜고 %s에 가면 %s를 강조한다", async (keys, path, label) => {
+    emptyLists();
+    me = withPermissions("STOCK_OPERATE");
+    localStorage.setItem(`menu.shortcuts.${ME.id}`, JSON.stringify(keys));
     open(path);
     const nav = await menu();
     expect(currents(nav)).toEqual([label]);

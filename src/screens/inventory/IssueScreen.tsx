@@ -13,6 +13,7 @@ import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { formatQuantity } from "../common/lists";
 import { doneState, NextSteps, type NextStep } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -47,7 +48,7 @@ import {
   type TradeLinePrefill,
 } from "./correction";
 import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
-import { useOverStock } from "./lineParts";
+import { sameStockTotal, useOverStock } from "./overStock";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -550,10 +551,11 @@ function IssueEntry({
   }
   /** 수량 품목에 잔량을 모두 넣는다. 시리얼 품목은 장비를 골라야 해 건너뛴다. */
   function fillRemaining() {
-    form.getValues("lines").forEach((line, i) => {
-      if (line.serialManaged || line.remaining <= 0) return;
-      form.setValue(`lines.${i}.quantity`, String(line.remaining), { shouldDirty: true });
-    });
+    fillLineQuantities(
+      form.getValues("lines"),
+      (line) => (line.serialManaged ? undefined : line.remaining),
+      (_, i, quantity) => form.setValue(`lines.${i}.quantity`, quantity, { shouldDirty: true }),
+    );
     recheck(form);
   }
 
@@ -770,7 +772,7 @@ function IssueEntry({
               ? prefill.size === 0 && (
                   <Button onClick={() => refill(form, bundle, true)}>수량 다시 채우기</Button>
                 )
-              : quantityLines && <Button onClick={fillRemaining}>잔량 모두 채우기</Button>}
+              : quantityLines && <FillAllButton label="잔량 모두 채우기" onClick={fillRemaining} />}
             <LocationPicker
               label="모든 품목 위치"
               types={["INTERNAL"]}
@@ -824,14 +826,12 @@ function overHint(
   issuable: number | undefined,
 ): string | undefined {
   const quantity = issuedQuantity(line);
-  if (quantity > line.remaining)
-    return `${formatQuantity(quantity)} / 잔량 ${formatQuantity(line.remaining)}`;
-  const total = sent.get(line.productId) ?? 0;
-  if (line.expected !== null && quantity > 0 && total > line.expected)
-    return `${formatQuantity(total)} / 세트 ${formatQuantity(line.expected)}`;
-  if (issuable !== undefined && quantity > 0 && total > issuable)
-    return `${formatQuantity(total)} / 출고 가능 ${formatQuantity(issuable)}`;
-  return undefined;
+  const over = overText(quantity, [["잔량", line.remaining]]);
+  if (over || quantity <= 0) return over;
+  return overText(sent.get(line.productId) ?? 0, [
+    ...(line.expected !== null ? [["세트", line.expected] as const] : []),
+    ...(issuable !== undefined ? [["출고 가능", issuable] as const] : []),
+  ]);
 }
 
 /**
@@ -852,11 +852,20 @@ function IssueQuantityField({
   correcting: boolean;
 }) {
   const error = form.formState.errors.lines?.[index]?.quantity;
+  const lines = useWatch({ control: form.control, name: "lines" });
   const short = useOverStock({
     productId: correcting ? undefined : line.productId,
     stockCondition: "AVAILABLE",
     locationId: line.location?.id,
     quantity: line.quantity,
+    total: sameStockTotal(
+      lines.map((l) => ({
+        productId: l.serialManaged ? undefined : l.productId,
+        locationId: l.location?.id,
+        quantity: l.quantity,
+      })),
+      index,
+    ),
   });
   const hint = over ?? short;
   return (

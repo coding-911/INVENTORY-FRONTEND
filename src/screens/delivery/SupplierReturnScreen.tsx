@@ -55,7 +55,7 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "../inventory/inventory";
-import { useOverStock } from "../inventory/lineParts";
+import { sameStockTotal, useOverStock } from "../inventory/overStock";
 import { reversibleLines } from "../inventory/ReversalDialog";
 import { useProduct } from "../product/products";
 import {
@@ -655,7 +655,7 @@ function supplierReturnLine({
         <ReturnQuantityField
           form={form}
           index={index}
-          productId={candidate?.productId}
+          candidates={candidates}
           line={line}
           error={errors?.quantity?.message}
         />
@@ -694,22 +694,34 @@ function supplierReturnLine({
 function ReturnQuantityField({
   form,
   index,
-  productId,
+  candidates,
   line,
   error,
 }: {
   form: UseFormReturn<Form>;
   index: number;
-  productId: string | undefined;
+  candidates: Candidate[];
   line: Line;
   error: string | undefined;
 }) {
+  const lines = useWatch({ control: form.control, name: "lines" });
+  const productOf = (l: Line) => candidates.find((c) => c.key === l.candidate)?.productId;
   const over = useOverStock({
-    productId,
+    productId: productOf(line),
     stockCondition: line.stockCondition,
     owner: { ownerType: "OWN" },
     locationId: line.location?.id,
     quantity: line.quantity,
+    // 발주 품목이 달라도 같은 제품이면 같은 재고에서 나간다.
+    total: sameStockTotal(
+      lines.map((l) => ({
+        productId: l.serial ? undefined : productOf(l),
+        locationId: l.location?.id,
+        stockCondition: l.stockCondition,
+        quantity: l.quantity,
+      })),
+      index,
+    ),
   });
   return (
     <NumberField

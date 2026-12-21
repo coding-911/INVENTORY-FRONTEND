@@ -421,7 +421,7 @@ describe("S-72 대차 문서 상세", () => {
     expect(await screen.findByRole("heading", { name: "대여 LN-20261209-000001" })).toBeVisible();
     const history = screen.getByRole("table", { name: "변경 이력" });
     expect(history).toHaveTextContent("상대 업체한빛전자버티브코리아");
-    expect(history).toHaveTextContent("복구");
+    expect(history).toHaveTextContent("되살리기");
     expect(history).toHaveTextContent("승인 다시 요청");
     expect(screen.queryByRole("link", { name: /수정/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /기한 바꾸기/ })).not.toBeInTheDocument();
@@ -626,7 +626,7 @@ describe("S-72 대차 문서 상세", () => {
               {
                 field: "reviewerId",
                 code: "NOT_APPROVER",
-                message: "승인 권한(APPROVE)이 있는 사용 중인 계정을 골라 주세요",
+                message: "승인 권한이 있는 사용 중인 계정을 골라 주세요",
               },
             ],
           })
@@ -653,9 +653,7 @@ describe("S-72 대차 문서 상세", () => {
     expect(
       within(dialog).queryByText(/고른 사람에게 확인 요청 알림이 갑니다/),
     ).not.toBeInTheDocument();
-    expect(
-      within(dialog).queryByText(/승인 권한(APPROVE)이 있는 사용 중인 계정/),
-    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/승인 권한이 있는 사용 중인 계정/)).not.toBeInTheDocument();
     expect(sent[0]!.body).toMatchObject({ reviewerId: APPROVERS[0]!.id });
 
     await pick(ui, dialog, "확인자", /박승인/);

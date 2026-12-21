@@ -18,7 +18,7 @@ import { unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { HiddenText } from "../common/HiddenText";
-import { LongCell } from "../common/ListTable";
+import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -178,7 +178,7 @@ export function LinePriceSection({
                 <TableCell>귀속월</TableCell>
                 <TableCell align="right">금액 (원)</TableCell>
                 {canEdit && (
-                  <TableCell>
+                  <TableCell sx={stickyActionHead}>
                     <HiddenText>동작</HiddenText>
                   </TableCell>
                 )}
@@ -196,7 +196,7 @@ export function LinePriceSection({
                     selected={!!focusLineId && price.tradeLineId === focusLineId}
                   >
                     <TableCell>{price.lineNo}</TableCell>
-                    <LongCell text={productLabel(line?.product)} maxWidth={200} />
+                    <LongCell wrap text={productLabel(line?.product)} maxWidth={200} />
                     <TableCell align="right">{formatQuantity(line?.quantity)}</TableCell>
                     {priced ? (
                       <>
@@ -213,7 +213,7 @@ export function LinePriceSection({
                       </TableCell>
                     )}
                     {canEdit && (
-                      <TableCell>
+                      <TableCell sx={stickyActionCell}>
                         {priced && price.locked ? (
                           <LockedChip period={price.attributionPeriod} />
                         ) : (

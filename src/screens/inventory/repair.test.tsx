@@ -534,10 +534,23 @@ describe("S-68 폐기 요청", () => {
     const quantity = within(line).getByRole("textbox", { name: "불량 수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "4");
-    expect(quantity).toHaveAccessibleDescription("이 위치 불량 재고(3)보다 많습니다");
+    expect(quantity).toHaveAccessibleDescription("4 / 이 위치 불량 재고 3");
     await ui.clear(quantity);
     await ui.type(quantity, "3");
-    expect(quantity).not.toHaveAccessibleDescription("이 위치 불량 재고(3)보다 많습니다");
+    expect(quantity).not.toHaveAccessibleDescription("4 / 이 위치 불량 재고 3");
+
+    // 같은 제품·위치를 두 줄에 넣으면 합계로 견준다.
+    await ui.clear(quantity);
+    await ui.type(quantity, "2");
+    await ui.click(within(form).getByRole("button", { name: "줄 추가" }));
+    const second = within(form).getByRole("rowgroup", { name: "2번 줄" });
+    await pick(ui, second, "제품", /케이블/);
+    await pick(ui, second, "위치", /^A-01/);
+    const more = within(second).getByRole("textbox", { name: "불량 수량" });
+    await ui.clear(more);
+    await ui.type(more, "2");
+    await waitFor(() => expect(more).toHaveAccessibleDescription("합계 4 / 이 위치 불량 재고 3"));
+    expect(quantity).toHaveAccessibleDescription("합계 4 / 이 위치 불량 재고 3");
   });
 
   it("장비 상세에서 연 폐기의 위치를 바꿔 고른 장비가 지워지면 먼저 묻는다", async () => {

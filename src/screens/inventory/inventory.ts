@@ -77,6 +77,17 @@ const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   OWNERSHIP_TRANSFER: "소유 전환",
   REVERSAL: "처리 취소",
 };
+/**
+ * 정정으로 다시 기록해 끝난 처리의 표시와 링크 글자. 그냥 취소한 처리("취소됨")와 구분한다. 정정한 처리는 원래 처리와 그때
+ * 생긴 취소 처리가 가리킨다(correctedBy).
+ */
+export const CORRECTED_LABEL = "정정됨";
+export const correctedLinkLabel = (transactionNo: string | undefined) =>
+  `정정한 처리 ${transactionNo ?? ""} 보기`.replace("  ", " ");
+/** 이 처리가 가리키는 원래 처리(relatedTransactionId)의 링크 글자: 취소 처리면 취소한 처리, 아니면 정정 전 처리. */
+export const relatedLinkLabel = (type: TransactionType | undefined) =>
+  type === "REVERSAL" ? "취소한 원래 처리 보기" : "정정 전 처리 보기";
+
 export const TRANSACTION_TYPES = Object.entries(TRANSACTION_TYPE_LABELS).map(([value, label]) => ({
   value: value as TransactionType,
   label,

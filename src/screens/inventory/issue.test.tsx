@@ -384,6 +384,32 @@ describe("S-60 창고 출고", () => {
     expect(await screen.findByText("재고가 부족합니다")).toBeInTheDocument();
   });
 
+  it("같은 제품 품목 둘을 같은 위치에서 내면 두 줄의 합계를 그 위치 재고와 견준다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const again = { ...DOC.lines[0]!, id: "0195f0b2-0000-7000-8000-0000000004e9", lineNo: 9 };
+    server.use(
+      http.get("*/api/v1/project/trade-document/:id", () =>
+        ok({ ...DOC, lines: [...DOC.lines, again] }),
+      ),
+    );
+    open(`/stock/issue?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const first = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    const second = await screen.findByRole("rowgroup", { name: "9번 품목" });
+    await pick(ui, first, "위치", /^A-01/);
+    await pick(ui, second, "위치", /^A-01/);
+    const one = within(first).getByLabelText("내보낼 수량");
+    const two = within(second).getByLabelText("내보낼 수량");
+    await ui.type(one, "3");
+    expect(one).toBeValid();
+    await ui.type(two, "3");
+    await waitFor(() => expect(two).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5"));
+    expect(one).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5");
+    await ui.clear(two);
+    await ui.type(two, "2");
+    await waitFor(() => expect(one).toBeValid());
+  });
+
   it("고른 위치의 정상 재고보다 많이 넣으면 누르기 전에 그 칸에 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     open(`/stock/issue?documentId=${DOC_ID}`);
@@ -393,7 +419,7 @@ describe("S-60 창고 출고", () => {
     const quantity = within(cable).getByLabelText("내보낼 수량");
     // 잔량(6)과 이 프로젝트 출고 가능 수(50) 안이지만 A-01에는 5개뿐이다.
     await ui.type(quantity, "6");
-    expect(quantity).toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).toHaveAccessibleDescription("6 / 이 위치 정상 재고 5");
     expect(quantity).toBeInvalid();
     await ui.clear(quantity);
     await ui.type(quantity, "5");

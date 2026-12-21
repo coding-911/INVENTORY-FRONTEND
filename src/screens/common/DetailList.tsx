@@ -55,7 +55,7 @@ export function DetailItem({
 
 /**
  * 상태 칩의 다섯 가지 뜻. 상태 → 뜻 표는 모듈마다 한 곳에 둬서 같은 상태는 어느 화면에서나 같은 색이 된다.
- * positive 정상·완료 / active 진행 중·대기 / warning 주의 / negative 취소·불량·막힘 / neutral 끝·사용 안 함.
+ * positive 정상·완료 / active 진행 중·대기 / warning 주의 / negative 취소·불량·막힘 / neutral 끝·사용 중지.
  */
 export type Tone = "positive" | "active" | "warning" | "negative" | "neutral";
 

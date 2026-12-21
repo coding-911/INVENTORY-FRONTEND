@@ -10841,6 +10841,18 @@
         },
         "required" : [ "partnerId" ]
       },
+      "CorrectedBy" : {
+        "type" : "object",
+        "properties" : {
+          "transactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "transactionNo" : {
+            "type" : "string"
+          }
+        }
+      },
       "CorrectionResponse" : {
         "type" : "object",
         "properties" : {
@@ -16343,6 +16355,10 @@
       "StockTransactionLineResponse" : {
         "type" : "object",
         "properties" : {
+          "correctedByTransactionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "line" : {
             "$ref" : "#/components/schemas/LedgerLineResponse"
           },
@@ -16368,6 +16384,9 @@
           "businessDate" : {
             "type" : "string",
             "format" : "date"
+          },
+          "correctedBy" : {
+            "$ref" : "#/components/schemas/CorrectedBy"
           },
           "counterpartyPartner" : {
             "$ref" : "#/components/schemas/PartnerRef"

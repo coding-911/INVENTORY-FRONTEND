@@ -42,6 +42,7 @@ import {
   reviewStatusLabel,
   reviewStateLabel,
   reviewStateTone,
+  reviewsTitle,
   toReviewQuery,
   useCachedReview,
   useReviewCounts,
@@ -51,11 +52,12 @@ import {
   type ReviewStatus,
 } from "./reviews";
 
-/** 대기함 위 보기 전환(APPROVE만): 승인 요청 | 사후 확인 | 내가 낸 요청. 주소의 view. */
+/** 대기함 위 보기 전환(APPROVE만): 승인 요청 | 사후 확인 | 내 요청. 주소의 view. */
 type View = "approval" | "confirm" | "mine";
 const VIEWS: { value: View; label: string }[] = [
-  { value: "approval", label: "승인" },
-  { value: "confirm", label: "사후 확인" },
+  // 처리 버튼 "승인"과 겹치지 않게 요청 구분 이름("승인 요청")을 쓴다.
+  { value: "approval", label: reviewKindLabel("APPROVAL") },
+  { value: "confirm", label: reviewKindLabel("CONFIRM") },
   { value: "mine", label: "내 요청" },
 ];
 
@@ -106,9 +108,9 @@ function viewOf(search: URLSearchParams, selected: ReviewRequest | undefined): V
  * S-90 승인·확인 대기함 (기능별 가이드 O1). 왼쪽 좁은 목록에서 고르면 오른쪽에 상세가 열리고, 처리하면 같은 목록의 다음 건이
  * 열린다(QueuePane). 주소는 목록 /admin/review, 고른 건 /admin/review/{id}이고 필터는 쿼리로 남는다.
  *
- * APPROVE 권한자: 위 보기 전환 "승인 N | 사후 확인 N | 내 요청 N". 승인·사후 확인은 대기 중인 것을 오래된 순으로 본다.
+ * APPROVE 권한자: 위 보기 전환 "승인 요청 N | 사후 확인 N | 내 요청 N"(이름은 요청 구분 `reviewKindLabel`). 앞의 둘은 대기 중인 것을 오래된 순으로 본다.
  * 고른 승인자가 나인 요청은 줄에 "나에게"를 단다(처리는 APPROVE 권한자 누구나 하므로 걸러 두지 않는다).
- * APPROVE가 없으면 서버가 자기가 낸 요청만 주므로 "내 승인 요청"으로 보이고, 끝난 요청도 보이게 상태 전체를 최근 순으로 본다.
+ * APPROVE가 없으면 서버가 자기가 낸 요청만 주므로 "내 요청"으로 보이고, 끝난 요청도 보이게 상태 전체를 최근 순으로 본다.
  * "내 요청" 보기도 같다.
  */
 export function ReviewListScreen() {
@@ -225,7 +227,7 @@ export function ReviewListScreen() {
 
   return (
     <Box sx={{ containerType: "inline-size" }}>
-      <PageHeader title={canApprove ? "승인·확인 대기함" : "내 승인 요청"} />
+      <PageHeader title={reviewsTitle(canApprove)} />
       <Box sx={listOnly}>
         {canApprove && (
           <ToggleButtonGroup

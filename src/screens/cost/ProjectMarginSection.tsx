@@ -97,7 +97,7 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
       {products.length > 0 ? (
         <ProductTable products={products} />
       ) : (
-        <Typography color="text.secondary">매출·매입 문서나 배정이 아직 없습니다.</Typography>
+        <Typography color="text.secondary">매출서·발주서나 배정이 아직 없습니다.</Typography>
       )}
     </Stack>
   );

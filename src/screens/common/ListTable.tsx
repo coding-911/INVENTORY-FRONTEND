@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   LinearProgress,
   MenuItem,
   Pagination,
@@ -18,6 +19,7 @@ import {
   Typography,
   type TableCellProps,
   type TableRowProps,
+  type Theme,
 } from "@mui/material";
 import {
   useEffect,
@@ -32,10 +34,10 @@ import {
 import { useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { HiddenText } from "./HiddenText";
 import { HintLabel, HINT_UNDERLINE } from "./HintLabel";
-import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort } from "./lists";
+import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort, type PickAll } from "./lists";
 import { QueryNotice } from "./QueryState";
 
-export type { ListColumn } from "./lists";
+export type { ListColumn, PickAll } from "./lists";
 
 /**
  * 목록 위 검색 줄 (docs/screens/components.md). 칸은 넘치면 다음 줄로 간다. 글자 검색이 있으면 onSubmit을
@@ -249,15 +251,21 @@ export function ListTable({
         >
           <TableHead>
             <TableRow>
-              {columns.map((col, i) => (
-                <TableCell
-                  key={col.key ?? (typeof col.label === "string" ? col.label : i)}
-                  align={col.numeric ? "right" : undefined}
-                  sortDirection={sort && sort.field === col.sort ? sort.dir : false}
-                >
-                  <HeadLabel column={col} sort={sort} />
-                </TableCell>
-              ))}
+              {columns.map((col, i) => {
+                const key = col.key ?? (typeof col.label === "string" ? col.label : i);
+                return col.pick ? (
+                  <PickCell key={key} {...col.pick} />
+                ) : (
+                  <TableCell
+                    key={key}
+                    align={col.numeric ? "right" : undefined}
+                    sortDirection={sort && sort.field === col.sort ? sort.dir : false}
+                    sx={col.sticky ? stickyActionHead : undefined}
+                  >
+                    <HeadLabel column={col} sort={sort} />
+                  </TableCell>
+                );
+              })}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -422,24 +430,99 @@ export function ListRow({ to, children, ...props }: { to?: string } & TableRowPr
 /**
  * 길어질 수 있는 글(메모·사유·이름들)의 칸. 넘치면 줄이고, 마우스를 올리면 전체를 보인다. 링크를 넣으려면 children으로
  * 준다. 끝까지 읽어야 하는 글(반려 사유 등)은 이것 대신 줄을 바꿔 보인다(whiteSpace: "normal").
+ *
+ * wrap이면 줄이지 않고 그 폭 안에서 줄을 바꿔 다 보인다. 줄을 구분하는 이름(품목 표의 제품)에 쓴다: 터치 화면에서는 마우스를
+ * 올릴 수 없어 줄인 이름의 끝을 볼 길이 없다. 좁은 화면에서는 칸이 더 좁아져(minWidth까지) 표가 덜 넘친다.
  */
 export function LongCell({
   text,
   maxWidth = 320,
+  wrap = false,
   children,
   sx,
   ...props
-}: { text?: string; maxWidth?: number } & TableCellProps) {
+}: { text?: string; maxWidth?: number; wrap?: boolean } & TableCellProps) {
   return (
     <TableCell
-      title={text}
+      title={wrap ? undefined : text}
       sx={[
-        { maxWidth, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+        wrap
+          ? {
+              maxWidth,
+              minWidth: Math.min(maxWidth, WRAP_MIN_WIDTH),
+              whiteSpace: "normal",
+              overflowWrap: "anywhere",
+            }
+          : { maxWidth, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
       {...props}
     >
       {children ?? (text || "—")}
+    </TableCell>
+  );
+}
+
+/** 줄을 바꾸는 칸이 좁은 화면에서 줄어드는 한도. 한글 여덟 자쯤은 한 줄에 든다. */
+const WRAP_MIN_WIDTH = 120;
+
+/**
+ * 동작 칸(마지막 칸)을 오른쪽에 붙여 두는 sx. 태블릿 폭(왼쪽 메뉴를 뺀 본문이 표보다 좁다)에서 표가 가로로 스크롤돼도
+ * 버튼이 보인다. 터치 기기는 스크롤 막대가 안 보여 옆으로 밀어야 버튼이 나온다는 것을 알 수 없다. 표가 다 들어가는 넓은
+ * 화면은 그대로 둔다. ListTable은 머리 칸을 `ListColumn.sticky`로, 손으로 짠 표는 머리 칸에 `stickyActionHead`를 준다.
+ */
+export const stickyActionCell = (theme: Theme) => ({
+  [theme.breakpoints.down("lg")]: {
+    position: "sticky",
+    right: 0,
+    zIndex: 1,
+    backgroundColor: theme.palette.background.paper,
+    boxShadow: `inset 1px 0 0 ${theme.palette.divider}`,
+  },
+});
+
+/** 붙여 둔 동작 열의 머리 칸. 위에 붙는 머리(stickyHeader)와 겹쳐도 본문 칸 위에 온다. */
+export const stickyActionHead = (theme: Theme) => ({
+  [theme.breakpoints.down("lg")]: {
+    position: "sticky",
+    right: 0,
+    zIndex: 3,
+    backgroundColor: theme.palette.background.paper,
+    boxShadow: `inset 1px 0 0 ${theme.palette.divider}`,
+  },
+});
+
+/**
+ * 고르기 칸. 체크박스를 살짝 빗겨 칸의 빈 자리를 눌러도 바뀌고, 줄을 누른 것으로 보지 않는다(ListRow의 상세 이동을 막는다).
+ * 머리의 "모두 고르기"(`ListColumn.pick`)와 줄의 고르기 칸이 같이 쓴다.
+ */
+export function PickCell({
+  label,
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+  ...props
+}: PickAll & Omit<TableCellProps, "onChange" | "padding" | "onClick">) {
+  return (
+    <TableCell
+      padding="checkbox"
+      onClick={(event) => {
+        event.stopPropagation();
+        // 체크박스를 누른 것은 onChange가 바꾼다.
+        if (disabled || event.target instanceof HTMLInputElement) return;
+        onChange(!checked);
+      }}
+      {...props}
+    >
+      <Checkbox
+        size="small"
+        checked={checked}
+        indeterminate={indeterminate}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        slotProps={{ input: { "aria-label": label } }}
+      />
     </TableCell>
   );
 }

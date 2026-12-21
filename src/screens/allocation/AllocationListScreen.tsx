@@ -36,6 +36,7 @@ import {
   targetLabel,
   targetPath,
   allocationStatusLabel,
+  allocationStatusHelp,
   allocationStatusText,
   allocationStatusTone,
   toAllocationQuery,
@@ -189,7 +190,11 @@ export function AllocationListScreen() {
               <Link to={targetPath(a.target)}>{targetLabel(a.target)}</Link>
             </LongCell>
             <TableCell>
-              <StatusChip label={allocationStatusText(a)} tone={allocationStatusTone(a.status)} />
+              <StatusChip
+                label={allocationStatusText(a)}
+                tone={allocationStatusTone(a.status)}
+                description={allocationStatusHelp(a)}
+              />
             </TableCell>
             <TableCell>{a.product?.itemCode}</TableCell>
             <LongCell text={a.product?.productName} />

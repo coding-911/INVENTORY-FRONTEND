@@ -56,7 +56,9 @@ import {
   closedMonthMessage,
   LockedChip,
   MonthCheckNotice,
+  OriginMonthNotice,
   useAttributionMonth,
+  useOriginMonth,
 } from "./attribution";
 import { formatAmount, periodLabel, plainAmount } from "./prices";
 import { dialogClose } from "../common/dialog";
@@ -368,6 +370,8 @@ function ExtraCostDialog({
           !cost ? "new" : cost.attributionPeriod === month.period ? "edit" : "move",
         )
       : undefined;
+  // 넣은 비용은 원래 달이 마감돼도 바꿀 수 없다. 다른 달로 옮길 때도 원래 달을 본다.
+  const origin = useOriginMonth(open ? cost?.attributionPeriod : undefined);
   // 닫을 때마다 바뀐다. 보내기 직전 확인을 기다리는 사이 닫았으면 보내지 않는다.
   const turn = useRef(0);
   const codes = [
@@ -422,13 +426,14 @@ function ExtraCostDialog({
     // 연 뒤에 마감됐을 수 있다. 못 읽었거나 마감된 달이면 보내지 않고 칸 아래·안내에 까닭을 보인다.
     const closed = await month.recheck();
     if (opened !== turn.current || closed !== false) return;
+    if (!(await origin.stillOpen()) || opened !== turn.current) return;
     save.mutate(values);
   }
 
   function close() {
     turn.current += 1;
-    // 오류로 끝났어도 들어갔을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다.
-    if (save.isError) void afterExtraCostChange(queryClient);
+    // 오류로 끝났어도 들어갔을 수 있다. 뒤의 목록에서 확인할 수 있게 다시 읽는다. 원래 달이 마감됐으면 잠김으로 보이게.
+    if (save.isError || origin.blocked) void afterExtraCostChange(queryClient);
     save.reset();
     form.reset();
     onClose();
@@ -631,6 +636,7 @@ function ExtraCostDialog({
             )}
           </Stack>
           <MonthCheckNotice month={month} />
+          <OriginMonthNotice origin={origin} chosen={month.period} />
           {editing && (
             <TextField
               label="사유"
@@ -651,7 +657,14 @@ function ExtraCostDialog({
           error={save.error}
           onReload={close}
           busy={save.isPending}
-          disabled={month.checking || month.unknown || !!blocked}
+          disabled={
+            month.checking ||
+            month.unknown ||
+            !!blocked ||
+            origin.checking ||
+            origin.unknown ||
+            !!origin.blocked
+          }
         >
           저장
         </SaveButton>
@@ -672,6 +685,10 @@ function DeleteExtraCostDialog({
   const queryClient = useQueryClient();
   const notify = useNotice();
   const minorUnit = useMinorUnits();
+  // 띄워 둔 사이 귀속월이 마감되면 지울 수 없다. 열 때와 보내기 직전에 새로 읽는다.
+  const origin = useOriginMonth(open ? cost?.attributionPeriod : undefined);
+  // 닫을 때마다 바뀐다. 보내기 직전 확인을 기다리는 사이 닫았으면 보내지 않는다.
+  const turn = useRef(0);
   const remove = useMutation({
     mutationFn: async (reason: string) => {
       unwrap(
@@ -688,9 +705,16 @@ function DeleteExtraCostDialog({
     },
   });
 
+  async function confirm(reason: string) {
+    const opened = turn.current;
+    if (!(await origin.stillOpen()) || opened !== turn.current) return;
+    remove.mutate(reason);
+  }
+
   function close() {
-    // 오류로 끝났어도 지워졌을 수 있다.
-    if (remove.isError) void afterExtraCostChange(queryClient);
+    turn.current += 1;
+    // 오류로 끝났어도 지워졌을 수 있다. 귀속월이 마감됐으면 잠김으로 보이게 다시 읽는다.
+    if (remove.isError || origin.blocked) void afterExtraCostChange(queryClient);
     remove.reset();
     onClose();
   }
@@ -704,11 +728,15 @@ function DeleteExtraCostDialog({
       reason={{ label: "사유", required: true }}
       pending={remove.isPending}
       error={remove.error}
-      onConfirm={(reason) => remove.mutate(reason)}
+      confirmDisabled={origin.checking || origin.unknown || !!origin.blocked}
+      onConfirm={(reason) => void confirm(reason)}
       onClose={close}
     >
-      {cost &&
-        `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount, minorUnit(cost.currency))} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
+      <div>
+        {cost &&
+          `${cost.costDate} ${extraCostTypeLabel(cost.costType)} ${formatAmount(cost.amount, minorUnit(cost.currency))} ${cost.currency}을(를) 지웁니다. 되돌릴 수 없습니다.`}
+      </div>
+      <OriginMonthNotice origin={origin} />
     </ConfirmDialog>
   );
 }

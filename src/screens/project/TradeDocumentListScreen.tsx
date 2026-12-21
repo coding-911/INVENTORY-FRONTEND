@@ -38,6 +38,7 @@ import {
   type TradeDocumentStatus,
   type TradeType,
   documentStatusTone,
+  DOCUMENT_STATUS_HELP,
 } from "./projects";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
@@ -226,6 +227,7 @@ export function TradeDocumentListScreen() {
               <StatusChip
                 label={documentStatusLabel(doc.status)}
                 tone={documentStatusTone(doc.status)}
+                description={doc.status ? DOCUMENT_STATUS_HELP[doc.status] : undefined}
               />
             </TableCell>
             <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>

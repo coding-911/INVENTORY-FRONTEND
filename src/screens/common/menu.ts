@@ -2,7 +2,7 @@ import type { Permission, VisibleRule } from "../../auth/can";
 import { permits } from "../../auth/can";
 import { CHANGES_PATH } from "../admin/changes";
 import { INTEGRITY_PATH } from "../admin/integrity";
-import { REVIEWS_PATH } from "../admin/reviews";
+import { REVIEWS_PATH, reviewsTitle } from "../admin/reviews";
 import { ALLOCATION_NEW_PATH, ALLOCATIONS_PATH } from "../allocation/allocations";
 import { COST_CHANGES_PATH } from "../cost/costChanges";
 import { CURRENCIES_PATH } from "../cost/currencies";
@@ -150,6 +150,11 @@ export interface Shortcut extends VisibleRule {
   label: string;
   to: string;
   paths?: string[];
+  /**
+   * 같은 탭 줄에 있는 다른 바로가기의 주소. 그 바로가기를 꺼 둔 사람이 탭으로 그 화면에 가도 이 줄을 강조한다
+   * (그 화면의 바로가기도 켜 두었으면 그쪽을 강조한다).
+   */
+  siblings?: string[];
   /** "모든 처리" 대화상자에서 묶는 이름. */
   group: string;
   /** 저장한 바로가기가 없을 때 이 권한이 있으면 처음부터 넣는다. */
@@ -218,6 +223,7 @@ export const SHORTCUTS: Shortcut[] = [
     key: "return",
     label: "고객 반품",
     to: CUSTOMER_RETURN_PATH,
+    siblings: [EXCHANGE_PATH, SUPPLIER_RETURN_PATH],
     group: "반품·교체·수리·폐기",
     need: "STOCK_OPERATE",
   },
@@ -225,6 +231,7 @@ export const SHORTCUTS: Shortcut[] = [
     key: "exchange",
     label: "교체해 주기",
     to: EXCHANGE_PATH,
+    siblings: [CUSTOMER_RETURN_PATH, SUPPLIER_RETURN_PATH],
     group: "반품·교체·수리·폐기",
     need: "STOCK_OPERATE",
   },
@@ -232,6 +239,7 @@ export const SHORTCUTS: Shortcut[] = [
     key: "supplierReturn",
     label: "공급사 반품",
     to: SUPPLIER_RETURN_PATH,
+    siblings: [CUSTOMER_RETURN_PATH, EXCHANGE_PATH],
     group: "반품·교체·수리·폐기",
     need: "STOCK_OPERATE",
   },
@@ -252,8 +260,8 @@ export const SHORTCUTS: Shortcut[] = [
   },
 ];
 
-/** 승인·확인 대기함: 모두에게 오는 일이라 바로가기 위에 늘 둔다. */
-export const REVIEWS = { label: "승인·확인", to: REVIEWS_PATH };
+/** 승인·확인 대기함: 모두에게 오는 일이라 바로가기 위에 늘 둔다. 이름은 권한에 따라 다르다(reviewsTitle). */
+export const REVIEWS = { to: REVIEWS_PATH };
 
 export const HOME = { label: "홈", to: "/" };
 
@@ -288,9 +296,12 @@ export function visibleEntries(permissions: string[], group: MenuGroup): Visible
   });
 }
 
-/** 목록 화면(메뉴의 줄과 그 탭)이면 그 화면의 제목. 처리·상세 화면과 홈은 undefined. */
-export function listTitle(pathname: string): string | undefined {
-  if (pathname === REVIEWS.to) return REVIEWS.label;
+/**
+ * 목록 화면(메뉴의 줄과 그 탭)이면 그 화면의 제목. 처리·상세 화면과 홈은 undefined. canApprove는 대기함의 이름을 정한다
+ * (목록 화면인지만 볼 때는 주지 않아도 된다).
+ */
+export function listTitle(pathname: string, canApprove = false): string | undefined {
+  if (pathname === REVIEWS.to) return reviewsTitle(canApprove);
   if (DELETED_TABS.some((t) => t.to === pathname)) return "삭제된 문서";
   for (const entry of MENU_GROUPS.flatMap((g) => g.entries)) {
     const tab = ("tabs" in entry ? entry.tabs : [entry]).find((t) => t.to === pathname);
@@ -312,7 +323,7 @@ function under(pathname: string, path: string): boolean {
 
 /**
  * 주소가 가장 길게 맞는 것(/stock/transactions는 재고가 아니라 처리 이력, /stock/receipt는 바로가기
- * "입고"가 있으면 그것). candidates는 [고유 값, 주소들].
+ * "입고"가 있으면 그것). candidates는 [고유 값, 주소들]. 길이가 같으면 먼저 온 후보가 이긴다.
  */
 export function bestMatch<T>(pathname: string, candidates: [T, string[]][]): T | undefined {
   let best: T | undefined;

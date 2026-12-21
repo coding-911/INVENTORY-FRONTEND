@@ -793,6 +793,18 @@ describe("S-32 거래 문서 목록", () => {
     expect(urls.at(-1)!.searchParams.getAll("status")).toEqual(["CONFIRMED", "COMPLETED"]);
   });
 
+  it("목록의 상태 칩에 뜻이 있고, 줄을 누르면 상세로 간다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/trade-documents");
+    const table = await screen.findByRole("table", { name: "거래 문서 목록" });
+    const row = (await within(table).findByText("PO-1")).closest("tr")!;
+    const chip = row.querySelector(".MuiChip-root")!;
+    expect(chip).toHaveAccessibleDescription(/.+/);
+    // 마우스로 칩을 눌러도 줄을 누른 것이라 상세로 간다(뜻은 올리면 보인다).
+    await ui.click(chip);
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/trade-documents\/.+/));
+  });
+
   it("문서를 보고 프로젝트 조건을 뺄 수 있다", async () => {
     const ui = userEvent.setup();
     open(`/trade-documents?projectId=${PJ}`);

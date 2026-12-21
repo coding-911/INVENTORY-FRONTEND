@@ -1,5 +1,5 @@
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -256,6 +256,15 @@ describe("S-47 보증 목록", () => {
     await ui.click(box);
     expect(box).toBeChecked();
     expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
+    // 머리의 모두 고르기 칸도 빈 자리를 누르면 바뀐다.
+    const all = pick().getByRole("checkbox", { name: "이 쪽 장비 모두 고르기" });
+    await ui.click(all.closest("th")!);
+    expect(all).toBeChecked();
+    expect(pick().getByRole("checkbox", { name: "미확인 고르기" })).toBeChecked();
+    await ui.click(all.closest("th")!);
+    expect(all).not.toBeChecked();
+    await ui.click(box);
+    expect(box).toBeChecked();
 
     // 시리얼로 상세에 갔다가 브라우저 뒤로 가기로 돌아와도 남는다.
     await ui.click(pick().getByRole("link", { name: "SN-001" }));
@@ -275,6 +284,21 @@ describe("S-47 보증 목록", () => {
     await screen.findByRole("region", { name: "보증" });
     await act(() => router.navigate("/warranty"));
     expect(await pick().findByRole("checkbox", { name: "SN-001 고르기" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (0대)" })).toBeDisabled();
+  });
+
+  it("새로 고침하거나 주소창으로 다시 열면 고른 장비를 비운다", async () => {
+    const first = open("/warranty");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("checkbox", { name: "SN-001 고르기" }));
+    expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (1대)" })).toBeEnabled();
+    // 탭에 남기지 않는다(새로 고침의 첫 화면도 기록으로는 "돌아온 것"이라 남기면 되살아난다).
+    expect(Object.keys(sessionStorage).filter((k) => k.startsWith("warrantyPicked"))).toEqual([]);
+    first.dispose();
+    cleanup();
+
+    open("/warranty");
+    expect(await screen.findByRole("checkbox", { name: "SN-001 고르기" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "고른 장비에 보증 넣기 (0대)" })).toBeDisabled();
   });
 

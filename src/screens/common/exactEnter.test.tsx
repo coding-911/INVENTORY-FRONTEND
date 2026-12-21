@@ -228,6 +228,42 @@ describe("코드를 치고 Enter로 고른 뒤", () => {
     });
   });
 
+  it.each([false, true])(
+    "이미 고른 값이 있어도 코드가 똑같은 것이 없으면 옛 값을 다시 고르지 않는다(재고 있는 위치 고르기: %s)",
+    async (stock) => {
+      const ui = userEvent.setup();
+      const picked = vi.fn();
+      const submitted = vi.fn();
+      withClient(
+        <InForm
+          picked={picked}
+          submitted={submitted}
+          stock={stock}
+          initial={LOCATIONS[1] as Location}
+        />,
+      );
+      expect(box()).toHaveValue("A-010 선반 (본사 창고)");
+      await ui.type(box(), "A-0", {
+        initialSelectionStart: 0,
+        initialSelectionEnd: (box() as HTMLInputElement).value.length,
+      });
+      // "A-0" 결과(A-01·A-010)가 온 뒤. MUI는 고른 값(A-010)을 스스로 짚어 둔다.
+      const listbox = await screen.findByRole("listbox");
+      await vi.waitFor(() =>
+        expect(
+          within(listbox)
+            .getAllByRole("option")
+            .map((o) => o.textContent?.split(" ")[0]),
+        ).toEqual(["A-01", "A-010"]),
+      );
+      await ui.keyboard("{Enter}");
+      expect(picked).not.toHaveBeenCalled();
+      expect(box()).toHaveValue("A-0");
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      expect(submitted).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("코드가 똑같은 것이 없으면 고르지 않고 Enter를 폼에 둔다", async () => {
     const ui = userEvent.setup();
     const picked = vi.fn();

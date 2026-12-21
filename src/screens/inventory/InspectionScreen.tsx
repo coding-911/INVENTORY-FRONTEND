@@ -2,7 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -20,7 +19,6 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
-  type Theme,
 } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -64,7 +62,7 @@ import {
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
-import { FilterBar, ListTable, LongCell } from "../common/ListTable";
+import { FilterBar, ListTable, LongCell, PickCell, stickyActionCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { dialogClose } from "../common/dialog";
@@ -157,7 +155,7 @@ export function InspectionScreen() {
   ].filter(Boolean);
 
   return (
-    <Box sx={stickyAction}>
+    <Box>
       <PageHeader
         title="검수 판정"
         meta={
@@ -229,23 +227,23 @@ export function InspectionScreen() {
         columns={[
           {
             key: "pick",
-            label: canJudge && pickable.length > 0 && (
-              <Checkbox
-                size="small"
-                disabled={stale}
-                checked={chosen.length === pickable.length}
-                indeterminate={chosen.length > 0 && chosen.length < pickable.length}
-                onChange={(e) => setPicked(new Set(e.target.checked ? pickable.map(stockKey) : []))}
-                slotProps={{ input: { "aria-label": "수량 제품 줄 모두 고르기" } }}
-              />
-            ),
+            label: "",
+            pick:
+              canJudge && pickable.length > 0
+                ? {
+                    label: "수량 제품 줄 모두 고르기",
+                    disabled: stale,
+                    checked: chosen.length === pickable.length,
+                    indeterminate: chosen.length > 0 && chosen.length < pickable.length,
+                    onChange: (on) => setPicked(new Set(on ? pickable.map(stockKey) : [])),
+                  }
+                : undefined,
           },
           { label: "제품" },
-          { label: "창고" },
           { label: "위치" },
           { label: "소유" },
           { label: "수량", numeric: true },
-          { label: "", key: "action" },
+          { label: "", key: "action", sticky: true },
         ]}
         query={list}
         rowCount={rows.length}
@@ -266,30 +264,31 @@ export function InspectionScreen() {
           const key = stockKey(row);
           return (
             <TableRow key={key}>
-              <TableCell padding="checkbox">
-                {canJudge && serialOf.get(row.product?.id) === false && (
-                  <Checkbox
-                    size="small"
-                    disabled={stale}
-                    checked={picked.has(key)}
-                    onChange={(e) => toggle(key, e.target.checked)}
-                    slotProps={{ input: { "aria-label": `${name} 고르기` } }}
-                  />
-                )}
-              </TableCell>
-              {/* 노트북 폭에서도 판정 버튼이 보이게 네 칸을 좁게 둔다. */}
-              <LongCell text={productLabel(row.product)} />
-              <LongCell text={row.warehouse?.warehouseName} maxWidth={160} />
+              {canJudge && serialOf.get(row.product?.id) === false ? (
+                <PickCell
+                  label={`${name} 고르기`}
+                  disabled={stale}
+                  checked={picked.has(key)}
+                  onChange={(on) => toggle(key, on)}
+                />
+              ) : (
+                <TableCell padding="checkbox" />
+              )}
+              {/* 태블릿 폭(1024)에서도 소유·수량·판정이 한 화면에 들게, 이름은 줄을 바꾸고 창고는 위치 아래에 둔다. */}
+              <LongCell wrap text={productLabel(row.product)} maxWidth={280} />
+              <LongCell wrap maxWidth={200}>
+                {row.location?.locationCode} {row.location?.locationName}
+                <Typography variant="body2" color="text.secondary">
+                  {row.warehouse?.warehouseName}
+                </Typography>
+              </LongCell>
               <LongCell
-                text={`${row.location?.locationCode} ${row.location?.locationName}`}
-                maxWidth={200}
-              />
-              <LongCell
+                wrap
                 text={ownerLabel(row.ownerType, row.ownerPartner?.partnerName)}
                 maxWidth={160}
               />
               <TableCell align="right">{formatQuantity(row.quantity)}</TableCell>
-              <TableCell>
+              <TableCell sx={stickyActionCell}>
                 <Can need="STOCK_OPERATE">
                   <Button
                     size="small"
@@ -338,22 +337,6 @@ export function InspectionScreen() {
     </Box>
   );
 }
-
-/**
- * 태블릿 폭(왼쪽 메뉴를 뺀 본문이 표보다 좁다)에서는 판정 칸을 오른쪽에 붙여 둔다. 터치 기기는 스크롤 막대가 안 보여
- * 옆으로 밀어야 버튼이 나온다는 것을 알 수 없다. 표가 다 들어가는 넓은 화면은 그대로 둔다.
- */
-const stickyAction = (theme: Theme) => ({
-  [theme.breakpoints.down("lg")]: {
-    "& thead th:last-of-type, & tbody td:last-of-type:not([colspan])": {
-      position: "sticky",
-      right: 0,
-      backgroundColor: theme.palette.background.paper,
-      boxShadow: `inset 1px 0 0 ${theme.palette.divider}`,
-    },
-    "& tbody td:last-of-type:not([colspan])": { zIndex: 1 },
-  },
-});
 
 /** 재고 줄 하나: 제품 × 위치 × 소유. */
 const stockKey = (row: StockBalance) =>

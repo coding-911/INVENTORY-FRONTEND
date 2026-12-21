@@ -196,8 +196,8 @@ describe("S-34 품목 단가", () => {
     expect(screen.queryByRole("button", { name: /단가 (넣기|고치기)/ })).not.toBeInTheDocument();
   });
 
-  // 노트북 폭(1280)에서 맨 오른쪽 단가 고치기가 가로로 밀리지 않게, 외화 단가 줄은 조각 사이에서 줄을 바꾸고 제품 칸은 줄인다.
-  it("외화 단가 아래 환율·원화·과세는 조각 사이에서만 줄을 바꾸고, 제품 칸은 줄여 전체를 마우스로 보인다", async () => {
+  // 맨 오른쪽 단가 고치기가 가로로 밀리지 않게, 외화 단가 줄은 조각 사이에서 줄을 바꾸고 제품 칸도 줄을 바꿔 다 보인다.
+  it("외화 단가 아래 환율·원화·과세는 조각 사이에서만 줄을 바꾸고, 제품 칸은 줄을 바꿔 다 보인다", async () => {
     currentPrices = prices(
       {},
       {
@@ -218,8 +218,9 @@ describe("S-34 품목 단가", () => {
       expect(within(detail).getByText(part)).toHaveStyle({ whiteSpace: "nowrap" });
     }
     const product = within(row).getAllByRole("cell")[1]!;
-    expect(product).toHaveAttribute("title", "0123 UPS");
-    expect(product).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    expect(product).toHaveTextContent("0123 UPS");
+    expect(product).not.toHaveAttribute("title");
+    expect(product).toHaveStyle({ maxWidth: "200px", whiteSpace: "normal" });
     expect(
       within(within(row).getAllByRole("cell").at(-1)!).getByRole("button", {
         name: "발주서 PO-1 1번 단가 고치기",
@@ -1036,6 +1037,113 @@ describe("U4 마감된 달의 금액", () => {
       ),
     ).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("띄워 둔 사이 원래 귀속월이 마감되면 비우기를 보내기 직전에 알고 보내지 않으며, 닫으면 표를 다시 읽는다", async () => {
+    let status = "OPEN";
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({ period: params.period, status }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "잘못 넣음");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "비우기" })).toBeEnabled());
+
+    status = "CLOSED";
+    await user.click(dialog.getByRole("button", { name: "비우기" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "비우기" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+
+    const before = priceCalls;
+    await user.click(dialog.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(priceCalls).toBeGreaterThan(before));
+  });
+
+  it("원래 귀속월이 마감된 단가는 열린 달로 옮길 수도 비울 수도 없다", async () => {
+    server.use(closedIn("2026-12"));
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "귀속 정정");
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-15");
+    // 옮길 달(2026-11)은 열려 있어 칸 아래에는 까닭이 없고, 원래 달의 마감은 따로 알린다.
+    expect(
+      await dialog.findByText("귀속월 2026-11. 그 달이 마감되면 바꿀 수 없습니다"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog.getByRole("alert")).getByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "비우기" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("다른 달로 옮기는 사이 원래 귀속월이 마감되면 보내기 직전에 알고 보내지 않는다", async () => {
+    let closed: string[] = [];
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        ok({
+          period: params.period,
+          status: closed.includes(params.period as string) ? "CLOSED" : "OPEN",
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "귀속 정정");
+    await user.click(dialog.getByLabelText("귀속 기준"));
+    await user.click(await screen.findByRole("option", { name: "직접 고름" }));
+    await user.type(dialog.getByLabelText("귀속일 *"), "2026-11-15");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "저장" })).toBeEnabled());
+
+    closed = ["2026-12"];
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    expect(
+      await dialog.findByText(
+        "2026-12이 마감돼 고칠 수 없습니다. 고치려면 월 마감 담당에게 해제를 요청하세요",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "저장" })).toBeDisabled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("원래 귀속월이 마감됐는지 못 읽으면 비우기를 보내지 않고 알린다", async () => {
+    let fail = false;
+    server.use(
+      http.get("*/api/v1/inventory/period-closing/:period", ({ params }) =>
+        fail
+          ? HttpResponse.json({ status: 500, code: "INTERNAL_ERROR" }, { status: 500 })
+          : ok({ period: params.period, status: "OPEN" }),
+      ),
+    );
+    const user = userEvent.setup();
+    open(`/trade-documents/${DOC}`, ...EDITOR);
+    await user.click(await screen.findByRole("button", { name: "발주서 PO-1 1번 단가 고치기" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1번 품목 단가 고치기" }));
+    await user.type(dialog.getByLabelText("사유 *"), "잘못 넣음");
+    await waitFor(() => expect(dialog.getByRole("button", { name: "비우기" })).toBeEnabled());
+
+    fail = true;
+    await user.click(dialog.getByRole("button", { name: "비우기" }));
+    expect(await dialog.findByText(/마감됐는지 확인하지 못해 저장할 수 없습니다/)).toBeVisible();
     expect(sent).toHaveLength(0);
   });
 

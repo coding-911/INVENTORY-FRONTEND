@@ -143,10 +143,10 @@ const queue = () => screen.findByRole("list", { name: "승인·확인 요청 목
 const detail = () => screen.findByRole("region", { name: "요청 상세" });
 
 describe("S-90 승인·확인 대기함", () => {
-  it("APPROVE가 없으면 '내 승인 요청': 보기 전환·처리 버튼이 없고, 끝난 요청까지 최근 순으로 본다", async () => {
+  it("APPROVE가 없으면 '내 요청': 보기 전환·처리 버튼이 없고, 끝난 요청까지 최근 순으로 본다", async () => {
     requests = { [CONFIRM_ID]: CONFIRM_REQUEST };
     const router = open("/admin/review");
-    expect(await screen.findByRole("heading", { name: "내 승인 요청" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "내 요청" })).toBeInTheDocument();
     const row = await within(await queue()).findByRole("link", { name: /ST-20261201-000001/ });
     expect(screen.queryByRole("group", { name: "보기" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("나에게 온 요청만")).not.toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("S-90 승인·확인 대기함", () => {
     const router = open("/admin/review");
     expect(await screen.findByRole("heading", { name: "승인·확인 대기함" })).toBeInTheDocument();
     const views = screen.getByRole("group", { name: "보기" });
-    expect(await within(views).findByRole("button", { name: "승인 2" })).toHaveAttribute(
+    expect(await within(views).findByRole("button", { name: "승인 요청 2" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

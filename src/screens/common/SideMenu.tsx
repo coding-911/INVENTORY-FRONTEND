@@ -22,7 +22,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { permits } from "../../auth/can";
-import { usePendingReviews } from "../admin/reviews";
+import { reviewsTitle, usePendingReviews } from "../admin/reviews";
 import { dialogClose } from "./dialog";
 import {
   bestMatch,
@@ -102,7 +102,7 @@ function reveal(box: HTMLElement | null, el: HTMLElement | null) {
 }
 
 /**
- * 왼쪽 메뉴: 승인·확인(모두, 늘 맨 위) + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함)와 "모든
+ * 왼쪽 메뉴: 승인·확인 대기함(모두, 늘 맨 위. APPROVE가 없으면 "내 요청") + 바로가기(자주 하는 처리 화면, 사람마다 브라우저에 저장, 처음엔 권한으로 정함)와 "모든
  * 처리" + 홈 + 접고 펴는 목록 화면 그룹(docs/screens/screen-list.md 3절). 보이는 줄이 없는 그룹은 숨긴다.
  */
 export function SideMenu({
@@ -134,6 +134,8 @@ export function SideMenu({
   const active = bestMatch(pathname, [
     ["review", [REVIEWS.to]],
     ...shortcuts.map((s): [string, string[]] => [`s:${s.key}`, [s.to, ...(s.paths ?? [])]]),
+    // 같은 탭 줄의 화면: 자기 주소인 바로가기가 위에서 먼저 이기고, 없으면 켜 둔 것 중 첫 바로가기가 강조된다.
+    ...shortcuts.map((s): [string, string[]] => [`s:${s.key}`, s.siblings ?? []]),
     ["home", [HOME.to]],
     ...groups.flatMap((g) => g.entries.map((e): [string, string[]] => [e.id, e.paths])),
   ]);
@@ -202,11 +204,11 @@ export function SideMenu({
   return (
     <Box ref={box} sx={{ overflowY: "auto" }}>
       <List dense>
-        {item("review", REVIEWS.label, REVIEWS.to, {
+        {item("review", reviewsTitle(canApprove), REVIEWS.to, {
           // 숫자가 무엇인지 권한에 따라 다르다: APPROVE면 처리할 요청, 아니면 내가 낸 요청 중 기다리는 것.
           name:
             pending > 0
-              ? `${REVIEWS.label}, ${canApprove ? "처리할 요청" : "내 요청 대기"} ${pending}건`
+              ? `${reviewsTitle(canApprove)}, ${canApprove ? "처리할 요청" : "대기"} ${pending}건`
               : undefined,
           badge: pending > 0 && (
             <Badge

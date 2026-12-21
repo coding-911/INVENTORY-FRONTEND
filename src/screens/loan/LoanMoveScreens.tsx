@@ -20,6 +20,13 @@ import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
+import {
+  askBeforeClear,
+  clearsEquipment,
+  FillAllButton,
+  fillLineQuantities,
+  overText,
+} from "../common/lineParts";
 import { formatQuantity } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -68,10 +75,6 @@ export const enteredQuantity = (text: string) => (quantityProblem(text) ? undefi
 
 export const dateProblem = (date: string, name = "처리 날짜를") =>
   date ? undefined : `${name} 넣어 주세요`;
-
-/** 남은 수량을 넘은 줄의 글자. 누르기 전에 그 칸에 바로 보인다. */
-const overText = (entered: number, left: number) =>
-  `${formatQuantity(entered)} / 남은 ${formatQuantity(left)}`;
 
 /**
  * 대차 문서를 읽고, 품목 제품의 시리얼 관리 여부(제품 상세)를 함께 읽는다. 이 화면에서 처리할 수 없는 문서면 blocked가 준
@@ -291,7 +294,7 @@ function ReceiveForm({
   const overOf = (line: LoanLine): string | undefined => {
     const entered = enteredQuantity(valueOf(line).quantity);
     const left = movableQuantity(line);
-    return entered !== undefined && entered > left ? overText(entered, left) : undefined;
+    return entered !== undefined ? overText(entered, [["남은", left]]) : undefined;
   };
   const lineError = (line: LoanLine): string | undefined => {
     const v = valueOf(line);
@@ -304,12 +307,9 @@ function ReceiveForm({
   const fillRemaining = () =>
     setValues((prev) => {
       const next = { ...prev };
-      for (const line of fillable) {
-        next[line.id!] = {
-          ...(prev[line.id!] ?? EMPTY_RECEIVE),
-          quantity: String(movableQuantity(line)),
-        };
-      }
+      fillLineQuantities(fillable, movableQuantity, (line, _, quantity) => {
+        next[line.id!] = { ...(prev[line.id!] ?? EMPTY_RECEIVE), quantity };
+      });
       return next;
     });
   /** 시리얼 칸이 스스로 보이는 오류. 받는 품목이면 보내기도 막는다. */
@@ -428,9 +428,7 @@ function ReceiveForm({
         columns={toSite ? RECEIVE_COLUMNS.filter((c) => c.key !== "condition") : RECEIVE_COLUMNS}
         actions={
           fillable.length > 0 && (
-            <Button variant="outlined" onClick={fillRemaining}>
-              남은 수량 모두 채우기
-            </Button>
+            <FillAllButton label="남은 수량 모두 채우기" onClick={fillRemaining} />
           )
         }
         lines={lines.map((line): EntryLine => {
@@ -542,7 +540,7 @@ function useOutLines(all: OutLine[]) {
   /** 남은 수량을 넘었으면 그 글자. 보내기 전에도 보인다. */
   const overOf = (line: OutLine): string | undefined => {
     const n = line.serial ? quantityOf(line) : enteredQuantity(valueOf(line).quantity);
-    return line.max != null && n !== undefined && n > line.max ? overText(n, line.max) : undefined;
+    return line.max != null && n !== undefined ? overText(n, [["남은", line.max]]) : undefined;
   };
   const locationErrorOf = (line: OutLine) =>
     chosen.includes(line) && !valueOf(line).from ? "출발 위치를 골라 주세요" : undefined;
@@ -555,17 +553,13 @@ function useOutLines(all: OutLine[]) {
   const changeFrom = (line: OutLine, next: Location | null) => {
     const v = valueOf(line);
     if (next?.id === v.from?.id) return;
-    const apply = () => update(line, { from: next, equipment: [] });
-    if (v.equipment.length === 0) {
-      apply();
-      return;
-    }
-    const from = locationLabel(v.from);
-    confirm({
+    askBeforeClear(confirm, {
       title: "출발 위치 바꾸기",
-      message: `${line.name}: ${next ? `${from}에서 ${locationLabel(next)}(으)로 바꾸면` : `${from}을(를) 지우면`} 고른 장비 ${v.equipment.length}대를 비웁니다`,
-      confirmLabel: "출발 위치 바꾸기",
-      onConfirm: apply,
+      // 표 밖의 대화상자라 어느 품목인지 함께 적는다.
+      from: `${line.name}: ${locationLabel(v.from)}`,
+      to: next ? locationLabel(next) : undefined,
+      clears: clearsEquipment(v.equipment.length),
+      apply: () => update(line, { from: next, equipment: [] }),
     });
   };
   // 시리얼 품목은 장비를 골라야 하니 수량 품목만 남은 수량으로 채운다.
@@ -573,9 +567,13 @@ function useOutLines(all: OutLine[]) {
   const fillRemaining = () =>
     setValues((prev) => {
       const next = { ...prev };
-      for (const line of fillable) {
-        next[line.key] = { ...(prev[line.key] ?? EMPTY_OUT), quantity: String(line.max) };
-      }
+      fillLineQuantities(
+        fillable,
+        (line) => line.max ?? undefined,
+        (line, _, quantity) => {
+          next[line.key] = { ...(prev[line.key] ?? EMPTY_OUT), quantity };
+        },
+      );
       return next;
     });
   const body = () =>
@@ -686,9 +684,7 @@ function outEntry({
 function FillRemaining({ out }: { out: ReturnType<typeof useOutLines> }) {
   return (
     out.fillable.length > 0 && (
-      <Button variant="outlined" onClick={out.fillRemaining}>
-        남은 수량 모두 채우기
-      </Button>
+      <FillAllButton label="남은 수량 모두 채우기" onClick={out.fillRemaining} />
     )
   );
 }

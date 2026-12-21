@@ -41,7 +41,9 @@ describe("오류 문구", () => {
     const say = (code: string) => messageOf({ code, message: "서버 문구" }, 409);
     expect(say("TRADE_LINE_CLOSED")).toBe("서버 문구");
     expect(say("REQUEST_IN_PROGRESS")).toMatch(/^같은 요청을 아직 처리하고 있습니다/);
-    expect(say("REQUEST_KEY_REUSED")).toMatch(/^앞서 보낸 처리가 이미 반영됐을 수 있습니다/);
+    expect(say("REQUEST_KEY_REUSED")).toBe(
+      "앞서 보낸 처리가 이미 반영됐을 수 있습니다. 반영됐는지 먼저 확인해 주세요",
+    );
     expect(say("SERIAL_DUPLICATE")).toMatch(/^이미 등록됐거나 두 번 넣은 시리얼입니다/);
     expect(say("DOCUMENT_NO_DUPLICATE")).toMatch(/^같은 거래처에 같은 문서번호가 이미 있습니다/);
   });
@@ -52,38 +54,23 @@ describe("오류 문구", () => {
     expect(errorMessage(new TypeError("Failed to fetch"))).toBe(unknown);
   });
 
-  // 백엔드가 실제로 주는 문구들이다.
-  it.each([
-    [
-      "원물 반환(③) 방식의 진행 중인 차입만 임시 설치합니다. ①② 방식은 창고 출고를 씁니다",
-      "원물 반환 방식의 진행 중인 차입만 임시 설치합니다. 현물·거래 전환 방식은 창고 출고를 씁니다",
-    ],
-    [
-      "임시 설치 납품 전환은 ③ 차입을 ①②로 바꿀 때만 합니다",
-      "임시 설치 납품 전환은 원물 반환 차입을 현물·거래 전환으로 바꿀 때만 합니다",
-    ],
-    [
-      "같은 장비로 갚는(①) 진행 중인 차입에만 상환 배정합니다",
-      "현물 정산 방식의 진행 중인 차입에만 상환 배정합니다",
-    ],
-    ["② 전환 방식에서만 거래 문서를 고릅니다", "거래 전환 방식에서만 거래 문서를 고릅니다"],
-    ["동급 모델은 ① 현물 정산에서만 고릅니다", "동급 모델은 현물 정산에서만 고릅니다"],
-    ["잔량 마감은 마감 권한(CLOSING)이 있어야 합니다", "잔량 마감은 마감 권한이 있어야 합니다"],
-    [
-      "귀속일은 귀속 기준이 직접(MANUAL)일 때만 넣습니다",
-      "귀속일은 귀속 기준이 직접일 때만 넣습니다",
-    ],
-  ])("정산 방식 번호와 권한·기준 코드를 화면의 말로 바꾼다: %s", (message, plain) => {
-    expect(messageOf({ code: "LOAN_STATE_INVALID", message })).toBe(plain);
+  it("서버 문구는 바꾸지 않고 그대로 보인다", () => {
+    const message =
+      "원물 반환 방식의 진행 중인 차입만 임시 설치합니다. 현물·거래 전환 방식은 창고 출고를 씁니다";
+    expect(messageOf({ code: "LOAN_STATE_INVALID", message })).toBe(message);
+    // 괄호 안의 말도 지우지 않는다(예전에는 화면이 권한 코드를 지웠다).
+    expect(messageOf({ code: "FORBIDDEN", message: "마감 권한(마감 담당)이 있어야 합니다" })).toBe(
+      "마감 권한(마감 담당)이 있어야 합니다",
+    );
   });
 
-  it("칸별 오류의 문구도 바꾸고, 상태·코드·추가 정보와 함께 넘긴다", () => {
+  it("칸별 오류의 문구를 그대로, 상태·코드·추가 정보와 함께 넘긴다", () => {
     const field = { field: "reviewerId", code: "NOT_APPROVER" };
     const details = { openCount: 1200 };
     const body = {
       code: "PERIOD_INTEGRITY_OPEN",
       message: "마감할 수 없습니다",
-      data: { errors: [{ ...field, message: "승인 권한(APPROVE)이 없습니다" }], details },
+      data: { errors: [{ ...field, message: "승인 권한이 없습니다" }], details },
     };
     let thrown: unknown;
     try {

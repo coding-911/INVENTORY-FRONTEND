@@ -22,7 +22,6 @@ import { LongCell } from "../common/ListTable";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { DELIVERIES_PATH } from "../delivery/deliveries";
-import { productLabel } from "../product/ProductPicker";
 import { PRODUCTS_PATH } from "../product/products";
 import {
   documentsOf,
@@ -158,7 +157,7 @@ function ProgressRow({ projectId, item }: { projectId: string; item: ProgressIte
   const anyAllocated = allocated.some(([, n]) => (n ?? 0) > 0);
   return (
     <TableRow>
-      <LongCell text={productLabel(item.product)} maxWidth={200}>
+      <LongCell wrap maxWidth={240}>
         <Link to={`${PRODUCTS_PATH}/${productId}`}>{item.product?.itemCode}</Link>{" "}
         {item.product?.productName}
       </LongCell>
@@ -184,7 +183,7 @@ function ProgressRow({ projectId, item }: { projectId: string; item: ProgressIte
         <Count
           value={sales.ordered}
           to={documentsOf(projectId, productId, ["SALES"])}
-          label={`${item.product?.itemCode} 매출 문서`}
+          label={`${item.product?.itemCode} 매출서`}
         />
       </TableCell>
       <TableCell align="right">

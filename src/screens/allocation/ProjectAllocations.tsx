@@ -32,6 +32,7 @@ import {
   ALLOCATIONS_PATH,
   allocationPath,
   allocationSourceLabel,
+  allocationStatusHelp,
   allocationStatusText,
   allocationStatusTone,
   targetLabel,
@@ -318,6 +319,7 @@ function AllocationRows({
                   <StatusChip
                     label={allocationStatusText(a)}
                     tone={allocationStatusTone(a.status)}
+                    description={allocationStatusHelp(a)}
                   />
                 </TableCell>
               )}
