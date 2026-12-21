@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 178개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (50개)
@@ -74,6 +74,7 @@ API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 | admin | 승인 | POST | `/api/v1/admin/review/{id}/approve` | `APPROVE` |  | ✓ | INV-77 | [열기](https://app.notion.com/p/421b82ca31e5813eb0ccf31711b71e1c) |
 | admin | 확인 (사후 확인) | POST | `/api/v1/admin/review/{id}/confirm` | `APPROVE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581b0be96ca4aaaf1ba67) |
 | admin | 반려 | POST | `/api/v1/admin/review/{id}/reject` | `APPROVE` |  | ✓ | INV-77 | [열기](https://app.notion.com/p/421b82ca31e58105a0b7e4b47ba15c4c) |
+| admin | 승인 요청 거두기 | POST | `/api/v1/admin/review/{id}/withdraw` | 모두 (요청한 본인) |  | ✓ | INV-62, INV-77 | [열기](https://app.notion.com/p/43db82ca31e581bb844af278cd1f1c44) |
 | delivery | 창고 출고 | POST | `/api/v1/delivery/issue` | `STOCK_OPERATE` |  | ✓ | INV-03, INV-35, INV-40 | [열기](https://app.notion.com/p/421b82ca31e58111ac4be64270d6c240) |
 | delivery | 창고 출고 정정 | POST | `/api/v1/delivery/issue/{transactionId}/correction` | `STOCK_OPERATE` |  | ✓ | INV-03, INV-10, INV-11, INV-28 | [열기](https://app.notion.com/p/42cb82ca31e5813abb85c6c060df4e41) |
 | delivery | 발주 입고 (시리얼·부분 입고 포함) | POST | `/api/v1/delivery/receipt` | `STOCK_OPERATE` |  | ✓ | INV-17, INV-26, INV-27, INV-28 | [열기](https://app.notion.com/p/421b82ca31e5812e8d9ed05f9dae4448) |

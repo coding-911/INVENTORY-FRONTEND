@@ -157,6 +157,7 @@ const SETTLEMENT_STATUSES: { value: SettlementStatus; label: string }[] = [
   { value: "PENDING_APPROVAL", label: "승인 대기" },
   { value: "POSTED", label: "확정" },
   { value: "REJECTED", label: "반려" },
+  { value: "WITHDRAWN", label: "거둠" },
   { value: "CANCELLED", label: "취소" },
 ];
 
@@ -169,6 +170,8 @@ export function settlementStatusTone(v: SettlementStatus | undefined): Tone {
       return "positive";
     case "PENDING_APPROVAL":
       return "active";
+    case "WITHDRAWN":
+      return "neutral";
     default:
       return "negative";
   }

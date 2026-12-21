@@ -158,6 +158,7 @@ describe("S-90 승인·확인 대기함", () => {
       "PENDING",
       "APPROVED",
       "REJECTED",
+      "WITHDRAWN",
       "CONFIRMED",
     ]);
     expect(urls[0]!.searchParams.getAll("sort")).toEqual(["requestedAt,desc"]);
@@ -222,7 +223,7 @@ describe("S-90 승인·확인 대기함", () => {
     await ui.click(within(views).getByRole("button", { name: "내 요청 1" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("mine")).toBe("true"));
     expect(urls.at(-1)!.searchParams.has("kind")).toBe(false);
-    expect(urls.at(-1)!.searchParams.getAll("status")).toHaveLength(4);
+    expect(urls.at(-1)!.searchParams.getAll("status")).toHaveLength(5);
     expect(urls.at(-1)!.searchParams.getAll("sort")).toEqual(["requestedAt,desc"]);
     expect(within(await queue()).getByRole("link")).toHaveTextContent("승인자 박승인");
   });
@@ -367,7 +368,7 @@ describe("S-90 승인·확인 대기함", () => {
     await waitFor(() => expect(title).toHaveFocus());
   });
 
-  it("서버가 대상의 변화로 닫은 요청은 목록과 상세에서 '요청 닫힘', 요청자가 스스로 반려한 것은 '반려됨'", async () => {
+  it("거둔 요청은 목록과 상세에서 '거둠', 요청자가 스스로 반려한 것은 '반려됨'", async () => {
     const rejected = {
       ...APPROVAL_REQUEST,
       status: "REJECTED",
@@ -375,7 +376,7 @@ describe("S-90 승인·확인 대기함", () => {
       decidedBy: { id: ME.id, name: ME.name },
       decidedAt: "2026-12-01T15:04:00+09:00",
     };
-    const closed = { ...rejected, decisionReason: "실사 취소: 다시 준비" };
+    const withdrawn = { ...rejected, status: "WITHDRAWN", decisionReason: "실사 취소: 다시 준비" };
     const ownRejected = {
       ...rejected,
       id: DISPOSAL_ID,
@@ -383,20 +384,60 @@ describe("S-90 승인·확인 대기함", () => {
       requestedAt: "2026-12-02T10:00:00+09:00",
       decisionReason: "수량 다시",
     };
-    requests = { [APPROVAL_ID]: closed, [DISPOSAL_ID]: ownRejected };
+    requests = { [APPROVAL_ID]: withdrawn, [DISPOSAL_ID]: ownRejected };
     open(`/admin/review/${APPROVAL_ID}`);
     const rows = within(await queue());
-    expect(await rows.findByRole("link", { name: /SC-20261201-001/ })).toHaveTextContent(
-      "요청 닫힘",
-    );
+    expect(await rows.findByRole("link", { name: /SC-20261201-001/ })).toHaveTextContent("거둠");
     const own = rows.getByRole("link", { name: /SC-20261202-001/ });
     expect(own).toHaveTextContent("반려됨");
-    expect(own).not.toHaveTextContent("요청 닫힘");
+    expect(own).not.toHaveTextContent("거둠");
     const panel = await detail();
     expect(
-      await within(panel).findByText("요청 닫힘", { selector: ".MuiChip-label" }),
+      await within(panel).findByText("거둠", { selector: ".MuiChip-label" }),
     ).toBeInTheDocument();
     expect(within(panel).queryByText("반려됨")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "요청 거두기" })).not.toBeInTheDocument();
+  });
+
+  it("RL4 요청한 사람은 대기 중인 승인 요청을 거두고, 남의 요청·확인 요청에는 거두기가 없다", async () => {
+    const mine = { ...APPROVAL_REQUEST, requestedBy: { id: ME.id, name: ME.name } };
+    requests = { [APPROVAL_ID]: mine, [DISPOSAL_ID]: DISPOSAL_REQUEST };
+    const sent: { body: unknown; key: string | null }[] = [];
+    server.use(
+      http.post("*/api/v1/admin/review/:id/withdraw", async ({ request }) => {
+        sent.push({ body: await request.json(), key: request.headers.get("Idempotency-Key") });
+        requests = { ...requests, [APPROVAL_ID]: { ...mine, status: "WITHDRAWN", version: 4 } };
+        return ok(requests[APPROVAL_ID]);
+      }),
+    );
+    open(`/admin/review/${APPROVAL_ID}`);
+    const ui = userEvent.setup();
+    const panel = await detail();
+    // APPROVE가 없어도 내 요청은 거둔다. 승인·반려 버튼은 없다.
+    await ui.click(await within(panel).findByRole("button", { name: "요청 거두기" }));
+    expect(within(panel).queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "요청 거두기" });
+    await ui.type(within(dialog).getByLabelText("사유 (선택)"), "수량을 다시 센다");
+    await ui.click(within(dialog).getByRole("button", { name: "요청 거두기" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ version: 3, reason: "수량을 다시 센다" });
+    expect(sent[0]!.key).toBeTruthy();
+    expect(await screen.findByText("요청을 거뒀습니다")).toBeInTheDocument();
+    expect(
+      await within(await detail()).findByText("거둠", { selector: ".MuiChip-label" }),
+    ).toBeInTheDocument();
+  });
+
+  it("RL4 승인자라도 남이 올린 요청에는 거두기가 없고, 확인 요청은 요청한 사람에게도 없다", async () => {
+    me = withPermissions("APPROVE");
+    requests = {
+      [APPROVAL_ID]: APPROVAL_REQUEST,
+      [CONFIRM_ID]: { ...CONFIRM_REQUEST, requestedBy: { id: ME.id, name: ME.name } },
+    };
+    open(`/admin/review/${APPROVAL_ID}`);
+    const panel = await detail();
+    await within(panel).findByRole("button", { name: "승인" });
+    expect(within(panel).queryByRole("button", { name: "요청 거두기" })).not.toBeInTheDocument();
   });
 
   it("처리한 뒤 앞 쪽을 못 읽으면 다시 시도하지 않고 바로 목록으로 간다", async () => {
@@ -803,6 +844,49 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     expect(rows[1]).toHaveTextContent("UPS-10K UPS 10kVA→UPS-10K-N UPS 10kVA 신형1");
   });
 
+  it("동급 모델 정산: 처리가 끝난 요청도 그 요청으로 만든 정산 줄을 보인다", async () => {
+    targets = {
+      [LOAN]: {
+        id: LOAN,
+        loanNo: "LN-20261201-001",
+        direction: "IN",
+        partner: { id: "pt-2", partnerName: "가온시스템" },
+        lines: [{ id: "ll-1", lineNo: 1, product: PRODUCT_A, quantity: 3 }],
+        settlements: [
+          {
+            id: "s-1",
+            lineNo: 1,
+            product: PRODUCT_B,
+            quantity: 1,
+            status: "WITHDRAWN",
+            reviewRequestId: "other-request",
+          },
+          {
+            id: "s-2",
+            lineNo: 1,
+            product: PRODUCT_B,
+            quantity: 2,
+            status: "POSTED",
+            reviewRequestId: APPROVAL_ID,
+          },
+          // 다음 요청의 승인 대기 줄은 끝난 요청에 섞이지 않는다.
+          { id: "s-3", lineNo: 1, product: PRODUCT_B, quantity: 1, status: "PENDING_APPROVAL" },
+        ],
+      },
+    };
+    const summary = await summaryOf({
+      ...APPROVAL_REQUEST,
+      requestType: "EQUIVALENT_SETTLEMENT",
+      target: { type: "LOAN_DOCUMENT", id: LOAN },
+      status: "APPROVED",
+      summary: "LN-20261201-001 동급 모델 정산: UPS-10K → UPS-10K-N 2개",
+    });
+    const table = await within(summary).findByRole("table", { name: "요청한 정산" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent("UPS-10K UPS 10kVA→UPS-10K-N UPS 10kVA 신형2");
+  });
+
   it("실사 차이: 차이가 있는 줄과 어긋난 시리얼만", async () => {
     const line = {
       product: PRODUCT_A,
@@ -928,7 +1012,7 @@ describe("S-90 승인할 내용(대상 요약)", () => {
     );
   });
 
-  it("대차 기한 변경: '전 → 후'와 변경 이력의 사유", async () => {
+  it("대차 기한 변경: 요청마다 그 변경의 '전 → 후'·사유·바꾼 사람과 지금 기한", async () => {
     targets = {
       [LOAN]: {
         id: LOAN,
@@ -951,7 +1035,7 @@ describe("S-90 승인할 내용(대상 요약)", () => {
             // 서버 시계가 조금 달라 요청 시각보다 살짝 앞서 적혀도 이 요청을 만든 변경이다.
             changedAt: "2026-12-01T09:59:59.900+09:00",
           },
-          // 확인 전에 한 번 더 바꾼 것: 서버는 새 요청을 만들지 않고 이 요청에서 함께 확인한다.
+          // 확인 전에 한 번 더 바꾼 것은 다른 요청이 확인한다.
           {
             field: "dueDate",
             oldValue: "2026-12-31",
@@ -974,76 +1058,23 @@ describe("S-90 승인할 내용(대상 요약)", () => {
       "확인할 내용",
     );
     expect(
-      await within(summary).findByText("LN-20261201-001 기한 2026-12-15 → 2027-01-20"),
+      await within(summary).findByText("LN-20261201-001 기한 2026-12-15 → 2026-12-31"),
     ).toHaveClass("MuiTypography-h6");
-    const rows = within(within(summary).getByRole("table", { name: "기한 변경" })).getAllByRole(
-      "row",
-    );
-    expect(rows).toHaveLength(3);
     expect(
-      within(rows[1]!)
-        .getAllByRole("cell")
-        .map((c) => c.textContent),
-    ).toEqual(["2026-12-15 → 2026-12-31", "고객 요청", "이입고 · 2026-12-01 09:59"]);
+      (await within(summary).findByText("사유", { selector: "dt" })).nextElementSibling,
+    ).toHaveTextContent("고객 요청");
     expect(
-      within(rows[2]!)
-        .getAllByRole("cell")
-        .map((c) => c.textContent),
-    ).toEqual(["2026-12-31 → 2027-01-20", "2차 연장", "최재고 · 2026-12-03 09:00"]);
+      within(summary).getByText("바꾼 사람", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("이입고 · 2026-12-01 09:59");
     expect(summary).not.toHaveTextContent("첫 연장");
+    expect(summary).not.toHaveTextContent("2차 연장");
     expect(
       within(summary).getByText("지금 기한", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("2027-01-20");
-    // 요청의 요약은 처음 요청한 범위 그대로라 "내용"이 아니라 "처음 요청"으로 보인다(지금 범위는 위 칸).
     const info = await detail();
-    expect(within(info).queryByText("내용", { selector: "dt" })).not.toBeInTheDocument();
-    expect(
-      within(info).getByText("처음 요청", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("LN-20261201-001 기한 2026-12-15 → 2026-12-31");
-  });
-
-  it("대차 기한 변경을 처리한 뒤의 변경은 그 요청에 넣지 않는다", async () => {
-    targets = {
-      [LOAN]: {
-        id: LOAN,
-        loanNo: "LN-20261201-001",
-        dueDate: "2027-02-01",
-        changes: [
-          {
-            field: "dueDate",
-            oldValue: "2026-12-15",
-            newValue: "2026-12-31",
-            reason: "고객 요청",
-            changedAt: "2026-12-01T10:00:00+09:00",
-          },
-          {
-            field: "dueDate",
-            oldValue: "2026-12-31",
-            newValue: "2027-02-01",
-            reason: "다음 요청의 변경",
-            changedAt: "2026-12-05T10:00:00+09:00",
-          },
-        ],
-      },
-    };
-    const confirmed = {
-      ...CONFIRM_REQUEST,
-      requestType: "LOAN_DUE_CHANGE",
-      target: { type: "LOAN_DOCUMENT", id: LOAN },
-      status: "CONFIRMED",
-      decidedAt: "2026-12-02T10:00:00+09:00",
-      summary: "LN-20261201-001 기한 2026-12-15 → 2026-12-31",
-    };
-    const summary = await summaryOf(confirmed, "확인할 내용");
-    expect(
-      await within(summary).findByText("LN-20261201-001 기한 2026-12-15 → 2026-12-31"),
-    ).toBeInTheDocument();
-    expect(within(summary).getByRole("table", { name: "기한 변경" })).not.toHaveTextContent(
-      "다음 요청의 변경",
+    expect(within(info).getByText("내용", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "LN-20261201-001 기한 2026-12-15 → 2026-12-31",
     );
-    expect(
-      within(summary).getByText("지금 기한", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("2027-02-01");
   });
 
   it("대상을 못 읽으면 요청 요약 한 줄과 대상 보기로 물러선다", async () => {
