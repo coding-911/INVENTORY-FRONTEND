@@ -222,6 +222,20 @@ describe("재고 있는 위치 고르기", () => {
     expect(screen.getByText("이 위치 정상 3")).toBeInTheDocument();
   });
 
+  it("고른 위치를 지우기 버튼으로 비우면 그 위치의 재고 안내도 지운다", async () => {
+    const ui = userEvent.setup();
+    withClient(<StockPicker productId="p1" />);
+    const box = screen.getByRole("combobox", { name: "위치" });
+    await ui.click(box);
+    await ui.click(await screen.findByText("C-01 선반 (본사 창고)"));
+    expect(screen.getByText("이 위치 정상 3")).toBeInTheDocument();
+    // 지우기 버튼은 칸에 포커스나 마우스가 있을 때만 보인다. jsdom에는 hover가 없어 칸을 먼저 누른다.
+    await ui.click(box);
+    await ui.click(screen.getByRole("button", { name: "Clear" }));
+    expect(box).toHaveValue("");
+    expect(screen.queryByText("이 위치 정상 3")).not.toBeInTheDocument();
+  });
+
   it("제품을 고르기 전에는 위치만 고르고 재고를 묻지 않는다", async () => {
     const ui = userEvent.setup();
     withClient(<StockPicker />);

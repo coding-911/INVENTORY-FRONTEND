@@ -213,9 +213,8 @@ describe("S-42 발주 없이 입고", () => {
     await ui.click(screen.getByRole("button", { name: "입고" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    expect(router.state.location.state).toEqual({
-      done: { message: "발주 없이 입고를 처리했습니다" },
-    });
+    // 처리 상세가 넘겨받은 알림을 그린다(주소의 상태는 옮긴 화면이 읽자마자 지운다).
+    expect(await screen.findByText("발주 없이 입고를 처리했습니다")).toBeInTheDocument();
     expect(posts[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toEqual({
       businessDate: today(),

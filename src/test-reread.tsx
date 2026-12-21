@@ -334,13 +334,61 @@ export interface Opening {
   path: string;
   /** 앞서 연 때의 답과 그때 보인 것. */
   old: Record<string, unknown>;
-  before: RegExp;
+  before: Look;
   /** 다시 열 때의 답과 그때 보일 것. */
   later: Record<string, unknown>;
-  after: RegExp;
+  after: Look;
 }
 
-const sees = (text: RegExp) => waitFor(() => expect(shown()).toMatch(text));
+/**
+ * 화면에서 볼 것. 글(화면 전체의 글과 칸 값에 맞는 정규식), 표 줄의 칸 값, 또는 그것들 모두.
+ * 표 줄은 그 줄의 글에 맞는 정규식(row)으로 찾고, 칸은 열 이름 → 칸 글로 본다(cells: { 잔량: "5" }).
+ */
+export type Look = RegExp | RowCells | Look[];
+export interface RowCells {
+  row: RegExp;
+  cells: Record<string, string>;
+}
+
+/** 표에서 row에 맞는 줄의 열 이름 칸 글. 줄이나 열이 없으면 undefined. */
+export function cellText(row: RegExp, column: string): string | undefined {
+  for (const table of document.querySelectorAll("table")) {
+    const head = [...(table.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent.trim());
+    const at = head.indexOf(column);
+    if (at < 0) continue;
+    for (const body of table.tBodies) {
+      for (const tr of body.rows) {
+        if (row.test(tr.textContent)) return tr.cells[at]?.textContent.trim();
+      }
+    }
+  }
+  return undefined;
+}
+
+/** 지금 화면이 look과 맞는지와, 무엇이 보이는지. */
+function compare(look: Look): { ok: boolean; seen: string } {
+  if (Array.isArray(look)) {
+    const each = look.map(compare);
+    return { ok: each.every((e) => e.ok), seen: each.map((e) => e.seen).join(" / ") };
+  }
+  if (look instanceof RegExp) return { ok: look.test(shown()), seen: shown() };
+  const got = Object.fromEntries(
+    Object.keys(look.cells).map((column) => [column, cellText(look.row, column)]),
+  );
+  return {
+    ok: Object.entries(look.cells).every(([column, value]) => got[column] === value),
+    seen: `${look.row} ${JSON.stringify(got)}`,
+  };
+}
+const explain = (look: Look) =>
+  JSON.stringify(look, (_, v: unknown) => (v instanceof RegExp ? String(v) : v));
+export const matches = (look: Look) => compare(look).ok;
+/** look이 보일 때까지 기다린다. */
+export const sees = (look: Look) =>
+  waitFor(() => {
+    const { ok, seen } = compare(look);
+    expect(ok, `보여야 할 것: ${explain(look)}\n보이는 것: ${seen}`).toBe(true);
+  });
 
 /** 화면을 열었다가 다른 화면으로 간다. 읽은 것이 캐시에 남는다. */
 export async function leave(c: Pick<Opening, "path" | "old" | "before">) {
@@ -348,7 +396,7 @@ export async function leave(c: Pick<Opening, "path" | "old" | "before">) {
   const { router } = open(c.path);
   await sees(c.before);
   await act(() => router.navigate(ELSEWHERE));
-  await waitFor(() => expect(shown()).not.toMatch(c.before));
+  await waitFor(() => expect(matches(c.before)).toBe(false));
   return router;
 }
 
@@ -362,7 +410,7 @@ export function opensFresh(cases: Opening[]) {
       const release = hold();
       await act(() => router.navigate(c.path));
       expect(await screen.findByLabelText(LOADING)).toBeInTheDocument();
-      expect(shown()).not.toMatch(c.before);
+      expect(matches(c.before)).toBe(false);
       release();
       await sees(c.after);
       expect(screen.queryByLabelText(LOADING)).not.toBeInTheDocument();
@@ -378,14 +426,14 @@ async function leaveTyped(router: ReturnType<typeof open>["router"], to: string 
     .click(await screen.findByRole("button", { name: "저장하지 않고 나가기" }));
 }
 
-/** 두 문서 사이를 뒤로·앞으로 오간다. left는 잔량 앞에 붙는 말. */
+/** 두 문서 사이를 뒤로·앞으로 오간다. left는 잔량(남은 수)이 n일 때 볼 것. */
 export function backAndForth(
   cases: {
     name: string;
     paths: [string, string];
     of: (id: number, left: number) => Record<string, unknown>;
     field: string;
-    left: string;
+    left: (n: number) => Look;
   }[],
 ) {
   it.each(cases)(
@@ -393,17 +441,17 @@ export function backAndForth(
     async ({ paths, of, field, left }) => {
       Object.assign(api.answers, of(1, 5), of(2, 4));
       const { router } = open(paths[0]);
-      await sees(new RegExp(`${left} 5`));
+      await sees(left(5));
       await userEvent.setup().type(screen.getByLabelText(field), "3");
       await leaveTyped(router, paths[1]);
-      await sees(new RegExp(`${left} 4`));
+      await sees(left(4));
       Object.assign(api.answers, of(1, 2));
       await act(() => router.navigate(-1));
-      await sees(new RegExp(`${left} 2`));
+      await sees(left(2));
       expect(screen.getByLabelText(field)).toHaveValue("");
       Object.assign(api.answers, of(2, 1));
       await act(() => router.navigate(1));
-      await sees(new RegExp(`${left} 1`));
+      await sees(left(1));
     },
   );
 }
@@ -438,13 +486,13 @@ export function offlineBack(
 }
 
 /** 열어 둔 화면이 바뀐 내용을 읽어 온다. shows는 그때 보일 새 내용. */
-export function rereadShows(cases: (Case & { later: Record<string, unknown>; shows: RegExp })[]) {
+export function rereadShows(cases: (Case & { later: Record<string, unknown>; shows: Look })[]) {
   it.each(cases)("$name → 새 내용이 보이고 넣던 값은 그대로 둔다", async (c) => {
     const { expectKept } = await typeIn(c);
-    expect(shown()).not.toMatch(c.shows);
+    expect(matches(c.shows)).toBe(false);
     Object.assign(api.answers, c.later);
     comeBack();
-    await waitFor(() => expect(shown()).toMatch(c.shows));
+    await sees(c.shows);
     await expectKept();
     expect(screen.queryByRole("button", { name: REOPEN })).not.toBeInTheDocument();
   });
@@ -462,7 +510,7 @@ export function leftGrows(
     over: RegExp;
     error: RegExp;
     /** 잔량 5가 보인다. */
-    after: RegExp;
+    after: Look;
   }[],
 ) {
   it.each(cases)("$name: 잔량이 늘면 넣던 수량이 많다는 오류가 사라진다", async (c) => {
@@ -491,7 +539,7 @@ export function productSwapped(
     submit: string;
     /** 막는 안내와, 다시 열면 보일 새 품목. */
     notice: RegExp;
-    after: RegExp;
+    after: Look;
   }[],
 ) {
   it.each(
@@ -542,7 +590,7 @@ interface Sending {
   /** 남은 것보다 많다는 오류. */
   error: RegExp;
   /** 돌아오면 남은 수량 2가 보인다. */
-  after: RegExp;
+  after: Look;
 }
 
 /** 5개 중 3개를 넣고 보낸다. 서버가 받으면 2개가 남는다. */

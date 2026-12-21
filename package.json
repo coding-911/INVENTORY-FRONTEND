@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "gen:api": "node scripts/gen-api.mjs"
+    "gen:api": "node scripts/gen-api.mjs",
+    "review-data": "node scripts/review-data.ts"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

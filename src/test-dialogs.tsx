@@ -39,6 +39,8 @@ export const page = (...items: unknown[]) => ({
 interface Case {
   name: string;
   path: string;
+  /** 여는 버튼이 메뉴 안에 있으면 메뉴를 여는 버튼. opener는 그 메뉴 항목이다. */
+  menu?: string;
   opener: string;
   /** 넣을 칸과 값. */
   type: Record<string, string>;
@@ -79,7 +81,12 @@ export function lostResponseDialogs(cases: Case[], answers: Record<string, unkno
       // 파일의 첫 화면은 그리는 데 오래 걸릴 수 있다.
       await screen.findByRole("main", {}, { timeout: 5000 });
       const ui = userEvent.setup();
-      await ui.click(await screen.findByRole("button", { name: c.opener }));
+      if (c.menu) {
+        await ui.click(await screen.findByRole("button", { name: c.menu }));
+        await ui.click(await screen.findByRole("menuitem", { name: c.opener }));
+      } else {
+        await ui.click(await screen.findByRole("button", { name: c.opener }));
+      }
       const dialog = await screen.findByRole("dialog");
       for (const [label, text] of Object.entries(c.type)) {
         await ui.type(within(dialog).getByLabelText(new RegExp(`^${label}( \\*)?$`)), text);

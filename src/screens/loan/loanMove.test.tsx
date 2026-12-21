@@ -266,10 +266,10 @@ describe("S-72-receive 차입 받기", () => {
     await ui.type(within(ups).getByLabelText("받은 수량"), "2");
     await ui.click(within(form).getByRole("button", { name: "받기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/stock/transactions/${TX}`));
-    // 처리 상세가 결과를 보이도록 넘긴다.
-    expect(router.state.location.state).toEqual({
-      done: { message: "차입 LN-20261210-000001 받기 처리를 마쳤습니다" },
-    });
+    // 처리 상세가 넘겨받은 알림을 그린다(주소의 상태는 옮긴 화면이 읽자마자 지운다).
+    expect(
+      await screen.findByText("차입 LN-20261210-000001 받기 처리를 마쳤습니다"),
+    ).toBeInTheDocument();
     expect(sent[0]?.key).toBeTruthy();
     expect(sent[0]?.body).toMatchObject({
       locationId: A01.id,
