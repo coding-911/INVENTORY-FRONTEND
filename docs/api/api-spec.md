@@ -148,7 +148,7 @@
 같은 요청이 두 번 와도 한 번만 반영한다 (INV-08, 2026-11-23 결정). 저장 버튼을 두 번 누르거나 네트워크가 끊겨 다시 보내는 경우를 막는다.
 
 - 헤더 `Idempotency-Key`로 보낸다. 프론트가 "저장"을 누를 때 UUID를 하나 만들고, 다시 보낼 때는 같은 값을 쓴다. 서버는 `common.idempotency_keys`에 키·요청자·동작·요청 내용 해시·처음 응답을 저장하고, 재고 처리 묶음을 만드는 동작은 `stock_transactions.request_id`에도 같은 값을 넣는다 (2026-11-23, [테이블 정의서](https://app.notion.com/p/408b82ca31e58080bd5deb903f3026c6) 5.12).
-- 재고·장비·문서 상태가 바뀌는 **업무 동작**(입고·출고·교체·승인 등)에는 필수다. 없으면 400 `VALIDATION_FAILED`. 일반 등록·수정에는 선택이다. API 목록의 "중복 요청 키" 칸에 표시한다.
+- 재고·장비·문서 상태가 바뀌는 **업무 동작**(입고·출고·교체·승인 등)에는 필수다. 없으면 400 `VALIDATION_FAILED`. 일반 등록·수정에는 선택이다. 부대비용 넣기도 필수다(금액이 두 번 쌓이지 않게). API 목록의 "중복 요청 키" 칸에 표시한다.
 - 같은 키로 다시 오면, 이미 끝난 요청은 처음 결과를 그대로 돌려주고, 아직 처리 중이면 요청 내용이 달라도 409 `REQUEST_IN_PROGRESS`를 돌려준다.
 - 처리 중에 서버가 멈춰 2분 넘게 끝나지 않은 키는 버려진 것으로 본다. 같은 요청이면 다시 처리하고, 다르면 400 `REQUEST_KEY_REUSED`.
 - 요청자가 다르거나, 끝난 요청과 동작·요청 내용이 다르면 400 `REQUEST_KEY_REUSED`. 프론트는 새 요청마다 키를 새로 만든다.
@@ -177,7 +177,7 @@
 | 대상 | 규칙 (2026-11-23 결정) | 예 |
 |---|---|---|
 | JSON 필드 이름 | camelCase (DB의 snake_case를 바꿔서) | `businessDate`, `unitPriceKrw` |
-| 업무 날짜 | 날짜만 | `"2026-11-23"` |
+| 업무 날짜 | 날짜만. 요청의 날짜(처리일·문서 일자·귀속일·대차 기한·보증 기간 등)는 2000-01-01부터 받는다. 앞이면 400 `VALIDATION_FAILED`, 항목 code `MIN_DATE` | `"2026-11-23"` |
 | 기록 시각 | 시각과 시간대 포함 | `"2026-11-23T11:45:00+09:00"` |
 | 수량 | 정수 숫자 | `3` |
 | 단가·금액·환율 | **문자열**. JavaScript 숫자는 소수를 정확히 담지 못하므로 서버 값을 그대로 전달한다. 단가 소수 4자리, 금액은 그 통화의 소수 자리(최대 4, `currencies.minor_unit`), 원화 환산은 소수 2자리(COST-05, 2026-11-26 변경) | `"7000000.0000"`, `"1"` |
@@ -208,6 +208,7 @@
 | `ROLE_IN_USE` | 이 역할을 쓰는 계정이 있어 지울 수 없습니다 | 역할 삭제 (2026-11-26, R4) |
 | `ROLE_COST_EDIT_WITHOUT_VIEW` | 금액 수정에는 금액 보기가 함께 있어야 합니다 | 역할 만들기·수정 (2026-11-26, R3, INV-88) |
 | `PASSWORD_MISMATCH` | 현재 비밀번호가 맞지 않습니다 | 본인 비밀번호 변경, 회원 탈퇴 |
+| `PASSWORD_UNCHANGED` | 받은 비밀번호와 다른 비밀번호로 바꿔 주세요 | 비밀번호를 바꿔야 하는 상태(1.14)에서 받은 비밀번호를 그대로 넣음 (MS11) |
 | `PRODUCT_ITEM_CODE_DUPLICATE` | 이미 있는 Item Code입니다 | 제품 등록·수정 (INV-31과 같은 방식) |
 | `PRODUCT_IN_USE` | 남은 재고·문서·배정·대차가 있어 사용 중지할 수 없습니다 | 제품 사용 중지. `details`에 남은 항목 (INV-71) |
 | `PRODUCT_HAS_HISTORY` | 이력이 있는 제품은 삭제할 수 없습니다. 사용 중지해 주세요 | 제품 삭제 |
@@ -243,7 +244,7 @@
 | `SERIAL_DUPLICATE` / `SERIAL_COUNT_MISMATCH` | 이미 있는 시리얼 / 수량과 장비 수 다름 | INV-17·23 |
 | `PRODUCT_INACTIVE` / `LOCATION_INACTIVE` | 사용 중지된 제품 / 사용 중지된 위치를 도착지로 고름 | INV-70, 1.9 |
 | `RECEIPT_EXCEEDS_REMAINING` | 발주 잔량보다 많이 연결, 차입 전환이 매입 품목 잔량을 넘음. `details`에 잔량과 초과분 처리 방법 3가지 | INV-26, 8.2 |
-| `TRADE_LINE_MISMATCH` / `TRADE_LINE_CLOSED` | 문서 품목과 제품·구분이 다름 / 마감된 품목·완료·취소 문서 | INV-27·28 |
+| `TRADE_LINE_MISMATCH` / `TRADE_LINE_CLOSED` | 문서 품목과 제품·구분이 다름, 직납에 다른 프로젝트(스탁 제외)의 발주를 이음 / 마감된 품목·완료·취소 문서 | INV-26·27·28 |
 | `LOAN_NO_PERMANENT_DELIVERY` | ③ 원물 반환 차입분을 고객에게 영구로 내보냄: 창고 출고·교체 대체품·차입 직납, ①② 차입을 고객사 현장으로 받음. `details`에 장비면 `equipmentIds`, 수량 제품이면 `productId`·`ownerPartnerId`·`heldQuantity`(그 업체 소유 재고)·`returnOriginalQuantity`(③ 차입에서 받고 정산하지 않은 수량) | INV-40 |
 | `REVERSAL_NOT_ALLOWED` | 이미 취소된 줄, 취소 줄의 취소, 뒤 처리가 걸린 장비, 출고 일부 취소. `details.reason`: `NOT_POSTED`(승인 대기·반려 묶음), `ALREADY_REVERSED`(`lineIds`), `REVERSAL_LINE`, `LATER_TRANSACTIONS`(`transactions`: id·transactionNo·transactionType), `WHOLE_TRANSACTION_ONLY`(출고·고객 반품·교체해 주기·공급사 반품·대차 정산의 일부), `RETURNED`(반품 받은 출고), `TRADE_LINE_REMAINING`(되돌릴 문서 품목의 잔량 부족), `SUPPLIER_RETURNED`(공급사에 반품한 것보다 적게 남는 입고 취소), `LOAN_SETTLED`(`loanLineId`: 정산한 수량 아래로 대차 품목의 받은·내보낸 수량을 되돌림). 정산 취소: `USE_TRANSACTION_REVERSAL`(`transactionId`: 재고가 움직인 정산은 그 처리 묶음을 취소). 직납 회차 취소: `NOT_DIRECT`(창고 출고 회차), `ALREADY_REVERSED`, `RETURNED`(반품 받은 줄 있음), `EQUIPMENT_CHANGED`(`equipmentIds`: 납품 완료가 아닌 장비), `LOAN_SETTLED` | INV-10·11·12 |
 | `OPENING_NOT_ALLOWED` | 기준일을 정하지 않음, 기준일과 다른 날짜, 첫 마감 뒤, 대차 품목에 연결하지 않은 타사 소유·대여처·고객사 현장 재고 | INV-58·60 |
@@ -285,7 +286,7 @@
 - 거래 문서 품목 단가·초기 재고 단가·대여료는 거래 문서·원장·대차 응답에 넣지 않고 `COST_VIEW` 전용 조회(`GET /api/v1/cost/trade-document/{id}/line-price`, `GET /api/v1/cost/opening-cost`, `GET /api/v1/cost/loan-fee/{loanDocumentId}`)로 준다.
 - 단가 쓰기 요청의 줄은 그 단가의 값 전체다(빠진 항목은 비운다). 이미 있는 단가는 받은 `version`을 함께 보낸다(없던 단가는 생략). 넣은 단가를 바꾸거나 비울 때 사유가 필요하다(거래 문서는 작성 중이 아닐 때). 대여료도 같다.
 - 부대비용·대여료는 금액(단가 아님)이라 통화의 소수 자리(원화 0, 달러 2)까지만 받고(넘으면 `VALIDATION_FAILED` field `amount`), 원화 환산은 원 단위 반올림. 부대비용 고치기는 프로젝트 외 값 전체를 보내고, 바뀐 것이 있으면 사유가 필요하다. 삭제는 본문 {version, reason}(사유 필수).
-- 귀속월 마감(#103): 부대비용은 마감된 달로 넣기도 막고, 대여료는 마지막 정산일 기준인데 정산 전이면 귀속월이 없어 잠기지 않는다.
+- 귀속월 마감(#103): 부대비용은 마감된 달로 넣기도 막는다. 대여료는 마지막 정산일 기준인데 정산 전이면 귀속월이 없어 잠기지 않고, 비어 있던 대여료를 처음 넣는 것은 마감된 달에도 된다(단가와 같다).
 - 금액 변경 이력(`GET /api/v1/cost/change`)은 단가·부대비용·대여료·초기 재고 단가의 기록만 준다. 통합 변경 이력(`GET /api/v1/admin/change`)에는 섞지 않는다.
 
 | 코드 | 언제 | 관련 |
@@ -396,5 +397,5 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `ProjectMargin` | projectId, planned·actual{salesKrw, costKrw(부대비용 포함), extraCostKrw, marginKrw, marginRate(소수 첫째 자리, 매출 0이면 null), unknownCostQuantity}, warnings[{type(COST_UNKNOWN·PRICE_MISSING), product, detail}], products[{product{id, itemCode, productName}, sales{quantity, amountKrw, deliveredQuantity, deliveredAmountKrw, lines[]}, purchase{quantity, amountKrw, lines[]}, allocatedStock{quantity, amountKrw, unknownQuantity}, actualCost{quantity, amountKrw, bases[](SERIAL_RECEIPT·OPENING·DIRECT·MOVING_AVERAGE·LOAN_CONVERT·LOAN_REPAY), unknownQuantity}, plannedMarginKrw, actualMarginKrw}]. 원가를 모르는 수량은 금액에 넣지 않고 수량·경고로 준다. 제품별 마진에는 부대비용을 넣지 않는다 |
 | `Warranty` | equipment{id, serialNo, product, status, deliveredPartner, project, replacedByEquipmentId, replacedBySerialNo}(replacedBy…는 `Equipment`와 같은 뜻), status(`CONFIRMED`·`UNKNOWN`), startDate, endDate, basis(`DELIVERY`·`MANUFACTURER`·`PURCHASE`·`MANUAL`), inheritedFrom{equipmentId, serialNo}, note, changes[{oldStartDate, oldEndDate, newStartDate, newEndDate, reason, changedBy{id, name}, changedAt}](상세에서만, 늦은 것부터), version. 보증 기록이 없는 장비는 `UNKNOWN`이고 basis·version이 null(넣기·고치기에 version null을 보낸다) |
 | `Home` | projectCounts{purchase, sales, preOrder}(진행 중 프로젝트, 스탁 제외. 그 구분의 문서(취소·삭제 제외)가 있는 프로젝트 수, 두 구분이 다 있으면 두 곳에, #96), categories[{category{id, code, name}, warehouseQuantity(자사 창고 재고, 상태·소유 전체), availableQuantity(정상 재고 − 활성 보유 배정, 제품·소유마다 0 아래로 내려가지 않음)}](품목군 정렬 순서대로, 사용 중인 것 전부와 사용 중지했어도 창고 재고가 남은 것, #76). 현재 재고에서 계산하고 사용자마다 같다. 승인·확인 대기 수는 없다(홈은 승인·확인 대기함 목록의 totalCount를 쓴다) |
-| `ProjectProgress` | project{id, projectCode, projectName, isStock}, draftDocumentCount(작성 중 문서 수, 숫자에는 넣지 않음), documents[{id, quantity(수량 − 마감), fulfilledQuantity(기준일 이전 + 처리)}](확정·완료 문서별, 문서일 최신 순), items[{product{id, itemCode, productName, serialManaged}, purchase{ordered, received, direct, remaining}, sales{ordered, delivered, directDelivered, remaining, directRemaining}, allocation{stock, received, planned}, shortage, state(`NO_SALES`·`SHORT`·`PURCHASE_LEFT`·`DONE`·`IN_PROGRESS`)}](제품당 한 줄, Item Code 순, 배정만 있는 제품 포함). 확정·완료 문서(삭제 제외)의 품목만 센다. 처리 수 = 기준일 이전 + 처리(매출은 반품 차감). purchase는 매입·선발주: ordered = 수량 − 마감, received·direct = 창고 경유·직납 품목의 처리 수, remaining = 잔량. sales: ordered = 수량 − 마감, delivered = 처리 수, directDelivered = 직납 품목(차입 직납 포함)의 처리 수, remaining·directRemaining = 잔량(전체·직납). allocation = 이 프로젝트 활성 배정의 남은 수량 합, 출처별. shortage = max(0, 남은 납품 − 남은 직납 − 배정 합) + max(0, 남은 직납 − 남은 직납 발주). 남은 직납 발주는 이 프로젝트 문서만 센다(직납은 다른 프로젝트의 발주 품목에도 이을 수 있어, 그렇게 채울 직납은 모자람으로 보인다). state는 매출 없음 → 모자람 → 납품 끝·발주 잔량 있음 → 둘 다 끝 → 그 밖 순으로 먼저 맞는 것. 금액은 없다 |
+| `ProjectProgress` | project{id, projectCode, projectName, isStock}, draftDocumentCount(작성 중 문서 수, 숫자에는 넣지 않음), documents[{id, quantity(수량 − 마감), fulfilledQuantity(기준일 이전 + 처리)}](확정·완료 문서별, 문서일 최신 순), items[{product{id, itemCode, productName, serialManaged}, purchase{ordered, received, direct, remaining}, sales{ordered, delivered, directDelivered, remaining, directRemaining}, allocation{stock, received, planned}, shortage, state(`NO_SALES`·`SHORT`·`PURCHASE_LEFT`·`DONE`·`IN_PROGRESS`)}](제품당 한 줄, Item Code 순, 배정만 있는 제품 포함). 확정·완료 문서(삭제 제외)의 품목만 센다. 처리 수 = 기준일 이전 + 처리(매출은 반품 차감). purchase는 매입·선발주: ordered = 수량 − 마감, received·direct = 창고 경유·직납 품목의 처리 수, remaining = 잔량. sales: ordered = 수량 − 마감, delivered = 처리 수, directDelivered = 직납 품목(차입 직납 포함)의 처리 수, remaining·directRemaining = 잔량(전체·직납). allocation = 이 프로젝트 활성 배정의 남은 수량 합, 출처별. shortage = max(0, 남은 납품 − 남은 직납 − 배정 합) + max(0, 남은 직납 − 남은 직납 발주). 남은 직납 발주는 이 프로젝트 문서만 센다(스탁 프로젝트 발주로 채울 직납은 모자람으로 보인다). state는 매출 없음 → 모자람 → 납품 끝·발주 잔량 있음 → 둘 다 끝 → 그 밖 순으로 먼저 맞는 것. 금액은 없다 |
 | `Attachment` (5단계) | id, target{type, id, label}, originalName, contentType(`application/pdf`·`image/jpeg`·`image/png`), sizeBytes, uploadedBy{id, name}, uploadedAt, note, canOpen(요청자가 열 수 있는지). 위치 키·해시는 응답에 넣지 않는다 |

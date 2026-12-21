@@ -433,7 +433,7 @@ function DirectEntry({
         label="직납할 품목"
         columns={DIRECT_COLUMNS}
         lines={fields.fields.map((item, index) =>
-          directLine(form, index, item.id, watched[index] ?? item),
+          directLine(form, index, item.id, watched[index] ?? item, document.project?.id ?? ""),
         )}
         actions={
           watched.some((line) => !line.serialManaged) && (
@@ -487,6 +487,7 @@ function directLine(
   index: number,
   key: string,
   values: DirectFormLine,
+  projectId: string,
 ): EntryLine {
   const errors = form.formState.errors.lines?.[index];
   const quantity = quantityProblem(values.quantity) ? undefined : Number(values.quantity);
@@ -550,6 +551,7 @@ function directLine(
             render={({ field, fieldState }) => (
               <PurchaseLinePicker
                 productId={values.productId}
+                projectId={projectId}
                 required={isDelivered(values)}
                 value={field.value}
                 onChange={field.onChange}

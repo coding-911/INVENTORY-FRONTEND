@@ -29,11 +29,12 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useKeepFocus } from "../common/useEditForm";
 import {
-  useIdempotencyKey,
-  WorkError,
+  MIN_DATE,
   preventEnterSubmit,
   sentLineLabel,
   SubmitButton,
+  useIdempotencyKey,
+  WorkError,
 } from "../common/work";
 import { OPENING_PATH, useCutover } from "../inventory/inventory";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
@@ -325,7 +326,7 @@ function ItemFields({
           label="납품일"
           required
           sx={{ width: 180 }}
-          slotProps={{ inputLabel: { shrink: true } }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
           {...form.register(`items.${index}.deliveredDate`)}
           error={!!errors?.deliveredDate}
           helperText={errors?.deliveredDate?.message}

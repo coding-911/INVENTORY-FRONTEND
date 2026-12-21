@@ -31,6 +31,8 @@ rechoose(
       ...documents[0],
       id: "sales",
       tradeType: "SALES",
+      // 직납 발주는 매출과 같은 프로젝트에서 찾는다.
+      project: { id: "P-1", projectCode: "P-1", projectName: "현장" },
       lines: [documents[0]!.lines[0]],
     },
   },

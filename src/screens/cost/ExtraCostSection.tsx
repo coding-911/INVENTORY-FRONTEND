@@ -34,10 +34,22 @@ import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField } from "../common/numbers";
 import { QueryNotice } from "../common/QueryState";
-import { preventEnterSubmit, SaveButton, today, WorkError } from "../common/work";
+import {
+  MIN_DATE,
+  preventEnterSubmit,
+  SaveButton,
+  today,
+  useIdempotencyKey,
+  WorkError,
+} from "../common/work";
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
-import { TRADE_DOCUMENTS_PATH, tradeTypeLabel, type Project } from "../project/projects";
+import {
+  PROJECTS_PATH,
+  TRADE_DOCUMENTS_PATH,
+  tradeTypeLabel,
+  type Project,
+} from "../project/projects";
 import { costChangesOf } from "./costChanges";
 import { KRW, useCurrencies, useMinorUnits } from "./currencies";
 import {
@@ -381,6 +393,8 @@ function ExtraCostDialog({
     (d) => d.status !== "CANCELLED" || d.id === initial.tradeDocumentId,
   );
   const title = editing ? "부대비용 고치기" : "부대비용 넣기";
+  // 넣기는 금액이 두 번 쌓이지 않게 중복 요청 키를 보낸다(고치기·삭제는 version이 막는다).
+  const idempotency = useIdempotencyKey();
 
   const save = useMutation({
     mutationFn: async (values: ExtraCostValues) => {
@@ -407,6 +421,7 @@ function ExtraCostDialog({
           )
         : unwrap(
             await api.POST("/api/v1/cost/extra-cost", {
+              params: { header: { "Idempotency-Key": idempotency.key } },
               body: { ...body, projectId: project.id! },
             }),
           );
@@ -414,10 +429,14 @@ function ExtraCostDialog({
       return result;
     },
     onSuccess: () => {
+      if (!cost) idempotency.renew();
       notify({ message: "부대비용을 저장했습니다" });
       close();
     },
-    onError: (error) => setFieldErrors(form, error, (field) => fieldOf(field, form.getValues())),
+    onError: (error) => {
+      if (!cost) idempotency.afterError(error);
+      setFieldErrors(form, error, (field) => fieldOf(field, form.getValues()));
+    },
   });
   const { errors } = form.formState;
 
@@ -463,7 +482,12 @@ function ExtraCostDialog({
           onSubmit={(event) => void form.handleSubmit(submit, onInvalid)(event)}
           onKeyDown={preventEnterSubmit}
         >
-          {save.isError && <WorkError error={save.error} />}
+          {save.isError && (
+            <WorkError
+              error={save.error}
+              check={{ label: "프로젝트의 부대비용 목록", to: `${PROJECTS_PATH}/${project.id}` }}
+            />
+          )}
           <Stack direction="row" spacing={2}>
             <Controller
               control={form.control}
@@ -490,7 +514,10 @@ function ExtraCostDialog({
               required
               type="date"
               {...form.register("costDate")}
-              slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }}
+              slotProps={{
+                inputLabel: { shrink: true },
+                htmlInput: { min: MIN_DATE, max: today() },
+              }}
               error={!!errors.costDate}
               helperText={errors.costDate?.message}
               sx={{ flex: 1 }}
@@ -543,7 +570,7 @@ function ExtraCostDialog({
                 required
                 type="date"
                 {...form.register("exchangeRateDate")}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
                 error={!!errors.exchangeRateDate}
                 helperText={errors.exchangeRateDate?.message}
                 sx={{ flex: 1 }}
@@ -628,7 +655,7 @@ function ExtraCostDialog({
                 required
                 type="date"
                 {...form.register("attributionDate")}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
                 error={!!errors.attributionDate || !!blocked}
                 helperText={errors.attributionDate?.message ?? blocked}
                 sx={{ flex: 1 }}

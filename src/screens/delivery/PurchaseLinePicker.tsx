@@ -12,11 +12,14 @@ import { useEffect, useState } from "react";
 import { pickerList } from "../common/picker";
 import { formatQuantity } from "../common/lists";
 import {
+  projectLabel,
   PURCHASE_SIDE,
   tradeTypeLabel,
+  useProjectList,
   useTradeDocument,
   useTradeDocumentList,
   type TradeDocument,
+  type TradeDocumentListQuery,
 } from "../project/projects";
 
 /** 직납으로 받은 공급사 발주 품목. remaining은 그 발주 품목의 잔량. */
@@ -30,18 +33,22 @@ export interface PurchaseChoice {
 
 const SEARCH_DELAY_MS = 300;
 
-type DocumentChoice = Pick<TradeDocument, "id" | "documentNo" | "tradeType" | "partner">;
+type DocumentChoice = Pick<
+  TradeDocument,
+  "id" | "documentNo" | "tradeType" | "partner" | "project"
+>;
 
 const documentLabel = (d: DocumentChoice) =>
   `${d.documentNo ?? "(번호 없음)"}${d.partner?.partnerName ? ` · ${d.partner.partnerName}` : ""}`;
 
 /**
  * 직납 발주 품목 고르기 (S-61). 그 제품의 직납 품목에 잔량이 남은 확정 매입·선발주 문서를 문서번호로 찾고(오래된 것부터 20개),
- * 고른 문서에서 직납 경로이고 잔량이 남은 그 제품 품목을 고른다. 품목이 하나면 바로 고른다. 매출과 발주의
- * 프로젝트는 달라도 된다(공용 발주를 여러 프로젝트에 나눠 직납).
+ * 고른 문서에서 직납 경로이고 잔량이 남은 그 제품 품목을 고른다. 품목이 하나면 바로 고른다. 발주는 매출과 같은
+ * 프로젝트(projectId)나 스탁 프로젝트 것만 보인다(서버도 그 밖은 TRADE_LINE_MISMATCH로 막는다). 같은 프로젝트 문서가 먼저다.
  */
 export function PurchaseLinePicker({
   productId,
+  projectId,
   required,
   value,
   onChange,
@@ -49,6 +56,7 @@ export function PurchaseLinePicker({
   helperText,
 }: {
   productId: string;
+  projectId: string;
   required?: boolean;
   value: PurchaseChoice | null;
   onChange: (value: PurchaseChoice | null) => void;
@@ -64,18 +72,35 @@ export function PurchaseLinePicker({
     const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [input]);
-  const list = useTradeDocumentList({
+  const stock = useProjectList({ keyword: "STOCK", includeStock: true, size: 10 });
+  const stockId = stock.data?.items?.find((p) => p.isStock)?.id;
+  const query = {
     tradeType: PURCHASE_SIDE,
     status: ["CONFIRMED"],
     productId,
-    route: "DIRECT",
+    route: "DIRECT" as const,
     hasRemaining: true,
     // 고른 문서의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 문서도 보인다.
     documentNo:
       keyword && keyword !== (document ? documentLabel(document) : "") ? keyword : undefined,
     size: 20,
     sort: ["documentDate,asc"],
-  });
+  } satisfies TradeDocumentListQuery;
+  const own = useTradeDocumentList({ ...query, projectId }, !!projectId);
+  const fromStock = useTradeDocumentList(
+    { ...query, projectId: stockId },
+    !!stockId && stockId !== projectId,
+  );
+  const options = [...(own.data?.items ?? []), ...(fromStock.data?.items ?? [])];
+  const list = {
+    isError: own.isError || fromStock.isError || stock.isError,
+    isFetching: own.isFetching || fromStock.isFetching || stock.isFetching,
+    refetch: () => {
+      void own.refetch();
+      void stock.refetch();
+      if (stockId) void fromStock.refetch();
+    },
+  };
   const detail = useTradeDocument(document?.id ?? "", !!document?.id);
   const candidates = (detail.data?.lines ?? [])
     .filter(
@@ -108,16 +133,20 @@ export function PurchaseLinePicker({
           }}
           inputValue={input}
           onInputChange={(_, next) => setInput(next)}
-          options={list.data?.items ?? []}
+          options={options}
           filterOptions={(options) => options}
           getOptionLabel={documentLabel}
           renderOption={(props, option) => (
             <li {...props} key={option.id}>
               {tradeTypeLabel(option.tradeType)} {documentLabel(option)}
+              {option.project?.id !== projectId && ` · ${projectLabel(option.project)}`}
             </li>
           )}
           isOptionEqualToValue={(option, selected) => option.id === selected.id}
-          {...pickerList(list, "이 제품의 잔량이 남은 확정 발주가 없습니다")}
+          {...pickerList(
+            list,
+            "이 프로젝트·스탁 프로젝트에 이 제품의 잔량이 남은 확정 발주가 없습니다",
+          )}
           sx={{ minWidth: 280 }}
           renderInput={(params) => (
             <TextField

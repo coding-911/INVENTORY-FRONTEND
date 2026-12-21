@@ -411,10 +411,12 @@ describe("S-36 부대비용 (S-31 안)", () => {
     await waitFor(() => expect(called("/margin")).toHaveLength(2));
   });
 
-  it("넣기 응답을 잃으면 처리됐는지 알 수 없다고 알리고, 닫으면 목록을 다시 읽는다", async () => {
+  it("넣기는 중복 요청 키를 보내고, 응답을 잃으면 같은 키로 다시 보내게 알리며, 닫으면 목록을 다시 읽는다", async () => {
     costs = [];
+    const keys: (string | null)[] = [];
     server.use(
-      http.post("*/api/v1/cost/extra-cost", () => {
+      http.post("*/api/v1/cost/extra-cost", ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
         costs = [SHIPPING];
         return new HttpResponse(null, { status: 502 });
       }),
@@ -427,9 +429,13 @@ describe("S-36 부대비용 (S-31 안)", () => {
     await user.type(dialog.getByLabelText("금액 *"), "300000");
     await user.click(dialog.getByRole("button", { name: "저장" }));
     expect(
-      await dialog.findByText(/처리됐는지 알 수 없습니다\. 다시 보내기 전에 결과를 확인해 주세요/),
+      await dialog.findByText(/프로젝트의 부대비용 목록에서 반영됐는지 먼저 확인해 주세요/),
     ).toBeInTheDocument();
     expect(dialog.getByLabelText("금액 *")).toHaveValue("300000");
+    await user.click(dialog.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
     await user.click(dialog.getByRole("button", { name: "취소" }));
     expect(
       await screen.findByRole("button", { name: "2026-12-05 운송 부대비용 고치기" }),

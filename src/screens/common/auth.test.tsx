@@ -189,6 +189,26 @@ describe("S-02 비밀번호 변경", () => {
     expect(screen.queryByRole("button", { name: "탈퇴하기" })).not.toBeInTheDocument();
   });
 
+  it("MS11 비밀번호를 바꿔야 하면 받은 비밀번호를 그대로 넣었을 때 보내지 않고 칸 아래 알린다", async () => {
+    session = { ...ME, mustChangePassword: true };
+    let sent = false;
+    server.use(
+      http.post("*/api/v1/user/me/password", () => {
+        sent = true;
+        return ok(null);
+      }),
+    );
+    open("/me/password");
+
+    await fillChange("받은-비번", "받은-비번");
+
+    expect(
+      await screen.findByText("받은 비밀번호와 다른 비밀번호로 바꿔 주세요"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^새 비밀번호(?! 확인)/)).toHaveFocus();
+    expect(sent).toBe(false);
+  });
+
   it("로그인 응답이 비밀번호 변경 필요면 이 화면으로 간다", async () => {
     server.use(
       http.post("*/api/v1/user/login", () => {

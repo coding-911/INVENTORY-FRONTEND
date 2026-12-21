@@ -21,11 +21,12 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import {
+  type CheckPlace,
+  MIN_DATE,
   sentLineLabel,
+  today,
   useIdempotencyKey,
   WorkError,
-  today,
-  type CheckPlace,
 } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { productLabel } from "../product/ProductPicker";
@@ -311,7 +312,7 @@ export function CopyToSalesDialog({
               label="문서일"
               value={documentDate}
               onChange={(e) => setDocumentDate(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
             />
           </Stack>
         </DialogContent>

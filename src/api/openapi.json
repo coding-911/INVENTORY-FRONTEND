@@ -1298,6 +1298,15 @@
       },
       "post" : {
         "operationId" : "extraCostCreate",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1309,7 +1318,7 @@
           "required" : true
         },
         "responses" : {
-          "201" : {
+          "200" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -1317,7 +1326,7 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "OK"
           }
         },
         "tags" : [ "extra-cost-controller" ]
