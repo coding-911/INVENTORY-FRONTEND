@@ -20,7 +20,6 @@ import { HiddenText } from "../common/HiddenText";
 import { formatDateTime, formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
-import { reviewClosed } from "../admin/reviews";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -94,9 +93,9 @@ function LoanDetail({ loan }: { loan: Loan }) {
   const approval = loan.approval?.status;
   // 대여 출고 승인 요청이 문서의 승인 상태와 같으면(대기·반려) 그 안내를 요청 줄에 합친다(실사 상세와 같다).
   const outReview = loan.reviews?.find((r) => r.requestType === "LOAN_OUT");
-  // 승인자가 반려하면 문서도 반려가 된다. 요청은 반려인데 문서가 승인 요청 전이면 문서를 지워 서버가 닫은 요청이다.
-  // 그 줄은 "요청 닫힘"으로 보이고 "승인 요청이 없습니다" 안내를 합친다.
-  const outClosed = outReview?.status === "REJECTED" && approval === "REQUIRED";
+  // 요청한 사람이 거뒀거나 문서를 지워 닫힌 요청은 "거둠"이고 문서는 승인 요청 전이다. 그 줄에 "승인을 요청해 주세요"를
+  // 합친다.
+  const outClosed = outReview?.status === "WITHDRAWN" && approval === "REQUIRED";
   const approvalMerged =
     !deleted &&
     (outClosed ||
@@ -218,7 +217,6 @@ function LoanDetail({ loan }: { loan: Loan }) {
       <ReviewNotice
         reviews={loan.reviews}
         follow={(r) => (approvalMerged && r === outReview ? APPROVAL_NEXT[approval] : undefined)}
-        closed={(r) => (r === outReview ? outClosed : reviewClosed(r))}
       />
       {!deleted && approval && approval !== "APPROVED" && !approvalMerged && (
         <Alert severity={approval === "REJECTED" ? "error" : "info"} sx={{ mb: 2 }}>
@@ -409,7 +407,7 @@ function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSe
           <Link to={`${TRANSACTIONS_PATH}/${s.transaction.id}`}>{s.transaction.transactionNo}</Link>
         ) : s.status === "PENDING_APPROVAL" ? (
           "승인하면 처리"
-        ) : s.status === "REJECTED" ? (
+        ) : s.status === "REJECTED" || s.status === "WITHDRAWN" ? (
           ""
         ) : (
           "재고 없음"

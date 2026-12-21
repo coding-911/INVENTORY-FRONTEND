@@ -49,7 +49,13 @@ function wrapper(permissions: string[]) {
 
 describe("이름", () => {
   it("상태는 '~됨'으로 구분·버튼 이름과 겹치지 않는다", () => {
-    expect(REVIEW_STATUSES.map((s) => s.label)).toEqual(["대기", "승인됨", "반려됨", "확인됨"]);
+    expect(REVIEW_STATUSES.map((s) => s.label)).toEqual([
+      "대기",
+      "승인됨",
+      "반려됨",
+      "거둠",
+      "확인됨",
+    ]);
     expect(REVIEW_KINDS.map((k) => k.label)).toEqual(["승인 요청", "사후 확인"]);
     expect(reviewKindLabel("APPROVAL")).toBe("승인 요청");
   });

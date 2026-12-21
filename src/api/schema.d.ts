@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/review/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/allocation": {
         parameters: {
             query?: never;
@@ -3987,10 +4003,12 @@ export interface components {
             product?: components["schemas"]["ProductRef"];
             /** Format: int32 */
             quantity?: number;
+            /** Format: uuid */
+            reviewRequestId?: string;
             /** Format: date */
             settledDate?: string;
             /** @enum {string} */
-            status?: "PENDING_APPROVAL" | "POSTED" | "REJECTED" | "CANCELLED";
+            status?: "PENDING_APPROVAL" | "POSTED" | "REJECTED" | "WITHDRAWN" | "CANCELLED";
             tradeDocument?: components["schemas"]["ConvertedDocumentRef"];
             transaction?: components["schemas"]["LoanTransactionRef"];
         };
@@ -5002,7 +5020,7 @@ export interface components {
             requestedBy?: components["schemas"]["UserRef"];
             reviewer?: components["schemas"]["UserRef"];
             /** @enum {string} */
-            status?: "PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED";
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CONFIRMED";
             summary?: string;
             target?: components["schemas"]["TargetRef"];
             /** Format: int32 */
@@ -5023,7 +5041,12 @@ export interface components {
             requestedBy?: components["schemas"]["UserRef"];
             reviewer?: components["schemas"]["UserRef"];
             /** @enum {string} */
-            status?: "PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED";
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CONFIRMED";
+        };
+        ReviewWithdrawRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version: number;
         };
         Role: {
             code?: string;
@@ -5859,7 +5882,7 @@ export interface operations {
     reviewList: {
         parameters: {
             query?: {
-                status?: ("PENDING" | "APPROVED" | "REJECTED" | "CONFIRMED")[];
+                status?: ("PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CONFIRMED")[];
                 kind?: "APPROVAL" | "CONFIRM";
                 requestType?: string;
                 requestedBy?: string;
@@ -5979,6 +6002,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReviewRequestResponse"];
+                };
+            };
+        };
+    };
+    reviewWithdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewWithdrawRequest"];
             };
         };
         responses: {

@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterReviewDecision } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { formatDateTime } from "../common/lists";
@@ -24,12 +25,21 @@ import {
   type ReviewRequest,
 } from "./reviews";
 
-type Decision = "approve" | "reject" | "confirm";
+type Decision = "approve" | "reject" | "confirm" | "withdraw";
 
-const DECISIONS: Record<Decision, { title: string; field: string; required: boolean }> = {
-  approve: { title: "승인", field: "사유 (선택)", required: false },
-  reject: { title: "반려", field: "반려 사유", required: true },
-  confirm: { title: "확인", field: "메모 (선택)", required: false },
+const DECISIONS: Record<
+  Decision,
+  { title: string; field: string; required: boolean; done: string }
+> = {
+  approve: { title: "승인", field: "사유 (선택)", required: false, done: "요청을 승인했습니다" },
+  reject: { title: "반려", field: "반려 사유", required: true, done: "요청을 반려했습니다" },
+  confirm: { title: "확인", field: "메모 (선택)", required: false, done: "요청을 확인했습니다" },
+  withdraw: {
+    title: "요청 거두기",
+    field: "사유 (선택)",
+    required: false,
+    done: "요청을 거뒀습니다",
+  },
 };
 
 /** 두 단으로 그리는 자리 폭(QueuePane과 같다). 이보다 넓으면 왼쪽에 목록이 있어 "목록으로"가 필요 없다. */
@@ -79,6 +89,7 @@ export function ReviewDetail({
     if (stayed > 0) title.current?.focus();
   }, [stayed]);
   const canApprove = useCan("APPROVE");
+  const myId = useMe().data?.id;
   const [decision, setDecision] = useState<{ open: boolean; kind: Decision; key: number }>({
     open: false,
     kind: "confirm",
@@ -142,15 +153,20 @@ export function ReviewDetail({
                       확인
                     </Button>
                   ))}
+                {/* 승인 요청은 요청한 사람이 거둔다(대상은 요청 전으로 돌아간다). 확인 요청은 이미 반영돼 거둘 것이 없다. */}
+                {r.kind === "APPROVAL" && !!myId && r.requestedBy?.id === myId && (
+                  <Button variant="outlined" onClick={() => open("withdraw")}>
+                    요청 거두기
+                  </Button>
+                )}
                 <Typography variant="body2" color="text.secondary">
                   {whoDecides(r)}
                 </Typography>
               </Stack>
             )}
             <DetailList label="요청 정보">
-              {/* 기한 변경은 확인 전에 기한을 또 바꿔도 요약이 처음 요청 그대로라, 지금 범위는 위 "확인할 내용"에 둔다. */}
               {r.summary && (
-                <DetailItem label={r.requestType === "LOAN_DUE_CHANGE" ? "처음 요청" : "내용"} wide>
+                <DetailItem label="내용" wide>
                   {r.summary}
                 </DetailItem>
               )}
@@ -229,6 +245,14 @@ function DecisionDialog({
           }),
         );
       }
+      if (kind === "withdraw") {
+        return unwrap(
+          await api.POST("/api/v1/admin/review/{id}/withdraw", {
+            params,
+            body: { version, reason: value },
+          }),
+        );
+      }
       return unwrap(
         await api.POST("/api/v1/admin/review/{id}/confirm", {
           params: { path: { id } },
@@ -241,7 +265,7 @@ function DecisionDialog({
       // 다음 건은 다시 읽기 전의 목록으로 정해야 하므로 무효화보다 먼저 알린다.
       const moved = (await onDecided?.(id)) === true;
       await afterReviewDecision(queryClient, id, decided?.requestType, decided?.target?.id);
-      notify({ message: `요청을 ${spec.title}했습니다` });
+      notify({ message: spec.done });
       onClose();
       if (!moved) onStayed();
     },
@@ -260,7 +284,7 @@ function DecisionDialog({
       reason={{ label: spec.field, required: spec.required }}
       pending={decide.isPending}
       error={decide.error}
-      // 반려·확인은 처리 묶음이 없고, 승인도 종류에 따라 없다. 요청 상태는 언제나 바뀐다.
+      // 반려·확인·거두기는 처리 묶음이 없고, 승인도 종류에 따라 없다. 요청 상태는 언제나 바뀐다.
       check={{ label: "요청 상세", to: `${REVIEWS_PATH}/${id}` }}
       onConfirm={(text) => decide.mutate(text)}
       onClose={() => {

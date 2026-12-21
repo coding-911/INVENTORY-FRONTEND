@@ -130,9 +130,10 @@ const TRANSACTION_STATUS_LABELS: Record<string, string> = {
   POSTED: "확정",
   DRAFT: "승인 대기",
   REJECTED: "반려",
+  WITHDRAWN: "거둠",
 };
 
-/** 처리 묶음 상태. 승인이 필요한 처리(폐기)는 승인 대기 → 확정 또는 반려. */
+/** 처리 묶음 상태. 승인이 필요한 처리(폐기)는 승인 대기 → 확정·반려 또는 요청한 사람이 거둠. */
 export function transactionStatusLabel(value: string | undefined): string {
   return TRANSACTION_STATUS_LABELS[value ?? ""] ?? value ?? "";
 }

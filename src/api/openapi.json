@@ -313,7 +313,7 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "PENDING", "APPROVED", "REJECTED", "CONFIRMED" ]
+              "enum" : [ "PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CONFIRMED" ]
             }
           }
         }, {
@@ -535,6 +535,51 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/ReviewRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseReviewRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "review-controller" ]
+      }
+    },
+    "/api/v1/admin/review/{id}/withdraw" : {
+      "post" : {
+        "operationId" : "reviewWithdraw",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReviewWithdrawRequest"
               }
             }
           },
@@ -13271,13 +13316,17 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "reviewRequestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "settledDate" : {
             "type" : "string",
             "format" : "date"
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING_APPROVAL", "POSTED", "REJECTED", "CANCELLED" ]
+            "enum" : [ "PENDING_APPROVAL", "POSTED", "REJECTED", "WITHDRAWN", "CANCELLED" ]
           },
           "tradeDocument" : {
             "$ref" : "#/components/schemas/ConvertedDocumentRef"
@@ -16010,7 +16059,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CONFIRMED" ]
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CONFIRMED" ]
           },
           "summary" : {
             "type" : "string"
@@ -16060,9 +16109,22 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CONFIRMED" ]
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CONFIRMED" ]
           }
         }
+      },
+      "ReviewWithdrawRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "version" ]
       },
       "Role" : {
         "type" : "object",

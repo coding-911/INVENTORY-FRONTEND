@@ -2074,13 +2074,13 @@ describe("S-81 승인 요청 안내", () => {
     expect(screen.queryByText(/^차이 승인을 기다리고 있습니다/)).not.toBeInTheDocument();
   });
 
-  it("요청자가 실사를 취소해 닫힌 차이 승인 요청은 반려가 아니라 '요청 닫힘'으로 보인다", async () => {
+  it("요청자가 실사를 취소해 닫힌 차이 승인 요청은 반려가 아니라 '거둠'으로 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = {
       ...countOf("CANCELLED", [plainLine(4)]),
       reviews: [
         review({
-          status: "REJECTED",
+          status: "WITHDRAWN",
           decidedBy: { id: ME.id, name: ME.name },
           decidedAt: "2026-12-01T15:04:00+09:00",
           decisionReason: "실사 취소: 다시 준비",
@@ -2089,19 +2089,19 @@ describe("S-81 승인 요청 안내", () => {
     };
     open(`/stock/count/${ID}`);
     const notice = await screen.findByText(
-      `실사 차이 요청 닫힘 · 사유: 실사 취소: 다시 준비 · ${ME.name} · 2026-12-01 15:04`,
+      `실사 차이 거둠 · 사유: 실사 취소: 다시 준비 · ${ME.name} · 2026-12-01 15:04`,
     );
     expect(notice.closest("[role=alert]")).toHaveClass("MuiAlert-colorInfo");
     expect(screen.queryByText(/반려됨/)).not.toBeInTheDocument();
   });
 
-  it("다른 사람의 예외 처리로 닫힌 요청은 '요청 닫힘', 요청자가 승인자로서 스스로 반려한 요청은 '반려됨'", async () => {
+  it("다른 사람의 예외 처리로 닫힌 요청은 '거둠', 요청자가 승인자로서 스스로 반려한 요청은 '반려됨'", async () => {
     me = withPermissions("STOCK_OPERATE", "APPROVE");
     count = {
       ...countOf("IN_PROGRESS", [plainLine(4)]),
       reviews: [
         review({
-          status: "REJECTED",
+          status: "WITHDRAWN",
           decidedBy: { id: "0195f0b2-0000-7000-8000-0000000000f1", name: "한정정" },
           decidedAt: "2026-12-01T15:04:00+09:00",
           decisionReason: "실사 중 예외 처리로 다시 셉니다",
@@ -2110,7 +2110,7 @@ describe("S-81 승인 요청 안내", () => {
     };
     open(`/stock/count/${ID}`);
     const notice = await screen.findByText(
-      "실사 차이 요청 닫힘 · 사유: 실사 중 예외 처리로 다시 셉니다 · 한정정 · 2026-12-01 15:04",
+      "실사 차이 거둠 · 사유: 실사 중 예외 처리로 다시 셉니다 · 한정정 · 2026-12-01 15:04",
     );
     expect(notice.closest("[role=alert]")).toHaveClass("MuiAlert-colorInfo");
     cleanup();
@@ -2132,6 +2132,6 @@ describe("S-81 승인 요청 안내", () => {
       `실사 차이 반려됨 · 사유: 수량 다시 · ${ME.name} · 2026-12-01 15:04`,
     );
     expect(own.closest("[role=alert]")).toHaveClass("MuiAlert-colorWarning");
-    expect(screen.queryByText(/요청 닫힘/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/거둠/)).not.toBeInTheDocument();
   });
 });

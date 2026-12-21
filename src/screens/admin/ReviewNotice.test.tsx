@@ -71,30 +71,25 @@ it("반려면 사유·결정한 사람·때를 보인다", () => {
   );
 });
 
-it("서버가 대상의 변화로 닫은 요청은 결정한 사람이 누구든 반려 색 없이 '요청 닫힘'으로 보인다", () => {
+it("거둔 요청(요청한 사람이 거뒀거나 대상의 변화로 닫힘)은 반려 색 없이 '거둠'으로 보인다", () => {
+  const WITHDRAWN = { ...REJECTED, status: "WITHDRAWN" as const };
   open([
     {
-      ...REJECTED,
+      ...WITHDRAWN,
       requestType: "COUNT_DIFFERENCE",
       decidedBy: APPROVER,
       decisionReason: "실사 취소: 다시 준비",
     },
-    {
-      ...REJECTED,
-      id: "r2",
-      requestType: "COUNT_DIFFERENCE",
-      decidedBy: APPROVER,
-      decisionReason: "실사 중 예외 처리로 다시 셉니다",
-    },
-    { ...REJECTED, id: "r3", requestType: "LOAN_OUT", decisionReason: "대차 문서 삭제" },
+    { ...WITHDRAWN, id: "r2", requestType: "LOAN_OUT", decisionReason: "대차 문서 삭제" },
+    { ...WITHDRAWN, id: "r3", decidedBy: OTHER, decisionReason: undefined },
   ]);
-  const [cancelled, recount, deleted] = screen.getAllByRole("alert");
+  const [cancelled, deleted, byRequester] = screen.getAllByRole("alert");
   expect(cancelled).toHaveTextContent(
-    "실사 차이 요청 닫힘 · 사유: 실사 취소: 다시 준비 · 박승인 · 2026-12-01 15:04",
+    "실사 차이 거둠 · 사유: 실사 취소: 다시 준비 · 박승인 · 2026-12-01 15:04",
   );
-  expect(recount).toHaveTextContent(/^실사 차이 요청 닫힘 · 사유: 실사 중 예외 처리로 다시 셉니다/);
-  expect(deleted).toHaveTextContent(/^대여 출고 요청 닫힘 · 사유: 대차 문서 삭제/);
-  for (const alert of [cancelled, recount, deleted]) {
+  expect(deleted).toHaveTextContent(/^대여 출고 거둠 · 사유: 대차 문서 삭제/);
+  expect(byRequester).toHaveTextContent(/^폐기 거둠 · 최재고 · 2026-12-01 15:04/);
+  for (const alert of [cancelled, deleted, byRequester]) {
     expect(alert).not.toHaveTextContent("반려");
     expect(alert).toHaveClass("MuiAlert-colorInfo");
   }
@@ -125,26 +120,12 @@ it("요청자가 자신을 승인자로 골라 스스로 반려한 요청은 닫
   expect(settlement).toHaveClass("MuiAlert-colorWarning");
 });
 
-it("승인자가 반려한 요청은 반려 색으로 보이고, 대상 화면이 closed로 닫힘 여부를 정할 수 있다", () => {
-  open([REJECTED]);
-  expect(screen.getByRole("alert")).toHaveClass("MuiAlert-colorWarning");
-
-  const queryClient = createQueryClient();
-  queryClient.setQueryData(ME_KEY, { id: ME, name: "김조회", permissions: [] });
-  const byOther = { ...REJECTED, id: "r2", decisionReason: "대차 문서 삭제" };
-  const ownReject = { ...REJECTED, id: "r3", decidedBy: OTHER };
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <ReviewNotice reviews={[byOther, ownReject]} closed={(r) => r === byOther} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  const [, closedByScreen, keptRejected] = screen.getAllByRole("alert");
-  expect(closedByScreen).toHaveTextContent(/^폐기 요청 닫힘 · 사유: 대차 문서 삭제 · 박승인/);
-  expect(closedByScreen).toHaveClass("MuiAlert-colorInfo");
-  expect(keptRejected).toHaveTextContent(/^폐기 반려됨 · 사유: 수량을 다시 확인해 주세요 · 최재고/);
-  expect(keptRejected).toHaveClass("MuiAlert-colorWarning");
+it("승인자가 반려한 요청은 사유 글과 상관없이 반려 색으로 보인다", () => {
+  open([REJECTED, { ...REJECTED, id: "r2", decisionReason: "대차 문서 삭제" }]);
+  const [rejected, sameWords] = screen.getAllByRole("alert");
+  expect(rejected).toHaveClass("MuiAlert-colorWarning");
+  expect(sameWords).toHaveTextContent(/^폐기 반려됨 · 사유: 대차 문서 삭제 · 박승인/);
+  expect(sameWords).toHaveClass("MuiAlert-colorWarning");
 });
 
 it("승인이면 승인한 때를, 사후 확인이면 확인 대기·확인한 때를 보인다", () => {

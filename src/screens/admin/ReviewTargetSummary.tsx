@@ -331,11 +331,16 @@ function LoanContent({ review, id }: { review: ReviewRequest; id: string }) {
 }
 
 /**
- * 동급 모델 정산: 승인을 기다리는 정산 줄만(원래 제품 → 대체 제품). 정산 기록에는 요청 id가 없어, 처리가 끝난 요청이면
- * (승인 대기 줄이 없으면) 요약으로 물러선다.
+ * 동급 모델 정산: 이 요청으로 만든 정산 줄(원래 제품 → 대체 제품). 처리가 끝난 요청도 정산 기록에 남은 요청 id로 찾는다.
+ * 요청 id가 없는 옛 기록은 대기 중인 요청이면 승인 대기 줄로 보고, 아니면 요약으로 물러선다.
  */
 function EquivalentSettlements({ review, loan }: { review: ReviewRequest; loan: Loan }) {
-  const pending = (loan.settlements ?? []).filter((s) => s.status === "PENDING_APPROVAL");
+  const settlements = loan.settlements ?? [];
+  const linked = settlements.filter((s) => !!review.id && s.reviewRequestId === review.id);
+  const pending =
+    linked.length > 0 || review.status !== "PENDING"
+      ? linked
+      : settlements.filter((s) => s.status === "PENDING_APPROVAL" && !s.reviewRequestId);
   if (pending.length === 0) return <Fallback review={review} />;
   const original = (lineNo: number | undefined) =>
     loan.lines?.find((line) => line.lineNo === lineNo)?.product;
@@ -345,7 +350,7 @@ function EquivalentSettlements({ review, loan }: { review: ReviewRequest; loan: 
         <DetailItem label="업체">{loan.partner?.partnerName}</DetailItem>
       </DetailList>
       <SummaryTable
-        label="승인할 정산"
+        label={review.status === "PENDING" ? "승인할 정산" : "요청한 정산"}
         columns={[
           { label: "원래 제품" },
           { label: "", kind: "decorative" },
@@ -376,38 +381,30 @@ type LoanChange = NonNullable<Loan["changes"]>[number];
 const time = (value: string | undefined) => (value ? Date.parse(value) : NaN);
 
 /**
- * 이 확인 요청이 다루는 기한 변경들(오래된 순). 확인 전인 요청이 있는 동안 기한을 또 바꾸면 서버는 새 요청을 만들지 않고 그
- * 요청을 그대로 두므로(요약은 첫 변경의 "전 → 후"), 요청을 만든 변경부터 처리 전까지의 변경을 모두 이 요청이 확인한다.
- * 요청을 만든 변경은 요약의 "전 → 후"와 같은 변경 중 요청 시각에 가장 가까운 것이고(서버 시계가 조금 달라도 맞게), 요약을
- * 읽지 못하면 요청 시각 뒤의 첫 변경이다.
+ * 이 확인 요청이 다루는 기한 변경. 요청은 변경마다 하나라, 요약의 "전 → 후"와 같은 변경 중 요청 시각에 가장 가까운 것이다
+ * (서버 시계가 조금 달라도 맞게). 요약을 읽지 못하거나 같은 변경이 없으면 없다.
  */
-function dueChanges(review: ReviewRequest, changes: readonly LoanChange[]): LoanChange[] {
-  const due = changes
-    .filter((c) => c.field === "dueDate")
-    .sort((a, b) => time(a.changedAt) - time(b.changedAt));
-  const requested = time(review.requestedAt);
+function dueChange(review: ReviewRequest, changes: readonly LoanChange[]): LoanChange | undefined {
   const range = /기한 (\S+) → (\S+)$/.exec(review.summary ?? "");
-  let start = -1;
+  if (!range) return undefined;
+  const requested = time(review.requestedAt);
+  let found: LoanChange | undefined;
   let nearest = Infinity;
-  if (range) {
-    due.forEach((c, index) => {
-      if ((c.oldValue ?? "없음") !== range[1] || c.newValue !== range[2]) return;
-      const gap = Math.abs(time(c.changedAt) - requested);
-      if (gap < nearest) {
-        nearest = gap;
-        start = index;
-      }
-    });
+  for (const c of changes) {
+    if (c.field !== "dueDate") continue;
+    if ((c.oldValue ?? "없음") !== range[1] || c.newValue !== range[2]) continue;
+    const gap = Math.abs(time(c.changedAt) - requested);
+    if (found === undefined || gap < nearest) {
+      nearest = gap;
+      found = c;
+    }
   }
-  if (start === -1) start = due.findIndex((c) => time(c.changedAt) >= requested);
-  if (start === -1) return [];
-  const decided = review.decidedAt ? time(review.decidedAt) : Infinity;
-  return due.slice(start).filter((c, index) => index === 0 || time(c.changedAt) <= decided);
+  return found;
 }
 
 /**
- * 기한 변경: 처음 기한 → 마지막으로 바꾼 기한을 크게, 그 아래 이 요청이 확인할 기한 변경마다 전 → 후·사유·바꾼 사람, 지금
- * 기한. 대차를 못 읽었거나 변경 이력에서 찾지 못하면 요약만.
+ * 기한 변경: 요약의 "전 → 후"를 크게, 그 아래 그 변경의 사유·바꾼 사람과 지금 기한(확인 전에 또 바꿨으면 다르다). 대차를 못
+ * 읽었으면 요약만.
  */
 function DueChangeContent({ review, id }: { review: ReviewRequest; id: string }) {
   const query = useLoan(id);
@@ -420,27 +417,21 @@ function DueChangeContent({ review, id }: { review: ReviewRequest; id: string })
     );
   }
   const loan = query.data;
-  const changes = loan ? dueChanges(review, loan.changes ?? []) : [];
-  if (!loan || changes.length === 0) return <ChangeText review={review} />;
-  const first = changes[0]!;
-  const last = changes.at(-1)!;
+  if (!loan) return <ChangeText review={review} />;
+  const change = dueChange(review, loan.changes ?? []);
   return (
     <Stack spacing={1.5}>
-      <Typography variant="h6" component="p" sx={{ overflowWrap: "anywhere" }}>
-        {`${loan.loanNo ?? ""} 기한 ${first.oldValue ?? "없음"} → ${last.newValue ?? "없음"}`}
-      </Typography>
-      <SummaryTable
-        label="기한 변경"
-        columns={[{ label: "기한", kind: "code" }, { label: "사유" }, { label: "바꾼 사람" }]}
-        rows={changes.map((c, index) => ({
-          key: `${c.changedAt ?? ""}-${index}`,
-          cells: [
-            `${c.oldValue ?? "없음"} → ${c.newValue ?? "없음"}`,
-            c.reason,
-            [c.changedBy?.name, formatDateTime(c.changedAt)].filter(Boolean).join(" · "),
-          ],
-        }))}
-      />
+      <ChangeText review={review} />
+      {change && (
+        <DetailList label="기한 변경">
+          <DetailItem label="사유" wide>
+            {change.reason}
+          </DetailItem>
+          <DetailItem label="바꾼 사람">
+            {[change.changedBy?.name, formatDateTime(change.changedAt)].filter(Boolean).join(" · ")}
+          </DetailItem>
+        </DetailList>
+      )}
       <DetailList label="지금 대차">
         <DetailItem label="지금 기한">{loan.dueDate ?? "없음"}</DetailItem>
       </DetailList>

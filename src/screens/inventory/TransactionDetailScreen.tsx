@@ -117,13 +117,14 @@ function sourceLinks(t: StockTransaction, documentNo?: string) {
 }
 
 /**
- * 처리가 승인 대기·반려이고 그 승인 요청이 같은 상태면 그 요청. 처리 상태 안내를 따로 두지 않고 요청 줄에 합친다(실사 상세와
+ * 처리가 승인 대기·반려·거둠이고 그 승인 요청이 같은 상태면 그 요청. 처리 상태 안내를 따로 두지 않고 요청 줄에 합친다(실사 상세와
  * 같다). 요청이 없거나 상태가 어긋나면(옛 자료) 처리 상태 안내를 그대로 보인다.
  */
 function mergedApproval(t: StockTransaction): ReviewSummary | undefined {
   const review = t.reviews?.find((r) => r.kind === "APPROVAL");
   if (t.status === "DRAFT" && review?.status === "PENDING") return review;
   if (t.status === "REJECTED" && review?.status === "REJECTED") return review;
+  if (t.status === "WITHDRAWN" && review?.status === "WITHDRAWN") return review;
   return undefined;
 }
 
@@ -131,6 +132,7 @@ function mergedApproval(t: StockTransaction): ReviewSummary | undefined {
 const APPROVAL_NEXT: Record<string, string> = {
   DRAFT: "승인하면 승인한 날로 재고에 반영됩니다. 아래 줄은 요청한 줄입니다.",
   REJECTED: "재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.",
+  WITHDRAWN: "재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.",
 };
 
 function JustDone({ message, plan }: { message: string; plan: NextPlan }) {
@@ -258,9 +260,10 @@ export function TransactionDetailScreen() {
               줄입니다.
             </Alert>
           )}
-          {t.status === "REJECTED" && !mergedApproval(t) && (
+          {(t.status === "REJECTED" || t.status === "WITHDRAWN") && !mergedApproval(t) && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              반려된 요청입니다. 재고에 반영되지 않았습니다. 아래 줄은 요청한 줄입니다.
+              {t.status === "WITHDRAWN" ? "거둔 요청입니다." : "반려된 요청입니다."} 재고에 반영되지
+              않았습니다. 아래 줄은 요청한 줄입니다.
             </Alert>
           )}
           <DetailList label="처리 정보">

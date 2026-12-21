@@ -205,8 +205,8 @@ function StockCountDetail({ id }: { id: string }) {
             {status === "REVIEW" && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 차이 승인을 기다리고 있습니다
-                {pending?.reviewer?.name && ` · 승인자 ${pending.reviewer.name}`}. 반려되면 진행
-                중으로 돌아가 다시 셉니다.
+                {pending?.reviewer?.name && ` · 승인자 ${pending.reviewer.name}`}. 반려되거나 요청을
+                거두면 진행 중으로 돌아가 다시 셉니다.
                 {pendingLinkable && (
                   <>
                     {" "}

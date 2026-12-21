@@ -1288,6 +1288,38 @@ describe("S-49 처리 상세", () => {
         "폐기 반려됨 · 사유: 수량을 다시 확인해 주세요 · 최재고 · 2026-12-01 15:04",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/요청 닫힘/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/거둠/)).not.toBeInTheDocument();
+  });
+
+  it("RL4 요청한 사람이 거둔 폐기는 '거둠'으로 보이고 재고에 반영되지 않았다는 안내를 한 줄로 합친다", async () => {
+    const self = { id: "0195f0b2-0000-7000-8000-0000000000e2", name: "최재고" };
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction/:id", () =>
+        ok({
+          ...TX_DETAIL,
+          status: "WITHDRAWN",
+          reviews: [
+            {
+              id: "0195f0b2-0000-7000-8000-0000000009b1",
+              requestType: "DISPOSAL",
+              kind: "APPROVAL",
+              status: "WITHDRAWN",
+              requestedBy: self,
+              requestedAt: "2026-12-01T09:00:00+09:00",
+              reviewer: { id: "0195f0b2-0000-7000-8000-0000000000e1", name: "박승인" },
+              decidedBy: self,
+              decidedAt: "2026-12-01T15:04:00+09:00",
+            },
+          ],
+        }),
+      ),
+    );
+    me = withPermissions("STOCK_OPERATE");
+    open(`/stock/transactions/${TX}`);
+    const notice = await screen.findByText(/^폐기 거둠 · 최재고 · 2026-12-01 15:04/);
+    expect(notice.closest("[role=alert]")).toHaveTextContent("재고에 반영되지 않았습니다.");
+    expect(notice.closest("[role=alert]")).toHaveClass("MuiAlert-colorInfo");
+    expect(screen.queryByText(/거둔 요청입니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/반려/, { selector: ".MuiAlert-message" })).not.toBeInTheDocument();
   });
 });
