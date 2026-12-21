@@ -182,6 +182,12 @@ function outDefaults(e: Equipment | undefined): OutForm {
   return { businessDate: today(), repairLocation: null, note: "", lines: [line] };
 }
 
+/** 수리 화면 머리의 하는 일 한 줄(탭마다). */
+const REPAIR_OUT_PURPOSE =
+  "자사 창고의 정상·불량 재고를 수리처로 보냅니다. 보낸 재고는 수리처에서 수리 중이 되고 회사 자산은 그대로입니다. 돌아오면 수리 받기에서 받습니다.";
+const REPAIR_IN_PURPOSE =
+  "수리처의 수리 중 재고를 자사 창고에 검수 대기로 받습니다. 다른 시리얼로 돌아온 장비는 새 시리얼을 넣고, 새 장비가 원래 장비의 보증을 이어받습니다.";
+
 /**
  * S-66 수리 보내기. 자사 창고의 정상·불량 재고를 수리처(외부 위치, 유형 수리처)에 수리 중으로 옮긴다. 회사
  * 자산은 그대로다. 시리얼 제품은 보낼 장비를 고른다. 끝나면 만든 처리 묶음(S-49)으로 간다.
@@ -241,7 +247,7 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="수리" />
+      <PageHeader title="수리" meta={REPAIR_OUT_PURPOSE} />
       <PageTabs label="수리" tabs={REPAIR_TABS} />
       <Stack
         component="form"
@@ -772,7 +778,7 @@ function RepairInFromRemaining({
           />
         ) : (
           <Box sx={{ maxWidth: 1200 }}>
-            <PageHeader title="수리" />
+            <PageHeader title="수리" meta={REPAIR_IN_PURPOSE} />
             <PageTabs label="수리" tabs={REPAIR_TABS} />
             {notice}
           </Box>
@@ -860,7 +866,7 @@ function RepairInForm({
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="수리" />
+      <PageHeader title="수리" meta={REPAIR_IN_PURPOSE} />
       <PageTabs label="수리" tabs={REPAIR_TABS} />
       {notice}
       <Stack

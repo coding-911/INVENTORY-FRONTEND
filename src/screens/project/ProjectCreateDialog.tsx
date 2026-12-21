@@ -39,13 +39,18 @@ export function setProjectFieldErrors(form: UseFormReturn<ProjectForm>, error: u
 
 const EMPTY: ProjectForm = { projectName: "", customer: null, note: "" };
 
-/** 프로젝트 이름·고객사·메모 칸. 만들기와 상세(S-31)가 같이 쓴다. 고객사는 없어도 된다. */
+/**
+ * 프로젝트 이름·고객사·메모 칸. 만들기와 상세(S-31)가 같이 쓴다. 고객사는 없어도 되지만, 고객사가 있던 프로젝트를 고칠 때는
+ * 비울 수 없어 필수로 보인다(customerRequired).
+ */
 export function ProjectFields({
   form,
   readOnly = false,
+  customerRequired = false,
 }: {
   form: UseFormReturn<ProjectForm>;
   readOnly?: boolean;
+  customerRequired?: boolean;
 }) {
   const { errors } = form.formState;
   return (
@@ -68,6 +73,7 @@ export function ProjectFields({
             value={field.value}
             onChange={field.onChange}
             disabled={readOnly}
+            required={customerRequired && !readOnly}
             error={!!errors.customer}
             helperText={errors.customer?.message}
           />

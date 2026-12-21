@@ -205,6 +205,40 @@ describe("S-34 화면 머리", () => {
       `/products/${UPS.id}`,
     );
   });
+
+  // 노트북 폭(1280)에서 잔량 마감이 가로로 밀리지 않게: 버튼은 잔량 바로 뒤, 긴 제품·마감 사유·메모는 줄인다.
+  it("잔량 마감은 잔량 바로 뒤에 있고, 긴 글자 칸은 줄여 마우스로 전체를 보인다", async () => {
+    me = { ...ME, permissions: ["CLOSING"] };
+    const long = "아주 긴 메모 ".repeat(20).trim();
+    current = document({ lines: [line(L1, 1, UPS, { note: long }), line(L2, 2, PDU)] });
+    open();
+    const lines = await screen.findByRole("table", { name: "품목" });
+    expect(
+      within(lines)
+        .getAllByRole("columnheader")
+        .map((c) => c.textContent),
+    ).toEqual([
+      "번호",
+      "제품",
+      "경로",
+      "수량",
+      "기준일 이전 처리",
+      "처리",
+      "마감",
+      "잔량",
+      "동작",
+      "마감 사유",
+      "메모",
+    ]);
+    const cells = within(within(lines).getAllByRole("row")[1]!).getAllByRole("cell");
+    expect(
+      within(cells[8]!).getByRole("button", { name: "발주서 PO-1 1번 품목 잔량 마감" }),
+    ).toBeInTheDocument();
+    expect(cells[1]).toHaveAttribute("title", "0123 UPS");
+    expect(cells[1]).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    expect(cells[10]).toHaveAttribute("title", long);
+    expect(cells[10]).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+  });
 });
 
 describe("S-34 수량 | 금액 보기", () => {

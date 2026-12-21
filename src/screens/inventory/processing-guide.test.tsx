@@ -138,6 +138,41 @@ describe("처리 화면 머리의 목적 한 줄", () => {
       path: "/stock/disposal",
       purpose: /^자사 창고의 자사 소유 불량 재고를 폐기해 달라고 승인자에게 요청합니다/,
     },
+    {
+      screen: "S-63 구성 묶음",
+      path: "/stock/bundle-issue",
+      purpose: /^확정된 매출서의 구성품 품목을 구성 묶음 세트 단위로 창고에서 고객사로/,
+    },
+    {
+      screen: "S-61 현장 직납",
+      path: "/stock/direct-delivery",
+      purpose: /^공급사가 고객사로 바로 보낸 물건을.*창고 재고는 바뀌지 않습니다/,
+    },
+    {
+      screen: "S-64 고객 반품",
+      path: "/stock/customer-return",
+      purpose: /^고객사에 납품한 물건을 돌려받아 검수 대기로 넣습니다/,
+    },
+    {
+      screen: "S-67 교체해 주기",
+      path: "/stock/exchange",
+      purpose: /^고객사에 납품한 장비를 회수하고 같은 제품의 다른 장비를 보내 주는 것을/,
+    },
+    {
+      screen: "S-65 공급사 반품",
+      path: "/stock/supplier-return",
+      purpose: /^발주로 받은 물건이나 발주 없이 입고한 물건을.*공급사에 돌려보냅니다/,
+    },
+    {
+      screen: "S-66 수리 보내기",
+      path: "/stock/repair-out",
+      purpose: /^자사 창고의 정상·불량 재고를 수리처로 보냅니다/,
+    },
+    {
+      screen: "S-66 수리 받기",
+      path: "/stock/repair-in",
+      purpose: /^수리처의 수리 중 재고를 자사 창고에 검수 대기로 받습니다/,
+    },
   ])("$screen", async ({ path, purpose }) => {
     open(path);
     const heading = await screen.findByRole("heading", { level: 1 });
@@ -146,6 +181,22 @@ describe("처리 화면 머리의 목적 한 줄", () => {
     expect(meta).toBeVisible();
     expect(screen.getAllByText(purpose)).toHaveLength(1);
     expect(meta.closest(".MuiAlert-root")).toBeNull();
+  });
+
+  it("같은 탭 묶음에서 탭을 바꾸면 그 탭의 한 줄로 바뀐다", async () => {
+    const ui = userEvent.setup();
+    open("/stock/customer-return");
+    await screen.findByRole("heading", { level: 1 });
+    const header = () => screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(await within(header()).findByText(/^고객사에 납품한 물건을 돌려받아/)).toBeVisible();
+
+    await ui.click(screen.getByRole("tab", { name: "교체해 주기" }));
+    expect(await within(header()).findByText(/^고객사에 납품한 장비를 회수하고/)).toBeVisible();
+    expect(within(header()).queryByText(/^고객사에 납품한 물건을 돌려받아/)).toBeNull();
+
+    await ui.click(screen.getByRole("tab", { name: "공급사 반품" }));
+    expect(await within(header()).findByText(/^발주로 받은 물건이나 발주 없이/)).toBeVisible();
+    expect(within(header()).queryByText(/^고객사에 납품한 장비를 회수하고/)).toBeNull();
   });
 });
 
