@@ -217,7 +217,7 @@ describe("S-31 금액·마진", () => {
     expect(within(summary).getByRole("row", { name: /^마진 / })).toHaveTextContent("-500원");
     const section = screen.getByRole("region", { name: "금액·마진" });
     expect(within(section).queryByRole("alert")).not.toBeInTheDocument();
-    expect(section).toHaveTextContent("매출·매입 문서나 배정이 아직 없습니다.");
+    expect(section).toHaveTextContent("매출서·발주서나 배정이 아직 없습니다.");
   });
 
   it("제품별 예정·실제 마진과 원가 근거를 보고, 문서 품목을 펼친다", async () => {

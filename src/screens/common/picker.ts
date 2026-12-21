@@ -29,7 +29,7 @@ interface ExactEnterList<T> {
 /**
  * 코드를 끝까지 치고 Enter를 누르면(바코드 스캐너 포함) 기다리지 않고 그 글자로 찾고, 결과가 온 뒤 코드가 똑같은 것이
  * 하나뿐이면 고르고 목록을 닫는다. 목록에서 화살표·마우스로 짚은 것은 MUI가 그대로 고르고, 똑같은 것이 없거나 여럿이면
- * 목록만 보인다. 고르거나 결과를 기다리는 Enter는 둘러싼 폼(목록 필터)을 보내지 않는다. 보내면 고르기 전 값으로 덮어쓴다.
+ * 아무것도 고르지 않고(이미 고른 값도 그대로) 목록만 보인다. 고르거나 결과를 기다리는 Enter는 둘러싼 폼(목록 필터)을 보내지 않는다. 보내면 고르기 전 값으로 덮어쓴다.
  * 돌려준 open·onOpen·onClose·onHighlightChange·onKeyDown을 고르기 칸(Autocomplete)에 넘긴다. setKeyword는 칸이 300ms 기다렸다 쓰는
  * 검색어이고, onOpen은 칸을 열 때 함께 할 일(pickerList의 onOpen)이다.
  */
@@ -107,8 +107,12 @@ export function useExactEnter<T>({
     }
     pending.current = null;
     const only = exactOf(text);
-    // 고를 것이 없으면 Enter를 원래대로 둔다(목록 필터면 검색).
-    if (only === undefined) return;
+    // 고를 것이 없으면 Enter를 폼에 둔다(목록 필터면 검색). MUI의 Enter만 막는다: 이미 고른 값이 있으면 MUI가 스스로 짚은
+    // 그 옛 값을 다시 골라, 없는 코드를 쳤는데 칸이 옛 값으로 돌아간다.
+    if (only === undefined) {
+      event.defaultMuiPrevented = true;
+      return;
+    }
     takeOver();
     pick(only);
   };

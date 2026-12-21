@@ -123,7 +123,7 @@ export function describeChange(change: ChangeHistory): {
 } {
   const field = change.field ?? "";
   if (field === "deleted") {
-    return { item: change.newValue === "true" ? "삭제" : "복구", before: "—", after: "—" };
+    return { item: change.newValue === "true" ? "삭제" : "되살리기", before: "—", after: "—" };
   }
   const text = (value: string | undefined) => {
     if (value == null || value === "") return "—";

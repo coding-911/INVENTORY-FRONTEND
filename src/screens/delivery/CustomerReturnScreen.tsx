@@ -24,6 +24,7 @@ import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -137,10 +138,7 @@ function returnProblem(line: DeliveryLine, value: string | undefined): string | 
   if (!value) return undefined;
   const left = returnableOf(line);
   return (
-    quantityProblem(value, { zero: true }) ??
-    (Number(value) > left
-      ? `${formatQuantity(Number(value))} / 받을 수 있음 ${formatQuantity(left)}`
-      : undefined)
+    quantityProblem(value, { zero: true }) ?? overText(Number(value), [["받을 수 있음", left]])
   );
 }
 
@@ -382,7 +380,9 @@ function DeliveryLines({
   function fillAll() {
     form.clearErrors("root");
     const next = { ...form.getValues("quantities") };
-    for (const l of quantityLines) next[l.id!] = String(returnableOf(l));
+    fillLineQuantities(quantityLines, returnableOf, (l, _, quantity) => {
+      next[l.id!] = quantity;
+    });
     form.setValue("quantities", next, { shouldDirty: true });
   }
   return (
@@ -397,9 +397,7 @@ function DeliveryLines({
       ]}
       actions={
         quantityLines.length > 0 && (
-          <Button variant="outlined" onClick={fillAll}>
-            받을 수 있음 모두 채우기
-          </Button>
+          <FillAllButton label="받을 수 있음 모두 채우기" onClick={fillAll} />
         )
       }
       lines={lines.map((l): EntryLine => {

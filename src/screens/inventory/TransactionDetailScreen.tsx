@@ -29,8 +29,11 @@ import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
   conditionLabel,
+  CORRECTED_LABEL,
+  correctedLinkLabel,
   ownerLabel,
   reasonCodeLabel,
+  relatedLinkLabel,
   signed,
   type StockTransaction,
   TRANSACTIONS_PATH,
@@ -48,7 +51,8 @@ import { RepairInButton } from "./RepairScreens";
 import { ReversalDialog, reversibleLines } from "./ReversalDialog";
 
 /**
- * 처리 묶음의 출처 링크. 취소 처리면 원래 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
+ * 처리 묶음의 출처 링크. 취소 처리면 취소한 원래 처리, 정정으로 다시 기록한 처리면 정정 전 처리, 정정된 처리(와 그때 생긴
+ * 취소 처리)면 정정한 처리, 오류 조정이면 원래 처리, 실사 조정이면 그 실사(referenceNo는
  * 그 번호), 거래 문서·대차 문서면 그 문서로 간다. 거래 문서는 그 문서 번호를 링크 글자로 쓴다(documentNo, U5-11).
  * 없으면 null.
  */
@@ -58,7 +62,14 @@ function sourceLinks(t: StockTransaction, documentNo?: string) {
   if (t.relatedTransactionId) {
     links.push(
       <Link key="related" to={`${TRANSACTIONS_PATH}/${t.relatedTransactionId}`}>
-        원래 처리 보기
+        {relatedLinkLabel(t.transactionType)}
+      </Link>,
+    );
+  }
+  if (t.correctedBy?.transactionId) {
+    links.push(
+      <Link key="corrected" to={`${TRANSACTIONS_PATH}/${t.correctedBy.transactionId}`}>
+        {correctedLinkLabel(t.correctedBy.transactionNo)}
       </Link>,
     );
   }
@@ -165,10 +176,16 @@ export function TransactionDetailScreen() {
             back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
             title={`${transactionTypeLabel(t.transactionType)} ${t.transactionNo ?? ""}`.trim()}
             status={
-              <StatusChip
-                label={transactionStatusLabel(t.status)}
-                tone={transactionStatusTone(t.status)}
-              />
+              <>
+                <StatusChip
+                  label={transactionStatusLabel(t.status)}
+                  tone={transactionStatusTone(t.status)}
+                />
+                {/* 정정된 원래 처리. 정정 때 생긴 취소 처리는 유형이 이미 "처리 취소"라 링크만 둔다. */}
+                {t.correctedBy && t.transactionType !== "REVERSAL" && (
+                  <StatusChip label={CORRECTED_LABEL} tone="neutral" />
+                )}
+              </>
             }
             actions={
               <>

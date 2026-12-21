@@ -35,6 +35,11 @@ type TargetRef = components["schemas"]["TargetRef"];
 
 /** S-90 승인·확인 대기함(상세는 /{id}). */
 export const REVIEWS_PATH = "/admin/review";
+/**
+ * S-90의 이름. 메뉴 줄·화면 제목·돌아가기 링크가 같이 쓴다. APPROVE가 없으면 서버가 자기가 낸 요청만 주므로 "내 요청"이다
+ * (대기함 안의 보기 "내 요청"과 같은 말).
+ */
+export const reviewsTitle = (canApprove: boolean) => (canApprove ? "승인·확인 대기함" : "내 요청");
 
 /** 상태는 "~됨"으로 써서 구분(승인 요청)·버튼(승인)과 같은 말이 되지 않게 한다(CP8). */
 const STATUS_LABELS: Record<ReviewStatus, string> = {
@@ -107,7 +112,7 @@ export const requestTypeLabel = (v: string | undefined) => TYPE_LABELS[v ?? ""] 
 /** 요청 한 줄: "폐기 · ST-… · 1개". 서버의 요약에 유형 이름이 또 있으면 그 말은 한 번만 쓴다(좁은 칸에서 뒤가 잘리지 않게). */
 export function requestLine(r: ReviewRequest): string {
   const rest = (r.summary ?? "")
-    .replace(/^(?:폐기|실사 차이|발주 외 입고) · |^대여 (?=LN-)/, "")
+    .replace(/^(?:폐기|실사 차이|발주 (?:외|없이) 입고) · |^대여 (?=LN-)/, "")
     .replace(/^(LN-\S+) 동급 모델 정산:/, "$1");
   return `${requestTypeLabel(r.requestType)} · ${rest || "요청"}`;
 }

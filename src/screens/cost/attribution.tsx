@@ -22,6 +22,22 @@ export function useAttributionMonth(date: string | undefined) {
 export type AttributionMonth = ReturnType<typeof useAttributionMonth>;
 
 /**
+ * 넣은 금액의 원래 귀속월. 화면을 띄워 둔 사이 그 달이 마감되면 고치기·비우기·삭제·다른 달로 옮기기를 서버가 거절하므로
+ * (INV-85) 대화상자가 열 때와 보내기 직전에 읽어 미리 막는다. date는 귀속일(yyyy-MM-dd)이나 귀속월(yyyy-MM)이고, 아직
+ * 없으면(처리 전) 묻지 않는다. blocked는 막는 까닭, stillOpen은 보내기 직전에 새로 읽어 열려 있을 때만 true다.
+ */
+export function useOriginMonth(date: string | undefined) {
+  const month = useAttributionMonth(date);
+  return {
+    ...month,
+    blocked: month.closed && month.period ? closedMonthMessage(month.period, "edit") : undefined,
+    stillOpen: async () => (await month.recheck()) === false,
+  };
+}
+
+export type OriginMonth = ReturnType<typeof useOriginMonth>;
+
+/**
  * 마감된 달이라 저장할 수 없는 까닭. 서버 규칙(INV-85)과 같다: 넣은 금액은 다른 달로 옮길 때 새 달이 마감됐으면 안 되고, 지금
  * 달이 마감됐으면 고칠 수도 없다. 처음 넣는 부대비용·대여료는 마감된 달로 넣을 수 없다.
  */
@@ -114,6 +130,20 @@ export function MonthCheckNotice({ month }: { month: AttributionMonth }) {
           {errorMessage(month.error)}
         </Alert>
       )}
+    </>
+  );
+}
+
+/**
+ * 원래 귀속월이 마감돼 바꿀 수 없다는 안내. 고른 달(chosen)이 원래 달이면 귀속 기준 칸 아래에 같은 까닭이 보이므로
+ * 겹쳐 보이지 않는다.
+ */
+export function OriginMonthNotice({ origin, chosen }: { origin: OriginMonth; chosen?: string }) {
+  if (!origin.period || origin.period === chosen) return null;
+  return (
+    <>
+      {origin.blocked && <Alert severity="error">{origin.blocked}</Alert>}
+      <MonthCheckNotice month={origin} />
     </>
   );
 }

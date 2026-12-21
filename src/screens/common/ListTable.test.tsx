@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { createMemoryRouter, RouterProvider, useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../queryClient";
-import { ListRow, ListTable } from "./ListTable";
+import { ListRow, ListTable, LongCell, PickCell } from "./ListTable";
 import { nextSearch, pageOf, useListSort } from "./lists";
 
 // 목록 표가 조회 결과를 어떻게 보이는지. 쪽 번호 자체는 pager.test.tsx에서 본다.
@@ -266,6 +266,68 @@ describe("목록 표의 머리와 줄", () => {
     expect(quantity).toHaveStyle(right);
     expect(heads[0]).not.toHaveStyle(right);
     expect(name).not.toHaveStyle(right);
+  });
+
+  it("고르기 열의 머리와 줄은 칸의 빈 자리를 눌러도 바뀌고, 줄을 누른 것으로 보지 않는다", async () => {
+    const all = vi.fn();
+    const row = vi.fn();
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: (
+            <ListTable
+              label="목록"
+              rowCount={1}
+              empty="없음"
+              columns={[
+                {
+                  key: "pick",
+                  label: "",
+                  pick: { label: "모두 고르기", checked: false, onChange: all },
+                },
+                { label: "이름" },
+              ]}
+            >
+              <ListRow to="/detail">
+                <PickCell label="가 고르기" checked onChange={row} />
+                <TableCell>가</TableCell>
+              </ListRow>
+            </ListTable>
+          ),
+        },
+        { path: "/detail", element: <p>상세</p> },
+      ],
+      { initialEntries: ["/"] },
+    );
+    render(<RouterProvider router={router} />);
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("checkbox", { name: "모두 고르기" }).closest("th")!);
+    expect(all.mock.calls).toEqual([[true]]);
+    await ui.click(screen.getByRole("checkbox", { name: "모두 고르기" }));
+    expect(all.mock.calls).toEqual([[true], [true]]);
+    await ui.click(screen.getByRole("checkbox", { name: "가 고르기" }).closest("td")!);
+    expect(row.mock.calls).toEqual([[false]]);
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("LongCell은 줄이고 전체를 title로 보이며, wrap이면 줄을 바꿔 다 보인다", () => {
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <LongCell text="긴 메모" />
+            <LongCell wrap text="긴 제품 이름" maxWidth={180} />
+          </tr>
+        </tbody>
+      </table>,
+    );
+    const short = screen.getByRole("cell", { name: "긴 메모" });
+    expect(short).toHaveAttribute("title", "긴 메모");
+    expect(short).toHaveStyle({ whiteSpace: "nowrap", textOverflow: "ellipsis" });
+    const wrapped = screen.getByRole("cell", { name: "긴 제품 이름" });
+    expect(wrapped).not.toHaveAttribute("title");
+    expect(wrapped).toHaveStyle({ whiteSpace: "normal", maxWidth: "180px", minWidth: "120px" });
   });
 
   it("머리를 누르면 방향이 뒤집히고 첫 쪽으로 간다", async () => {

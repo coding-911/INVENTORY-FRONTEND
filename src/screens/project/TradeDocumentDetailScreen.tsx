@@ -26,7 +26,7 @@ import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
 import { formatDateTime, formatQuantity } from "../common/lists";
-import { LongCell } from "../common/ListTable";
+import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
 import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
 import { changesOf } from "../admin/changes";
@@ -76,6 +76,9 @@ import { AttachmentSection } from "../importing/AttachmentSection";
  *
  * 화면 머리(U5-5): 주 동작 하나(작성 중 → 확정, 확정 매입 → 입고, 확정 매출 → 출고), 보조(수정, 현장 직납), 나머지는 "더 보기".
  */
+/** 긴 열 이름("기준일 이전 처리")은 낱말 사이에서 두 줄로 나눠 표 폭을 줄인다. */
+const TWO_LINE_HEAD = { whiteSpace: "normal", wordBreak: "keep-all", width: 80, maxWidth: 80 };
+
 export function TradeDocumentDetailScreen() {
   const { id = "" } = useParams();
   const document = useTradeDocument(id);
@@ -335,7 +338,8 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
               잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
             </Typography>
           )}
-          {/* 잔량 마감은 잔량 바로 뒤에 둔다: 긴 마감 사유·메모가 있어도 노트북 폭(1280)에서 가로로 밀지 않고 누른다. */}
+          {/* 잔량 마감은 잔량 바로 뒤에 두고 태블릿 폭(1024)에서는 오른쪽에 붙인다: 긴 마감 사유·메모가 있어도 가로로 밀지 않고
+              누른다. 제품은 줄을 바꿔 다 보이고, 긴 열 이름은 두 줄로 둔다. */}
           <TableContainer>
             <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
               <TableHead>
@@ -349,14 +353,16 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     />
                   </TableCell>
                   <TableCell align="right">수량</TableCell>
-                  <TableCell align="right">기준일 이전 처리</TableCell>
+                  <TableCell align="right" sx={TWO_LINE_HEAD}>
+                    기준일 이전 처리
+                  </TableCell>
                   <TableCell align="right">처리</TableCell>
                   <TableCell align="right">
                     <HintLabel label="마감" hint={GLOSSARY.closeRemaining} />
                   </TableCell>
                   <TableCell align="right">잔량</TableCell>
                   {canClose && (
-                    <TableCell>
+                    <TableCell sx={stickyActionHead}>
                       <HiddenText>동작</HiddenText>
                     </TableCell>
                   )}
@@ -368,7 +374,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                 {lines.map((line) => (
                   <TableRow key={line.id}>
                     <TableCell>{line.lineNo}</TableCell>
-                    <LongCell text={productLabel(line.product)} maxWidth={200}>
+                    <LongCell wrap maxWidth={180}>
                       {line.product?.id ? (
                         <Link to={`${PRODUCTS_PATH}/${line.product.id}`}>
                           {productLabel(line.product)}
@@ -386,7 +392,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                     <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
                     <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
                     {canClose && (
-                      <TableCell>
+                      <TableCell sx={stickyActionCell}>
                         {(line.remainingQuantity ?? 0) > 0 && (
                           <CloseLineButton
                             document={document}

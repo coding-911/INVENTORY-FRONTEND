@@ -16,6 +16,19 @@ export interface ListColumn {
   key?: string;
   /** 열 이름(글자)의 뜻. 머리에 점선 밑줄을 긋고 마우스를 올리거나 포커스를 두면 보인다(HintLabel). */
   hint?: string;
+  /** 고르기 열의 "모두 고르기". 머리 칸을 PickCell로 그려 칸의 빈 자리를 눌러도 바뀐다. 고를 줄이 없으면 주지 않는다. */
+  pick?: PickAll;
+  /** 오른쪽에 붙여 두는 동작 열(마지막 열). 본문 칸에는 화면이 `stickyActionCell`을 준다. */
+  sticky?: boolean;
+}
+
+export interface PickAll {
+  /** 체크박스의 읽는 이름. 예: "이 쪽 장비 모두 고르기". */
+  label: string;
+  checked: boolean;
+  indeterminate?: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
 }
 
 export const DEFAULT_PAGE_SIZE = 50;

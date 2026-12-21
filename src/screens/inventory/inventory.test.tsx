@@ -439,6 +439,36 @@ describe("S-43 위치 옮기기", () => {
     ).toBeInTheDocument();
   });
 
+  it("같은 제품을 두 줄에서 같은 위치로 고르면 두 줄의 합계를 그 위치 재고와 견준다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    open("/stock/transfer");
+    const ui = userEvent.setup();
+    const first = await screen.findByRole("rowgroup", { name: "1번 줄" });
+    await pick(ui, first, "제품", /전원 케이블/);
+    await pick(ui, first, "출발 위치", /^A-01/);
+    const one = within(first).getByRole("textbox", { name: "수량" });
+    await ui.clear(one);
+    await ui.type(one, "3");
+    expect(one).toBeValid();
+
+    await ui.click(screen.getByRole("button", { name: "줄 추가" }));
+    const second = await screen.findByRole("rowgroup", { name: "2번 줄" });
+    await pick(ui, second, "제품", /전원 케이블/);
+    await pick(ui, second, "출발 위치", /^A-01/);
+    const two = within(second).getByRole("textbox", { name: "수량" });
+    await ui.clear(two);
+    await ui.type(two, "3");
+    // 줄마다는 3이라 재고(5) 안이지만 합은 6이다.
+    await waitFor(() => expect(two).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5"));
+    expect(one).toHaveAccessibleDescription("합계 6 / 이 위치 정상 재고 5");
+    expect(one).toBeInvalid();
+
+    await ui.clear(two);
+    await ui.type(two, "2");
+    await waitFor(() => expect(one).toBeValid());
+    expect(two).toBeValid();
+  });
+
   it("출발 위치는 그 제품·상태의 재고가 있는 곳을 수와 함께 앞에 두고, 넣은 수가 더 많으면 바로 보인다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/inventory/transfer");
@@ -464,11 +494,11 @@ describe("S-43 위치 옮기기", () => {
     const quantity = within(line).getByRole("textbox", { name: "수량" });
     await ui.clear(quantity);
     await ui.type(quantity, "6");
-    expect(quantity).toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).toHaveAccessibleDescription("6 / 이 위치 정상 재고 5");
     expect(quantity).toHaveAttribute("aria-invalid", "true");
     await ui.clear(quantity);
     await ui.type(quantity, "5");
-    expect(quantity).not.toHaveAccessibleDescription("이 위치 정상 재고(5)보다 많습니다");
+    expect(quantity).not.toHaveAccessibleDescription("6 / 이 위치 정상 재고 5");
 
     // 막지는 않는다: 읽어 둔 재고가 그새 바뀌었을 수 있어 서버가 마지막에 본다.
     await ui.type(quantity, "0");

@@ -118,10 +118,10 @@ describe("S-31 진행표", () => {
     expect(ups).toHaveTextContent("0123 UPS진행1061037보유 3 · 예정 4");
     // 직납은 따로 적고, 모자라면 모자란 수를 칩에 쓴다.
     expect(pdu).toHaveTextContent("0456 PDU모자람 300 · 직납 2523 (직납 3)—");
-    // 긴 제품명은 칸 폭을 넘지 않게 줄이고 마우스를 올리면 전체를 보인다.
+    // 긴 제품명은 줄이지 않고 칸 폭 안에서 줄을 바꿔 다 보인다(터치 화면에서도 끝까지 읽는다).
     const product = within(ups!).getAllByRole("cell")[0]!;
-    expect(product).toHaveAttribute("title", "0123 UPS");
-    expect(product).toHaveStyle({ maxWidth: "200px", textOverflow: "ellipsis" });
+    expect(product).not.toHaveAttribute("title");
+    expect(product).toHaveStyle({ maxWidth: "240px", whiteSpace: "normal" });
   });
 
   // 진행표는 확정·완료 문서만 세므로(Q2) 문서 목록도 그 상태로 연다.
@@ -136,7 +136,7 @@ describe("S-31 진행표", () => {
       "href",
       `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=PURCHASE&tradeType=PRE_ORDER&status=CONFIRMED&status=COMPLETED`,
     );
-    expect(within(table).getByRole("link", { name: "0123 매출 문서 10" })).toHaveAttribute(
+    expect(within(table).getByRole("link", { name: "0123 매출서 10" })).toHaveAttribute(
       "href",
       `/trade-documents?projectId=${PJ}&productId=${UPS.id}&tradeType=SALES&status=CONFIRMED&status=COMPLETED`,
     );

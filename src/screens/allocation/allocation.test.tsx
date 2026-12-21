@@ -285,6 +285,26 @@ describe("S-50 배정 현황", () => {
     expect(screen.queryByRole("link", { name: "배정하기" })).not.toBeInTheDocument();
   });
 
+  it("목록의 상태 칩에 뜻이 있고, 이력을 모르는 해제는 풀었거나 옮긴 것이라고 말한다", async () => {
+    server.use(
+      http.get("*/api/v1/allocation", () =>
+        page([A1, { ...A1, id: "0195f0b2-0000-7000-8000-0000000007f9", status: "RELEASED" }]),
+      ),
+    );
+    open("/allocations?status=ACTIVE&status=RELEASED");
+    const table = await screen.findByRole("table", { name: "배정 목록" });
+    const chipOf = async (label: string) =>
+      (await within(table).findByText(label, { selector: ".MuiChip-label" })).closest(
+        ".MuiChip-root",
+      );
+    expect(await chipOf("활성")).toHaveAccessibleDescription(
+      "남은 수량이 이 대상 몫으로 잡혀 있습니다.",
+    );
+    expect(await chipOf("해제")).toHaveAccessibleDescription(
+      "남은 수량을 풀었거나 다른 대상으로 모두 옮겨 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.",
+    );
+  });
+
   it("주소의 프로젝트로 찾고 고르기 칸에 이름을 보인다. 배정하기는 그 프로젝트로 연다", async () => {
     loginWith("STOCK_OPERATE");
     open(`/allocations?projectId=${P1.id}`);

@@ -50,7 +50,7 @@ import type { Location } from "../warehouse/warehouses";
 import { TRANSACTIONS_PATH, UNPLANNED_REASONS, type UnplannedReason } from "./inventory";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { RECEIPT_TABS } from "../inventory/inventory";
-import { removeColumn, RemoveLineButton } from "./lineParts";
+import { removeColumn, RemoveLineButton } from "../common/lineParts";
 
 const SEARCH_DELAY_MS = 300;
 

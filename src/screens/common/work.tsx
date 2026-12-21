@@ -90,7 +90,7 @@ function whereOf(check: CheckPlace | null): string {
 
 const lostWithKeyText = (where: string) =>
   `응답을 받지 못해 처리됐는지 알 수 없습니다. ${where}에서 반영됐는지 먼저 확인해 주세요. 반영되지 않았으면 내용을 고치지 말고 같은 버튼을 다시 누르세요. 같은 요청은 두 번 처리되지 않습니다`;
-// errors.ts의 REQUEST_KEY_REUSED 문구에서 확인할 곳만 화면마다 바꾼다.
+// errors.ts의 REQUEST_KEY_REUSED 문구에 확인할 곳(처리 이력·대상 상세)을 화면마다 넣는다.
 const keyReusedText = (where: string) =>
   `앞서 보낸 처리가 이미 반영됐을 수 있습니다. ${where}에서 먼저 확인해 주세요`;
 const LOST = "응답을 받지 못해 처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요";

@@ -206,12 +206,29 @@ function saveRecent(userId: string, path: string, title: string) {
 interface TrailContextValue {
   trail: Trail;
   userId: string;
+  /** 돌아갈 곳이 승인·확인 대기함일 때 그 이름을 정한다(reviewsTitle). */
+  canApprove: boolean;
 }
 
-const TrailContext = createContext<TrailContextValue>({ trail: EMPTY, userId: "" });
+const TrailContext = createContext<TrailContextValue>({
+  trail: EMPTY,
+  userId: "",
+  canApprove: false,
+});
 
-/** 화면 틀(AppLayout)에 하나. 화면을 옮길 때마다 다닌 길을 적는다. */
-export function TrailProvider({ userId, children }: { userId: string; children: ReactNode }) {
+/**
+ * 화면 틀(AppLayout)에 하나. 화면을 옮길 때마다 다닌 길을 적는다. 화면 머리는 화면 틀 밖(내 정보를 읽지 않는 곳)에서도
+ * 그리므로 권한은 여기서 받아 넘긴다.
+ */
+export function TrailProvider({
+  userId,
+  canApprove = false,
+  children,
+}: {
+  userId: string;
+  canApprove?: boolean;
+  children: ReactNode;
+}) {
   const location = useLocation();
   const isPop = useNavigationType() === "POP";
   const start = () => ({ userId, location, trail: readTrail(userId) });
@@ -234,7 +251,10 @@ export function TrailProvider({ userId, children }: { userId: string; children: 
       // 저장하지 못해도 새로고침 전까지는 쓴다.
     }
   }, [state.trail, userId]);
-  const value = useMemo(() => ({ trail: state.trail, userId }), [state.trail, userId]);
+  const value = useMemo(
+    () => ({ trail: state.trail, userId, canApprove }),
+    [state.trail, userId, canApprove],
+  );
   return <TrailContext value={value}>{children}</TrailContext>;
 }
 
@@ -245,7 +265,7 @@ export interface Back {
 
 /** 이 화면을 연 상세나 목록. 홈·바로가기·검색·알림·처리 화면에서 열었으면 없다. */
 function useOrigin(): Back | undefined {
-  const { trail, userId } = useContext(TrailContext);
+  const { trail, userId, canApprove } = useContext(TrailContext);
   const origin = trail[screenOf(useLocation())];
   if (!origin) return undefined;
   const type = detailType(origin);
@@ -256,7 +276,7 @@ function useOrigin(): Back | undefined {
       label: !title ? type.kind : type.selfNamed ? title : `${type.kind} ${title}`,
     };
   }
-  const label = listTitle(origin.split("?")[0]!);
+  const label = listTitle(origin.split("?")[0]!, canApprove);
   return label ? { to: origin, label } : undefined;
 }
 

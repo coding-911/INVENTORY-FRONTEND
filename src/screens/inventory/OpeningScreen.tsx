@@ -29,7 +29,7 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
 import { doneState } from "../common/NextSteps";
-import { removeColumn, RemoveLineButton } from "./lineParts";
+import { removeColumn, RemoveLineButton } from "../common/lineParts";
 import { useClosedMonth } from "./closing";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -214,10 +214,10 @@ const ALREADY_SIZE = 200;
 /** 최근 목록처럼 넣은 순서의 반대로 연다. 초기 재고는 처리 날짜가 모두 기준일이라 처리 번호로 정렬한다. */
 const ALL_OPENINGS = `${TRANSACTIONS_PATH}?view=line&transactionType=OPENING&sort=transactionNo,desc`;
 
-/** 최근 목록에 보일 묶은 줄 수. */
-const RECENT_GROUPS = 20;
+/** 최근 목록에 보일 묶은 줄 수. 방금 넣은 것을 확인하는 자리라 짧게 두고, 표 안에서 따로 스크롤하지 않는다. */
+const RECENT_GROUPS = 5;
 /**
- * 원장 줄은 장비마다 한 줄이라(시리얼 제품 205대면 205줄) 묶은 줄 20개를 채울 만큼 읽는다. 한 번에 목록 최대 크기(200줄)씩
+ * 원장 줄은 장비마다 한 줄이라(시리얼 제품 205대면 205줄) 묶은 줄 5개를 채울 만큼 읽는다. 한 번에 목록 최대 크기(200줄)씩
  * 읽고, 보통은 첫 쪽에서 찬다. 장비를 아주 많이 넣은 처리 때문에 끝없이 읽지 않게 5쪽(1,000줄)까지만 읽고, 그 처리의
  * 다 읽지 못한 묶음은 "이상"으로 보인다.
  */
@@ -271,7 +271,7 @@ function groupOpenings(rows: StockTransactionLine[], all: boolean): OpeningGroup
   return [...groups.values()];
 }
 
-/** 최근에 넣은 초기 재고를 묶은 줄 20개가 찰 때까지(또는 끝까지) 읽는다. all이면 모두 읽은 것이다. */
+/** 최근에 넣은 초기 재고를 묶은 줄 5개가 찰 때까지(또는 끝까지) 읽는다. all이면 모두 읽은 것이다. */
 async function recentOpenings(): Promise<{ groups: OpeningGroup[]; all: boolean }> {
   const rows: StockTransactionLine[] = [];
   for (let page = 1; page <= RECENT_PAGES; page++) {
@@ -334,8 +334,8 @@ function RecentOpeningTable() {
         <Typography color="text.secondary">아직 넣은 초기 재고가 없습니다.</Typography>
       )}
       {shown.length > 0 && (
-        <TableContainer sx={{ maxHeight: 320 }}>
-          <Table size="small" stickyHeader aria-label="넣은 초기 재고">
+        <TableContainer>
+          <Table size="small" aria-label="넣은 초기 재고">
             <TableHead>
               <TableRow>
                 <TableCell>처리 번호</TableCell>

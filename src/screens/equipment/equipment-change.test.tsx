@@ -359,7 +359,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
   it("납품한 장비라 막히면 서버 문구를 보여 준다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("patch", "*/api/v1/equipment/:id", () =>
-      fail(403, "FORBIDDEN", "기록 정정 권한(RECORD_CORRECT)이 있어야 고칠 수 있습니다"),
+      fail(403, "FORBIDDEN", "기록 정정 권한이 있어야 고칠 수 있습니다"),
     );
     open(`/equipment/${EQUIPMENT.id}`);
     const ui = userEvent.setup();

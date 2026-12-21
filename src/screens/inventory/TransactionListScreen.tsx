@@ -30,6 +30,8 @@ import {
 import { serialLabel } from "../equipment/equipment";
 import {
   conditionLabel,
+  CORRECTED_LABEL,
+  correctedLinkLabel,
   signed,
   STOCK_PATH,
   toTransactionQuery,
@@ -212,28 +214,37 @@ export function TransactionListScreen() {
             </ListRow>
           ))}
         {view === "line" &&
-          lines.data?.items?.map(({ transaction, line, reversedByTransactionId }) => (
-            <ListRow key={line?.id} to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
-              <TableCell>
-                <Link to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
-                  {transaction?.transactionNo}
-                </Link>
-              </TableCell>
-              <TableCell>{transactionTypeLabel(transaction?.transactionType)}</TableCell>
-              <TableCell>{transaction?.businessDate}</TableCell>
-              <TableCell>{line?.itemCodeSnapshot}</TableCell>
-              <LongCell text={line?.productNameSnapshot} maxWidth={200} />
-              <TableCell>{line?.location?.locationCode}</TableCell>
-              <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
-              <TableCell>{signed(line?.quantityDelta)}</TableCell>
-              <TableCell>{line?.equipment ? serialLabel(line.equipment.serialNo) : ""}</TableCell>
-              <TableCell>
-                {reversedByTransactionId && (
-                  <Link to={`${TRANSACTIONS_PATH}/${reversedByTransactionId}`}>취소됨</Link>
-                )}
-              </TableCell>
-            </ListRow>
-          ))}
+          lines.data?.items?.map(
+            ({ transaction, line, reversedByTransactionId, correctedByTransactionId }) => (
+              <ListRow key={line?.id} to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
+                <TableCell>
+                  <Link to={`${TRANSACTIONS_PATH}/${transaction?.id}`}>
+                    {transaction?.transactionNo}
+                  </Link>
+                </TableCell>
+                <TableCell>{transactionTypeLabel(transaction?.transactionType)}</TableCell>
+                <TableCell>{transaction?.businessDate}</TableCell>
+                <TableCell>{line?.itemCodeSnapshot}</TableCell>
+                <LongCell text={line?.productNameSnapshot} maxWidth={200} />
+                <TableCell>{line?.location?.locationCode}</TableCell>
+                <TableCell>{conditionLabel(line?.stockCondition)}</TableCell>
+                <TableCell>{signed(line?.quantityDelta)}</TableCell>
+                <TableCell>{line?.equipment ? serialLabel(line.equipment.serialNo) : ""}</TableCell>
+                <TableCell>
+                  {/* 정정으로 취소된 줄은 취소한 처리가 아니라 정정한 처리로 간다. */}
+                  {correctedByTransactionId ? (
+                    <Link to={`${TRANSACTIONS_PATH}/${correctedByTransactionId}`}>
+                      {CORRECTED_LABEL}
+                    </Link>
+                  ) : (
+                    reversedByTransactionId && (
+                      <Link to={`${TRANSACTIONS_PATH}/${reversedByTransactionId}`}>취소됨</Link>
+                    )
+                  )}
+                </TableCell>
+              </ListRow>
+            ),
+          )}
       </ListTable>
     </Box>
   );
@@ -241,11 +252,26 @@ export function TransactionListScreen() {
 
 /**
  * 묶음 보기의 취소 표시(U5-11). 줄 전부가 취소됐으면 "취소됨", 일부면 "일부 취소"이고 취소한 처리로 간다. 목록 응답에는
- * 줄이 없어, 취소가 있는 묶음만 처리 상세를 읽어 줄 수와 맞춘다(처리 상세 화면과 같은 캐시).
+ * 줄이 없어, 취소가 있는 묶음만 처리 상세를 읽어 줄 수와 맞춘다(처리 상세 화면과 같은 캐시). 정정된 묶음은 "정정됨"이고
+ * 정정한 처리로 간다(남은 줄이 모두 취소된 것이라 줄 수를 읽지 않는다).
  */
 function ReversedMark({ transaction: t }: { transaction: StockTransaction }) {
   const reversed = t.reversedBy ?? [];
-  const detail = useTransaction(t.id ?? "", reversed.length > 0);
+  const corrected = t.correctedBy;
+  const detail = useTransaction(t.id ?? "", reversed.length > 0 && !corrected);
+  if (corrected?.transactionId) {
+    return (
+      <>
+        <StatusChip label={CORRECTED_LABEL} tone="neutral" />
+        <Link
+          to={`${TRANSACTIONS_PATH}/${corrected.transactionId}`}
+          aria-label={correctedLinkLabel(corrected.transactionNo)}
+        >
+          {corrected.transactionNo ?? "정정한 처리"}
+        </Link>
+      </>
+    );
+  }
   if (reversed.length === 0) return null;
   const lines = detail.data?.lines;
   const all = lines && lines.every((l) => reversed.some((r) => r.lineNo === l.lineNo));

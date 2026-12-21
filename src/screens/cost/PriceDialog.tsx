@@ -25,7 +25,9 @@ import {
   basisLabelOf,
   closedMonthMessage,
   MonthCheckNotice,
+  OriginMonthNotice,
   useAttributionMonth,
+  useOriginMonth,
 } from "./attribution";
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
@@ -214,6 +216,9 @@ export function PriceDialog({
           !hasPrice ? "new" : original?.slice(0, 7) === lockedMonth ? "edit" : "move",
         )
       : undefined;
+  // 넣은 금액은 원래 달이 마감돼도 바꿀 수 없다. 다른 달로 옮기거나 비울 때도 원래 달을 본다.
+  const origin = useOriginMonth(open && hasPrice ? original : undefined);
+  const originBusy = origin.checking || origin.unknown || !!origin.blocked;
   // 확인은 저장할 값에 걸린다. 귀속월·금액·통화·환율 가운데 하나라도 바뀌면 다시 확인한다.
   const lockKey = [lockedMonth, amount, currency, currency === KRW ? "" : exchangeRate].join("|");
   const [ackedKey, setAckedKey] = useState<string | null>(null);
@@ -225,7 +230,8 @@ export function PriceDialog({
 
   function close() {
     turn.current += 1;
-    if (save.isError) void onReload();
+    // 원래 달이 마감됐으면 뒤의 표도 잠김으로 보이게 다시 읽는다.
+    if (save.isError || origin.blocked) void onReload();
     save.reset();
     setAckedKey(null);
     setAsked(false);
@@ -239,11 +245,14 @@ export function PriceDialog({
     // 연 뒤에 마감됐을 수 있다. 못 읽었거나, 막는 마감 달이거나, 확인받지 않은 마감 달이면 보내지 않고 안내를 보인다.
     const closed = await month.recheck();
     if (opened !== turn.current || closed === undefined || (closed && (blocks || !lockAck))) return;
+    if (!(await origin.stillOpen()) || opened !== turn.current) return;
     save.mutate({ values, clear: false });
   }
 
   async function clear() {
     if (reasonRequired && !(await form.trigger("reason", { shouldFocus: true }))) return;
+    const opened = turn.current;
+    if (!(await origin.stillOpen()) || opened !== turn.current) return;
     save.mutate({ values: form.getValues(), clear: true });
   }
 
@@ -412,6 +421,7 @@ export function PriceDialog({
             </Alert>
           )}
           <MonthCheckNotice month={month} />
+          <OriginMonthNotice origin={origin} chosen={lockedMonth} />
           {askReason && (
             <TextField
               label="사유"
@@ -431,7 +441,7 @@ export function PriceDialog({
           <Button
             color="error"
             onClick={() => void clear()}
-            disabled={save.isPending}
+            disabled={save.isPending || originBusy}
             sx={{ mr: "auto" }}
           >
             비우기
@@ -446,7 +456,9 @@ export function PriceDialog({
           error={save.error}
           onReload={close}
           busy={save.isPending}
-          disabled={month.checking || month.unknown || !!blocked || (locksNow && !lockAck)}
+          disabled={
+            month.checking || month.unknown || !!blocked || (locksNow && !lockAck) || originBusy
+          }
         >
           저장
         </SaveButton>

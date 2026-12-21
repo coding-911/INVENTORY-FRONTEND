@@ -320,13 +320,49 @@ describe("S-44 검수 판정 대화상자", () => {
     expect(await screen.findByRole("heading", { name: "검수 판정 ST-9" })).toBeInTheDocument();
   });
 
-  it("긴 제품·창고·위치 이름은 줄이고 전체를 마우스로 보인다", async () => {
+  it("제품·위치·소유는 줄을 바꿔 다 보이고, 창고는 위치 칸 아래에 둔다(태블릿 폭에서 소유·수량·판정이 한 화면에 든다)", async () => {
     open();
     const table = await screen.findByRole("table", { name: "판정할 재고" });
-    for (const name of ["09990001 전원 케이블", "본사 창고", "A-01 1층 선반", "자사"]) {
-      const [cell] = await within(table).findAllByRole("cell", { name });
-      expect(cell).toHaveAttribute("title", name);
-    }
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .slice(1)
+        .map((c) => c.textContent),
+    ).toEqual(["제품", "위치", "소유", "수량", "동작"]);
+    const [product] = await within(table).findAllByRole("cell", { name: "09990001 전원 케이블" });
+    expect(product).toHaveStyle({ whiteSpace: "normal" });
+    expect(product).not.toHaveAttribute("title");
+    const [location] = within(table).getAllByRole("cell", { name: /^A-01 1층 선반/ });
+    expect(location).toHaveTextContent("본사 창고");
+    expect(location).toHaveStyle({ whiteSpace: "normal" });
+    expect(within(table).getAllByRole("cell", { name: "자사" })[0]).toHaveStyle({
+      whiteSpace: "normal",
+    });
+  });
+
+  it("모두 고르기 칸은 체크박스를 빗겨 빈 자리를 눌러도 바뀐다", async () => {
+    server.use(
+      http.get("*/api/v1/inventory/stock", () =>
+        page([
+          stock(CABLE, "INSPECTION", 5),
+          {
+            ...stock(CABLE, "INSPECTION", 3),
+            location: {
+              ...stock(CABLE, "INSPECTION", 3).location,
+              id: "a02",
+              locationCode: "A-02",
+            },
+          },
+        ]),
+      ),
+    );
+    const ui = open();
+    const all = await screen.findByRole("checkbox", { name: "수량 제품 줄 모두 고르기" });
+    await ui.click(all.closest("th")!);
+    expect(all).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "09990001 A-02 고르기" })).toBeChecked();
+    await ui.click(all.closest("th")!);
+    expect(all).not.toBeChecked();
   });
 
   it("시리얼을 서버에서 찾는 동안은 판정할 수 없다", async () => {

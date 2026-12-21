@@ -1,11 +1,9 @@
-import { IconButton, Stack, Typography } from "@mui/material";
-import type { useConfirm } from "../common/ConfirmDialog";
-import type { LineColumn } from "../common/LineEntryTable";
-import { formatQuantity } from "../common/lists";
-import { conditionLabel, type StockCondition } from "./inventory";
-import { useLocationStock, type StockOwner } from "./StockLocationPicker";
+import { Button, IconButton, Stack, Typography } from "@mui/material";
+import type { useConfirm } from "./ConfirmDialog";
+import type { LineColumn } from "./LineEntryTable";
+import { formatQuantity } from "./lists";
 
-// 재고 처리 화면(옮기기·수리·폐기·입고·초기 재고)의 줄 입력 표가 같이 쓰는 칸.
+// 줄 입력 표(LineEntryTable)를 쓰는 처리 화면(재고·납품·대차)이 같이 쓰는 칸과 도우미.
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
@@ -46,33 +44,6 @@ export function askBeforeClear(
 export const clearsEquipment = (count: number) =>
   count > 0 ? `고른 장비 ${formatQuantity(count)}대를 비웁니다` : undefined;
 
-/**
- * 수량 줄에 넣은 수가 고른 위치의 재고(그 상태·소유)보다 많으면 그 까닭. 재고 있는 위치 고르기와 같은 조회를 읽는다.
- * 막지는 않는다: 읽어 둔 재고가 그새 바뀌었을 수 있어 마지막 검사는 서버가 한다. 시리얼 줄은 그 위치의 장비만 고르므로
- * 보지 않는다.
- */
-export function useOverStock({
-  productId,
-  stockCondition,
-  owner,
-  locationId,
-  quantity,
-}: {
-  productId?: string;
-  stockCondition: StockCondition;
-  owner?: StockOwner;
-  locationId?: string;
-  quantity: string;
-}) {
-  const { byLocation, loaded } = useLocationStock(productId, stockCondition, owner);
-  const wanted = Number(quantity);
-  if (!loaded || !locationId || !Number.isFinite(wanted) || wanted <= 0) return undefined;
-  const stock = byLocation.get(locationId)?.quantity ?? 0;
-  return wanted > stock
-    ? `이 위치 ${conditionLabel(stockCondition)} 재고(${formatQuantity(stock)})보다 많습니다`
-    : undefined;
-}
-
 /** 시리얼 줄의 수량 칸: 고른 대수. */
 export function PickedCount({ count }: { count: number }) {
   return <Typography sx={{ pt: 1 }}>{formatQuantity(count)}대</Typography>;
@@ -87,5 +58,40 @@ export function RemoveLineButton({ name, onRemove }: { name: string; onRemove: (
     <IconButton aria-label={`${name} 빼기`} onClick={onRemove}>
       ✕
     </IconButton>
+  );
+}
+
+/**
+ * 넘은 수 문구 "6 / 잔량 5". limits는 [이름, 한도]이고 처음 넘은 것으로 만든다. 넘지 않았으면 undefined.
+ * 누르기 전에 그 칸에 바로 보인다.
+ */
+export function overText(
+  entered: number,
+  limits: readonly (readonly [name: string, limit: number])[],
+): string | undefined {
+  const over = limits.find(([, limit]) => entered > limit);
+  return over && `${formatQuantity(entered)} / ${over[0]} ${formatQuantity(over[1])}`;
+}
+
+/**
+ * 수량 줄을 한도로 한 번에 채운다. maxOf가 undefined나 0 이하를 주는 줄(시리얼 품목, 남은 것이 없는 품목)은 건너뛴다.
+ */
+export function fillLineQuantities<T>(
+  lines: readonly T[],
+  maxOf: (line: T, index: number) => number | undefined,
+  set: (line: T, index: number, quantity: string) => void,
+) {
+  lines.forEach((line, index) => {
+    const max = maxOf(line, index);
+    if (max !== undefined && max > 0) set(line, index, String(max));
+  });
+}
+
+/** 표 위의 "잔량 모두 채우기" 같은 일괄 채우기 버튼. 화면마다 이름만 다르다. */
+export function FillAllButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="outlined" onClick={onClick}>
+      {label}
+    </Button>
   );
 }

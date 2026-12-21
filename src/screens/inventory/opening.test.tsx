@@ -386,6 +386,19 @@ describe("S-84 넣은 초기 재고 묶음", () => {
   });
 });
 
+describe("S-84 넣은 초기 재고 줄 수", () => {
+  it("최근 5줄만 보이고 표 안에서 따로 스크롤하지 않는다", async () => {
+    openedLines = Array.from({ length: 7 }, (_, i) => opened(`ST-20261130-00001${i}`, i + 1));
+    open();
+    const section = within(await screen.findByRole("region", { name: /넣은 초기 재고/ }));
+    const table = await section.findByRole("table", { name: "넣은 초기 재고" });
+    expect(within(table).getAllByRole("row").slice(1)).toHaveLength(5);
+    expect(section.getByText("최근 5줄을 보입니다.")).toBeInTheDocument();
+    expect(section.getByText("넣은 초기 재고 7줄")).toBeInTheDocument();
+    expect(table.parentElement).not.toHaveStyle({ maxHeight: "320px" });
+  });
+});
+
 describe("S-84 첫 월 마감 뒤", () => {
   it("기준일이 속한 달이 마감됐으면 폼을 열지 않고 재고 조정을 쓰라고 안내한다", async () => {
     const periods: string[] = [];

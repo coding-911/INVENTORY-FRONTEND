@@ -6,29 +6,13 @@
 const UI_MESSAGES: Record<string, string> = {
   REQUEST_IN_PROGRESS:
     "같은 요청을 아직 처리하고 있습니다. 잠시 뒤 같은 버튼을 다시 누르면 결과를 받습니다",
-  // 응답을 못 받은 뒤 내용을 고쳐 같은 키로 보낸 경우다. 키를 바꾸지 않고(work.tsx) 먼저 확인하게 한다.
-  REQUEST_KEY_REUSED:
-    "앞서 보낸 처리가 이미 반영됐을 수 있습니다. 처리 이력이나 대상 화면에서 먼저 확인해 주세요",
+  // 응답을 못 받은 뒤 내용을 고쳐 같은 키로 보낸 경우다. 키를 바꾸지 않고(work.tsx) 먼저 확인하게 한다. 확인할 곳은
+  // 처리마다 달라(처리 이력·대상 상세) 처리 화면이 덧붙인다(work.tsx의 WorkError).
+  REQUEST_KEY_REUSED: "앞서 보낸 처리가 이미 반영됐을 수 있습니다. 반영됐는지 먼저 확인해 주세요",
   // 한 요청 안에서 겹친 것도 같은 코드다. details.serialNos(겹친 시리얼)를 뒤에 붙인다(withDetails).
   SERIAL_DUPLICATE: "이미 등록됐거나 두 번 넣은 시리얼입니다",
   DOCUMENT_NO_DUPLICATE: "같은 거래처에 같은 문서번호가 이미 있습니다(삭제된 문서 포함)",
 };
-
-/**
- * 서버 문구 중 화면에 없는 말을 화면의 말로 바꾼다: 정산 방식 번호(①②③)와 권한·기준 코드. 서버 문구를 고치면 지운다.
- */
-const PLAIN_WORDS: [RegExp, string][] = [
-  [/같은 장비로 갚는\(①\)/g, "현물 정산 방식의"],
-  [/ ?\([①②③]\)/g, ""],
-  [/①②로/g, "현물·거래 전환으로"],
-  [/①②/g, "현물·거래 전환"],
-  [/③ 차입/g, "원물 반환 차입"],
-  [/② 전환/g, "거래 전환"],
-  [/① /g, ""],
-  [/ ?\((?:RECORD_CORRECT|STOCK_ADJUST|STOCK_OPERATE|CLOSING|APPROVE|MANUAL|INV-\d+)\)/g, ""],
-];
-const plainWords = (message: string | undefined) =>
-  PLAIN_WORDS.reduce((text, [from, to]) => text?.replace(from, to), message);
 
 const UNKNOWN_MESSAGE = "요청을 처리하지 못했습니다. 잠시 뒤 다시 해 주세요";
 
@@ -71,14 +55,14 @@ export function unwrap<T>(result: { data?: { data?: T }; error?: unknown; respon
   const code = body.code;
   const message = withDetails(
     code,
-    (code && UI_MESSAGES[code]) || plainWords(body.message) || UNKNOWN_MESSAGE,
+    (code && UI_MESSAGES[code]) || body.message || UNKNOWN_MESSAGE,
     body.data?.details,
   );
   throw new ApiError(
     result.response.status,
     code,
     message,
-    (body.data?.errors ?? []).map((e) => ({ ...e, message: plainWords(e.message) ?? "" })),
+    body.data?.errors ?? [],
     body.data?.details,
   );
 }

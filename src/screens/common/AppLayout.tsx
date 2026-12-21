@@ -27,6 +27,7 @@ import { NoticeProvider, useNotice } from "./notice";
 import { PASSWORD_PATH } from "./paths";
 import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
+import { KeptProvider } from "./kept";
 import { TrailProvider } from "./trail";
 
 const MENU_WIDTH = 232;
@@ -188,8 +189,13 @@ function Frame() {
       >
         <Toolbar variant="dense" />
         <QueryNotice query={me}>
-          <TrailProvider userId={me.data.id ?? ""}>
-            <Outlet />
+          <TrailProvider
+            userId={me.data.id ?? ""}
+            canApprove={!!me.data.permissions?.includes("APPROVE")}
+          >
+            <KeptProvider>
+              <Outlet />
+            </KeptProvider>
           </TrailProvider>
         </QueryNotice>
       </Box>

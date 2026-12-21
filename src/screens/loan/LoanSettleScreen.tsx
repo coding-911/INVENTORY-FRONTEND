@@ -56,6 +56,7 @@ import {
   LoanMoveFrame,
   useEdited,
 } from "./LoanMoveScreens";
+import { loanCheck } from "./LoanActions";
 import {
   hasPendingSettlement,
   LOANS_PATH,
@@ -321,12 +322,19 @@ function SettleForm({
     reviewerError ??
     lines.map((l) => lineError(l) ?? serialError(l)).find(Boolean);
   const sent = chosen.map((l) => `${l.lineNo}번 품목`);
+  // 재고가 움직여야 처리 묶음이 생긴다. 승인을 기다리는 동급 모델 정산과 위치 없이 수량만 바꾸는 전환은 대차 상세의
+  // 정산 기록에서만 확인된다.
+  const moves = !equivalent && (!!config.receive || chosen.some((l) => !!valueOf(l).from));
 
   const release = useLeaveGuard(
     useEdited([businessDate, to, picked, reviewer, note, filledValues(values, EMPTY)]),
   );
 
-  const settle = useMutation<{ reviewRequestId?: string } | undefined, Error, string[]>({
+  const settle = useMutation<
+    { reviewRequestId?: string } | undefined,
+    Error,
+    { names: string[]; moves: boolean }
+  >({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/loan/{id}/settle", {
@@ -383,13 +391,14 @@ function SettleForm({
         // 보낸 뒤에는 그것이 빠진 남은 수량으로 검사한 결과를 보이지 않는다.
         setChecked(!!invalid);
         if (invalid) onInvalid(undefined, e);
-        else settle.mutate(sent);
+        else settle.mutate({ names: sent, moves });
       }}
     >
       {settle.isError && (
         <WorkError
           error={settle.error}
-          fieldLabel={sentLineLabel(settle.variables, { lines: "품목" })}
+          fieldLabel={sentLineLabel(settle.variables?.names, { lines: "품목" })}
+          check={settle.variables?.moves ? undefined : loanCheck(loan.id!)}
         />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}

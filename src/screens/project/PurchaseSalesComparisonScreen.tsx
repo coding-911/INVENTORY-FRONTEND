@@ -168,7 +168,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
 
       <Stack direction="row" spacing={2} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
         <DocumentSelect
-          label="매입 문서"
+          label="발주서·선발주"
           value={query.purchaseDocumentId}
           options={purchaseDocs}
           onChange={(v) => update({ purchaseDocumentId: v })}
@@ -196,7 +196,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
             aria-label="고른 품목 반대쪽으로 복사"
           >
             {picked
-              ? `고른 ${formatQuantity(picked.lines.length)}개를 ${picked.side === "PURCHASE" ? "매출서" : "매입 문서"}로 복사`
+              ? `고른 ${formatQuantity(picked.lines.length)}개를 ${picked.side === "PURCHASE" ? "매출서" : "발주서·선발주"}로 복사`
               : "반대쪽으로 복사"}
           </Button>
         </Can>
@@ -487,7 +487,7 @@ function CopyLineDialog({
     if (failed) void afterTradeDocumentChange(queryClient, targetId);
   }
 
-  const sideLabel = picked.side === "PURCHASE" ? "매출서" : "매입 문서";
+  const sideLabel = picked.side === "PURCHASE" ? "매출서" : "발주서·선발주";
   const sentLabel = sentLineLabel(
     copy.variables?.map((p) => p.label),
     { targetDocumentId: "복사할 문서", sourceLineIds: "고른 품목" },

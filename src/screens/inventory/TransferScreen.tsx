@@ -53,8 +53,8 @@ import {
   PickedCount,
   removeColumn,
   RemoveLineButton,
-  useOverStock,
-} from "./lineParts";
+} from "../common/lineParts";
+import { sameStockTotal, useOverStock } from "./overStock";
 import { StockLocationPicker } from "./StockLocationPicker";
 
 // 자사 창고 위치끼리 옮기므로 수리 중(수리처 위치) 상태는 없다.
@@ -460,12 +460,22 @@ function QuantityCell({
       `lines.${index}.equipment`,
     ],
   });
+  const lines = useWatch({ control: form.control, name: "lines" });
   const serial = !!product?.serialManaged;
   const over = useOverStock({
     productId: serial || correcting ? undefined : product?.id,
     stockCondition: condition,
     locationId: from?.id,
     quantity,
+    total: sameStockTotal(
+      lines.map((l) => ({
+        productId: l.product?.serialManaged ? undefined : l.product?.id,
+        locationId: l.from?.id,
+        stockCondition: l.stockCondition,
+        quantity: l.quantity,
+      })),
+      index,
+    ),
   });
   if (serial) return <PickedCount count={equipment.length} />;
   const error = form.formState.errors.lines?.[index]?.quantity;

@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Alert,
   Box,
-  Button,
   FormControlLabel,
   Radio,
   RadioGroup,
@@ -20,6 +19,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterDirectDelivery, productKeys } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
+import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { NextSteps } from "../common/NextSteps";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
@@ -378,11 +378,11 @@ function DirectEntry({
   const watched = useWatch({ control: form.control, name: "lines" });
   // 시리얼 품목은 시리얼을 넣어야 하니 수량 품목만 채운다. 고른 발주·대차 품목의 잔량이 더 적으면 그만큼만.
   const fillRemaining = () => {
-    form.getValues("lines").forEach((line, i) => {
-      if (line.serialManaged) return;
-      const limit = Math.min(...limitsOf(line).map(([, n]) => n));
-      if (limit > 0) form.setValue(`lines.${i}.quantity`, String(limit), { shouldDirty: true });
-    });
+    fillLineQuantities(
+      form.getValues("lines"),
+      (line) => (line.serialManaged ? undefined : Math.min(...limitsOf(line).map(([, n]) => n))),
+      (_, i, quantity) => form.setValue(`lines.${i}.quantity`, quantity, { shouldDirty: true }),
+    );
     if (form.formState.isSubmitted) void form.trigger();
   };
 
@@ -437,9 +437,7 @@ function DirectEntry({
         )}
         actions={
           watched.some((line) => !line.serialManaged) && (
-            <Button variant="outlined" onClick={fillRemaining}>
-              잔량 모두 채우기
-            </Button>
+            <FillAllButton label="잔량 모두 채우기" onClick={fillRemaining} />
           )
         }
       />
@@ -477,13 +475,11 @@ function limitsOf(line: DirectFormLine): [string, number][] {
 }
 
 /** 넘은 수를 누르기 전에 그 칸에 바로 보인다("6 / 잔량 5"). */
-function overText(line: DirectFormLine): string | undefined {
+function overOf(line: DirectFormLine): string | undefined {
   if (!isDelivered(line) || quantityProblem(line.quantity, { serial: line.serialManaged })) {
     return undefined;
   }
-  const quantity = Number(line.quantity);
-  const over = limitsOf(line).find(([, n]) => quantity > n);
-  return over && `${formatQuantity(quantity)} / ${over[0]} ${formatQuantity(over[1])}`;
+  return overText(Number(line.quantity), limitsOf(line));
 }
 
 function directLine(
@@ -494,7 +490,7 @@ function directLine(
 ): EntryLine {
   const errors = form.formState.errors.lines?.[index];
   const quantity = quantityProblem(values.quantity) ? undefined : Number(values.quantity);
-  const over = overText(values);
+  const over = overOf(values);
   const name = `${values.lineNo}번 품목`;
 
   return {

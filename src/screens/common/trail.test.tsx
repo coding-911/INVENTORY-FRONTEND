@@ -127,12 +127,12 @@ const screens: RouteObject[] = [
   { path: "*", element: <PageHeader title="목록" /> },
 ];
 
-function open(path: string, userId = "kim") {
+function open(path: string, userId = "kim", canApprove = false) {
   const router = createMemoryRouter(
     [
       {
         element: (
-          <TrailProvider userId={userId}>
+          <TrailProvider userId={userId} canApprove={canApprove}>
             <Outlet />
           </TrailProvider>
         ),
@@ -412,6 +412,18 @@ describe("온 상세로 돌아가기", () => {
     await go(1);
     expectBack("프로젝트 서울 데이터센터", PROJECT);
   });
+
+  it.each([
+    [true, "승인·확인 대기함"],
+    [false, "내 요청"],
+  ])(
+    "대기함에서 바로 연 상세는 보던 조건의 대기함으로 돌아간다(APPROVE %s → %s)",
+    async (canApprove, name) => {
+      const { go } = open("/admin/review?view=mine", "kim", canApprove);
+      await go(EQUIPMENT);
+      expectBack(name, "/admin/review?view=mine");
+    },
+  );
 
   it("승인·확인 요청에서 연 상세도 그 요청으로 돌아간다. 최근 본 것에는 남기지 않는다", async () => {
     const { go } = open(`/admin/review/${id(9)}`);

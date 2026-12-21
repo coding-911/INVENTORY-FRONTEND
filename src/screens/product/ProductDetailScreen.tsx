@@ -229,7 +229,7 @@ function EditForm({ product }: { product: Product }) {
                   "처리 기록이 있는 제품은 바꿀 수 없습니다. 잘못 정했으면 제품을 새로 등록해 주세요",
                 itemCode: canCorrect
                   ? undefined
-                  : "처리 기록이 있는 제품은 기록 정정 권한(RECORD_CORRECT)이 있어야 바꿀 수 있습니다",
+                  : "처리 기록이 있는 제품은 기록 정정 권한이 있어야 바꿀 수 있습니다",
               }
             : {}
         }

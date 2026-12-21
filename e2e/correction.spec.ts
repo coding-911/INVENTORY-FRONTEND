@@ -93,7 +93,7 @@ test("S-49 발주 입고 정정", async ({ page }) => {
   // 새 입고 처리는 원래 처리를 가리키고 사유를 보인다.
   await expect(detail(page, "유형")).toHaveText("입고");
   await expect(detail(page, "사유")).toContainText("E2E 위치·시리얼 잘못 넣음");
-  await expect(page.getByRole("link", { name: "원래 처리 보기" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "정정 전 처리 보기" })).toBeVisible();
 
   // A는 같은 장비로 바른 선반에, B는 입고 취소, C는 새 장비.
   await page.goto(`/equipment?serialNo=${tag}`);

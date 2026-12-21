@@ -65,7 +65,7 @@ function UserDetail({ user }: { user: User }) {
         status={
           <>
             <StatusChip
-              label={user.isActive ? "사용" : "사용 안 함"}
+              label={user.isActive ? "사용" : "사용 중지"}
               tone={user.isActive ? "positive" : "neutral"}
             />
             {user.mustChangePassword && <StatusChip label="비밀번호 변경 필요" tone="warning" />}
@@ -123,6 +123,8 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const roles = useRoles();
+  // 역할 목록을 읽기 전에도 select에 지금 역할 항목이 있어야 한다(값과 맞는 항목이 없으면 칸이 비어 보인다).
+  const roleOptions = roles.data ?? (user.role ? [user.role] : []);
   const notify = useNotice();
   const edit = useEditForm({
     latest: user,
@@ -199,7 +201,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
                 : "바꾸면 그 사람은 바로 로그아웃되고, 다시 로그인하면 새 권한이 적용됩니다")
             }
           >
-            {roles.data?.map((role) => (
+            {roleOptions.map((role) => (
               <MenuItem key={role.id} value={role.id}>
                 {role.name}
               </MenuItem>

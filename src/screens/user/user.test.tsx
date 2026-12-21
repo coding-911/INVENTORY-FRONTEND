@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 
@@ -262,6 +262,29 @@ describe("S-91 계정 상세", () => {
     );
   });
 
+  it("역할 목록을 읽기 전에도 지금 역할을 보이고 select 경고를 내지 않는다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/v1/user/role", async () => {
+        await held;
+        return ok([ADMIN_ROLE, OPERATOR_ROLE]);
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const form = await screen.findByRole("form", { name: "계정 수정" });
+    expect(within(form).getByRole("combobox", { name: /역할/ })).toHaveTextContent("입력자");
+    const outOfRange = [...warn.mock.calls, ...error.mock.calls].filter((call) =>
+      String(call[0]).includes("out-of-range"),
+    );
+    expect(outOfRange).toEqual([]);
+    release();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
   it("자기 계정: 역할·사용 여부를 바꿀 수 없고 삭제가 없다", async () => {
     open(`/admin/users/${ME_ID}`);
     const form = await screen.findByRole("form", { name: "계정 수정" });
@@ -305,7 +328,7 @@ describe("S-91 계정 상세", () => {
     users = [users[0]!, { ...users[1]!, role: ADMIN_ROLE, isActive: false, version: 4 }];
     focusManager.setFocused(false);
     focusManager.setFocused(true);
-    expect(await screen.findByText("사용 안 함")).toBeInTheDocument();
+    expect(await screen.findByText("사용 중지")).toBeInTheDocument();
     expect(within(form).getByLabelText("이름 *")).toHaveValue("이입력2");
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));

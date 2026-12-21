@@ -387,6 +387,63 @@ describe("S-72-settle 대차 정산", () => {
     expect((sent[0]?.body as { tradeDocumentId?: string }).tradeDocumentId).toBeUndefined();
   });
 
+  it("정산의 응답을 못 받으면 재고가 움직이는 정산은 처리 이력에서 확인하게 한다", async () => {
+    me = OPERATOR;
+    server.use(http.post("*/api/v1/loan/:id/settle", () => HttpResponse.error()));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "나가는 위치", /S-01/);
+    await ui.type(within(ups).getByLabelText("정산 수량"), "2");
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(
+      await within(form).findByRole("link", { name: "처리 이력 새 탭으로 열기" }),
+    ).toBeInTheDocument();
+    expect(within(form).queryByRole("link", { name: /대차 상세/ })).not.toBeInTheDocument();
+  });
+
+  it("재고 없이 수량만 바꾸는 전환은 응답을 못 받으면 대차 상세에서 확인하게 한다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "CONVERT" });
+    server.use(http.post("*/api/v1/loan/:id/settle", () => HttpResponse.error()));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await ui.type(within(ups).getByLabelText("정산 수량"), "2");
+    await pick(ui, form, "발주서", /PO-0001/);
+    expect(await within(ups).findByText("1번 · 잔량 5")).toBeVisible();
+    await ui.click(within(form).getByRole("button", { name: "정산" }));
+    expect(
+      await within(form).findByText(/처리됐는지 알 수 없습니다\. 대차 상세에서 반영됐는지/),
+    ).toBeInTheDocument();
+    expect(within(form).getByRole("link", { name: "대차 상세 새 탭으로 열기" })).toHaveAttribute(
+      "href",
+      `/stock/loans/${LOAN}`,
+    );
+    expect(within(form).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+  });
+
+  it("승인을 기다리는 동급 모델 정산도 응답을 못 받으면 대차 상세에서 확인하게 한다", async () => {
+    me = OPERATOR;
+    current = loan({ settlementMethod: "IN_KIND" });
+    server.use(http.post("*/api/v1/loan/:id/settle", () => HttpResponse.error()));
+    const ui = userEvent.setup();
+    open(`/stock/loans/${LOAN}/settle`);
+    const form = await screen.findByRole("form", { name: "대차 정산" });
+    const ups = within(form).getByRole("group", { name: "1번 품목" });
+    await pick(ui, ups, "동급 모델 (보내는 제품)", /0789/);
+    await pick(ui, ups, "나가는 위치", /A-01/);
+    await pick(ui, ups, "장비", /SN-1/);
+    await pick(ui, form, "승인자", /박승인/);
+    await ui.click(within(form).getByRole("button", { name: "승인 요청" }));
+    expect(
+      await within(form).findByRole("link", { name: "대차 상세 새 탭으로 열기" }),
+    ).toBeInTheDocument();
+    expect(within(form).queryByRole("link", { name: /처리 이력/ })).not.toBeInTheDocument();
+  });
+
   it("넣던 수량이 있으면 떠나기 전에 묻고, 지우면 묻지 않는다", async () => {
     me = OPERATOR;
     const ui = userEvent.setup();
