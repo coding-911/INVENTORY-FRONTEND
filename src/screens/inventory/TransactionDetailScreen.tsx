@@ -11,7 +11,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { ReleasedAllocationsTable } from "../allocation/AllocationParts";
+import { TransactionAllocationsTable } from "../allocation/AllocationParts";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useCan } from "../../auth/can";
@@ -332,16 +332,17 @@ export function TransactionDetailScreen() {
               </TableBody>
             </Table>
           </TableContainer>
-          {!!t.releasedAllocations?.length && (
+          {!!t.allocations?.length && (
             <Box sx={{ mt: 3 }}>
               <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-                풀린 배정
+                이 처리의 배정
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                이 처리로 재고·발주 잔량이 줄어 자동으로 풀린 배정입니다. 배정한 사람에게 알림이
-                갔습니다.
+                이 처리가 소진(출고)·전환(입고·검수)한 배정과, 재고·발주 잔량이 줄어 자동으로 풀린
+                배정입니다. 자동으로 풀리면 배정한 사람에게 알림이 갑니다. 처리 취소로 되돌린 만큼은
+                뺐습니다.
               </Typography>
-              <ReleasedAllocationsTable released={t.releasedAllocations} />
+              <TransactionAllocationsTable allocations={t.allocations} />
             </Box>
           )}
           {reversal.key > 0 && (

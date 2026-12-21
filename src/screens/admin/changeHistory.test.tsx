@@ -221,4 +221,16 @@ describe("S-94 변경 이력", () => {
     await waitFor(() => expect(lastUrl().searchParams.get("targetId")).toBeNull());
     expect(screen.queryByText(/의 변경 이력만 봅니다/)).not.toBeInTheDocument();
   });
+
+  it("프로젝트 상세에서 오면 그 프로젝트의 변경만 부르고 넓힐 수 있다", async () => {
+    me = AUDITOR;
+    const ui = userEvent.setup();
+    open("/admin/changes?projectId=P-1");
+    expect(
+      await screen.findByText("한 프로젝트의 거래 문서·대차 문서·배정 변경 이력만 봅니다."),
+    ).toBeInTheDocument();
+    expect(lastUrl().searchParams.get("projectId")).toBe("P-1");
+    await ui.click(screen.getByRole("button", { name: "모든 대상 보기" }));
+    await waitFor(() => expect(lastUrl().searchParams.get("projectId")).toBeNull());
+  });
 });

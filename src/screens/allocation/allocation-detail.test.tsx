@@ -97,6 +97,7 @@ const CONVERTED = {
 /** 남은 3개를 모두 P-002로 옮겨 끝난 배정. */
 const MOVED = {
   ...CONVERTED,
+  lastAction: "MOVE_OUT",
   events: [
     {
       action: "ALLOCATE",

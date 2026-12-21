@@ -20,6 +20,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  formatQuantity,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -35,6 +36,7 @@ import {
   tradeTypeLabel,
   useTradeDocumentList,
   type DocumentSortField,
+  type TradeDocument,
   type TradeDocumentStatus,
   type TradeType,
   documentStatusTone,
@@ -44,14 +46,28 @@ import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: DocumentSortField }[] = [
+const COLUMNS: { label: string; sort?: DocumentSortField; numeric?: boolean }[] = [
   { label: "문서번호", sort: "documentNo" },
   { label: "상태" },
   { label: "구분" },
   { label: "문서일", sort: "documentDate" },
+  { label: "처리", numeric: true },
   { label: "거래처" },
   { label: "프로젝트" },
 ];
+
+/**
+ * "처리" 열: 품목 수량 합 중 처리한 수량(기준일 전 처리 포함). 잔량 마감한 수량이 있으면 덧붙인다. 품목이 없으면 비운다.
+ * 예: "3/5", "3/5 · 마감 2".
+ */
+function progressText(progress?: TradeDocument["progress"]): string {
+  const quantity = progress?.quantity ?? 0;
+  if (quantity === 0) return "";
+  const done = `${formatQuantity(progress?.fulfilledQuantity)}/${formatQuantity(quantity)}`;
+  return progress?.closedQuantity
+    ? `${done} · 마감 ${formatQuantity(progress.closedQuantity)}`
+    : done;
+}
 
 /**
  * 넘어온 조건(필터 칸이 없는 프로젝트·거래처·제품)을 합친 안내 말. 진행표 숫자는 프로젝트와 제품을 함께 넘긴다.
@@ -232,6 +248,7 @@ export function TradeDocumentListScreen() {
             </TableCell>
             <TableCell>{tradeTypeLabel(doc.tradeType)}</TableCell>
             <TableCell>{doc.documentDate}</TableCell>
+            <TableCell align="right">{progressText(doc.progress)}</TableCell>
             <TableCell>{doc.partner?.partnerName ?? ""}</TableCell>
             <LongCell text={projectLabel(doc.project)}>
               <Link to={`${PROJECTS_PATH}/${doc.project?.id}`}>{projectLabel(doc.project)}</Link>

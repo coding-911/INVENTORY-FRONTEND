@@ -285,10 +285,24 @@ describe("S-50 배정 현황", () => {
     expect(screen.queryByRole("link", { name: "배정하기" })).not.toBeInTheDocument();
   });
 
-  it("목록의 상태 칩에 뜻이 있고, 이력을 모르는 해제는 풀었거나 옮긴 것이라고 말한다", async () => {
+  it("목록의 상태 칩에 뜻이 있고, 마지막 동작으로 푼 배정과 옮겨서 끝난 배정을 가린다 (AL8)", async () => {
     server.use(
       http.get("*/api/v1/allocation", () =>
-        page([A1, { ...A1, id: "0195f0b2-0000-7000-8000-0000000007f9", status: "RELEASED" }]),
+        page([
+          A1,
+          {
+            ...A1,
+            id: "0195f0b2-0000-7000-8000-0000000007f9",
+            status: "RELEASED",
+            lastAction: "RELEASE",
+          },
+          {
+            ...A1,
+            id: "0195f0b2-0000-7000-8000-0000000007fa",
+            status: "RELEASED",
+            lastAction: "MOVE_OUT",
+          },
+        ]),
       ),
     );
     open("/allocations?status=ACTIVE&status=RELEASED");
@@ -301,7 +315,10 @@ describe("S-50 배정 현황", () => {
       "남은 수량이 이 대상 몫으로 잡혀 있습니다.",
     );
     expect(await chipOf("해제")).toHaveAccessibleDescription(
-      "남은 수량을 풀었거나 다른 대상으로 모두 옮겨 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.",
+      "남은 수량을 풀어 끝난 배정입니다. 다시 쓰려면 새로 배정합니다.",
+    );
+    expect(await chipOf("옮김")).toHaveAccessibleDescription(
+      "남은 수량을 모두 다른 대상으로 옮겨 끝난 배정입니다.",
     );
   });
 

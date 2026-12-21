@@ -1058,6 +1058,45 @@ describe("S-48 처리 이력", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 
+  it("묶음마다 출처 이름(그 기록으로 가는 길)과 수량을 보인다", async () => {
+    const DOC = "0195f0b2-0000-7000-8000-0000000000d2";
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction", () =>
+        page([
+          {
+            id: TX,
+            transactionNo: "ST-20261201-000001",
+            transactionType: "RECEIPT",
+            businessDate: "2026-12-01",
+            status: "POSTED",
+            source: { type: "TRADE_DOCUMENT", id: DOC, label: "PO-7" },
+            quantity: { lineCount: 2, increase: 3, decrease: 0 },
+            reversedBy: [],
+          },
+          {
+            id: "0195f0b2-0000-7000-8000-0000000000ab",
+            transactionNo: "ST-20261201-000002",
+            transactionType: "TRANSFER",
+            businessDate: "2026-12-01",
+            status: "POSTED",
+            quantity: { lineCount: 2, increase: 1, decrease: 1 },
+            reversedBy: [],
+          },
+        ]),
+      ),
+    );
+    open("/stock/transactions");
+    const table = await screen.findByRole("table", { name: "처리 묶음 목록" });
+    expect(await within(table).findByRole("link", { name: "PO-7" })).toHaveAttribute(
+      "href",
+      `/trade-documents/${DOC}`,
+    );
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("+3");
+    // 옮기기는 나간 만큼 들어와 부호 없이 그 수량이다.
+    expect(within(rows[2]!).getAllByRole("cell")[5]).toHaveTextContent(/^1$/);
+  });
+
   it("출처 문서(sourceId)를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
     const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
     open(`/stock/transactions?sourceId=${LOAN}`);
@@ -1086,25 +1125,42 @@ describe("S-49 처리 상세", () => {
     expect(screen.queryByRole("table", { name: "풀린 배정" })).not.toBeInTheDocument();
   });
 
-  it("처리로 풀린 배정이 있으면 배정으로 가는 길과 함께 보여 준다 (#88)", async () => {
+  it("처리가 소진·전환하거나 자동으로 푼 배정을 대상·배정으로 가는 길과 함께 보여 준다 (AL3·AL9, #88)", async () => {
     const releasedId = "0195f0b2-0000-7000-8000-00000000a0b1";
+    const convertedId = "0195f0b2-0000-7000-8000-00000000a0b2";
+    const loanId = "0195f0b2-0000-7000-8000-00000000a0b3";
+    const product = {
+      id: "0195f0b2-0000-7000-8000-0000000000f9",
+      itemCode: "0123",
+      productName: "UPS",
+    };
+    const project = {
+      id: "0195f0b2-0000-7000-8000-0000000000d9",
+      projectCode: "P-9",
+      projectName: "부산",
+    };
     server.use(
       http.get("*/api/v1/inventory/stock-transaction/:id", () =>
         ok({
           ...TX_DETAIL,
-          releasedAllocations: [
+          allocations: [
+            {
+              id: convertedId,
+              action: "CONVERT",
+              targetType: "PROJECT",
+              project,
+              sourceType: "STOCK",
+              fromSourceType: "PLANNED",
+              product,
+              quantity: 2,
+            },
             {
               id: releasedId,
-              project: {
-                id: "0195f0b2-0000-7000-8000-0000000000d9",
-                projectCode: "P-9",
-                projectName: "부산",
-              },
-              product: {
-                id: "0195f0b2-0000-7000-8000-0000000000f9",
-                itemCode: "0123",
-                productName: "UPS",
-              },
+              action: "RELEASE",
+              targetType: "LOAN_REPAY",
+              loanDocument: { id: loanId, loanNo: "LN-20261201-000001" },
+              sourceType: "STOCK",
+              product,
               quantity: 3,
             },
           ],
@@ -1112,12 +1168,22 @@ describe("S-49 처리 상세", () => {
       ),
     );
     open(`/stock/transactions/${TX}`);
-    const table = await screen.findByRole("table", { name: "풀린 배정" });
-    expect(within(table).getByRole("link", { name: "P-9 부산" })).toHaveAttribute(
+    const table = await screen.findByRole("table", { name: "이 처리의 배정" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("전환 (발주 예정 → 보유 재고)");
+    expect(within(rows[1]!).getByRole("link", { name: "P-9 부산" })).toHaveAttribute(
       "href",
-      `/allocations/${releasedId}`,
+      `/projects/${project.id}`,
     );
-    expect(within(table).getByRole("cell", { name: "3" })).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole("link", { name: "배정 보기" })).toHaveAttribute(
+      "href",
+      `/allocations/${convertedId}`,
+    );
+    expect(rows[2]).toHaveTextContent("자동 해제");
+    expect(
+      within(rows[2]!).getByRole("link", { name: "차입 상환 LN-20261201-000001" }),
+    ).toHaveAttribute("href", `/stock/loans/${loanId}`);
+    expect(within(rows[2]!).getByRole("cell", { name: "3" })).toBeInTheDocument();
   });
 
   it("승인 대기 처리의 상태 안내는 승인 요청 줄 하나로 합친다", async () => {

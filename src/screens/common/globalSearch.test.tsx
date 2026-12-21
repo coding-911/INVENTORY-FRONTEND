@@ -257,15 +257,12 @@ describe("어디서든 검색", () => {
         .find((k) => k.label === label)!
         .group(text, { items, totalCount }).sure;
     const numbers = (...all: string[]) => all.map((documentNo, i) => ({ id: `${i}`, documentNo }));
-    // 다 받았거나, 겹칠 수 없는 번호거나, 번호순으로 받은 것에서 다른 번호가 뒤따르면 더는 없다.
+    // 서버가 똑같은 것을 먼저 준다. 다 받았거나 똑같지 않은 것이 섞였으면 더는 없고, 받은 것이 모두 똑같으면 더 있을 수 있다.
     expect(sure("프로젝트", "서울", [{ id: "1", projectName: "서울" }], 1)).toBe(true);
     expect(sure("프로젝트", "서울", [{ id: "1", projectName: "서울" }], 4)).toBe(false);
-    expect(sure("프로젝트", "P-2026-000001", [{ id: "1", projectCode: "P-2026-000001" }], 4)).toBe(
-      true,
-    );
     expect(sure("거래 문서", "PO-1", numbers("PO-1", "PO-10", "PO-11"), 9)).toBe(true);
     expect(sure("거래 문서", "PO-1", numbers("PO-1", "PO-1", "PO-1"), 9)).toBe(false);
-    expect(sure("거래 문서", "PO-1", numbers("APO-1", "BPO-1", "CPO-1"), 9)).toBe(false);
+    expect(sure("거래 문서", "PO-1", numbers("APO-1", "BPO-1", "CPO-1"), 9)).toBe(true);
   });
 
   it("스캐너가 결과보다 먼저 보낸 Enter는 그 글자의 결과가 오면 연다", async () => {

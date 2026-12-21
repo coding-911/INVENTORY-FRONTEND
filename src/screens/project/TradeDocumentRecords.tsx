@@ -27,6 +27,7 @@ import {
   transactionTypeLabel,
   useTransactionList,
 } from "../inventory/inventory";
+import { transactionQuantityText } from "../inventory/transactionSource";
 import type { TradeDocument } from "./projects";
 
 /** 칸마다 보이는 건수. 나머지는 "모두 보기"로 그 목록을 연다. */
@@ -88,6 +89,7 @@ function Transactions({ documentId }: { documentId: string }) {
                 <TableCell>처리 번호</TableCell>
                 <TableCell>유형</TableCell>
                 <TableCell>처리 날짜</TableCell>
+                <TableCell align="right">수량</TableCell>
                 <TableCell>처리한 사람</TableCell>
                 <TableCell>취소</TableCell>
               </TableRow>
@@ -102,6 +104,7 @@ function Transactions({ documentId }: { documentId: string }) {
                     </TableCell>
                     <TableCell>{transactionTypeLabel(t.transactionType)}</TableCell>
                     <TableCell>{t.businessDate}</TableCell>
+                    <TableCell align="right">{transactionQuantityText(t.quantity)}</TableCell>
                     <TableCell>{t.createdBy?.name}</TableCell>
                     <TableCell>
                       {reversal && (

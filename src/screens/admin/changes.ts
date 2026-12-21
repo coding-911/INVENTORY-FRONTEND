@@ -22,6 +22,8 @@ export const CHANGES_PATH = "/admin/changes";
 
 /** 이 대상의 변경 이력만 연다(대상 화면에서 거는 길). */
 export const changesOf = (targetId: string) => `${CHANGES_PATH}?targetId=${targetId}`;
+/** 그 프로젝트의 거래 문서·대차 문서·배정의 변경 이력(프로젝트 상세에서 연다). */
+export const projectChangesOf = (projectId: string) => `${CHANGES_PATH}?projectId=${projectId}`;
 
 export const TARGET_TYPES: { value: ChangeTargetType; label: string }[] = [
   { value: "TRADE_DOCUMENT", label: "거래 문서" },
@@ -44,6 +46,7 @@ export function toChangeQuery(search: URLSearchParams): ChangeHistoryQuery {
   return {
     targetType: types.length ? types : undefined,
     targetId: search.get("targetId") || undefined,
+    projectId: search.get("projectId") || undefined,
     keyword: search.get("keyword") || undefined,
     changedBy: search.get("changedBy") || undefined,
     changedFrom: search.get("changedFrom") || undefined,

@@ -58,7 +58,8 @@ function TargetCell({ change }: { change: ChangeHistory }) {
 
 /**
  * S-94 변경 이력 (AUDIT_VIEW, 가이드 O4). 거래 문서·대차·배정·장비·보증·제품·마감에서 사람이 바꾼 기록을
- * 최근 것부터 본다. 재고 처리는 처리 이력(S-48)에서 본다. 대상 화면에서 오면 그 대상(`targetId`)만 보인다.
+ * 최근 것부터 본다. 재고 처리는 처리 이력(S-48)에서 본다. 대상 화면에서 오면 그 대상(`targetId`)만, 프로젝트 상세에서
+ * 오면 그 프로젝트의 거래 문서·대차 문서·배정(`projectId`)만 보인다.
  */
 export function ChangeHistoryScreen() {
   const [search, setSearch] = useSearchParams();
@@ -137,6 +138,20 @@ export function ChangeHistoryScreen() {
           {items[0]?.targetLabel
             ? `${targetTypeLabel(items[0].targetType)} ${items[0].targetLabel}의 변경 이력만 봅니다.`
             : "한 대상의 변경 이력만 봅니다."}
+        </Alert>
+      )}
+
+      {query.projectId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => update({ projectId: undefined })}>
+              모든 대상 보기
+            </Button>
+          }
+        >
+          한 프로젝트의 거래 문서·대차 문서·배정 변경 이력만 봅니다.
         </Alert>
       )}
 
