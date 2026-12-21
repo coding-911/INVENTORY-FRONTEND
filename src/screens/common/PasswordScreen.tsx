@@ -47,7 +47,7 @@ export function PasswordScreen() {
           있습니다.
         </Alert>
       )}
-      <ChangePasswordForm />
+      <ChangePasswordForm mustChange={mustChange} />
       {!mustChange && (
         <>
           <Divider sx={{ my: 4 }} />
@@ -68,7 +68,10 @@ function useSignOutTo(notice: string, release: () => void) {
   };
 }
 
-function ChangePasswordForm() {
+/** 받은 비밀번호를 그대로 쓰면 서버가 막는다(PASSWORD_UNCHANGED, MS11). 보내기 전에 같은 문구로 알린다. */
+const UNCHANGED = "받은 비밀번호와 다른 비밀번호로 바꿔 주세요";
+
+function ChangePasswordForm({ mustChange }: { mustChange: boolean }) {
   const form = useForm<ChangeForm>({
     resolver: zodResolver(changeSchema),
     defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
@@ -95,7 +98,13 @@ function ChangePasswordForm() {
       spacing={2}
       aria-label="비밀번호 변경"
       onKeyDown={preventEnterSubmit}
-      onSubmit={form.handleSubmit((values) => change.mutate(values), onInvalid)}
+      onSubmit={form.handleSubmit((values) => {
+        if (mustChange && values.newPassword === values.currentPassword) {
+          form.setError("newPassword", { message: UNCHANGED }, { shouldFocus: true });
+          return;
+        }
+        change.mutate(values);
+      }, onInvalid)}
     >
       {change.isError && <WorkError error={change.error} listFields={false} />}
       <TextField

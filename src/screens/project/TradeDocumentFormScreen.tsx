@@ -27,7 +27,14 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
-import { preventEnterSubmit, SaveButton, sentLineLabel, today, WorkError } from "../common/work";
+import {
+  MIN_DATE,
+  preventEnterSubmit,
+  SaveButton,
+  sentLineLabel,
+  today,
+  WorkError,
+} from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
@@ -435,7 +442,10 @@ function DocumentFormBody(props: {
             {...form.register("documentDate")}
             error={!!form.formState.errors.documentDate}
             helperText={form.formState.errors.documentDate?.message}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { readOnly: noteOnly } }}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { min: MIN_DATE, readOnly: noteOnly },
+            }}
           />
         </Stack>
 

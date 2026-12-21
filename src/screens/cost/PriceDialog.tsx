@@ -36,6 +36,7 @@ import { useNotice } from "../common/notice";
 import { NumberField } from "../common/numbers";
 import {
   isVersionConflict,
+  MIN_DATE,
   preventEnterSubmit,
   SaveButton,
   sentLineLabel,
@@ -334,7 +335,7 @@ export function PriceDialog({
                 required
                 type="date"
                 {...form.register("exchangeRateDate")}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
                 error={!!errors.exchangeRateDate}
                 helperText={errors.exchangeRateDate?.message}
                 sx={{ flex: 1 }}
@@ -397,7 +398,7 @@ export function PriceDialog({
                 required
                 type="date"
                 {...form.register("attributionDate")}
-                slotProps={{ inputLabel: { shrink: true } }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
                 error={!!errors.attributionDate || !!blocked}
                 helperText={errors.attributionDate?.message ?? blocked}
                 sx={{ flex: 1 }}

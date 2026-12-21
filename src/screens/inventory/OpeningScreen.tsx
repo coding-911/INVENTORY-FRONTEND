@@ -51,12 +51,13 @@ import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { SerialListField, serialProblem, serialsOf } from "../common/serials";
 import {
+  MIN_DATE,
+  preventEnterSubmit,
   sentLineLabel,
-  today,
   SubmitButton,
+  today,
   useIdempotencyKey,
   WorkError,
-  preventEnterSubmit,
 } from "../common/work";
 import { ProductPicker, productLabel, type ProductChoice } from "../product/ProductPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -540,7 +541,7 @@ function CutoverDialog({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             helperText="미래 날짜도 정할 수 있습니다. 그날이 지나야 초기 재고를 넣습니다"
-            slotProps={{ inputLabel: { shrink: true } }}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
           />
         </Stack>
       </DialogContent>

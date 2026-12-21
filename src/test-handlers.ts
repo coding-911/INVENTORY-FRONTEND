@@ -145,6 +145,7 @@ const SERVER_MESSAGES: Record<string, string> = {
   PARTNER_BIZ_NO_DUPLICATE: "이미 등록된 사업자등록번호입니다",
   PARTNER_HAS_HISTORY: "이력이 있는 거래처는 삭제할 수 없습니다. 사용 중지해 주세요",
   PASSWORD_MISMATCH: "현재 비밀번호가 맞지 않습니다",
+  PASSWORD_UNCHANGED: "받은 비밀번호와 다른 비밀번호로 바꿔 주세요",
   PERIOD_INTEGRITY_OPEN: "해결되지 않은 정합성 점검 결과가 있어 마감할 수 없습니다",
   PERIOD_STOCK_COUNT_OPEN: "끝나지 않은 실사가 있어 마감할 수 없습니다",
   PRODUCT_IN_USE: "남은 재고·문서·배정·대차가 있어 사용 중지할 수 없습니다",

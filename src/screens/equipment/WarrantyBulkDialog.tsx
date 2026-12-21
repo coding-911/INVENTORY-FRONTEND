@@ -16,7 +16,7 @@ import { ApiError, unwrap } from "../../api/errors";
 import { afterWarrantyChange, warrantyKeys } from "../../api/invalidation";
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
-import { preventEnterSubmit, SubmitButton } from "../common/work";
+import { MIN_DATE, preventEnterSubmit, SubmitButton } from "../common/work";
 import { serialLabel } from "./equipment";
 import { WARRANTY_BASES, type Warranty, type WarrantyBasis } from "./warranties";
 
@@ -188,7 +188,7 @@ export function WarrantyBulkDialog({
               onChange={(e) => setStartDate(e.target.value)}
               error={checked && !!startError}
               helperText={checked && startError ? startError : undefined}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               sx={{ width: 200 }}
             />
             <TextField
@@ -199,7 +199,7 @@ export function WarrantyBulkDialog({
               onChange={(e) => setEndDate(e.target.value)}
               error={checked && !!endError}
               helperText={checked && endError ? endError : undefined}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               sx={{ width: 200 }}
             />
           </Stack>

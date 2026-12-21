@@ -107,6 +107,9 @@ export function preventEnterSubmit(event: KeyboardEvent<HTMLElement>) {
 
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" });
 
+/** 요청 날짜의 하한(API 명세서 1.7, 서버 MIN_DATE). 날짜 입력의 min. */
+export const MIN_DATE = "2000-01-01";
+
 /** 오늘(서울) "YYYY-MM-DD". */
 export function today(): string {
   return SEOUL_DATE.format(new Date());
@@ -148,7 +151,8 @@ export function BusinessDateField({
   const canCorrect = useCan("RECORD_CORRECT");
   const max = today();
   const limit = noDayLimit || canCorrect ? undefined : daysBefore(max, DAY_LIMIT);
-  const min = notBefore && (!limit || notBefore > limit) ? notBefore : limit;
+  const lower = notBefore && (!limit || notBefore > limit) ? notBefore : limit;
+  const min = lower && lower > MIN_DATE ? lower : MIN_DATE;
   return (
     <TextField
       type="date"

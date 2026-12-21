@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
-import { useIdempotencyKey, type CheckPlace } from "../common/work";
+import { type CheckPlace, MIN_DATE, useIdempotencyKey } from "../common/work";
 import { useLeaveDeleted } from "../common/trail";
 import { ApproverPicker, type Approver } from "../user/ApproverPicker";
 import { LOANS_PATH, type Loan, type LoanSettlement } from "./loans";
@@ -140,7 +140,7 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
             onChange={(e) => setDueDate(e.target.value)}
             error={!!dateError}
             helperText={dateError}
-            slotProps={{ inputLabel: { shrink: true } }}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
           />
           {!joinWaiting && (
             <ApproverPicker

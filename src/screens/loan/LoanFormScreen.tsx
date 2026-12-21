@@ -31,7 +31,7 @@ import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
 import { readLatest } from "../common/useEditForm";
-import { preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
+import { MIN_DATE, preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
@@ -369,7 +369,7 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
               {...form.register("dueDate")}
               error={!!errors.dueDate}
               helperText={errors.dueDate?.message ?? "없으면 비워 둡니다"}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
             />
             {canAdjust && (
               <Controller

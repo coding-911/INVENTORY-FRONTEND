@@ -319,6 +319,8 @@ describe("S-61 현장 직납", () => {
     expect(purchaseSearch.getAll("status")).toEqual(["CONFIRMED"]);
     expect(purchaseSearch.get("hasRemaining")).toBe("true");
     expect(purchaseSearch.get("route")).toBe("DIRECT");
+    // 매출과 같은 프로젝트의 발주만 찾는다(스탁 프로젝트는 따로 찾는다).
+    expect(purchaseSearch.get("projectId")).toBe(PROJECT.id);
     await ui.type(within(cable).getByLabelText("받은 수량"), "3");
 
     const ups = screen.getByRole("rowgroup", { name: "2번 품목" });
@@ -366,6 +368,47 @@ describe("S-61 현장 직납", () => {
         },
       ],
     });
+  });
+
+  it("발주는 같은 프로젝트 것 뒤에 스탁 프로젝트 것도 보이고, 스탁 발주에는 프로젝트를 붙인다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const stock = {
+      id: "0195f0b2-0000-7000-8000-0000000000e1",
+      projectCode: "STOCK",
+      projectName: "스탁",
+    };
+    server.use(
+      http.get("*/api/v1/project", () => page([PROJECT, { ...stock, isStock: true }])),
+      http.get("*/api/v1/project/trade-document", ({ request }) => {
+        const url = new URL(request.url);
+        urls.push(url);
+        if (url.searchParams.getAll("tradeType").includes("SALES")) return page([SO]);
+        return page(
+          url.searchParams.get("projectId") === stock.id
+            ? [
+                {
+                  ...PO,
+                  id: "0195f0b2-0000-7000-8000-0000000006d9",
+                  documentNo: "PO-STOCK",
+                  project: stock,
+                },
+              ]
+            : [PO],
+        );
+      }),
+    );
+    open("/stock/direct-delivery");
+    const ui = userEvent.setup();
+    const pending = await screen.findByRole("table", { name: "직납할 문서" });
+    await ui.click(await within(pending).findByRole("link", { name: "SO-101" }));
+    const cable = await screen.findByRole("rowgroup", { name: "1번 품목" });
+    await ui.click(within(cable).getByRole("combobox", { name: "발주 문서" }));
+
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "발주서 PO-001 · 버티브",
+      "발주서 PO-STOCK · 버티브 · STOCK 스탁",
+    ]);
   });
 
   it("빌려 온 물건은 차입 문서의 품목으로 직납하고, 원물 반환 차입은 고를 수 없다", async () => {

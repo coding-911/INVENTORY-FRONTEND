@@ -179,7 +179,7 @@ API 175개. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절�
 |---|---|---|---|---|---|---|---|---|
 | cost | 금액 변경 이력 | GET | `/api/v1/cost/change` | `COST_VIEW` | ✓ |  | INV-83 | [열기](https://app.notion.com/p/421b82ca31e5815b90d9e1b65e6043f4) |
 | cost | 부대비용 목록 | GET | `/api/v1/cost/extra-cost` | `COST_VIEW` | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e5811d9e7fcded6a9792ac) |
-| cost | 부대비용 넣기 | POST | `/api/v1/cost/extra-cost` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | ✓ |  | INV-68, INV-82, INV-83 | [열기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) |
+| cost | 부대비용 넣기 | POST | `/api/v1/cost/extra-cost` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | ✓ | ✓ | INV-68, INV-82, INV-83 | [열기](https://app.notion.com/p/421b82ca31e5819c8450d814110bf9b8) |
 | cost | 부대비용 상세 | GET | `/api/v1/cost/extra-cost/{id}` | `COST_VIEW` | ✓ |  |  | [열기](https://app.notion.com/p/421b82ca31e581768495f6a1e9c02867) |
 | cost | 부대비용 고치기 | PATCH | `/api/v1/cost/extra-cost/{id}` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` | ✓ |  | INV-82, INV-83 | [열기](https://app.notion.com/p/421b82ca31e5812e8e3fe940a5e99a22) |
 | cost | 부대비용 삭제 | DELETE | `/api/v1/cost/extra-cost/{id}` | `DOCUMENT_MANAGE` 그리고 `COST_EDIT` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581fd8f02dd65ea7ca98d) |

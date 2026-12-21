@@ -66,7 +66,7 @@ export function warrantyHolder(
 
 /**
  * 교체로 보증을 다른 장비에 넘긴 채인지. 교체로 회수한 장비를 다시 납품해 지금 고객에게 있으면 대신한 장비가 남아 있어도
- * 넘긴 것으로 보지 않는다(그 고객에게 간 장비의 보증으로 본다). 장비 상세·보증 목록·거래처 상세가 이 판정 하나를 쓴다.
+ * 넘긴 것으로 보지 않는다(서버가 다시 납품할 때 넘긴 보증을 끊어 미확인으로 두므로, 보이는 보증은 그 고객에게 간 장비의 것이다). 장비 상세·보증 목록·거래처 상세가 이 판정 하나를 쓴다.
  */
 export function warrantyPassedOn(holder: WarrantyHolder | undefined): boolean {
   if (!holder || AT_CUSTOMER.includes(holder.status ?? "")) return false;

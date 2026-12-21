@@ -28,12 +28,13 @@ import { doneState } from "../common/NextSteps";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   BusinessDateField,
-  today,
+  MIN_DATE,
+  preventEnterSubmit,
   sentLineLabel,
   SubmitButton,
+  today,
   useIdempotencyKey,
   WorkError,
-  preventEnterSubmit,
 } from "../common/work";
 import { targetLabel, useAllocationList } from "../allocation/allocations";
 import { serialLabel, type Equipment } from "../equipment/equipment";
@@ -427,7 +428,7 @@ function ExchangeItemFields({
               label="보증 시작일"
               required
               type="date"
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               {...form.register(`items.${index}.warrantyStart`)}
               error={!!errors?.warrantyStart}
               helperText={errors?.warrantyStart?.message}
@@ -436,7 +437,7 @@ function ExchangeItemFields({
               label="보증 종료일"
               required
               type="date"
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               {...form.register(`items.${index}.warrantyEnd`)}
               error={!!errors?.warrantyEnd}
               helperText={errors?.warrantyEnd?.message}

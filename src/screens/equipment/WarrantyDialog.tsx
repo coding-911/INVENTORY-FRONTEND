@@ -18,7 +18,7 @@ import { WARRANTY_BASES, type Warranty, type WarrantyBasis } from "./warranties"
 import { dialogClose } from "../common/dialog";
 import { onInvalid } from "../common/focus";
 import { useNotice } from "../common/notice";
-import { preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
+import { MIN_DATE, preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
 
 const fieldLabel = sentLineLabel(undefined, {
   startDate: "시작일",
@@ -143,7 +143,7 @@ export function WarrantyDialog({
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               sx={{ width: 200 }}
             />
             <TextField
@@ -153,7 +153,7 @@ export function WarrantyDialog({
               onChange={(e) => setEndDate(e.target.value)}
               error={checked && !!orderError}
               helperText={checked && orderError ? orderError : undefined}
-              slotProps={{ inputLabel: { shrink: true } }}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
               sx={{ width: 200 }}
             />
           </Stack>
