@@ -25,6 +25,7 @@ import {
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
 import { FilterBar, ListRow, ListTable, type ListColumn } from "../common/ListTable";
+import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { daysBefore, today } from "../common/work";
 import { periodStatusLabel, usePeriodClosing } from "../inventory/closing";
@@ -82,6 +83,14 @@ export function StockValuationScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        actions={
+          <ExportButton
+            path="/api/v1/cost/stock-valuation/export"
+            query={query}
+            fileName="재고 평가액.csv"
+            disabled={future || valuation.isPending}
+          />
+        }
       >
         <DateFilter
           label="기준일"

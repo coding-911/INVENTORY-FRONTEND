@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
+import { EXPORTED_NAME, exportHandler, mockDownload } from "../../test-export";
 import { daysBefore, today } from "../common/work";
 
 const UPS = "0195f0b2-0000-7000-8000-0000000000c1";
@@ -197,6 +198,25 @@ describe("S-86 창고 재고 평가액", () => {
     expect(screen.getByText("기준일을 오늘까지로 고르면 보입니다.")).toBeInTheDocument();
     expect(screen.queryByText(/총 0건/)).not.toBeInTheDocument();
     expect(urls).toHaveLength(0);
+  });
+
+  it("TB11 기준일·조건 그대로 내보내고, 미래 기준일이면 막는다", async () => {
+    const exported: URL[] = [];
+    server.use(exportHandler("/api/v1/cost/stock-valuation/export", exported));
+    const download = mockDownload();
+    open(`/stock/valuation?asOfDate=2026-11-30&warehouseId=${WH.id}&unknownOnly=true`, "COST_VIEW");
+    await screen.findByRole("table", { name: "재고 평가액" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "내보내기(CSV)" }));
+    await waitFor(() => expect(download.names).toEqual([EXPORTED_NAME]));
+    const params = exported[0]!.searchParams;
+    expect(params.get("asOfDate")).toBe("2026-11-30");
+    expect(params.get("warehouseId")).toBe(WH.id);
+    expect(params.get("unknownOnly")).toBe("true");
+    expect(params.has("page")).toBe(false);
+    cleanup();
+
+    open("/stock/valuation?asOfDate=2999-01-01", "COST_VIEW");
+    expect(await screen.findByRole("button", { name: "내보내기(CSV)" })).toBeDisabled();
   });
 
   it("제품 하나로 열면 그 제품만 부르고 전체로 돌아갈 수 있다", async () => {

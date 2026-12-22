@@ -29,13 +29,7 @@ export function PageHeader({
 }) {
   const back = useBack(home);
   useRecentVisit(name ?? title, home);
-  useEffect(() => {
-    if (typeof title !== "string") return;
-    document.title = `${title} - 재고관리`;
-    return () => {
-      document.title = "재고관리";
-    };
-  }, [title]);
+  usePageTitle(title);
 
   return (
     <Box component="header" sx={{ mb: 2 }}>
@@ -107,4 +101,15 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
       ))}
     </Tabs>
   );
+}
+
+/** 브라우저 탭 제목. 글자가 아니면 바꾸지 않는다. 떠나면 되돌린다. */
+export function usePageTitle(title: ReactNode) {
+  useEffect(() => {
+    if (typeof title !== "string") return;
+    document.title = `${title} - 재고관리`;
+    return () => {
+      document.title = "재고관리";
+    };
+  }, [title]);
 }

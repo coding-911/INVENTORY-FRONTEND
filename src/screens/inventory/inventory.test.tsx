@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { daysBefore, today } from "../common/work";
+import { EXPORTED_NAME, exportHandler, mockDownload } from "../../test-export";
 
 const ME = {
   id: "0195f0b2-0000-7000-8000-000000000001",
@@ -307,6 +308,21 @@ describe("S-40 재고 목록", () => {
       "aria-sort",
       "descending",
     );
+  });
+
+  it("TB11 지금 보기·조건·정렬 그대로 내보낸다", async () => {
+    const exported: URL[] = [];
+    server.use(exportHandler("/api/v1/inventory/stock/export", exported));
+    const download = mockDownload();
+    open("/stock?groupBy=LOCATION&sort=locationName,desc&keyword=UPS");
+    await screen.findByRole("table", { name: "재고 목록" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "내보내기(CSV)" }));
+    await waitFor(() => expect(download.names).toEqual([EXPORTED_NAME]));
+    const params = exported[0]!.searchParams;
+    expect(params.get("groupBy")).toBe("LOCATION");
+    expect(params.get("keyword")).toBe("UPS");
+    expect(params.get("sort")).toBe("locationName,desc");
+    expect(params.has("page")).toBe(false);
   });
 });
 
@@ -1095,6 +1111,25 @@ describe("S-48 처리 이력", () => {
     expect(rows[1]).toHaveTextContent("+3");
     // 옮기기는 나간 만큼 들어와 부호 없이 그 수량이다.
     expect(within(rows[2]!).getAllByRole("cell")[5]).toHaveTextContent(/^1$/);
+  });
+
+  it("TB11 품목별 보기에서만 지금 조건으로 줄을 내보낸다", async () => {
+    const exported: URL[] = [];
+    server.use(exportHandler("/api/v1/inventory/stock-transaction/line/export", exported));
+    const download = mockDownload();
+    const router = open("/stock/transactions?transactionNo=ST-1");
+    await screen.findByRole("table", { name: "처리 묶음 목록" });
+    expect(screen.queryByRole("button", { name: "내보내기(CSV)" })).not.toBeInTheDocument();
+
+    const ui = userEvent.setup();
+    await ui.click(screen.getByRole("button", { name: "품목별" }));
+    await screen.findByRole("table", { name: "처리 줄 목록" });
+    await waitFor(() => expect(router.state.location.search).toContain("view=line"));
+    await ui.click(await screen.findByRole("button", { name: "내보내기(CSV)" }));
+    await waitFor(() => expect(download.names).toEqual([EXPORTED_NAME]));
+    const params = exported[0]!.searchParams;
+    expect(params.get("transactionNo")).toBe("ST-1");
+    expect(params.has("page")).toBe(false);
   });
 
   it("주소의 제품·위치를 고르기 칸에 이름으로 보이고, 고르면 주소에 담는다", async () => {

@@ -40,6 +40,7 @@ import {
   type StockGrouping,
 } from "./inventory";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
+import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { StockProductRow } from "./StockExpandRows";
 import { narrowsQuantities } from "./stockRows";
@@ -204,6 +205,14 @@ export function StockListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        actions={
+          <ExportButton
+            path="/api/v1/inventory/stock/export"
+            query={stockQuery}
+            fileName="재고.csv"
+            disabled={list.isPending}
+          />
+        }
       >
         <TextField
           label="Item Code·제품명"

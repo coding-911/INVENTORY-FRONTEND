@@ -56,6 +56,8 @@ import { productLabel } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LocationPicker, locationLabel } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
+import { pickingOfLoan } from "../print/PickingListScreen";
+import { PrintLink } from "../print/PrintPage";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
 
 /** 넣은 값이 폼을 연 때와 다른지. 처음부터 채워진 값(오늘 날짜, 문서의 프로젝트)은 넣던 값으로 보지 않는다. */
@@ -811,6 +813,9 @@ function IssueForm({
         <WorkError error={issue.error} fieldLabel={sentLineLabel(issue.variables, FIELD_LABELS)} />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
+      <Box>
+        <PrintLink to={pickingOfLoan(loan.id!)} label="피킹 리스트 인쇄" />
+      </Box>
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <BusinessDateField
           required
