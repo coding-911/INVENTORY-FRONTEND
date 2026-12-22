@@ -52,6 +52,8 @@ import { sameStockTotal, useOverStock } from "./overStock";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { pickingOfDocument } from "../print/PickingListScreen";
+import { PrintLink } from "../print/PrintPage";
 import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
 import { deliveryPath, ISSUE_TABS, useDeliveryList, type Delivery } from "../delivery/deliveries";
 
@@ -197,7 +199,10 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         <>
           {documentId ? (
             <>
-              <OtherDocumentButton />
+              <Stack direction="row" spacing={1}>
+                <OtherDocumentButton />
+                <PrintLink to={pickingOfDocument(documentId)} label="피킹 리스트 인쇄" />
+              </Stack>
               <IssueForDocument key={documentId} documentId={documentId} onDone={done.set} />
             </>
           ) : (

@@ -41,6 +41,7 @@ import {
 } from "./equipment";
 import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
+import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 
 const COLUMNS: ListColumn[] = [
@@ -85,6 +86,14 @@ export function EquipmentListScreen() {
       <FilterBar
         onSubmit={() => serialNo.check() && update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        actions={
+          <ExportButton
+            path="/api/v1/equipment/export"
+            query={query}
+            fileName="장비.csv"
+            disabled={list.isPending}
+          />
+        }
       >
         <TextField
           label="시리얼"

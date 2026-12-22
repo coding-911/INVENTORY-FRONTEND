@@ -7,6 +7,7 @@ import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
+import { EXPORTED_NAME, exportHandler, mockDownload } from "../../test-export";
 import { routes } from "../../router";
 import { today } from "../common/work";
 import { PartnerLinks } from "./PartnerLinks";
@@ -962,6 +963,20 @@ describe("S-32 거래 문서 목록", () => {
       expect(urls.at(-1)!.searchParams.getAll("tradeType")).toEqual(["PURCHASE", "PRE_ORDER"]),
     );
     expect(router.state.location.search).toBe("?tradeType=PURCHASE&tradeType=PRE_ORDER");
+  });
+
+  it("TB11 지금 조건에 맞는 문서의 품목을 내보낸다", async () => {
+    const exported: URL[] = [];
+    server.use(exportHandler("/api/v1/project/trade-document/line/export", exported));
+    const download = mockDownload();
+    open("/trade-documents?tradeType=PURCHASE&documentNo=PO-1");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "품목 내보내기(CSV)" }));
+    await waitFor(() => expect(download.names).toEqual([EXPORTED_NAME]));
+    const params = exported[0]!.searchParams;
+    expect(params.getAll("tradeType")).toEqual(["PURCHASE"]);
+    expect(params.get("documentNo")).toBe("PO-1");
+    expect(params.has("page")).toBe(false);
   });
 });
 

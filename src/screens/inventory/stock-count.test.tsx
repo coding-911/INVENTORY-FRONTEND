@@ -448,6 +448,35 @@ describe("S-80 실사 목록", () => {
 });
 
 describe("S-81 실사 상세", () => {
+  it("세는 동안 장부를 숨긴 응답이면 장부·차이 열과 차이 보기를 빼고 넣은 시리얼만 보인다(OP2)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const hide = (l: Record<string, unknown>) => ({ ...l, bookQuantity: null, difference: null });
+    count = {
+      ...countOf("IN_PROGRESS", [hide(serialLine(1, [{ serialNo: "SN-1" }])), hide(plainLine(4))]),
+      bookHidden: true,
+    };
+    open(`/stock/count/${ID}`);
+    const table = await screen.findByRole("table", { name: "실사 품목" });
+    expect(
+      screen.getByText(/세는 동안에는 장부 수량과 차이를 보이지 않습니다/),
+    ).toBeInTheDocument();
+    const head = within(table)
+      .getAllByRole("columnheader")
+      .map((c) => c.textContent);
+    expect(head).not.toContain("장부");
+    expect(head).not.toContain("차이");
+    expect(screen.queryByRole("button", { name: /^차이/ })).not.toBeInTheDocument();
+    const ui = userEvent.setup();
+    await ui.click(within(table).getByRole("button", { name: /시리얼 대조/ }));
+    const serials = await screen.findByRole("table", { name: /시리얼 대조 결과/ });
+    expect(within(serials).getByText("SN-1")).toBeInTheDocument();
+    expect(within(serials).getAllByRole("cell")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "실사표 인쇄(새 탭)" })).toHaveAttribute(
+      "href",
+      `/print/stock-count/${ID}`,
+    );
+  });
+
   it("권한이 없으면 보기만 한다", async () => {
     count = countOf("IN_PROGRESS", [serialLine(), plainLine(5)]);
     open(`/stock/count/${ID}`);

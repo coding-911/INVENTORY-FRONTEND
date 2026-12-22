@@ -49,6 +49,7 @@ import {
   useTransactionList,
   type StockTransaction,
 } from "./inventory";
+import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { sourcePath, sourceText, transactionQuantityText } from "./transactionSource";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
@@ -140,6 +141,16 @@ export function TransactionListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        actions={
+          view === "line" && (
+            <ExportButton
+              path="/api/v1/inventory/stock-transaction/line/export"
+              query={query}
+              fileName="처리 이력_품목별.csv"
+              disabled={lines.isPending}
+            />
+          )
+        }
       >
         <TextField
           label="처리 번호"

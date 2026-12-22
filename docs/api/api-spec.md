@@ -333,6 +333,23 @@
 | `FILE_TYPE_NOT_ALLOWED` | PDF·JPG·JPEG·PNG가 아니거나 확장자와 내용이 다름. `details`에 허용 형식 | #104, `ck_files_2` |
 | `CONFIRMATION_REQUIRED` (`FILE_DUPLICATE`) | 같은 내용의 첨부가 이미 있음. `details.warnings`에 그 첨부가 붙은 문서 | #77, PO-03 |
 
+### 1.16 목록 내보내기 (CSV, TB11)
+
+- 서버가 CSV를 만든다(새 라이브러리 없음). 경로는 목록 경로 + `/export`이고 권한·검색 조건·정렬(`sort`)은 그 목록과 같다. 페이지(`page`·`size`)는 받지 않고 조건에 맞는 전부를 준다.
+
+| 내보내기 | 경로 | 열 (화면과 같음) |
+|---|---|---|
+| 재고 | `GET /api/v1/inventory/stock/export` | `groupBy=PRODUCT`: Item Code·제품명·단위·배정·배정 가능·상태별 수량·합계. `LOCATION`: 위치·위치 이름·창고·상태별 수량·합계. `NONE`(기본): Item Code·제품명·단위·위치·위치 이름·창고·상태·소유·수량 |
+| 장비 | `GET /api/v1/equipment/export` | 시리얼(모르면 "미확인")·상태·Item Code·제품명·단위·현재 위치·소유·납품처·프로젝트·마지막 처리일 |
+| 처리 이력(품목별) | `GET /api/v1/inventory/stock-transaction/line/export` | 처리 번호·유형·처리 날짜·Item Code·제품명·단위·위치·상태·소유·수량(부호)·시리얼·취소(취소됨·정정됨) |
+| 재고 평가액 | `GET /api/v1/cost/stock-valuation/export` (`COST_VIEW`) | Item Code·제품명·품목군·수량·단위·이동평균 단가(원)·평가액(원)·단가 모름. 파일 날짜는 기준일 |
+| 거래 문서 품목 | `GET /api/v1/project/trade-document/line/export` | 거래 문서 목록 조건에 맞는 문서의 품목이 한 줄씩(문서 순서 안에서 줄 번호 순): 문서번호·문서일·구분·상태·프로젝트 코드·프로젝트명·거래처·줄 번호·Item Code·제품명·단위·수량·처리 수량(기준일 이전 포함)·마감 수량·잔량·경로·품목 메모. 품목에 단가가 없어 금액 열은 없다 |
+
+- 형식: UTF-8 + BOM(엑셀이 한글을 바로 연다), 줄 끝 CRLF, RFC 4180 따옴표. 머리 줄은 화면의 한글 열 이름, 코드값은 화면의 한글 이름. 수량은 정수, 금액은 천 단위 쉼표 없이 소수 그대로, 날짜 `yyyy-MM-dd`, 시각 `yyyy-MM-dd HH:mm`(서울).
+- 글자 칸이 `=`·`+`·`-`·`@`·탭·CR로 시작하면 앞에 `'`를 붙인다(엑셀 수식 실행 막기). 숫자 칸은 그대로다.
+- 응답: 공통 응답 틀 대신 파일 자체(오류는 공통 틀). `Content-Type: text/csv;charset=UTF-8`, `Content-Disposition: attachment; filename*=UTF-8''…`(예: `재고_제품별_2026-12-22.csv`, 날짜는 서울 오늘), `Cache-Control: private, no-store`.
+- 50,000줄(머리 줄 빼고)이 넘으면 400 `EXPORT_TOO_LARGE`("내보낼 줄이 너무 많습니다. 조건을 좁혀 주세요 (최대 50,000줄)"). 목록은 1,000줄씩 읽고 첫 쪽의 전체 건수로 먼저 막는다. 거래 문서 품목은 쌓은 품목 수로 본다.
+
 ## 2. API 목록
 
 API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오류 → 하고 나면 바뀌는 것 → 예시 순으로 쓴다. 관련 가이드·요구사항·협의 이슈와 양방향으로 연결돼 있다.
@@ -373,7 +390,7 @@ API 하나가 한 행이다. 행을 열면 개요 → 요청 → 응답 → 오�
 | `StockTransactionLine` | transaction{id, transactionNo, transactionType, businessDate, status}, line(`LedgerLine`), reversedByTransactionId 또는 null, correctedByTransactionId 또는 null(이 줄의 묶음을 정정해 다시 기록한 처리) |
 | `Equipment` | id, product, serialNo, serialStatus(`CONFIRMED`·`UNKNOWN`), status, currentLocation, ownerType, ownerPartner, project, deliveredPartner, replacedByEquipmentId, replacedBySerialNo(이 장비를 바꿔 보증을 이어받은 새 장비와 그 시리얼, 없으면 null), replacesEquipmentId, originType(`LEDGER`·`PRE_CUTOVER_DELIVERY`), lastEventDate, note, warranty{status, startDate, endDate} 또는 null, version. 목록 조건 exchangeDocumentId는 교환 요청으로 그 매입 문서에 반품했고 아직 대체 장비가 없는 장비다. 발주 입고의 serials[].replacesEquipmentId로 그 장비를 고르면 새 장비와 잇고(replacedBy·replaces), 입고나 공급사 반품을 취소하면 끊는다. 보증은 잇지 않는다 |
 | `EquipmentEvent` | id, eventType, businessDate, fromStatus, toStatus, fromLocation, toLocation, oldValue, newValue, source{type, id}, ledgerEntryId, transaction{id, transactionNo, transactionType, reversed(이 원장 줄을 처리 취소로 되돌렸는지)}(원장 처리 이력만, 현장 수리·기준일 전 납품·직납 등은 null), note, createdBy{id, name}, createdAt |
-| `StockCount` | id, countNo(`SC-기준일-번호`), scopes[{warehouse{id, warehouseCode, warehouseName}, location{id, locationCode, locationName, locationType}, category{id, code, name}, product{id, itemCode, productName}}](창고와 위치, 품목군과 제품은 하나만 있고 다른 칸은 null. 위치 쪽·제품 쪽이 다 null이면 그쪽 전체. 창고·품목군은 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다), baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy{id, name}(차이 없이 끝났으면 null), approvedAt, adjustmentTransactionId, note, createdBy{id, name}, createdAt, lines[{id, product, serialManaged, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity(안 셌으면 null), difference(실물 − 장부, 안 셌으면 null), recounted, note, serials[{serialNo(미확인·읽지 못함이면 null), equipmentId(실물에만 있으면 null), result(`MATCHED`·`MISSING`·`UNEXPECTED`)}]}] (상세 조회에서만), reviews[`ReviewSummary`](실사 하나를 돌려주는 응답에만: 차이 승인), version. 제출 응답은 {stockCount, reviewRequestId(차이가 없으면 null)} |
+| `StockCount` | id, countNo(`SC-기준일-번호`), scopes[{warehouse{id, warehouseCode, warehouseName}, location{id, locationCode, locationName, locationType}, category{id, code, name}, product{id, itemCode, productName}}](창고와 위치, 품목군과 제품은 하나만 있고 다른 칸은 null. 위치 쪽·제품 쪽이 다 null이면 그쪽 전체. 창고·품목군은 그 안의 모든 위치·제품이고 실사 중에 생긴 것도 든다), baseDate, assignee{id, name}, status(`PREPARED`·`IN_PROGRESS`·`REVIEW`·`APPROVED`·`CANCELLED`), startedAt, approvedBy{id, name}(차이 없이 끝났으면 null), approvedAt, adjustmentTransactionId, note, createdBy{id, name}, createdAt, lines[{id, product, serialManaged, location, stockCondition, ownerType, ownerPartner, bookQuantity, countedQuantity(안 셌으면 null), difference(실물 − 장부, 안 셌으면 null), recounted, note, serials[{serialNo(미확인·읽지 못함이면 null), equipmentId(실물에만 있으면 null), result(`MATCHED`·`MISSING`·`UNEXPECTED`)}]}] (상세 조회에서만), reviews[`ReviewSummary`](실사 하나를 돌려주는 응답에만: 차이 승인), bookHidden, version. 세는 동안(`PREPARED`·`IN_PROGRESS`) 실사 담당자와 `APPROVE`가 없는 사람에게는 bookHidden=true이고 bookQuantity·difference가 null, serials는 넣은 것만 equipmentId·result 없이 온다(OP2). 제출 응답은 {stockCount, reviewRequestId(차이가 없으면 null)} |
 | `PeriodClosing` | period(`"2026-11"`), status(`OPEN`·`CLOSED`), closedAt, closedBy{id, name}, snapshotVersion(마지막 스냅샷 버전, 없으면 0), closable(마감할 차례), reopenable(해제할 차례), unfinishedCountNos[기준일이 이 달인 끝나지 않은 실사 번호], events[{action(`CLOSE`·`REOPEN`), reason, actedBy{id, name}, actedAt}](오래된 것부터). 목록 응답은 {cutoverDate, openIntegrityCount, periods[`PeriodClosing`](기준일이 속한 달부터 이번 달까지, 최근 달부터)} |
 | `ReviewRequest` | id, requestType, kind(`APPROVAL`·`CONFIRM`, 계산), target{type, id}, status(`PENDING`·`APPROVED`·`REJECTED`·`WITHDRAWN`·`CONFIRMED`), summary, requestedBy{id, name}, requestedAt, reviewer{id, name}(요청할 때 고른 승인자, V21 전 요청은 null), decidedBy, decidedAt, decisionReason, version |
 | `ReviewSummary` | id, requestType, kind, status, requestedBy, requestedAt, reviewer, decidedBy, decidedAt, decisionReason. 대상 상세(실사·처리 묶음·대차 문서)의 `reviews`: 그 대상의 요청을 종류마다 가장 최근 것 하나씩, 최근 것부터. 대상을 볼 수 있으면 요청 상세 권한과 상관없이 보인다. 목록 응답에는 없다 |

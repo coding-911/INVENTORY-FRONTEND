@@ -835,7 +835,10 @@ export function LineDialog({
             onChange={(e) => setQuantity(e.target.value)}
             error={!!invalid}
             helperText={
-              invalid ?? `장부 ${formatQuantityUnit(now.bookQuantity ?? 0, line.product?.unit)}`
+              invalid ??
+              (now.bookQuantity == null
+                ? undefined
+                : `장부 ${formatQuantityUnit(now.bookQuantity, line.product?.unit)}`)
             }
             sx={{ width: 200 }}
           />

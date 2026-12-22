@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cost/stock-valuation/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockValuationExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cost/trade-document/{id}/line-price": {
         parameters: {
             query?: never;
@@ -684,6 +700,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["equipmentList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["equipmentExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1172,6 +1204,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-transaction/line/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockTransactionLinesExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-transaction/{id}": {
         parameters: {
             query?: never;
@@ -1198,6 +1246,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stockTransactionReverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockStockExport"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1662,6 +1726,22 @@ export interface paths {
         get: operations["tradeDocumentList"];
         put?: never;
         post: operations["tradeDocumentCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project/trade-document/line/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tradeDocumentLinesExport"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5187,6 +5267,7 @@ export interface components {
             assignee?: components["schemas"]["UserRef"];
             /** Format: date */
             baseDate?: string;
+            bookHidden?: boolean;
             countNo?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -6693,6 +6774,35 @@ export interface operations {
             };
         };
     };
+    stockValuationExport: {
+        parameters: {
+            query?: {
+                asOfDate?: string;
+                categoryId?: string;
+                productId?: string;
+                warehouseId?: string;
+                keyword?: string;
+                unknownOnly?: boolean;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
     linePriceGet: {
         parameters: {
             query?: never;
@@ -7169,6 +7279,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePageResponseEquipmentResponse"];
+                };
+            };
+        };
+    };
+    equipmentExport: {
+        parameters: {
+            query?: {
+                serialNo?: string;
+                productId?: string;
+                status?: ("IN_STOCK" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR" | "ISSUED" | "DELIVERED" | "TEMP_INSTALLED" | "LOANED_OUT" | "LOST" | "REPLACED" | "DISPOSED" | "RETURNED_TO_SUPPLIER" | "TRANSFERRED_OUT" | "RECEIPT_CANCELLED")[];
+                serialStatus?: "CONFIRMED" | "UNKNOWN";
+                locationId?: string;
+                projectId?: string;
+                deliveredPartnerId?: string;
+                originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY" | "DIRECT_DELIVERY";
+                loanLineId?: string[];
+                exchangeDocumentId?: string;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
         };
@@ -8125,6 +8268,38 @@ export interface operations {
             };
         };
     };
+    stockTransactionLinesExport: {
+        parameters: {
+            query?: {
+                transactionType?: ("OPENING" | "RECEIPT" | "UNPLANNED_RECEIPT" | "ISSUE" | "TRANSFER" | "ADJUSTMENT" | "CUSTOMER_RETURN" | "INSPECTION_RESULT" | "SUPPLIER_RETURN" | "REPAIR_OUT" | "REPAIR_IN" | "EXCHANGE" | "DISPOSAL" | "LOAN_IN_RECEIPT" | "LOAN_IN_REPAY" | "LOAN_IN_RETURN" | "TEMP_INSTALL" | "LOAN_OUT_ISSUE" | "LOAN_OUT_RETURN" | "LOAN_OUT_SETTLE" | "OWNERSHIP_TRANSFER" | "REVERSAL")[];
+                businessDateFrom?: string;
+                businessDateTo?: string;
+                productId?: string;
+                locationId?: string;
+                equipmentId?: string;
+                createdBy?: string;
+                transactionNo?: string;
+                sourceId?: string;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
     stockTransactionGet: {
         parameters: {
             query?: never;
@@ -8171,6 +8346,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseStockTransactionResponse"];
+                };
+            };
+        };
+    };
+    stockStockExport: {
+        parameters: {
+            query?: {
+                productId?: string;
+                categoryId?: string;
+                warehouseId?: string;
+                locationId?: string;
+                stockCondition?: ("AVAILABLE" | "INSPECTION" | "DEFECTIVE" | "IN_REPAIR")[];
+                ownerType?: "OWN" | "THIRD_PARTY";
+                ownerPartnerId?: string;
+                keyword?: string;
+                includeZero?: boolean;
+                internalOnly?: boolean;
+                groupBy?: "NONE" | "PRODUCT" | "LOCATION";
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
         };
@@ -9420,6 +9629,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseTradeDocumentResponse"];
+                };
+            };
+        };
+    };
+    tradeDocumentLinesExport: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                tradeType?: ("PURCHASE" | "SALES" | "PRE_ORDER")[];
+                partnerId?: string;
+                status?: ("DRAFT" | "CONFIRMED" | "COMPLETED" | "CANCELLED")[];
+                documentNo?: string;
+                documentDateFrom?: string;
+                documentDateTo?: string;
+                productId?: string;
+                route?: "WAREHOUSE" | "DIRECT";
+                hasRemaining?: boolean;
+                fulfilled?: boolean;
+                deleted?: boolean;
+                priceMissing?: boolean;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
         };

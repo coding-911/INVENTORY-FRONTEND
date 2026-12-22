@@ -21,6 +21,8 @@ import {
   allocationPath,
 } from "./screens/allocation/allocations";
 import { AppLayout } from "./screens/common/AppLayout";
+import { CountSheetScreen, countSheetPath } from "./screens/print/CountSheetScreen";
+import { PICKING_PATH, PickingListScreen } from "./screens/print/PickingListScreen";
 import { NoPermission, NotFoundScreen, ScreenError } from "./screens/common/ErrorScreens";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
@@ -315,6 +317,11 @@ const screens: RouteObject[] = [
     element: guard("STOCK_OPERATE", "창고 출고", <IssueScreen />),
   },
   {
+    id: "S-60-picking",
+    path: PICKING_PATH,
+    element: guard("STOCK_OPERATE", "피킹 리스트", <PickingListScreen />),
+  },
+  {
     id: "S-63",
     path: BUNDLE_ISSUE_PATH,
     element: guard("STOCK_OPERATE", "구성 묶음 납품", <BundleIssueScreen />),
@@ -346,6 +353,7 @@ const screens: RouteObject[] = [
   // 모두 들어온다. 준비·시작·입력·제출·취소 버튼은 STOCK_OPERATE가 있을 때만 보인다.
   { id: "S-80", path: STOCK_COUNTS_PATH, element: <StockCountListScreen /> },
   { id: "S-81", path: `${STOCK_COUNTS_PATH}/:id`, element: <StockCountDetailScreen /> },
+  { id: "S-81-sheet", path: countSheetPath(":id"), element: <CountSheetScreen /> },
   // 모두 들어온다. 마감·해제는 CLOSING, 점검 실행은 AUDIT_VIEW가 있을 때만 보인다.
   { id: "S-82", path: CLOSING_PATH, element: <ClosingScreen /> },
   { id: "S-82-detail", path: `${CLOSING_PATH}/:period`, element: <ClosingDetailScreen /> },

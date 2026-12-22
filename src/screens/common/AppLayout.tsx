@@ -123,7 +123,8 @@ function Frame() {
       >
         본문으로 건너뛰기
       </Box>
-      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+      {/* 인쇄할 때는 본문만 찍는다(피킹 리스트·실사표). */}
+      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1, displayPrint: "none" }}>
         <Toolbar variant="dense" sx={{ gap: 1 }}>
           {!wide && (
             <IconButton
@@ -157,7 +158,11 @@ function Frame() {
           </Box>
         </Toolbar>
       </AppBar>
-      <Box component="nav" aria-label="주 메뉴" sx={{ width: { md: MENU_WIDTH }, flexShrink: 0 }}>
+      <Box
+        component="nav"
+        aria-label="주 메뉴"
+        sx={{ width: { md: MENU_WIDTH }, flexShrink: 0, displayPrint: "none" }}
+      >
         {wide ? (
           <Drawer
             variant="permanent"
@@ -185,9 +190,15 @@ function Frame() {
         id="main"
         ref={main}
         tabIndex={-1}
-        sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 }, "&:focus": { outline: "none" } }}
+        sx={{
+          flexGrow: 1,
+          minWidth: 0,
+          p: { xs: 2, md: 3 },
+          "@media print": { p: 0 },
+          "&:focus": { outline: "none" },
+        }}
       >
-        <Toolbar variant="dense" />
+        <Toolbar variant="dense" sx={{ displayPrint: "none" }} />
         <QueryNotice query={me}>
           <TrailProvider
             userId={me.data.id ?? ""}

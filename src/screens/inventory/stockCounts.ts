@@ -63,9 +63,10 @@ export function scopeLabel(scope: StockCountScope): string {
   return `${place} × ${item}`;
 }
 
-/** 실사 품목의 시리얼 차이 수(장부에만·실물에만). */
+/** 실사 품목의 시리얼 차이 수(장부에만·실물에만). 장부를 숨겼으면(대조 결과 없음) 0. */
 export function serialDifferences(line: StockCountLine): number {
-  return (line.serials ?? []).filter((s) => s.result !== "MATCHED").length;
+  return (line.serials ?? []).filter((s) => s.result === "MISSING" || s.result === "UNEXPECTED")
+    .length;
 }
 
 /** 품목을 가리키는 이름: "Item Code 위치 코드". 칸 오류와 입력 칸 이름에 쓴다. */
@@ -79,7 +80,7 @@ export const quantityText = (quantity: number | null | undefined) =>
 /** 차이가 있는 품목: 수량이 다르거나 시리얼이 어긋남. 안 센 품목은 아니다. */
 export function hasDifference(line: StockCountLine): boolean {
   if (line.countedQuantity == null) return false;
-  return line.difference !== 0 || serialDifferences(line) > 0;
+  return (line.difference ?? 0) !== 0 || serialDifferences(line) > 0;
 }
 
 /** 주소의 검색 조건 → 실사 목록 쿼리. 기본 정렬은 기준일 최신순(서버 기본값). */

@@ -49,6 +49,7 @@ import {
   documentStatusTone,
   DOCUMENT_STATUS_HELP,
 } from "./projects";
+import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
@@ -126,6 +127,15 @@ export function TradeDocumentListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        actions={
+          <ExportButton
+            path="/api/v1/project/trade-document/line/export"
+            query={query}
+            label="품목 내보내기(CSV)"
+            fileName="거래 문서 품목.csv"
+            disabled={list.isPending}
+          />
+        }
       >
         <TextField
           label="문서번호"

@@ -7,6 +7,7 @@ import { layoutHandlers, emptyWarrantyHandler } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
+import { EXPORTED_NAME, exportHandler, mockDownload } from "../../test-export";
 import { routes } from "../../router";
 
 const ME = {
@@ -224,6 +225,20 @@ describe("S-45 장비 목록", () => {
     expect(urls.at(-1)!.searchParams.get("serialNo")).toBeNull();
     expect(serial).toHaveValue("SN");
     expect(screen.getByText("3자 이상 넣어 주세요")).toBeInTheDocument();
+  });
+
+  it("TB11 지금 조건 그대로 내보낸다", async () => {
+    const exported: URL[] = [];
+    server.use(exportHandler("/api/v1/equipment/export", exported));
+    const download = mockDownload();
+    open("/equipment?serialStatus=CONFIRMED&sort=serialNo,desc");
+    await screen.findByRole("table", { name: "장비 목록" });
+    await userEvent.setup().click(screen.getByRole("button", { name: "내보내기(CSV)" }));
+    await waitFor(() => expect(download.names).toEqual([EXPORTED_NAME]));
+    const params = exported[0]!.searchParams;
+    expect(params.get("serialStatus")).toBe("CONFIRMED");
+    expect(params.get("sort")).toBe("serialNo,desc");
+    expect(params.has("page")).toBe(false);
   });
 });
 

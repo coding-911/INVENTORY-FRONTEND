@@ -15,6 +15,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { countSheetPath } from "../print/CountSheetScreen";
 import { Fragment, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Can, useCan } from "../../auth/can";
@@ -165,32 +166,45 @@ function StockCountDetail({ id }: { id: string }) {
                 />
               }
               actions={
-                <Can need="STOCK_OPERATE">
-                  {status === "PREPARED" && (
+                <>
+                  {(status === "PREPARED" || status === "IN_PROGRESS") && (
                     <Button
-                      variant="contained"
-                      disabled={!startable}
-                      onClick={() => openAction("start")}
+                      component="a"
+                      href={countSheetPath(c.id!)}
+                      target="_blank"
+                      rel="noopener"
+                      variant="outlined"
                     >
-                      실사 시작
+                      실사표 인쇄(새 탭)
                     </Button>
                   )}
-                  {status === "IN_PROGRESS" && (
-                    <>
-                      <Button variant="contained" onClick={() => openAction("submit")}>
-                        제출
+                  <Can need="STOCK_OPERATE">
+                    {status === "PREPARED" && (
+                      <Button
+                        variant="contained"
+                        disabled={!startable}
+                        onClick={() => openAction("start")}
+                      >
+                        실사 시작
                       </Button>
-                      <Button variant="outlined" onClick={() => openAction("add")}>
-                        품목 추가
+                    )}
+                    {status === "IN_PROGRESS" && (
+                      <>
+                        <Button variant="contained" onClick={() => openAction("submit")}>
+                          제출
+                        </Button>
+                        <Button variant="outlined" onClick={() => openAction("add")}>
+                          품목 추가
+                        </Button>
+                      </>
+                    )}
+                    {(status === "PREPARED" || status === "IN_PROGRESS" || status === "REVIEW") && (
+                      <Button variant="outlined" color="error" onClick={() => openAction("cancel")}>
+                        실사 취소
                       </Button>
-                    </>
-                  )}
-                  {(status === "PREPARED" || status === "IN_PROGRESS" || status === "REVIEW") && (
-                    <Button variant="outlined" color="error" onClick={() => openAction("cancel")}>
-                      실사 취소
-                    </Button>
-                  )}
-                </Can>
+                    )}
+                  </Can>
+                </>
               }
             />
 
@@ -367,6 +381,9 @@ function Lines({
   onOpen: (line: StockCountLine) => void;
 }) {
   const lines = count.lines ?? [];
+  // 세는 동안 담당자에게는 장부·차이가 오지 않는다(OP2). 그 열과 차이 보기를 뺀다.
+  const hidden = !!count.bookHidden;
+  const columns = 10 - (hidden ? 2 : 0) + (editable ? 1 : 0);
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<LineView>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -428,9 +445,16 @@ function Lines({
         >
           <ToggleButton value="all">전체 {formatQuantity(lines.length)}</ToggleButton>
           <ToggleButton value="uncounted">미입력 {formatQuantity(uncounted)}</ToggleButton>
-          <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
+          {!hidden && (
+            <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
+          )}
         </ToggleButtonGroup>
       </Stack>
+      {hidden && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          세는 동안에는 장부 수량과 차이를 보이지 않습니다. 제출하면 승인하는 사람이 차이를 봅니다.
+        </Alert>
+      )}
       <ChangedByOthersAlert lines={others} drafts={drafts} />
       <TableContainer
         onFocus={(e) => {
@@ -450,9 +474,9 @@ function Lines({
               <TableCell>위치</TableCell>
               <TableCell>상태</TableCell>
               <TableCell>소유</TableCell>
-              <TableCell align="right">장부</TableCell>
+              {!hidden && <TableCell align="right">장부</TableCell>}
               <TableCell align="right">실물</TableCell>
-              <TableCell align="right">차이</TableCell>
+              {!hidden && <TableCell align="right">차이</TableCell>}
               <TableCell>시리얼</TableCell>
               <TableCell>메모</TableCell>
               {editable && (
@@ -484,9 +508,11 @@ function Lines({
                     <TableCell>{l.location?.locationCode}</TableCell>
                     <TableCell>{conditionLabel(l.stockCondition)}</TableCell>
                     <TableCell>{ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}</TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(l.bookQuantity, l.product?.unit)}
-                    </TableCell>
+                    {!hidden && (
+                      <TableCell align="right">
+                        {formatQuantityUnit(l.bookQuantity, l.product?.unit)}
+                      </TableCell>
+                    )}
                     <TableCell align="right">
                       {editable && !l.serialManaged ? (
                         <NumberField
@@ -527,13 +553,15 @@ function Lines({
                         formatQuantityUnit(l.countedQuantity, l.product?.unit)
                       )}
                     </TableCell>
-                    <TableCell align="right">
-                      {/* 차이는 저장된 값으로 센다. 저장하지 않은 칸 옆에서는 비운다. */}
-                      {l.difference == null || changedIds.has(l.id!)
-                        ? ""
-                        : signed(l.difference, l.product?.unit)}
-                      {l.recounted && " (다시 셈)"}
-                    </TableCell>
+                    {!hidden && (
+                      <TableCell align="right">
+                        {/* 차이는 저장된 값으로 센다. 저장하지 않은 칸 옆에서는 비운다. */}
+                        {l.difference == null || changedIds.has(l.id!)
+                          ? ""
+                          : signed(l.difference, l.product?.unit)}
+                        {l.recounted && " (다시 셈)"}
+                      </TableCell>
+                    )}
                     <TableCell>
                       {/* 세기 전에는 실물이 없어 장부의 장비가 모두 어긋나 보인다. 센 품목만 대조 결과를 보인다(U5-10). */}
                       {l.serialManaged && l.countedQuantity == null && (
@@ -548,7 +576,11 @@ function Lines({
                           aria-label={`${name} 시리얼 대조`}
                           onClick={() => setExpanded((e) => (e === l.id ? null : l.id!))}
                         >
-                          {serialDiff ? `어긋남 ${formatQuantity(serialDiff)}` : "맞음"}
+                          {hidden
+                            ? `넣은 시리얼 ${formatQuantity(l.serials?.length ?? 0)}`
+                            : serialDiff
+                              ? `어긋남 ${formatQuantity(serialDiff)}`
+                              : "맞음"}
                         </Button>
                       )}
                     </TableCell>
@@ -563,9 +595,9 @@ function Lines({
                   </TableRow>
                   {l.serialManaged && (
                     <TableRow>
-                      <TableCell colSpan={editable ? 11 : 10} sx={{ py: 0, borderBottom: 0 }}>
+                      <TableCell colSpan={columns} sx={{ py: 0, borderBottom: 0 }}>
                         <Collapse in={expanded === l.id} unmountOnExit>
-                          <SerialResults line={l} />
+                          <SerialResults line={l} hidden={hidden} />
                         </Collapse>
                       </TableCell>
                     </TableRow>
@@ -575,7 +607,7 @@ function Lines({
             })}
             {shown.length === 0 && (
               <TableRow>
-                <TableCell colSpan={editable ? 11 : 10}>해당하는 품목이 없습니다.</TableCell>
+                <TableCell colSpan={columns}>해당하는 품목이 없습니다.</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -649,10 +681,15 @@ function showAboveSaveBar(area: HTMLElement, focused: Element | null) {
 }
 
 /** 시리얼 대조 (재고 원장 처리 규칙 12.2). 승인하면 장부에만 있는 장비는 분실, 실물에만 있는 시리얼은 되돌리거나 새 장비. */
-function SerialResults({ line }: { line: StockCountLine }) {
+function SerialResults({ line, hidden }: { line: StockCountLine; hidden: boolean }) {
   const serials = line.serials ?? [];
+  // 장부를 숨겼으면 넣은 시리얼만 대조 결과 없이 온다.
   if (!serials.length)
-    return <Typography sx={{ py: 1 }}>장부·실물 모두 장비가 없습니다.</Typography>;
+    return (
+      <Typography sx={{ py: 1 }}>
+        {hidden ? "넣은 시리얼이 없습니다." : "장부·실물 모두 장비가 없습니다."}
+      </Typography>
+    );
   return (
     <Table
       size="small"
@@ -671,7 +708,7 @@ function SerialResults({ line }: { line: StockCountLine }) {
                 (s.serialNo ?? "(시리얼 모름)")
               )}
             </TableCell>
-            <TableCell>{serialResultLabel(s.result)}</TableCell>
+            {!hidden && <TableCell>{serialResultLabel(s.result)}</TableCell>}
           </TableRow>
         ))}
       </TableBody>
