@@ -40,9 +40,11 @@ import type { Location } from "../warehouse/warehouses";
 import { CorrectionHeader, transferPrefill, useCorrectionReason } from "./correction";
 import {
   conditionLabel,
+  ownerLabel,
   STOCK_CONDITIONS,
   STOCK_PATH,
   TRANSACTIONS_PATH,
+  useStockList,
   type StockCondition,
   type StockTransaction,
 } from "./inventory";
@@ -55,14 +57,21 @@ import {
   RemoveLineButton,
 } from "../common/lineParts";
 import { sameStockTotal, useOverStock } from "./overStock";
-import { StockLocationPicker } from "./StockLocationPicker";
+import { OWN_STOCK, StockLocationPicker, type StockOwner } from "./StockLocationPicker";
 
 // 자사 창고 위치끼리 옮기므로 수리 중(수리처 위치) 상태는 없다.
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
 
+type Owner = NonNullable<ReturnType<typeof transferPrefill>[number]["owner"]>;
+
+const stockOwner = (owner: Owner | null | undefined): StockOwner =>
+  owner ? { ownerType: "THIRD_PARTY", ownerPartnerId: owner.id } : OWN_STOCK;
+
 const lineSchema = z
   .object({
     product: z.custom<ProductChoice | null>(),
+    /** 타사 소유(차입) 재고면 그 업체, 자사면 null */
+    owner: z.custom<Owner | null>(),
     from: z.custom<Location | null>(),
     to: z.custom<Location | null>(),
     stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
@@ -101,6 +110,7 @@ type LineForm = TransferForm["lines"][number];
 
 const EMPTY_LINE: LineForm = {
   product: null,
+  owner: null,
   from: null,
   to: null,
   stockCondition: "AVAILABLE",
@@ -120,6 +130,7 @@ function defaultsOf(
     note: correcting.note ?? "",
     lines: transferPrefill(correcting).map((line) => ({
       product: product(line.productId),
+      owner: line.owner ?? null,
       from: line.from,
       to: line.to,
       stockCondition: line.stockCondition as Exclude<StockCondition, "IN_REPAIR">,
@@ -141,6 +152,7 @@ function bodyOf(values: TransferForm) {
         fromLocationId: line.from!.id!,
         toLocationId: line.to!.id!,
         stockCondition: line.stockCondition,
+        ...(line.owner && stockOwner(line.owner)),
         quantity: serial ? line.equipment.length : Number(line.quantity),
         equipmentIds: serial ? line.equipment.map((e) => e.id!) : undefined,
       };
@@ -149,7 +161,7 @@ function bodyOf(values: TransferForm) {
 }
 
 /**
- * S-43 위치 옮기기. 자사 창고 위치끼리 옮긴다(수리처·대여처·고객사 현장은 따로 정한 처리). 시리얼
+ * S-43 위치 옮기기. 자사 창고 위치끼리 옮긴다(수리처·대여처·고객사 현장은 따로 정한 처리). 차입 재고는 소유를 골라 옮긴다. 시리얼
  * 제품은 옮길 장비를 고르고 수량은 고른 대수다. 출발 위치는 그 제품·상태의 재고가 있는 곳을 앞에 보인다. 끝나면
  * 만든 처리 묶음(S-49)으로 간다. correcting이 있으면 그 옮기기의 정정이다(원래 값으로 채우고 정정 사유를 받는다).
  */
@@ -286,13 +298,14 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
+  { key: "owner", header: "소유", minWidth: 120 },
   { key: "condition", header: "상태", minWidth: 120 },
   { key: "from", header: "출발 위치", minWidth: 200 },
   { key: "to", header: "도착 위치", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
 ];
 
-/** 줄 하나. 상태를 출발 위치보다 앞에 둔다: 위치마다 보이는 재고 수가 상태에 따라 다르다. */
+/** 줄 하나. 소유·상태를 출발 위치보다 앞에 둔다: 위치마다 보이는 재고 수가 소유·상태에 따라 다르다. */
 function transferLine(
   form: Form,
   index: number,
@@ -308,6 +321,7 @@ function transferLine(
     name,
     cells: {
       product: <ProductCell form={form} index={index} confirm={confirm} />,
+      owner: <OwnerCell form={form} index={index} confirm={confirm} />,
       condition: <ConditionCell form={form} index={index} confirm={confirm} />,
       from: <FromCell form={form} index={index} confirm={confirm} />,
       to: <ToCell form={form} index={index} />,
@@ -318,7 +332,7 @@ function transferLine(
   };
 }
 
-/** 제품·출발 위치·상태가 바뀌면 골라 둔 장비(정정의 원래 장비도)는 그 재고에 없으니 비운다. 고른 장비가 있으면 먼저 묻는다. */
+/** 제품·소유·출발 위치·상태가 바뀌면 골라 둔 장비(정정의 원래 장비도)는 그 재고에 없으니 비운다. 고른 장비가 있으면 먼저 묻는다. */
 function lineChanger(form: Form, index: number, confirm: Confirm) {
   return (title: string, from: string | undefined, to: string | undefined, apply: () => void) =>
     askBeforeClear(confirm, {
@@ -346,14 +360,65 @@ function ProductCell({ form, index, confirm }: { form: Form; index: number; conf
           value={field.value}
           onChange={(next) => {
             if (next?.id === field.value?.id) return;
-            change("제품 바꾸기", productLabel(field.value), productLabel(next), () =>
-              field.onChange(next),
-            );
+            change("제품 바꾸기", productLabel(field.value), productLabel(next), () => {
+              field.onChange(next);
+              form.setValue(`lines.${index}.owner`, null);
+            });
           }}
           error={!!fieldState.error}
           helperText={fieldState.error?.message}
         />
       )}
+    />
+  );
+}
+
+/** 자사와, 이 제품의 차입 재고가 자사 창고에 있는 업체. 정정은 지금 재고가 없어도 원래 소유를 보인다. */
+function OwnerCell({ form, index, confirm }: { form: Form; index: number; confirm: Confirm }) {
+  const change = lineChanger(form, index, confirm);
+  const product = useWatch({ control: form.control, name: `lines.${index}.product` });
+  const stock = useStockList(
+    { productId: product?.id, ownerType: "THIRD_PARTY", internalOnly: true, size: 200 },
+    !!product?.id,
+  );
+  return (
+    <Controller
+      control={form.control}
+      name={`lines.${index}.owner`}
+      render={({ field }) => {
+        const owners = new Map<string, Owner>();
+        if (field.value?.id) owners.set(field.value.id, field.value);
+        for (const row of (product && stock.data?.items) || []) {
+          if (row.ownerType === "THIRD_PARTY" && row.ownerPartner?.id)
+            owners.set(row.ownerPartner.id, row.ownerPartner);
+        }
+        const labelOf = (owner: Owner | null) =>
+          ownerLabel(owner ? "THIRD_PARTY" : "OWN", owner?.partnerName);
+        return (
+          <FormControl sx={{ minWidth: 120 }}>
+            <InputLabel id={`owner-${index}`}>소유</InputLabel>
+            <Select
+              labelId={`owner-${index}`}
+              label="소유"
+              value={field.value?.id ?? "OWN"}
+              onChange={(e) => {
+                const next = owners.get(e.target.value) ?? null;
+                if (next?.id === field.value?.id) return;
+                change("소유 바꾸기", labelOf(field.value), labelOf(next), () =>
+                  field.onChange(next),
+                );
+              }}
+            >
+              <MenuItem value="OWN">자사</MenuItem>
+              {[...owners.values()].map((owner) => (
+                <MenuItem key={owner.id} value={owner.id}>
+                  {labelOf(owner)}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        );
+      }}
     />
   );
 }
@@ -395,6 +460,7 @@ function FromCell({ form, index, confirm }: { form: Form; index: number; confirm
   const change = lineChanger(form, index, confirm);
   const product = useWatch({ control: form.control, name: `lines.${index}.product` });
   const condition = useWatch({ control: form.control, name: `lines.${index}.stockCondition` });
+  const owner = useWatch({ control: form.control, name: `lines.${index}.owner` });
   return (
     <Controller
       control={form.control}
@@ -405,6 +471,7 @@ function FromCell({ form, index, confirm }: { form: Form; index: number; confirm
           required
           productId={product?.id}
           stockCondition={condition}
+          owner={stockOwner(owner)}
           value={field.value}
           onChange={(next) => {
             if (next?.id === field.value?.id) return;
@@ -450,10 +517,11 @@ function QuantityCell({
   index: number;
   correcting: boolean;
 }) {
-  const [product, from, condition, quantity, equipment] = useWatch({
+  const [product, owner, from, condition, quantity, equipment] = useWatch({
     control: form.control,
     name: [
       `lines.${index}.product`,
+      `lines.${index}.owner`,
       `lines.${index}.from`,
       `lines.${index}.stockCondition`,
       `lines.${index}.quantity`,
@@ -465,6 +533,7 @@ function QuantityCell({
   const over = useOverStock({
     productId: serial || correcting ? undefined : product?.id,
     stockCondition: condition,
+    owner: stockOwner(owner),
     locationId: from?.id,
     quantity,
     total: sameStockTotal(
@@ -472,6 +541,7 @@ function QuantityCell({
         productId: l.product?.serialManaged ? undefined : l.product?.id,
         locationId: l.from?.id,
         stockCondition: l.stockCondition,
+        ownerPartnerId: l.owner?.id,
         quantity: l.quantity,
       })),
       index,
@@ -493,10 +563,11 @@ function QuantityCell({
 }
 
 function EquipmentCell({ form, index }: { form: Form; index: number }) {
-  const [product, from, condition, original] = useWatch({
+  const [product, owner, from, condition, original] = useWatch({
     control: form.control,
     name: [
       `lines.${index}.product`,
+      `lines.${index}.owner`,
       `lines.${index}.from`,
       `lines.${index}.stockCondition`,
       `lines.${index}.original`,
@@ -514,6 +585,7 @@ function EquipmentCell({ form, index }: { form: Form; index: number }) {
           productId={product?.id}
           locationId={from?.id}
           stockCondition={condition}
+          owner={stockOwner(owner)}
           value={field.value}
           onChange={field.onChange}
           error={!!fieldState.error}

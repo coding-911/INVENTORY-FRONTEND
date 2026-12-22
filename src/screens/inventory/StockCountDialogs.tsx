@@ -455,13 +455,16 @@ export function SubmitDialog({
   const toSave = draftInputs(lines, drafts);
   const uncounted = lines.filter((l) => l.countedQuantity == null).length;
   const different = lines.filter(hasDifference).length;
+  // 장부를 숨긴 사람은 차이가 있는지 알 수 없어 승인자를 늘 고른다. 차이가 없으면 서버가 쓰지 않는다.
+  const hidden = !!count.bookHidden;
+  const needsReviewer = hidden || different > 0;
 
   const submit = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/api/v1/inventory/stock-count/{id}/submit", {
           params: { path: { id: count.id! }, header: { "Idempotency-Key": idempotency.key } },
-          body: { version: count.version!, reviewerId: different ? reviewer?.id : undefined },
+          body: { version: count.version!, reviewerId: needsReviewer ? reviewer?.id : undefined },
         }),
       ),
     onSuccess: async (result) => {
@@ -542,15 +545,17 @@ export function SubmitDialog({
               세지 않은 품목이 {formatQuantity(uncounted)}개 있습니다. 모두 센 뒤에 낼 수
               있습니다(없으면 0).
             </Alert>
-          ) : different === 0 ? (
+          ) : !needsReviewer ? (
             <DialogContentText>
               차이가 없습니다. 제출하면 바로 완료되고 범위의 잠금이 풀립니다.
             </DialogContentText>
           ) : (
             <>
               <DialogContentText>
-                차이가 있는 품목이 {formatQuantity(different)}개 있습니다. 승인되면 기준일(
-                {count.baseDate})로 실사 조정이 기록됩니다.
+                {hidden
+                  ? "장부와 차이가 있으면 고른 승인자에게 승인 요청이 가고, 없으면 바로 완료됩니다."
+                  : `차이가 있는 품목이 ${formatQuantity(different)}개 있습니다.`}{" "}
+                승인되면 기준일({count.baseDate})로 실사 조정이 기록됩니다.
               </DialogContentText>
               <ApproverPicker
                 value={reviewer}
@@ -576,7 +581,7 @@ export function SubmitDialog({
             variant="contained"
             disabled={submit.isPending || uncounted > 0 || unsaved > 0}
             onClick={() => {
-              if (different && !reviewer) {
+              if (needsReviewer && !reviewer) {
                 setMissing(true);
                 focusInvalidSoon(box);
                 return;

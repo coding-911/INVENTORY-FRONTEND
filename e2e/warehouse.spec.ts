@@ -44,26 +44,30 @@ test("S-25 창고·위치 등록부터 삭제까지", async ({ page }) => {
   await page.getByRole("button", { name: "창고", exact: true }).click();
   await page.getByLabel("창고 코드·이름").fill(warehouseCode);
   await page.getByRole("button", { name: "검색" }).click();
-  await page.getByRole("button", { name: `${warehouseCode} 삭제` }).click();
-  let dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "삭제" }).click();
-  await expect(dialog).toContainText("이 창고에 위치가 있어 삭제할 수 없습니다");
-  await dialog.getByRole("button", { name: "닫기" }).click();
+  await page.getByRole("button", { name: `${warehouseCode} 더 보기` }).click();
+  const blocked = page.getByRole("menuitem", { name: /^삭제/ });
+  await expect(blocked).toBeDisabled();
+  await expect(blocked).toContainText("위치가 있어 지울 수 없습니다");
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: `${warehouseCode} 위치 보기` }).click();
-  await page.getByRole("button", { name: `${locationCode} 삭제` }).click();
+  await page.getByRole("button", { name: `${locationCode} 더 보기` }).click();
+  await page.getByRole("menuitem", { name: "삭제" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제" }).click();
   await expect(page.getByText("조건에 맞는 위치가 없습니다.")).toBeVisible();
 
   await page.getByRole("button", { name: "창고", exact: true }).click();
   await page.getByLabel("창고 코드·이름").fill(warehouseCode);
   await page.getByRole("button", { name: "검색" }).click();
-  await page.getByRole("button", { name: `${warehouseCode} 사용 중지` }).click();
+  await page.getByRole("button", { name: `${warehouseCode} 더 보기` }).click();
+  await page.getByRole("menuitem", { name: "사용 중지" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "사용 중지" }).click();
-  await expect(page.getByRole("button", { name: `${warehouseCode} 다시 사용` })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
 
-  await page.getByRole("button", { name: `${warehouseCode} 삭제` }).click();
-  dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: `${warehouseCode} 더 보기` }).click();
+  await expect(page.getByRole("menuitem", { name: "다시 사용" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "삭제" }).click();
+  const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "삭제" }).click();
   await expect(page.getByText("조건에 맞는 창고가 없습니다.")).toBeVisible();
 });

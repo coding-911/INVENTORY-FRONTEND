@@ -53,8 +53,18 @@ const REP = {
   partner: { id: "0195f0b2-0000-7000-8000-0000000000d9", partnerName: "한빛" },
   isActive: true,
 };
-const E1 = { id: "0195f0b2-0000-7000-8000-00000000e001", serialNo: "SN-001", status: "IN_STOCK" };
-const E2 = { id: "0195f0b2-0000-7000-8000-00000000e002", serialNo: "SN-002", status: "IN_STOCK" };
+const E1 = {
+  id: "0195f0b2-0000-7000-8000-00000000e001",
+  serialNo: "SN-001",
+  status: "IN_STOCK",
+  ownerType: "OWN",
+};
+const E2 = {
+  id: "0195f0b2-0000-7000-8000-00000000e002",
+  serialNo: "SN-002",
+  status: "IN_STOCK",
+  ownerType: "OWN",
+};
 const TX = "0195f0b2-0000-7000-8000-0000000000aa";
 
 const ok = (data: unknown, status = 200) =>
@@ -390,6 +400,57 @@ describe("S-43 위치 옮기기", () => {
     });
   });
 
+  it("차입 재고는 소유를 골라 그 업체의 재고와 장비로 옮긴다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/inventory/transfer");
+    const LENDER = { id: "0195f0b2-0000-7000-8000-0000000000d1", partnerName: "빌려준상사" };
+    const E3 = {
+      ...E1,
+      id: "e3",
+      serialNo: "SN-003",
+      ownerType: "THIRD_PARTY",
+      ownerPartner: LENDER,
+    };
+    server.use(
+      http.get("*/api/v1/equipment", () => page([E1, E3])),
+      http.get("*/api/v1/inventory/stock", ({ request }) => {
+        const url = new URL(request.url);
+        urls.push(url);
+        const lent = { ...BALANCE, ownerType: "THIRD_PARTY", ownerPartner: LENDER, quantity: 1 };
+        return page(url.searchParams.get("ownerType") === "THIRD_PARTY" ? [lent] : [BALANCE]);
+      }),
+    );
+    open("/stock/transfer");
+    const ui = userEvent.setup();
+    const line = await screen.findByRole("rowgroup", { name: "1번 줄" });
+    await pick(ui, line, "제품", /UPS 3kVA/);
+    const owner = within(line).getByRole("combobox", { name: "소유" });
+    expect(owner).toHaveTextContent("자사");
+    await ui.click(owner);
+    await ui.click(await screen.findByRole("option", { name: "타사(빌려준상사)" }));
+    await pick(ui, line, "출발 위치", /^A-01/);
+    expect(await within(line).findByText("이 위치 정상 1")).toBeInTheDocument();
+    await pick(ui, line, "도착 위치", /^B-01/);
+    await ui.click(within(line).getByRole("combobox", { name: "옮길 장비" }));
+    expect(await screen.findByRole("option", { name: /SN-003/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /SN-001/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("option", { name: /SN-003/ }));
+    await ui.click(screen.getByRole("button", { name: "옮기기" }));
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toMatchObject({
+      lines: [
+        {
+          productId: UPS.id,
+          ownerType: "THIRD_PARTY",
+          ownerPartnerId: LENDER.id,
+          quantity: 1,
+          equipmentIds: ["e3"],
+        },
+      ],
+    });
+  });
+
   it("빈 칸·같은 위치는 보내지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/inventory/transfer");
@@ -496,7 +557,7 @@ describe("S-43 위치 옮기기", () => {
     const headers = within(screen.getByRole("table", { name: "옮길 품목" }))
       .getAllByRole("columnheader")
       .map((c) => c.textContent);
-    expect(headers).toEqual(["제품", "상태", "출발 위치", "도착 위치", "수량"]);
+    expect(headers).toEqual(["제품", "소유", "상태", "출발 위치", "도착 위치", "수량"]);
     await ui.click(within(line).getByRole("combobox", { name: "출발 위치" }));
     expect(await screen.findByRole("option", { name: /^A-01 .*정상 5$/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /^B-01 .*없음$/ })).toBeInTheDocument();

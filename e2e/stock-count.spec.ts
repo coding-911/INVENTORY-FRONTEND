@@ -71,7 +71,9 @@ test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
     .getByRole("region", { name: "수량 저장" })
     .getByRole("button", { name: "입력한 수량 저장 (1)" })
     .click();
-  await expect(page.getByRole("button", { name: "차이 1" })).toBeVisible();
+  // 담당자(나)에게는 세는 동안 장부와 차이를 숨긴다(OP2). 그래서 승인자를 늘 골라 낸다.
+  await expect(page.getByRole("button", { name: /^입력한 수량 저장/ })).toBeHidden();
+  await expect(page.getByText(/세는 동안에는 장부 수량과 차이를 보이지 않습니다/)).toBeVisible();
 
   await page.getByRole("button", { name: "제출" }).click();
   const submit = page.getByRole("dialog", { name: "실사 제출" });
@@ -81,7 +83,7 @@ test("S-80·S-81 실사 차이를 승인해 조정한다", async ({ page }) => {
   // 대기 안내는 고른 승인자를 함께 보인다. 방금 낸 요청으로 가는 길은 제출 안내의 "요청 보기" 하나다.
   await expect(
     page.getByText(
-      /^차이 승인을 기다리고 있습니다 · 승인자 .+\. 반려되면 진행 중으로 돌아가 다시 셉니다\.$/,
+      /^차이 승인을 기다리고 있습니다 · 승인자 .+\. 반려되거나 요청을 거두면 진행 중으로 돌아가 다시 셉니다\.$/,
     ),
   ).toBeVisible();
   await expect(page.getByText("승인 요청을 보냈습니다.")).toBeVisible();
