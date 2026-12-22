@@ -171,6 +171,9 @@ const server = setupServer(
   ...layoutHandlers,
   periodClosingHandler,
   http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/project/trade-document", () =>
+    ok({ items: PROJECT.documents, page: 1, size: 20, totalCount: 1 }),
+  ),
   http.get("*/api/v1/project/:id", () => ok(PROJECT)),
   http.get("*/api/v1/allocation", () => ok({ items: [], page: 1, size: 50, totalCount: 0 })),
   http.get("*/api/v1/loan", () =>

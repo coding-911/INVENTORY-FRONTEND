@@ -45,11 +45,10 @@ import {
 import { LoanPicker, type LoanChoice } from "../loan/LoanPicker";
 import { LOANS_PATH, loanTitle } from "../loan/loans";
 import {
-  PROJECTS_PATH,
-  TRADE_DOCUMENTS_PATH,
-  tradeTypeLabel,
-  type Project,
-} from "../project/projects";
+  ProjectDocumentPicker,
+  type ProjectDocumentChoice,
+} from "../project/ProjectDocumentPicker";
+import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH, type Project } from "../project/projects";
 import { costChangesOf } from "./costChanges";
 import { KRW, useCurrencies, useMinorUnits } from "./currencies";
 import {
@@ -262,7 +261,7 @@ interface ExtraCostValues {
   currency: string;
   exchangeRate: string;
   exchangeRateDate: string;
-  tradeDocumentId: string;
+  tradeDocument: ProjectDocumentChoice | null;
   loan: LoanChoice | null;
   note: string;
   attributionBasis: string;
@@ -279,7 +278,7 @@ function schemaOf(editing: boolean) {
       currency: z.string().min(1, "통화를 골라 주세요"),
       exchangeRate: z.string().trim(),
       exchangeRateDate: z.string(),
-      tradeDocumentId: z.string(),
+      tradeDocument: z.custom<ProjectDocumentChoice | null>(),
       loan: z.custom<LoanChoice | null>(),
       note: z.string().max(1000, "1000자까지 넣을 수 있습니다"),
       attributionBasis: z.string(),
@@ -316,7 +315,7 @@ function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
     currency: cost?.currency ?? KRW,
     exchangeRate: cost && cost.currency !== KRW ? plainAmount(cost.exchangeRate) : "",
     exchangeRateDate: cost?.exchangeRateDate ?? "",
-    tradeDocumentId: cost?.tradeDocument?.id ?? "",
+    tradeDocument: (cost?.tradeDocument as ProjectDocumentChoice | undefined) ?? null,
     loan: cost?.loanDocument
       ? {
           id: cost.loanDocument.id,
@@ -336,6 +335,7 @@ function initialOf(cost: ExtraCost | undefined): ExtraCostValues {
  * 숨긴 고르기 칸에 보인다.
  */
 function fieldOf(field: string, values: ExtraCostValues): Path<ExtraCostValues> | undefined {
+  if (field === "tradeDocumentId") return "tradeDocument";
   if (field === "loanDocumentId") return values.costType === "RENTAL" ? "loan" : "costType";
   if (field.startsWith("exchangeRate") && values.currency === KRW) return "currency";
   if (field === "attributionDate" && values.attributionBasis !== "MANUAL")
@@ -389,9 +389,6 @@ function ExtraCostDialog({
   const codes = [
     ...new Set([KRW, ...(currencies.data ?? []).map((c) => c.code!), initial.currency]),
   ].filter(Boolean);
-  const documents = (project.documents ?? []).filter(
-    (d) => d.status !== "CANCELLED" || d.id === initial.tradeDocumentId,
-  );
   const title = editing ? "부대비용 고치기" : "부대비용 넣기";
   // 넣기는 금액이 두 번 쌓이지 않게 중복 요청 키를 보낸다(고치기·삭제는 version이 막는다).
   const idempotency = useIdempotencyKey();
@@ -406,7 +403,7 @@ function ExtraCostDialog({
         currency: values.currency,
         exchangeRate: foreign ? values.exchangeRate.trim() : undefined,
         exchangeRateDate: foreign ? values.exchangeRateDate : undefined,
-        tradeDocumentId: values.tradeDocumentId || undefined,
+        tradeDocumentId: values.tradeDocument?.id,
         loanDocumentId: values.costType === "RENTAL" ? values.loan?.id : undefined,
         note: values.note.trim() || undefined,
         attributionBasis: values.attributionBasis as ExtraCostBasis,
@@ -597,23 +594,19 @@ function ExtraCostDialog({
           )}
           <Controller
             control={form.control}
-            name="tradeDocumentId"
+            name="tradeDocument"
             render={({ field }) => (
-              <TextField
-                select
+              <ProjectDocumentPicker
+                projectId={project.id!}
                 label="연결 거래 문서"
-                {...field}
-                error={!!errors.tradeDocumentId}
-                helperText={errors.tradeDocumentId?.message ?? "이 프로젝트의 문서. 없어도 됩니다"}
-              >
-                <MenuItem value="">연결하지 않음</MenuItem>
-                {documents.map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {d.documentNo} · {tradeTypeLabel(d.tradeType)}
-                    {d.partner?.partnerName ? ` · ${d.partner.partnerName}` : ""}
-                  </MenuItem>
-                ))}
-              </TextField>
+                value={field.value}
+                onChange={field.onChange}
+                error={!!errors.tradeDocument}
+                helperText={
+                  errors.tradeDocument?.message ??
+                  "이 프로젝트의 문서를 문서번호로 찾습니다. 없어도 됩니다"
+                }
+              />
             )}
           />
           <TextField

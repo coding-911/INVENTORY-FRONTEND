@@ -9,13 +9,8 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  FormControl,
   FormControlLabel,
-  FormHelperText,
-  InputLabel,
   LinearProgress,
-  MenuItem,
-  Select,
   Stack,
   Table,
   TableBody,
@@ -26,7 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
@@ -38,10 +33,9 @@ import { isVersionConflict, sentLineLabel, WorkError } from "../common/work";
 import { productLabel } from "../product/ProductPicker";
 import {
   comparisonResultLabel,
-  documentStatusLabel,
-  isPurchaseSide,
   PROJECTS_PATH,
   projectLabel,
+  PURCHASE_SIDE,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useComparison,
@@ -51,8 +45,11 @@ import {
   type ComparisonLine,
   type ComparisonQuery,
   type Project,
+  type TradeDocumentStatus,
+  type TradeType,
   comparisonResultTone,
 } from "./projects";
+import { ProjectDocumentPicker, type ProjectDocumentChoice } from "./ProjectDocumentPicker";
 import { PageHeader } from "../common/PageHeader";
 import { QueryNotice, QueryState } from "../common/QueryState";
 import { StatusChip } from "../common/DetailList";
@@ -61,10 +58,13 @@ import { focusInvalidSoon } from "../common/focus";
 
 type Side = "PURCHASE" | "SALES";
 
+const SALES_SIDE: TradeType[] = ["SALES"];
+/** 품목을 더할 수 있는 문서 상태. */
+const COPY_TARGET: TradeDocumentStatus[] = ["DRAFT", "CONFIRMED"];
+
 /** B6: 차이 있는 줄은 하늘색 배경, 매입과 매출은 글자 색을 달리한다. */
 const PURCHASE_COLOR = "primary.dark";
 const SALES_COLOR = "success.dark";
-type ProjectDocument = NonNullable<Project["documents"]>[number];
 
 /** 고른 품목. 제품마다 하나만 고를 수 있다(서버가 같은 제품 두 줄을 막는다). */
 interface Picked {
@@ -83,7 +83,7 @@ function stillOneSided(picked: Picked | null, items: ComparisonItem[]): Picked |
   return lines.length ? { ...picked, lines } : null;
 }
 
-const docLabel = (doc: { tradeType?: ProjectDocument["tradeType"]; documentNo?: string }) =>
+const docLabel = (doc: { tradeType?: ProjectDocumentChoice["tradeType"]; documentNo?: string }) =>
   `${tradeTypeLabel(doc.tradeType)} ${doc.documentNo || "(번호 없음)"}`;
 
 function toComparisonQuery(search: URLSearchParams): ComparisonQuery {
@@ -130,9 +130,6 @@ function Comparison({ id, project }: { id: string; project: Project }) {
   const [unsureAt, setUnsureAt] = useState(lastUnsureAt);
   const stale = comparison.dataUpdatedAt < unsureAt;
 
-  const documents = (project.documents ?? []).filter((d) => d.status !== "CANCELLED");
-  const purchaseDocs = documents.filter((d) => isPurchaseSide(d.tradeType));
-  const salesDocs = documents.filter((d) => d.tradeType === "SALES");
   const items = comparison.data?.items ?? [];
   const picked = stillOneSided(chosen, items);
 
@@ -167,16 +164,18 @@ function Comparison({ id, project }: { id: string; project: Project }) {
       />
 
       <Stack direction="row" spacing={2} sx={{ mb: 2, flexWrap: "wrap", alignItems: "center" }}>
-        <DocumentSelect
+        <DocumentFilter
+          projectId={id}
           label="발주서·선발주"
           value={query.purchaseDocumentId}
-          options={purchaseDocs}
+          tradeTypes={PURCHASE_SIDE}
           onChange={(v) => update({ purchaseDocumentId: v })}
         />
-        <DocumentSelect
+        <DocumentFilter
+          projectId={id}
           label="매출서"
           value={query.salesDocumentId}
-          options={salesDocs}
+          tradeTypes={SALES_SIDE}
           onChange={(v) => update({ salesDocumentId: v })}
         />
         <FormControlLabel
@@ -301,9 +300,6 @@ function Comparison({ id, project }: { id: string; project: Project }) {
           open={copy.open}
           projectId={id}
           picked={chosen}
-          targets={(chosen.side === "PURCHASE" ? salesDocs : purchaseDocs).filter(
-            (d) => d.status === "DRAFT" || d.status === "CONFIRMED",
-          )}
           onClose={(unsure) => {
             closeCopy();
             if (unsure) setUnsureAt(markUnsure());
@@ -324,35 +320,30 @@ function differenceOf(item: ComparisonItem): string {
   return "";
 }
 
-function DocumentSelect({
+/** 비교할 문서 고르기. 비우면 그쪽 문서를 모두 본다. 주소에는 id만 있어 이름은 문서 상세에서 읽는다. */
+function DocumentFilter({
+  projectId,
   label,
   value,
-  options,
+  tradeTypes,
   onChange,
 }: {
+  projectId: string;
   label: string;
   value: string | undefined;
-  options: ProjectDocument[];
+  tradeTypes: TradeType[];
   onChange: (value: string | undefined) => void;
 }) {
-  const id = useId();
+  const doc = useTradeDocument(value ?? "");
   return (
-    <FormControl size="small" sx={{ minWidth: 220 }}>
-      <InputLabel id={id}>{label}</InputLabel>
-      <Select
-        labelId={id}
-        label={label}
-        value={value ?? ""}
-        onChange={(e) => onChange(e.target.value || undefined)}
-      >
-        <MenuItem value="">전체</MenuItem>
-        {options.map((doc) => (
-          <MenuItem key={doc.id} value={doc.id}>
-            {docLabel(doc)} · {doc.partner?.partnerName ?? ""}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
+    <ProjectDocumentPicker
+      projectId={projectId}
+      tradeTypes={tradeTypes}
+      label={label}
+      size="small"
+      value={value ? (doc.data ?? { id: value }) : null}
+      onChange={(next) => onChange(next?.id)}
+    />
   );
 }
 
@@ -427,21 +418,20 @@ function CopyLineDialog({
   open,
   projectId,
   picked,
-  targets,
   onClose,
   onCopied,
 }: {
   open: boolean;
   projectId: string;
   picked: Picked;
-  targets: ProjectDocument[];
   /** unsure: 오류로 끝난 채 닫아 복사가 반영됐는지 모른다. */
   onClose: (unsure: boolean) => void;
   onCopied: () => void;
 }) {
   const queryClient = useQueryClient();
   const notify = useNotice();
-  const [targetId, setTargetId] = useState("");
+  const [chosen, setChosen] = useState<ProjectDocumentChoice | null>(null);
+  const targetId = chosen?.id ?? "";
   const target = useTradeDocument(targetId, open && !!targetId);
   const box = useRef<HTMLDivElement>(null);
   const [checked, setChecked] = useState(false);
@@ -462,10 +452,10 @@ function CopyLineDialog({
       ),
     onSuccess: async () => {
       await afterTradeDocumentChange(queryClient, targetId);
-      setTargetId("");
+      setChosen(null);
       onCopied();
       notify({
-        message: `고른 품목을 ${docLabel(targets.find((d) => d.id === targetId) ?? {})}에 복사했습니다`,
+        message: `고른 품목을 ${docLabel(chosen ?? {})}에 복사했습니다`,
       });
     },
     onError: () => {
@@ -513,33 +503,25 @@ function CopyLineDialog({
           고른 문서에 새 품목으로 더합니다:{" "}
           {picked.lines.map((p) => `${p.label} ${formatQuantity(p.line.quantity)}개`).join(", ")}
         </DialogContentText>
-        {targets.length === 0 ? (
-          <Alert severity="info">복사할 수 있는 작성 중·확정 {sideLabel}가 없습니다.</Alert>
-        ) : (
-          <FormControl fullWidth required error={missing} sx={{ mt: 1 }} disabled={copy.isPending}>
-            <InputLabel id="copy-line-target">복사할 문서</InputLabel>
-            <Select
-              labelId="copy-line-target"
-              label="복사할 문서"
-              aria-describedby={missing ? "copy-line-target-help" : undefined}
-              value={targetId}
-              onChange={(e) => {
-                copy.reset();
-                setTargetId(e.target.value);
-              }}
-            >
-              {targets.map((doc) => (
-                <MenuItem key={doc.id} value={doc.id}>
-                  {docLabel(doc)} · {doc.partner?.partnerName ?? ""} ·{" "}
-                  {documentStatusLabel(doc.status)}
-                </MenuItem>
-              ))}
-            </Select>
-            {missing && (
-              <FormHelperText id="copy-line-target-help">복사할 문서를 골라 주세요</FormHelperText>
-            )}
-          </FormControl>
-        )}
+        <Box sx={{ mt: 1 }}>
+          <ProjectDocumentPicker
+            projectId={projectId}
+            tradeTypes={picked.side === "PURCHASE" ? SALES_SIDE : PURCHASE_SIDE}
+            statuses={COPY_TARGET}
+            showStatus
+            label="복사할 문서"
+            none={`복사할 수 있는 작성 중·확정 ${sideLabel}가 없습니다`}
+            value={chosen}
+            onChange={(next) => {
+              copy.reset();
+              setChosen(next);
+            }}
+            disabled={copy.isPending}
+            required
+            error={missing}
+            helperText={missing ? "복사할 문서를 골라 주세요" : undefined}
+          />
+        </Box>
         {target.isFetching && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
         {target.isError && (
           <Box sx={{ mt: 2 }}>
@@ -558,12 +540,7 @@ function CopyLineDialog({
         ) : (
           <Button
             variant="contained"
-            disabled={
-              targets.length === 0 ||
-              (!!targetId && !target.data) ||
-              target.isFetching ||
-              copy.isPending
-            }
+            disabled={(!!targetId && !target.data) || target.isFetching || copy.isPending}
             onClick={send}
           >
             복사

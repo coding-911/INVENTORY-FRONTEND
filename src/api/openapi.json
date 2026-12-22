@@ -16139,6 +16139,10 @@
           "customer" : {
             "$ref" : "#/components/schemas/PartnerRef"
           },
+          "documentCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "documents" : {
             "type" : "array",
             "items" : {

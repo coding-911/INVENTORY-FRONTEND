@@ -252,11 +252,12 @@ function InfoSection({ project, onEdit }: { project: Project; onEdit: () => void
 }
 
 /**
- * 연결된 거래 문서(삭제된 문서 제외). "처리"는 진행표의 문서별 합(수량 − 마감 중 처리한 수)이고 확정·완료 문서에만 있다.
+ * 연결된 거래 문서(삭제된 문서 제외) 중 최근 것. 더 있으면 이 프로젝트로 필터한 거래 문서 목록으로 보낸다. "처리"는 진행표의 문서별 합(수량 − 마감 중 처리한 수)이고 확정·완료 문서에만 있다.
  * 새 문서는 화면 머리의 거래 문서 만들기로 만든다.
  */
 function DocumentsSection({ project, progress }: { project: Project; progress?: Progress }) {
   const documents = project.documents ?? [];
+  const total = project.documentCount ?? documents.length;
   const processed = new Map((progress?.documents ?? []).map((d) => [d.id, d]));
   return (
     <Stack component="section" aria-label="거래 문서" spacing={2}>
@@ -316,6 +317,14 @@ function DocumentsSection({ project, progress }: { project: Project; progress?: 
           </TableBody>
         </Table>
       </TableContainer>
+      {total > documents.length && (
+        <Typography variant="body2">
+          최근 {formatQuantity(documents.length)}건입니다.{" "}
+          <Link to={`${TRADE_DOCUMENTS_PATH}?projectId=${project.id}`}>
+            거래 문서 {formatQuantity(total)}건 모두 보기
+          </Link>
+        </Typography>
+      )}
     </Stack>
   );
 }
