@@ -273,6 +273,8 @@ describe("S-46 장비 상세", () => {
     await userEvent.setup().click(screen.getByRole("link", { name: "처리 이력 보기" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stock/transactions"));
     expect(router.state.location.search).toBe(`?view=line&equipmentId=${E1.id}`);
-    expect(await screen.findByRole("button", { name: "장비 조건 적용 중" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "장비" })).toHaveValue("SN-001"),
+    );
   });
 });
