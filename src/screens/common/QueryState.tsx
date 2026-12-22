@@ -76,6 +76,17 @@ export function QueryNotice({ query, children }: { query: ReadQuery; children?: 
   );
 }
 
+/** 화면을 불러오는 중(뼈대). 화면 파일을 받는 동안(lazyScreen)과 내용을 읽는 동안이 같은 모양이라 이어져 보인다. */
+export function ScreenLoading() {
+  return (
+    <Stack spacing={1} aria-label="불러오는 중" aria-busy>
+      <Skeleton variant="text" width={120} />
+      <Skeleton variant="text" width={280} height={40} />
+      <Skeleton variant="rounded" height={120} />
+    </Stack>
+  );
+}
+
 /**
  * 상세·입력 화면의 불러오는 중·없음(404)·오류 (docs/screens/components.md). 데이터가 오면 children(data)를
  * 그린다. 없거나 지운 대상이면 notFound 문구와 목록으로 가는 버튼, 다른 오류면 "다시 시도".
@@ -138,13 +149,7 @@ export function QueryState<T>({
   const waiting =
     opened === false && [query, ...others].some((q) => q.isFetching && !q.isFetchedAfterMount);
   if (query.data === undefined || unread.length > 0 || waiting) {
-    return (
-      <Stack spacing={1} aria-label="불러오는 중" aria-busy>
-        <Skeleton variant="text" width={120} />
-        <Skeleton variant="text" width={280} height={40} />
-        <Skeleton variant="rounded" height={120} />
-      </Stack>
-    );
+    return <ScreenLoading />;
   }
   const stale = [query, ...others].some((q) => q.isError);
   // 알림이 나왔다 없어져도 children의 자리는 그대로여야 폼이 새로 만들어지지 않는다.

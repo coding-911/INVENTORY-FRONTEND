@@ -60,7 +60,7 @@ frontend/
 ├── docs/                노션 사본 (api, rules, screens, dev)
 ├── src/
 │   ├── main.tsx
-│   ├── router.tsx       라우트 정의. 라우트 id = 화면 ID(S-41 등)
+│   ├── router.tsx       라우트 정의. 라우트 id = 화면 ID(S-41 등). 화면은 열 때 불러온다(lazyScreen)
 │   ├── theme.ts         MUI 테마 기본값 (크기·글꼴·한국어·표). 색 등 시각 다듬기는 나중에
 │   ├── api/             openapi.json, schema.d.ts(생성), client.ts, invalidation.ts(무효화 목록)
 │   ├── auth/            내 정보(useMe), 권한 상수, Can·useCan
@@ -75,6 +75,8 @@ frontend/
 ├── Dockerfile           운영 화면 이미지 (6절)
 └── package.json
 ```
+
+화면 파일은 `router.tsx`의 `lazyScreen`으로만 불러온다. 바로 import하면 모든 화면이 앱의 첫 묶음과 화면 테스트마다 딸려 온다. 다른 화면이 쓰는 주소는 화면 파일이 아니라 옆의 `.ts`에 둔다. 나머지 화면은 첫 화면이 뜬 뒤 미리 받아 두어 옮길 때 기다리지 않고, 앱을 열어 둔 채 새 버전이 배포돼도 받아 둔 화면은 그대로 열린다. 파일을 못 받으면 `ScreenError`가 새로고침을 안내한다.
 
 화면 폴더는 화면 번호대·메뉴가 아니라 백엔드 모듈로 나눈다. 메뉴는 업무로 묶어서 한 묶음(예: 설정)에 사용자·통화·초기 재고처럼 다른 모듈 화면이 섞인다. 같은 모듈의 화면은 API 타입·캐시 키·조회 함수를 같이 쓰므로 한 폴더에 둔다.
 

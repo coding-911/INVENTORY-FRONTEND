@@ -28,6 +28,7 @@ import { PROJECTS_PATH, TRADE_DOCUMENTS_PATH, useTradeDocument } from "../projec
 import { SUPPLIER_RETURN_PATH } from "../delivery/returns";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import {
+  adjustmentPath,
   conditionLabel,
   CORRECTED_LABEL,
   correctedLinkLabel,
@@ -42,7 +43,6 @@ import {
   transactionTypeLabel,
   useTransaction,
 } from "./inventory";
-import { adjustmentPath } from "./AdjustmentScreen";
 import { useClosedMonth } from "./closing";
 import { OPENING_COSTS_PATH, unplannedCostsOf } from "../cost/prices";
 import { correctable, correctionPath, useCanCorrect } from "./correction";

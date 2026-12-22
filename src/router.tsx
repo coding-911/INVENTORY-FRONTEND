@@ -2,62 +2,34 @@ import type { ReactNode } from "react";
 import { createBrowserRouter, type RouteObject } from "react-router";
 import { Can, type Permission } from "./auth/can";
 import { CHANGES_PATH } from "./screens/admin/changes";
-import { ChangeHistoryScreen } from "./screens/admin/ChangeHistoryScreen";
 import { COST_CHANGES_PATH } from "./screens/cost/costChanges";
-import { CostChangeScreen } from "./screens/cost/CostChangeScreen";
-import { StockValuationScreen } from "./screens/cost/StockValuationScreen";
 import { VALUATION_PATH } from "./screens/cost/valuation";
 import { INTEGRITY_PATH } from "./screens/admin/integrity";
-import { IntegrityScreen } from "./screens/admin/IntegrityScreen";
-import { ReviewDetailScreen } from "./screens/admin/ReviewDetailScreen";
-import { ReviewListScreen } from "./screens/admin/ReviewListScreen";
 import { REVIEWS_PATH } from "./screens/admin/reviews";
-import { AllocateScreen } from "./screens/allocation/AllocateScreen";
-import { AllocationDetailScreen } from "./screens/allocation/AllocationDetailScreen";
-import { AllocationListScreen } from "./screens/allocation/AllocationListScreen";
 import {
   ALLOCATION_NEW_PATH,
   ALLOCATIONS_PATH,
   allocationPath,
 } from "./screens/allocation/allocations";
 import { AppLayout } from "./screens/common/AppLayout";
-import { CountSheetScreen, countSheetPath } from "./screens/print/CountSheetScreen";
-import { PICKING_PATH, PickingListScreen } from "./screens/print/PickingListScreen";
+import { lazyScreen } from "./screens/common/lazyScreen";
 import { NoPermission, NotFoundScreen, ScreenError } from "./screens/common/ErrorScreens";
 import { LoginScreen } from "./screens/common/LoginScreen";
 import { PASSWORD_PATH } from "./screens/common/paths";
-import { PasswordScreen } from "./screens/common/PasswordScreen";
 import { CURRENCIES_PATH } from "./screens/cost/currencies";
-import { CurrencyScreen } from "./screens/cost/CurrencyScreen";
 import {
   BUNDLE_ISSUE_PATH,
   DELIVERIES_PATH,
   DIRECT_DELIVERY_PATH,
 } from "./screens/delivery/deliveries";
-import { BundleIssueScreen } from "./screens/delivery/BundleIssueScreen";
-import { DeliveryDetailScreen } from "./screens/delivery/DeliveryDetailScreen";
-import { DeliveryListScreen } from "./screens/delivery/DeliveryListScreen";
-import { DirectDeliveryScreen } from "./screens/delivery/DirectDeliveryScreen";
-import { CustomerReturnScreen } from "./screens/delivery/CustomerReturnScreen";
-import { ExchangeScreen } from "./screens/delivery/ExchangeScreen";
-import { SupplierReturnScreen } from "./screens/delivery/SupplierReturnScreen";
 import {
   CUSTOMER_RETURN_PATH,
   EXCHANGE_PATH,
   SUPPLIER_RETURN_PATH,
 } from "./screens/delivery/returns";
-import { PartnerCreateScreen } from "./screens/partner/PartnerCreateScreen";
-import { PartnerDetailScreen } from "./screens/partner/PartnerDetailScreen";
-import { PartnerListScreen } from "./screens/partner/PartnerListScreen";
 import { PARTNER_NEW_PATH, PARTNERS_PATH } from "./screens/partner/partners";
-import { EquipmentDetailScreen } from "./screens/equipment/EquipmentDetailScreen";
 import { EQUIPMENT_PATH, PRE_CUTOVER_PATH } from "./screens/equipment/equipment";
-import { EquipmentListScreen } from "./screens/equipment/EquipmentListScreen";
 import { WARRANTY_PATH } from "./screens/equipment/warranties";
-import { WarrantyListScreen } from "./screens/equipment/WarrantyListScreen";
-import { PreCutoverScreen } from "./screens/equipment/PreCutoverScreen";
-import { InspectionScreen } from "./screens/inventory/InspectionScreen";
-import { IssueScreen } from "./screens/inventory/IssueScreen";
 import {
   DISPOSAL_PATH,
   INSPECTION_PATH,
@@ -70,41 +42,13 @@ import {
   TRANSACTIONS_PATH,
   TRANSFER_PATH,
   UNPLANNED_RECEIPT_PATH,
+  adjustmentPath,
 } from "./screens/inventory/inventory";
-import { DisposalScreen } from "./screens/inventory/DisposalScreen";
-import { RepairInScreen, RepairOutScreen } from "./screens/inventory/RepairScreens";
-import { AdjustmentScreen, adjustmentPath } from "./screens/inventory/AdjustmentScreen";
 import { CLOSING_PATH } from "./screens/inventory/closing";
-import { ClosingScreen } from "./screens/inventory/ClosingScreen";
-import { ClosingDetailScreen } from "./screens/inventory/ClosingDetailScreen";
-import { OpeningScreen } from "./screens/inventory/OpeningScreen";
-import { OpeningCostScreen, UnplannedReceiptCostScreen } from "./screens/cost/OpeningCostScreen";
 import { OPENING_COSTS_PATH, UNPLANNED_COSTS_PATH } from "./screens/cost/prices";
-import { ReceiptScreen } from "./screens/inventory/ReceiptScreen";
-import { StockCountDetailScreen } from "./screens/inventory/StockCountDetailScreen";
-import { StockCountListScreen } from "./screens/inventory/StockCountListScreen";
+import { countSheetPath, PICKING_PATH } from "./screens/print/paths";
 import { STOCK_COUNTS_PATH } from "./screens/inventory/stockCounts";
-import { StockListScreen } from "./screens/inventory/StockListScreen";
-import { CorrectionScreen } from "./screens/inventory/CorrectionScreen";
-import { TransactionDetailScreen } from "./screens/inventory/TransactionDetailScreen";
-import { TransactionListScreen } from "./screens/inventory/TransactionListScreen";
-import { TransferScreen } from "./screens/inventory/TransferScreen";
-import { UnplannedReceiptScreen } from "./screens/inventory/UnplannedReceiptScreen";
 import { CATEGORIES_PATH } from "./screens/product/categories";
-import { ProjectDetailScreen } from "./screens/project/ProjectDetailScreen";
-import { ProjectListScreen } from "./screens/project/ProjectListScreen";
-import { DeletedDocumentsScreen } from "./screens/project/DeletedDocumentsScreen";
-import { DeletedLoansScreen } from "./screens/loan/DeletedLoansScreen";
-import { LoanDetailScreen } from "./screens/loan/LoanDetailScreen";
-import { LoanCreateScreen, LoanEditScreen } from "./screens/loan/LoanFormScreen";
-import { LoanListScreen } from "./screens/loan/LoanListScreen";
-import { LoanMethodScreen } from "./screens/loan/LoanMethodScreen";
-import {
-  LoanIssueScreen,
-  LoanReceiveScreen,
-  TempInstallScreen,
-} from "./screens/loan/LoanMoveScreens";
-import { LoanSettleScreen } from "./screens/loan/LoanSettleScreen";
 import {
   DELETED_LOANS_PATH,
   LOAN_NEW_PATH,
@@ -122,30 +66,297 @@ import {
   TRADE_DOCUMENT_NEW_PATH,
   TRADE_DOCUMENTS_PATH,
 } from "./screens/project/projects";
-import { PurchaseSalesComparisonScreen } from "./screens/project/PurchaseSalesComparisonScreen";
-import { TradeDocumentDetailScreen } from "./screens/project/TradeDocumentDetailScreen";
-import {
-  TradeDocumentCreateScreen,
-  TradeDocumentEditScreen,
-} from "./screens/project/TradeDocumentFormScreen";
-import { TradeDocumentListScreen } from "./screens/project/TradeDocumentListScreen";
-import { CategoryScreen } from "./screens/product/CategoryScreen";
-import { BundleCreateScreen } from "./screens/product/BundleCreateScreen";
-import { BundleDetailScreen } from "./screens/product/BundleDetailScreen";
-import { BundleListScreen } from "./screens/product/BundleListScreen";
 import { BUNDLE_NEW_PATH, BUNDLES_PATH } from "./screens/product/bundles";
-import { ProductCreateScreen } from "./screens/product/ProductCreateScreen";
-import { ProductDetailScreen } from "./screens/product/ProductDetailScreen";
-import { ProductListScreen } from "./screens/product/ProductListScreen";
 import { PRODUCT_NEW_PATH, PRODUCTS_PATH } from "./screens/product/products";
 import { ROLES_PATH } from "./screens/user/roles";
-import { RoleScreen } from "./screens/user/RoleScreen";
-import { UserDetailScreen } from "./screens/user/UserDetailScreen";
-import { UserListScreen } from "./screens/user/UserListScreen";
 import { USERS_PATH } from "./screens/user/users";
 import { WAREHOUSES_PATH } from "./screens/warehouse/warehouses";
-import { HomeScreen } from "./screens/home/HomeScreen";
-import { WarehouseScreen } from "./screens/warehouse/WarehouseScreen";
+
+// 화면은 열 때 불러온다(lazyScreen). 여기서 화면 파일을 바로 import하면 모든 화면이 첫 묶음과 화면 테스트마다 딸려 온다.
+// 다른 화면이 쓰는 주소는 화면 파일이 아니라 옆의 .ts에 둔다.
+const HomeScreen = lazyScreen(() => import("./screens/home/HomeScreen"), "HomeScreen");
+const PasswordScreen = lazyScreen(
+  () => import("./screens/common/PasswordScreen"),
+  "PasswordScreen",
+);
+const ProductListScreen = lazyScreen(
+  () => import("./screens/product/ProductListScreen"),
+  "ProductListScreen",
+);
+const ProductCreateScreen = lazyScreen(
+  () => import("./screens/product/ProductCreateScreen"),
+  "ProductCreateScreen",
+);
+const ProductDetailScreen = lazyScreen(
+  () => import("./screens/product/ProductDetailScreen"),
+  "ProductDetailScreen",
+);
+const BundleListScreen = lazyScreen(
+  () => import("./screens/product/BundleListScreen"),
+  "BundleListScreen",
+);
+const BundleCreateScreen = lazyScreen(
+  () => import("./screens/product/BundleCreateScreen"),
+  "BundleCreateScreen",
+);
+const BundleDetailScreen = lazyScreen(
+  () => import("./screens/product/BundleDetailScreen"),
+  "BundleDetailScreen",
+);
+const WarehouseScreen = lazyScreen(
+  () => import("./screens/warehouse/WarehouseScreen"),
+  "WarehouseScreen",
+);
+const PartnerListScreen = lazyScreen(
+  () => import("./screens/partner/PartnerListScreen"),
+  "PartnerListScreen",
+);
+const PartnerCreateScreen = lazyScreen(
+  () => import("./screens/partner/PartnerCreateScreen"),
+  "PartnerCreateScreen",
+);
+const PartnerDetailScreen = lazyScreen(
+  () => import("./screens/partner/PartnerDetailScreen"),
+  "PartnerDetailScreen",
+);
+const ProjectListScreen = lazyScreen(
+  () => import("./screens/project/ProjectListScreen"),
+  "ProjectListScreen",
+);
+const ProjectDetailScreen = lazyScreen(
+  () => import("./screens/project/ProjectDetailScreen"),
+  "ProjectDetailScreen",
+);
+const TradeDocumentListScreen = lazyScreen(
+  () => import("./screens/project/TradeDocumentListScreen"),
+  "TradeDocumentListScreen",
+);
+const TradeDocumentCreateScreen = lazyScreen(
+  () => import("./screens/project/TradeDocumentFormScreen"),
+  "TradeDocumentCreateScreen",
+);
+const TradeDocumentEditScreen = lazyScreen(
+  () => import("./screens/project/TradeDocumentFormScreen"),
+  "TradeDocumentEditScreen",
+);
+const TradeDocumentDetailScreen = lazyScreen(
+  () => import("./screens/project/TradeDocumentDetailScreen"),
+  "TradeDocumentDetailScreen",
+);
+const PurchaseSalesComparisonScreen = lazyScreen(
+  () => import("./screens/project/PurchaseSalesComparisonScreen"),
+  "PurchaseSalesComparisonScreen",
+);
+const DeletedDocumentsScreen = lazyScreen(
+  () => import("./screens/project/DeletedDocumentsScreen"),
+  "DeletedDocumentsScreen",
+);
+const DeletedLoansScreen = lazyScreen(
+  () => import("./screens/loan/DeletedLoansScreen"),
+  "DeletedLoansScreen",
+);
+const LoanListScreen = lazyScreen(() => import("./screens/loan/LoanListScreen"), "LoanListScreen");
+const LoanCreateScreen = lazyScreen(
+  () => import("./screens/loan/LoanFormScreen"),
+  "LoanCreateScreen",
+);
+const LoanEditScreen = lazyScreen(() => import("./screens/loan/LoanFormScreen"), "LoanEditScreen");
+const LoanDetailScreen = lazyScreen(
+  () => import("./screens/loan/LoanDetailScreen"),
+  "LoanDetailScreen",
+);
+const LoanReceiveScreen = lazyScreen(
+  () => import("./screens/loan/LoanMoveScreens"),
+  "LoanReceiveScreen",
+);
+const LoanIssueScreen = lazyScreen(
+  () => import("./screens/loan/LoanMoveScreens"),
+  "LoanIssueScreen",
+);
+const TempInstallScreen = lazyScreen(
+  () => import("./screens/loan/LoanMoveScreens"),
+  "TempInstallScreen",
+);
+const LoanSettleScreen = lazyScreen(
+  () => import("./screens/loan/LoanSettleScreen"),
+  "LoanSettleScreen",
+);
+const LoanMethodScreen = lazyScreen(
+  () => import("./screens/loan/LoanMethodScreen"),
+  "LoanMethodScreen",
+);
+const AllocationListScreen = lazyScreen(
+  () => import("./screens/allocation/AllocationListScreen"),
+  "AllocationListScreen",
+);
+const AllocateScreen = lazyScreen(
+  () => import("./screens/allocation/AllocateScreen"),
+  "AllocateScreen",
+);
+const AllocationDetailScreen = lazyScreen(
+  () => import("./screens/allocation/AllocationDetailScreen"),
+  "AllocationDetailScreen",
+);
+const StockListScreen = lazyScreen(
+  () => import("./screens/inventory/StockListScreen"),
+  "StockListScreen",
+);
+const StockValuationScreen = lazyScreen(
+  () => import("./screens/cost/StockValuationScreen"),
+  "StockValuationScreen",
+);
+const UnplannedReceiptCostScreen = lazyScreen(
+  () => import("./screens/cost/OpeningCostScreen"),
+  "UnplannedReceiptCostScreen",
+);
+const ReceiptScreen = lazyScreen(
+  () => import("./screens/inventory/ReceiptScreen"),
+  "ReceiptScreen",
+);
+const UnplannedReceiptScreen = lazyScreen(
+  () => import("./screens/inventory/UnplannedReceiptScreen"),
+  "UnplannedReceiptScreen",
+);
+const TransferScreen = lazyScreen(
+  () => import("./screens/inventory/TransferScreen"),
+  "TransferScreen",
+);
+const RepairOutScreen = lazyScreen(
+  () => import("./screens/inventory/RepairScreens"),
+  "RepairOutScreen",
+);
+const RepairInScreen = lazyScreen(
+  () => import("./screens/inventory/RepairScreens"),
+  "RepairInScreen",
+);
+const DisposalScreen = lazyScreen(
+  () => import("./screens/inventory/DisposalScreen"),
+  "DisposalScreen",
+);
+const CustomerReturnScreen = lazyScreen(
+  () => import("./screens/delivery/CustomerReturnScreen"),
+  "CustomerReturnScreen",
+);
+const ExchangeScreen = lazyScreen(
+  () => import("./screens/delivery/ExchangeScreen"),
+  "ExchangeScreen",
+);
+const SupplierReturnScreen = lazyScreen(
+  () => import("./screens/delivery/SupplierReturnScreen"),
+  "SupplierReturnScreen",
+);
+const InspectionScreen = lazyScreen(
+  () => import("./screens/inventory/InspectionScreen"),
+  "InspectionScreen",
+);
+const IssueScreen = lazyScreen(() => import("./screens/inventory/IssueScreen"), "IssueScreen");
+const PickingListScreen = lazyScreen(
+  () => import("./screens/print/PickingListScreen"),
+  "PickingListScreen",
+);
+const BundleIssueScreen = lazyScreen(
+  () => import("./screens/delivery/BundleIssueScreen"),
+  "BundleIssueScreen",
+);
+const DirectDeliveryScreen = lazyScreen(
+  () => import("./screens/delivery/DirectDeliveryScreen"),
+  "DirectDeliveryScreen",
+);
+const DeliveryListScreen = lazyScreen(
+  () => import("./screens/delivery/DeliveryListScreen"),
+  "DeliveryListScreen",
+);
+const DeliveryDetailScreen = lazyScreen(
+  () => import("./screens/delivery/DeliveryDetailScreen"),
+  "DeliveryDetailScreen",
+);
+const EquipmentListScreen = lazyScreen(
+  () => import("./screens/equipment/EquipmentListScreen"),
+  "EquipmentListScreen",
+);
+const EquipmentDetailScreen = lazyScreen(
+  () => import("./screens/equipment/EquipmentDetailScreen"),
+  "EquipmentDetailScreen",
+);
+const WarrantyListScreen = lazyScreen(
+  () => import("./screens/equipment/WarrantyListScreen"),
+  "WarrantyListScreen",
+);
+const TransactionListScreen = lazyScreen(
+  () => import("./screens/inventory/TransactionListScreen"),
+  "TransactionListScreen",
+);
+const TransactionDetailScreen = lazyScreen(
+  () => import("./screens/inventory/TransactionDetailScreen"),
+  "TransactionDetailScreen",
+);
+const CorrectionScreen = lazyScreen(
+  () => import("./screens/inventory/CorrectionScreen"),
+  "CorrectionScreen",
+);
+const AdjustmentScreen = lazyScreen(
+  () => import("./screens/inventory/AdjustmentScreen"),
+  "AdjustmentScreen",
+);
+const StockCountListScreen = lazyScreen(
+  () => import("./screens/inventory/StockCountListScreen"),
+  "StockCountListScreen",
+);
+const StockCountDetailScreen = lazyScreen(
+  () => import("./screens/inventory/StockCountDetailScreen"),
+  "StockCountDetailScreen",
+);
+const CountSheetScreen = lazyScreen(
+  () => import("./screens/print/CountSheetScreen"),
+  "CountSheetScreen",
+);
+const ClosingScreen = lazyScreen(
+  () => import("./screens/inventory/ClosingScreen"),
+  "ClosingScreen",
+);
+const ClosingDetailScreen = lazyScreen(
+  () => import("./screens/inventory/ClosingDetailScreen"),
+  "ClosingDetailScreen",
+);
+const OpeningScreen = lazyScreen(
+  () => import("./screens/inventory/OpeningScreen"),
+  "OpeningScreen",
+);
+const OpeningCostScreen = lazyScreen(
+  () => import("./screens/cost/OpeningCostScreen"),
+  "OpeningCostScreen",
+);
+const PreCutoverScreen = lazyScreen(
+  () => import("./screens/equipment/PreCutoverScreen"),
+  "PreCutoverScreen",
+);
+const ReviewListScreen = lazyScreen(
+  () => import("./screens/admin/ReviewListScreen"),
+  "ReviewListScreen",
+);
+const UserListScreen = lazyScreen(() => import("./screens/user/UserListScreen"), "UserListScreen");
+const UserDetailScreen = lazyScreen(
+  () => import("./screens/user/UserDetailScreen"),
+  "UserDetailScreen",
+);
+const ChangeHistoryScreen = lazyScreen(
+  () => import("./screens/admin/ChangeHistoryScreen"),
+  "ChangeHistoryScreen",
+);
+const CostChangeScreen = lazyScreen(
+  () => import("./screens/cost/CostChangeScreen"),
+  "CostChangeScreen",
+);
+const IntegrityScreen = lazyScreen(
+  () => import("./screens/admin/IntegrityScreen"),
+  "IntegrityScreen",
+);
+const RoleScreen = lazyScreen(() => import("./screens/user/RoleScreen"), "RoleScreen");
+const CategoryScreen = lazyScreen(
+  () => import("./screens/product/CategoryScreen"),
+  "CategoryScreen",
+);
+const CurrencyScreen = lazyScreen(() => import("./screens/cost/CurrencyScreen"), "CurrencyScreen");
 
 /** 권한이 있어야 들어오는 화면. 없으면 화면 이름·필요한 권한과 할 일을 알린다(U4-15). */
 function guard(need: Permission | Permission[], screen: string, element: ReactNode) {
@@ -375,7 +586,8 @@ const screens: RouteObject[] = [
   },
   // 모두 들어온다. APPROVE가 없으면 서버가 자기가 낸 요청만 준다.
   { id: "S-90", path: REVIEWS_PATH, element: <ReviewListScreen /> },
-  { id: "S-90-detail", path: `${REVIEWS_PATH}/:id`, element: <ReviewDetailScreen /> },
+  // 목록과 같은 컴포넌트를 쓴다. 줄을 골라도 목록·필터를 다시 그리지 않고 오른쪽 상세만 바뀐다.
+  { id: "S-90-detail", path: `${REVIEWS_PATH}/:id`, element: <ReviewListScreen /> },
   {
     id: "S-91",
     path: USERS_PATH,

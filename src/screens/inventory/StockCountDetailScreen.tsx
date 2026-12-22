@@ -15,7 +15,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import { countSheetPath } from "../print/CountSheetScreen";
+import { countSheetPath } from "../print/paths";
 import { Fragment, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Can, useCan } from "../../auth/can";

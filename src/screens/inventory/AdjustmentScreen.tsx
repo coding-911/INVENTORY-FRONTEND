@@ -56,9 +56,6 @@ import { QueryState, useOpened } from "../common/QueryState";
 type AdjustmentLine = components["schemas"]["AdjustmentLine"];
 type Place = Pick<Location, "id" | "locationCode" | "locationName">;
 
-/** S-83 재고 조정. 처리 상세(S-49)에서 원래 처리를 정해 연다. */
-export const adjustmentPath = (id: string) => `${TRANSACTIONS_PATH}/${id}/adjustment`;
-
 const OWN = "OWN";
 
 interface Row {

@@ -6,9 +6,6 @@ import { conditionLabel, ownerLabel } from "../inventory/inventory";
 import { scopeLabel, STOCK_COUNTS_PATH, useStockCount } from "../inventory/stockCounts";
 import { PrintPage } from "./PrintPage";
 
-/** 실사표 주소. */
-export const countSheetPath = (id: string) => `/print/stock-count/${id}`;
-
 /** 장부에 없던 것을 적을 빈 줄 수. */
 const EXTRA_ROWS = 5;
 
