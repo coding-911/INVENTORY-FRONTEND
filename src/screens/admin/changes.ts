@@ -111,6 +111,7 @@ const FIELD_LABELS: Record<string, string> = {
   settlementMethod: "정산 방식",
   approvalStatus: "승인",
   itemCode: "Item Code",
+  unit: "단위",
   productName: "제품명",
   serialManaged: "관리 방식",
   roleId: "역할",

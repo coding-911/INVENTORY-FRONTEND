@@ -525,6 +525,36 @@ describe("S-22 제품 상세", () => {
     );
   });
 
+  it("이력 있는 제품의 단위는 RECORD_CORRECT로 바꾸고 사유를 함께 보낸다 (CP12)", async () => {
+    me = withPermissions("PRODUCT_MANAGE", "RECORD_CORRECT");
+    server.use(
+      http.patch("*/api/v1/product/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return ok({ ...products[1], unit: "BOX", version: 3 });
+      }),
+    );
+    open(`/products/${P2}`);
+    const form = await screen.findByRole("form", { name: "제품 정보" });
+    const ui = userEvent.setup();
+    const unit = within(form).getByLabelText("단위 *");
+    await ui.clear(unit);
+    await ui.type(unit, "BOX");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("사유를 넣어 주세요")).toBeInTheDocument();
+    expect(lastBody).toBeUndefined();
+
+    await ui.type(within(form).getByLabelText("단위 변경 사유 *"), "표기");
+    await ui.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(lastBody).toEqual({ unit: "BOX", reason: "표기", version: 2 }));
+  });
+
+  it("이력 있는 제품의 단위는 기록 정정 권한이 없으면 잠근다 (CP12)", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    open(`/products/${P2}`);
+    const form = await screen.findByRole("form", { name: "제품 정보" });
+    expect(within(form).getByLabelText("단위 *")).toBeDisabled();
+  });
+
   it("연 사이 처리 기록이 생겨 서버가 사유를 요구하면 사유 칸과 그 오류를 보여 준다", async () => {
     me = withPermissions("PRODUCT_MANAGE", "RECORD_CORRECT");
     server.use(

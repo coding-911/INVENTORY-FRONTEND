@@ -1061,7 +1061,8 @@ describe("S-48 처리 이력", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 
-  it("장비 조건으로 들어오면 적용 중으로 보이고 지울 수 있다", async () => {
+  it("장비 조건으로 들어오면 고르기 칸에 그 시리얼이 보이고 지울 수 있다 (TB4)", async () => {
+    server.use(http.get("*/api/v1/equipment/:id", () => ok(E1)));
     const router = open(`/stock/transactions?view=line&equipmentId=${E1.id}`);
     await screen.findByRole("table", { name: "처리 줄 목록" });
     await waitFor(() =>
@@ -1069,8 +1070,9 @@ describe("S-48 처리 이력", () => {
         lastUrl("/api/v1/inventory/stock-transaction/line").searchParams.get("equipmentId"),
       ).toBe(E1.id),
     );
-    const chip = screen.getByRole("button", { name: "장비 조건 적용 중" });
-    await userEvent.setup().click(within(chip).getByTestId("CancelIcon"));
+    const picker = screen.getByRole("combobox", { name: "장비" });
+    await waitFor(() => expect(picker).toHaveValue("SN-001"));
+    await userEvent.setup().clear(picker);
     await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 
@@ -1178,6 +1180,26 @@ describe("S-48 처리 이력", () => {
         LOAN,
       ),
     );
+  });
+
+  it("출처 문서 조건의 칩은 그 문서 번호를 보인다 (TB4)", async () => {
+    const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
+    server.use(
+      http.get("*/api/v1/inventory/stock-transaction", () =>
+        page([
+          {
+            id: TX,
+            transactionNo: "ST-20261201-000001",
+            transactionType: "LOAN_OUT",
+            source: { type: "LOAN_DOCUMENT", id: LOAN, label: "LN-20261201-0001" },
+          },
+        ]),
+      ),
+    );
+    const router = open(`/stock/transactions?view=line&sourceId=${LOAN}`);
+    const chip = await screen.findByRole("button", { name: "출처: LN-20261201-0001" });
+    await userEvent.setup().click(within(chip).getByTestId("CancelIcon"));
+    await waitFor(() => expect(router.state.location.search).toBe("?view=line"));
   });
 });
 

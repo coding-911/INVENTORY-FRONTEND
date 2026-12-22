@@ -348,6 +348,27 @@ describe("S-66 수리 보내기·받기", () => {
   });
 });
 
+describe("S-66 수리 받기: 수리처에 나가 있는 것이 많을 때", () => {
+  it("다 보이지 못하면 몇 대 중 몇 대인지와 넣는 방법을 알린다 (OP5)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    server.use(
+      http.get("*/api/v1/equipment", () =>
+        ok({
+          items: [{ ...EQUIPMENT, status: "IN_REPAIR", currentLocation: RMA }],
+          page: 1,
+          size: 200,
+          totalCount: 230,
+        }),
+      ),
+    );
+    open("/stock/repair-in");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "수리 받기" });
+    await pick(ui, form, "수리처", /RMA-1/);
+    expect(await within(form).findByText(/장비 230대 중 200대만 보입니다/)).toBeInTheDocument();
+  });
+});
+
 describe("S-66 수리 보내기: 보낼 위치와 지우기 전 묻기", () => {
   it("보낼 위치는 그 상태의 재고 수를 보이고, 상태를 바꿔 고른 장비가 지워지면 먼저 묻는다", async () => {
     me = withPermissions("STOCK_OPERATE");

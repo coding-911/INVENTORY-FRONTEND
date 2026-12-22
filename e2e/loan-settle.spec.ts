@@ -94,7 +94,7 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
 
   // 이 대차의 처리 이력: 받기와 소유 전환.
   await page.getByRole("link", { name: "이 대차의 처리 이력 보기" }).click();
-  await expect(page.getByText("출처 문서 조건 적용 중")).toBeVisible();
+  await expect(page.getByText(`출처: ${loan.loanNo as string}`)).toBeVisible();
   await expect(page.getByRole("table", { name: "처리 묶음 목록" }).getByRole("row")).toHaveCount(3);
 
   // 재고 없이 한 정산은 정산 취소로 되돌린다 → 다시 진행 중.
