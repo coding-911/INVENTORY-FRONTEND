@@ -72,7 +72,7 @@ test("S-51 발주 예정 배정 → 입고 전환 → S-34 잔량 마감으로 �
   await page.getByRole("button", { name: "배정" }).click();
   await expect(page).toHaveURL(/\/allocations\/[0-9a-f-]{36}$/);
   await expect(detail(page, "출처")).toHaveText(`발주 예정 (${documentNo} · 1번)`);
-  await expect(detail(page, "남은 수량")).toHaveText("4");
+  await expect(detail(page, "남은 수량")).toHaveText("4 EA");
 
   // 정상으로 3개를 받으면 먼저 만든 예정 배정부터 3개가 보유 배정으로 바뀐다.
   await call(page, "POST", "/api/v1/delivery/receipt", {
@@ -83,8 +83,8 @@ test("S-51 발주 예정 배정 → 입고 전환 → S-34 잔량 마감으로 �
     ],
   });
   await page.goto(`/allocations?productId=${product.id}`);
-  await expect(page.getByLabel("출처별 활성 배정")).toHaveText(
-    "활성 배정 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 1",
+  await expect(page.getByLabel("출처별 배정 중 수량")).toHaveText(
+    "배정 중인 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 1",
   );
   await expect(
     page
@@ -104,7 +104,7 @@ test("S-51 발주 예정 배정 → 입고 전환 → S-34 잔량 마감으로 �
   await released.getByRole("button", { name: "닫기" }).click();
 
   await page.goto(`/allocations?productId=${product.id}`);
-  await expect(page.getByLabel("출처별 활성 배정")).toHaveText(
-    "활성 배정 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 0",
+  await expect(page.getByLabel("출처별 배정 중 수량")).toHaveText(
+    "배정 중인 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 0",
   );
 });

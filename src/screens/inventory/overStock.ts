@@ -7,6 +7,8 @@ export interface StockLine {
   productId?: string;
   locationId?: string;
   stockCondition?: StockCondition;
+  /** 타사 소유 재고면 그 업체. 없으면 자사다. */
+  ownerPartnerId?: string;
   quantity: string;
 }
 
@@ -16,7 +18,7 @@ const quantityOf = (line: StockLine) => {
 };
 
 /**
- * 같은 제품·위치·상태인 줄(그 줄 포함)의 수량 합. 같은 재고에서 나가는 줄이 둘이면 줄마다 따로 견주어서는 합이 재고를
+ * 같은 제품·위치·상태·소유인 줄(그 줄 포함)의 수량 합. 같은 재고에서 나가는 줄이 둘이면 줄마다 따로 견주어서는 합이 재고를
  * 넘어도 보이지 않는다. 제품이나 위치를 아직 고르지 않은 줄은 그 줄 수량만 준다.
  */
 export function sameStockTotal(lines: readonly StockLine[], index: number): number {
@@ -28,7 +30,8 @@ export function sameStockTotal(lines: readonly StockLine[], index: number): numb
       (l) =>
         l.productId === line.productId &&
         l.locationId === line.locationId &&
-        l.stockCondition === line.stockCondition,
+        l.stockCondition === line.stockCondition &&
+        l.ownerPartnerId === line.ownerPartnerId,
     )
     .reduce((sum, l) => sum + quantityOf(l), 0);
 }

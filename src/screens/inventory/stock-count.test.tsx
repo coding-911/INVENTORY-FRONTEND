@@ -749,6 +749,27 @@ describe("S-81 실사 상세", () => {
     expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("OP2 장부를 숨긴 실사는 차이를 알 수 없으므로 승인자를 골라 낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    count = {
+      ...countOf("IN_PROGRESS", [{ ...plainLine(4), bookQuantity: null, difference: null }]),
+      bookHidden: true,
+    };
+    open(`/stock/count/${ID}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "제출" }));
+    const dialog = await screen.findByRole("dialog", { name: "실사 제출" });
+    expect(within(dialog).queryByText(/차이가 없습니다/)).not.toBeInTheDocument();
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    expect(await within(dialog).findByText("승인자를 골라 주세요")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await choose(ui, "승인자", /박승인/);
+    await ui.click(within(dialog).getByRole("button", { name: "제출" }));
+    await waitFor(() =>
+      expect(sent[0]).toMatchObject({ path: "submit", body: { reviewerId: APPROVERS[1]!.id } }),
+    );
+  });
+
   it("OP1 표에 저장하지 않은 수량이 있으면 먼저 저장해야 낼 수 있다", async () => {
     me = withPermissions("STOCK_OPERATE");
     count = countOf("IN_PROGRESS", [serialLine(2), plainLine(5)]);

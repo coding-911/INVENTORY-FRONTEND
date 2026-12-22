@@ -54,6 +54,8 @@ export interface TransferPrefill {
   from: Location | null;
   to: Location | null;
   stockCondition: StockCondition;
+  /** 타사 소유면 그 업체, 자사면 null */
+  owner: LedgerLine["ownerPartner"] | null;
   quantity: number;
   equipment: Equipment[];
 }
@@ -62,12 +64,13 @@ export function transferPrefill(t: StockTransaction): TransferPrefill[] {
   return groupBy(
     pairs(t),
     (p) =>
-      `${p.out.product?.id}|${p.out.location?.id}|${p.in.location?.id}|${p.out.stockCondition}`,
+      `${p.out.product?.id}|${p.out.location?.id}|${p.in.location?.id}|${p.out.stockCondition}|${p.out.ownerPartner?.id}`,
   ).map((group) => ({
     productId: group[0]!.out.product?.id ?? "",
     from: locationOf(group[0]!.out),
     to: locationOf(group[0]!.in),
     stockCondition: group[0]!.out.stockCondition as StockCondition,
+    owner: group[0]!.out.ownerPartner ?? null,
     quantity: group.reduce((sum, p) => sum + quantityOf(p.out), 0),
     equipment: group.filter((p) => p.out.equipment).map((p) => equipmentOf(p.out)),
   }));

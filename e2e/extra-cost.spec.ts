@@ -61,7 +61,9 @@ test("S-36 부대비용, S-72 대여료, S-87 금액 변경 이력", async ({ pa
   // S-87: 이 프로젝트의 금액 변경 이력에 고친 기록과 사유가 남는다.
   await page.getByRole("link", { name: `${name} 금액 변경 이력` }).click();
   const history = page.getByRole("table", { name: "금액 변경 이력" });
-  await expect(history.getByRole("row", { name: /금액 150,000 180,000 E2E 정정/ })).toBeVisible();
+  await expect(
+    history.getByRole("row", { name: /금액 150,000 KRW 180,000 KRW E2E 정정/ }),
+  ).toBeVisible();
 
   // S-72: 빌려준 대차에 대여료를 넣는다.
   const me = await call(page, "GET", "/api/v1/user/me");

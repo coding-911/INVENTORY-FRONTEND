@@ -178,6 +178,37 @@ describe("S-49 정정 버튼", () => {
 });
 
 describe("S-43 위치 옮기기 정정", () => {
+  it("차입 재고를 옮긴 처리는 원래 소유로 채워 보낸다", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    const lent = {
+      ownerType: "THIRD_PARTY",
+      ownerPartner: { id: "lender", partnerName: "빌려준상사" },
+    };
+    detail = tx("TRANSFER", [
+      line(CABLE, A01, -3, { pairId: "p1", ...lent }),
+      line(CABLE, B01, 3, { pairId: "p1", ...lent }),
+      line(CABLE, A01, -2, { pairId: "p2" }),
+      line(CABLE, B01, 2, { pairId: "p2" }),
+    ]);
+    const ui = userEvent.setup();
+    open();
+    await ui.click(await screen.findByRole("link", { name: "정정" }));
+    const form = await screen.findByRole("form", { name: "위치 옮기기 정정" });
+    const first = within(form).getByRole("rowgroup", { name: "1번 줄" });
+    expect(within(first).getByRole("combobox", { name: "소유" })).toHaveTextContent(
+      "타사(빌려준상사)",
+    );
+    await ui.type(within(form).getByRole("textbox", { name: "정정 사유" }), "날짜 잘못");
+    await ui.click(within(form).getByRole("button", { name: "정정" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    const { lines } = posts[0]!.body as { lines: Record<string, unknown>[] };
+    expect(lines).toMatchObject([
+      { quantity: 3, ownerType: "THIRD_PARTY", ownerPartnerId: "lender" },
+      { quantity: 2 },
+    ]);
+    expect(lines[1]).not.toHaveProperty("ownerType");
+  });
+
   it("원래 값으로 채우고, 사유 없이는 보내지 않고, 보내면 새 처리로 간다", async () => {
     me = withPermissions("STOCK_OPERATE");
     const ui = userEvent.setup();

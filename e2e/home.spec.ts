@@ -2,14 +2,23 @@ import { expect, test } from "@playwright/test";
 import { call } from "./helpers";
 import { login } from "./login";
 
-// S-10 스모크: 관리자 홈의 내 할 일에 칸 여섯 개가 승인부터 수와 함께 보이고, 입고 대기 줄을 누르면 그 문서가 골라진
+// S-10 스모크: 관리자 홈의 내 할 일에 칸 여덟 개가 승인부터 수와 함께 보이고, 입고 대기 줄을 누르면 그 문서가 골라진
 // 입고 화면이 열린다. 주의는 있는 것만 보이거나 없다고 한다. 홈은 오래된 것부터 보여 주므로 만든 데이터가 아니라 있는 데이터로 본다.
 test("S-10 홈 작업대에서 입고 화면으로", async ({ page }) => {
   await login(page);
   const main = page.getByRole("main");
   await expect(
     main.getByRole("region", { name: "내 할 일" }).getByRole("heading", { level: 3 }),
-  ).toHaveText(["승인·확인 대기", "입고 대기", "출고 대기", "검수 대기", "내 실사", "확정할 문서"]);
+  ).toHaveText([
+    "승인·확인 대기",
+    "입고 대기",
+    "출고 대기",
+    "검수 대기",
+    "내 실사",
+    "확정할 문서",
+    "잔량 남은 매출 문서",
+    "단가 빠진 문서",
+  ]);
   const attention = main.getByRole("region", { name: "주의" });
   await expect(
     attention.getByRole("link").or(attention.getByText("지금 챙길 것이 없습니다")).first(),
