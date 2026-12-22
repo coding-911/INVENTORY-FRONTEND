@@ -28,7 +28,8 @@ import {
   useSearchText,
 } from "../common/lists";
 import { MoreFilters } from "../common/MoreFilters";
-import { serialLabel, useLocationOf } from "../equipment/equipment";
+import { serialLabel, useEquipment, useLocationOf } from "../equipment/equipment";
+import { EquipmentSearchPicker } from "../equipment/EquipmentSearchPicker";
 import { ProductPicker } from "../product/ProductPicker";
 import { useProduct } from "../product/products";
 import { LocationPicker } from "../warehouse/LocationPicker";
@@ -80,16 +81,11 @@ const LINE_COLUMNS: ListColumn[] = [
   { label: "취소" },
 ];
 
-/** 주소에서 넘어온 장비·출처 문서 조건. 고르기 칸이 없어 "적용 중"으로만 보이고 지울 수 있다. */
-const ID_FILTERS = [
-  { key: "equipmentId", label: "장비" },
-  { key: "sourceId", label: "출처 문서" },
-];
-
 /**
  * S-48 처리 이력. 처리 묶음별(view 없음)과 품목별 줄(view=line)로 본다. 조건은 둘이 같고 주소에
- * 담는다. 기본 정렬은 처리 날짜 최신순. 제품·위치는 고르기 칸으로 걸고(위치는 "조건 더 보기" 안), 장비 상세(S-46)에서
- * equipmentId, 대차 상세(S-72)에서 sourceId(출처 문서) 조건으로 들어온다.
+ * 담는다. 기본 정렬은 처리 날짜 최신순. 제품·위치·장비는 고르기 칸으로 걸고(위치·장비는 "조건 더 보기" 안), 장비 상세(S-46)에서
+ * equipmentId, 대차 상세(S-72)에서 sourceId(출처 문서) 조건으로 들어온다. 출처는 종류가 여럿이라 고르기 칸 없이 그 번호를
+ * 칩으로 보이고 지울 수 있다.
  */
 export function TransactionListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -103,6 +99,17 @@ export function TransactionListScreen() {
   // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
   const product = useProduct(query.productId ?? "", !!query.productId);
   const location = useLocationOf(query.locationId);
+  const equipment = useEquipment(query.equipmentId ?? "");
+  // 시리얼을 모르는 장비("미확인")로 보이지 않게, 읽기 전과 못 읽었을 때를 따로 적는다.
+  const chosenEquipment = query.equipmentId
+    ? (equipment.data ?? {
+        id: query.equipmentId,
+        serialNo: equipment.isError ? "찾지 못한 장비" : "읽는 중",
+      })
+    : null;
+  // 출처 번호는 그 출처의 처리 한 건에서 읽는다(품목별 줄에는 출처가 없고, 다른 조건 때문에 목록이 빌 수 있다).
+  const sourced = useTransactionList({ sourceId: query.sourceId, size: 1 }, !!query.sourceId);
+  const sourceName = sourceText(sourced.data?.items?.[0]?.source);
   const types = query.transactionType ?? [];
   const sort = useListSort(columns, "businessDate,desc", transactionNo.changes);
 
@@ -193,18 +200,23 @@ export function TransactionListScreen() {
           value={query.businessDateTo}
           onChange={(date) => update({ businessDateTo: date || undefined })}
         />
-        {ID_FILTERS.filter((f) => search.get(f.key)).map((f) => (
+        {query.sourceId && (
           <Chip
-            key={f.key}
-            label={`${f.label} 조건 적용 중`}
-            onDelete={() => update({ [f.key]: undefined })}
+            label={sourceName ? `출처: ${sourceName}` : "출처 문서 조건 적용 중"}
+            onDelete={() => update({ sourceId: undefined })}
           />
-        ))}
-        <MoreFilters count={query.locationId ? 1 : 0}>
+        )}
+        <MoreFilters count={[query.locationId, query.equipmentId].filter(Boolean).length}>
           <LocationPicker
             label="위치"
             value={query.locationId ? (location.data ?? { id: query.locationId }) : null}
             onChange={(l) => update({ locationId: l?.id })}
+          />
+          <EquipmentSearchPicker
+            label="장비"
+            query={{}}
+            value={chosenEquipment}
+            onChange={(e) => update({ equipmentId: e?.id })}
           />
         </MoreFilters>
       </FilterBar>

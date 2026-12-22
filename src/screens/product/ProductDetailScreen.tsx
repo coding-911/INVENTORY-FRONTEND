@@ -149,20 +149,22 @@ function ProductDetail({ product }: { product: Product }) {
   );
 }
 
-/** 수정 검사. 단위는 비울 수 없고, 이력 있는 제품의 Item Code를 바꾸면 사유가 필요하다(INV-72). */
-const editSchema = (hasHistory: boolean, originalItemCode: string) =>
+const NEEDS_CORRECT = "처리 기록이 있는 제품은 기록 정정 권한이 있어야 바꿀 수 있습니다";
+
+/** 수정 검사. 단위는 비울 수 없고, 이력 있는 제품의 Item Code·단위를 바꾸면 사유가 필요하다(INV-72). */
+const editSchema = (hasHistory: boolean, original: ProductForm) =>
   productSchema.superRefine((v, ctx) => {
     if (!v.unit) {
       ctx.addIssue({ code: "custom", path: ["unit"], message: "단위를 넣어 주세요" });
     }
-    if (hasHistory && v.itemCode !== originalItemCode && !v.reason) {
+    if (hasHistory && (v.itemCode !== original.itemCode || v.unit !== original.unit) && !v.reason) {
       ctx.addIssue({ code: "custom", path: ["reason"], message: "사유를 넣어 주세요" });
     }
   });
 
 /**
  * 제품 수정 (API "제품 수정", PRODUCT_MANAGE). 바꾼 칸만 보낸다. 이력 있는 제품은 시리얼 관리를
- * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED, A3), Item Code는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
+ * 바꿀 수 없고(PRODUCT_SERIAL_LOCKED, A3), Item Code·단위는 RECORD_CORRECT가 있어야 하며 사유가 필요하다
  * (INV-72).
  */
 function EditForm({ product }: { product: Product }) {
@@ -173,7 +175,7 @@ function EditForm({ product }: { product: Product }) {
   const edit = useEditForm({
     latest: product,
     toForm: toProductForm,
-    resolver: (original) => zodResolver(editSchema(hasHistory, original.itemCode)),
+    resolver: (original) => zodResolver(editSchema(hasHistory, original)),
     queryKey: productKeys.detail(product.id!),
   });
   const { form, original } = edit;
@@ -202,7 +204,11 @@ function EditForm({ product }: { product: Product }) {
   });
   useKeepFocus(update.isPending);
   const itemCode = useWatch({ control: form.control, name: "itemCode" });
-  const itemCodeChanged = itemCode.trim() !== original.itemCode;
+  const unit = useWatch({ control: form.control, name: "unit" });
+  const corrected = [
+    itemCode.trim() !== original.itemCode && "Item Code",
+    unit.trim() !== original.unit && "단위",
+  ].filter(Boolean);
 
   async function reload() {
     if (await edit.reload()) update.reset();
@@ -227,9 +233,8 @@ function EditForm({ product }: { product: Product }) {
             ? {
                 serialManaged:
                   "처리 기록이 있는 제품은 바꿀 수 없습니다. 잘못 정했으면 제품을 새로 등록해 주세요",
-                itemCode: canCorrect
-                  ? undefined
-                  : "처리 기록이 있는 제품은 기록 정정 권한이 있어야 바꿀 수 있습니다",
+                itemCode: canCorrect ? undefined : NEEDS_CORRECT,
+                unit: canCorrect ? undefined : NEEDS_CORRECT,
               }
             : {}
         }
@@ -237,11 +242,14 @@ function EditForm({ product }: { product: Product }) {
           itemCode: hasHistory
             ? "바꾸면 변경 이력에 남고, 지난 처리 기록의 코드는 그대로입니다"
             : undefined,
+          unit: hasHistory
+            ? "바꾸면 지난 기록의 수량도 새 단위로 보입니다. 표기를 바로잡을 때만 바꿔 주세요"
+            : undefined,
         }}
       />
-      {hasHistory && itemCodeChanged && (
+      {hasHistory && corrected.length > 0 && (
         <TextField
-          label="Item Code 변경 사유"
+          label={`${corrected.join("·")} 변경 사유`}
           required
           multiline
           minRows={2}
@@ -286,7 +294,7 @@ function changedFields(
   for (const key of FIELDS) {
     if (values[key] !== original[key]) body[key] = values[key];
   }
-  if (hasHistory && "itemCode" in body) body.reason = values.reason;
+  if (hasHistory && ("itemCode" in body || "unit" in body)) body.reason = values.reason;
   return body as UpdateBody;
 }
 

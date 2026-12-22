@@ -6,16 +6,25 @@ import { ListTable } from "../common/ListTable";
 
 const PAGE_SIZE = 20;
 
-const FIELD_LABELS: Record<string, string> = { itemCode: "Item Code", isActive: "사용 여부" };
-const ACTIVE_LABELS: Record<string, string> = { true: "사용", false: "사용 중지" };
+const FIELD_LABELS: Record<string, string> = {
+  itemCode: "Item Code",
+  unit: "단위",
+  productName: "제품명",
+  serialManaged: "관리 방식",
+  isActive: "사용 여부",
+};
+const VALUE_LABELS: Record<string, Record<string, string>> = {
+  isActive: { true: "사용", false: "사용 중지" },
+  serialManaged: { true: "한 대씩 시리얼로 관리", false: "수량으로만 관리" },
+};
 
 function valueText(change: ProductChange, value: string | undefined): string {
   if (!value) return "—";
-  return change.fieldName === "isActive" ? (ACTIVE_LABELS[value] ?? value) : value;
+  return VALUE_LABELS[change.fieldName ?? ""]?.[value] ?? value;
 }
 
 /**
- * S-22 제품 변경 이력 (AUDIT_VIEW). Item Code 변경과 사용 중지·다시 사용이 남는다. 최신순.
+ * S-22 제품 변경 이력 (AUDIT_VIEW). Item Code·단위·제품명·관리 방식 변경과 사용 중지·다시 사용이 남는다. 최신순.
  * 이력 페이지는 상세 화면 안의 보조 목록이라 주소에 담지 않는다.
  */
 export function ProductChanges({ productId }: { productId: string }) {

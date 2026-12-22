@@ -82,7 +82,7 @@ export function ProductFormFields({
   form: UseFormReturn<ProductForm>;
   /** 등록할 때는 비우면 서버가 EA로 둔다. 고칠 때는 비울 수 없다. */
   unitRequired?: boolean;
-  locks?: Partial<Record<"itemCode" | "serialManaged", string>>;
+  locks?: Partial<Record<"itemCode" | "unit" | "serialManaged", string>>;
   helpers?: Partial<Record<"itemCode" | "unit" | "serialManaged", string>>;
 }) {
   const f = form;
@@ -178,7 +178,11 @@ export function ProductFormFields({
       {text("manufacturer", "제조사")}
       {text("componentRole", "구성 역할")}
       {text("specification", "사양", { multiline: true })}
-      {text("unit", "단위", { required: unitRequired, helper: helpers.unit })}
+      {text("unit", "단위", {
+        required: unitRequired,
+        disabled: !!locks.unit,
+        helper: locks.unit ?? helpers.unit,
+      })}
       {text("note", "비고", { multiline: true })}
     </Stack>
   );
