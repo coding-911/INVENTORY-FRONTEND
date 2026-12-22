@@ -482,6 +482,7 @@ function QuantityCell({
   return (
     <NumberField
       label="수량"
+      unit={product?.unit}
       required
       sx={{ width: 110 }}
       {...form.register(`lines.${index}.quantity`)}

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
@@ -24,6 +23,12 @@ import {
   formatQuantity,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
+import { MoreFilters } from "../common/MoreFilters";
+import { PartnerPicker } from "../partner/PartnerPicker";
+import { usePartner } from "../partner/partners";
+import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
+import { ProjectPicker } from "./ProjectPicker";
 import {
   DELETED_DOCUMENTS_PATH,
   DOCUMENT_STATUSES,
@@ -35,6 +40,7 @@ import {
   TRADE_DOCUMENTS_PATH,
   TRADE_TYPES,
   tradeTypeLabel,
+  useProject,
   useTradeDocumentList,
   type DocumentSortField,
   type TradeDocument,
@@ -71,20 +77,9 @@ function progressText(progress?: TradeDocument["progress"]): string {
 }
 
 /**
- * 넘어온 조건(필터 칸이 없는 프로젝트·거래처·제품)을 합친 안내 말. 진행표 숫자는 프로젝트와 제품을 함께 넘긴다.
- * 예: "한 프로젝트의", "한 프로젝트·한 제품이 든".
- */
-function narrowedTo(query: { projectId?: string; partnerId?: string; productId?: string }) {
-  const owners = [query.projectId && "한 프로젝트", query.partnerId && "한 거래처"]
-    .filter(Boolean)
-    .join("·");
-  if (!query.productId) return `${owners}의`;
-  return `${owners ? `${owners}·` : ""}한 제품이 든`;
-}
-
-/**
  * S-32 거래 문서 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 문서는 나오지 않는다.
- * 프로젝트·거래처 조건은 프로젝트 상세·거래처 상세에서 넘어올 때 주소에 담겨 온다. "단가 빠진 문서만"은 금액 보기
+ * 프로젝트·거래처·제품은 고르기 칸으로 걸고, 다른 화면(프로젝트·거래처 상세, 진행표)에서 넘어올 때도 주소에 담겨 온다.
+ * 제품·잔량·문서일은 "조건 더 보기" 안에 접어 둔다. "단가 빠진 문서만"은 금액 보기
  * 권한(COST_VIEW)이 있을 때만 보인다(RL9).
  */
 export function TradeDocumentListScreen() {
@@ -95,6 +90,10 @@ export function TradeDocumentListScreen() {
   const query = canViewCost ? fromSearch : { ...fromSearch, priceMissing: undefined };
   const list = useTradeDocumentList(query);
   const documentNo = useSearchText("documentNo");
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const project = useProject(query.projectId ?? "");
+  const partner = usePartner(query.partnerId ?? "", !!query.partnerId);
+  const product = useProduct(query.productId ?? "", !!query.productId);
   const selectedStatuses = query.status ?? [];
   const selectedTypes = query.tradeType ?? [];
   const sort = useListSort(COLUMNS, "documentDate,desc", documentNo.changes);
@@ -123,25 +122,6 @@ export function TradeDocumentListScreen() {
           </>
         }
       />
-
-      {(query.projectId || query.partnerId || query.productId) && (
-        <Alert
-          severity="info"
-          sx={{ mb: 2 }}
-          action={
-            <Button
-              color="inherit"
-              onClick={() =>
-                update({ projectId: undefined, partnerId: undefined, productId: undefined })
-              }
-            >
-              조건 빼기
-            </Button>
-          }
-        >
-          {narrowedTo(query)} 문서만 보고 있습니다.
-        </Alert>
-      )}
 
       <FilterBar
         onSubmit={() => update({})}
@@ -198,28 +178,15 @@ export function TradeDocumentListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl sx={{ minWidth: 140 }}>
-          <InputLabel id="remaining-filter">잔량</InputLabel>
-          <Select
-            labelId="remaining-filter"
-            label="잔량"
-            value={query.hasRemaining === undefined ? "" : String(query.hasRemaining)}
-            onChange={(e) => update({ hasRemaining: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            <MenuItem value="true">잔량 있음</MenuItem>
-            <MenuItem value="false">잔량 없음</MenuItem>
-          </Select>
-        </FormControl>
-        <DateFilter
-          label="문서일 부터"
-          value={query.documentDateFrom}
-          onChange={(date) => update({ documentDateFrom: date || undefined })}
+        <ProjectPicker
+          anyStatus
+          value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
+          onChange={(p) => update({ projectId: p?.id })}
         />
-        <DateFilter
-          label="문서일 까지"
-          value={query.documentDateTo}
-          onChange={(date) => update({ documentDateTo: date || undefined })}
+        <PartnerPicker
+          label="거래처"
+          value={query.partnerId ? (partner.data ?? { id: query.partnerId }) : null}
+          onChange={(p) => update({ partnerId: p?.id })}
         />
         {/* 금액 정보라 금액 보기 권한이 있을 때만 보인다(서버도 403, RL9). */}
         {canViewCost && (
@@ -233,6 +200,45 @@ export function TradeDocumentListScreen() {
             }
           />
         )}
+        <MoreFilters
+          count={
+            [
+              query.productId,
+              query.hasRemaining !== undefined,
+              query.documentDateFrom,
+              query.documentDateTo,
+            ].filter(Boolean).length
+          }
+        >
+          <ProductPicker
+            includeInactive
+            value={query.productId ? (product.data ?? { id: query.productId }) : null}
+            onChange={(p) => update({ productId: p?.id })}
+          />
+          <FormControl sx={{ minWidth: 140 }}>
+            <InputLabel id="remaining-filter">잔량</InputLabel>
+            <Select
+              labelId="remaining-filter"
+              label="잔량"
+              value={query.hasRemaining === undefined ? "" : String(query.hasRemaining)}
+              onChange={(e) => update({ hasRemaining: e.target.value || undefined })}
+            >
+              <MenuItem value="">전체</MenuItem>
+              <MenuItem value="true">잔량 있음</MenuItem>
+              <MenuItem value="false">잔량 없음</MenuItem>
+            </Select>
+          </FormControl>
+          <DateFilter
+            label="문서일 부터"
+            value={query.documentDateFrom}
+            onChange={(date) => update({ documentDateFrom: date || undefined })}
+          />
+          <DateFilter
+            label="문서일 까지"
+            value={query.documentDateTo}
+            onChange={(date) => update({ documentDateTo: date || undefined })}
+          />
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

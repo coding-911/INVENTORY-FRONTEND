@@ -46,7 +46,7 @@ import {
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan } from "../loan/loans";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { SerialListField, serialProblem, serialsOf } from "../common/serials";
@@ -371,7 +371,9 @@ function RecentOpeningTable() {
                     {ownerLabel(g.line.ownerType, g.line.ownerPartner?.partnerName)}
                   </TableCell>
                   <TableCell align="right">
-                    {g.serial ? `장비 ${formatQuantity(g.quantity)}대` : formatQuantity(g.quantity)}
+                    {g.serial
+                      ? `장비 ${formatQuantity(g.quantity)}대`
+                      : formatQuantityUnit(g.quantity, g.line.product?.unit)}
                     {g.partial && " 이상"}
                   </TableCell>
                 </TableRow>
@@ -1001,6 +1003,7 @@ function openingLine(
       quantity: (
         <NumberField
           label="수량"
+          unit={line?.product?.unit}
           required
           sx={{ width: 110 }}
           {...form.register(`lines.${index}.quantity`)}
@@ -1078,7 +1081,8 @@ function LoanLineCell({
       >
         {loanLines.map((l) => (
           <MenuItem key={l.id} value={l.id}>
-            {l.lineNo}. {productLabel(l.product)} · 남은 {formatQuantity(movableQuantity(l))}
+            {l.lineNo}. {productLabel(l.product)} · 남은{" "}
+            {formatQuantityUnit(movableQuantity(l), l.product?.unit)}
           </MenuItem>
         ))}
       </Select>

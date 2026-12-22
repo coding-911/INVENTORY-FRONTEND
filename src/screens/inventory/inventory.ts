@@ -4,7 +4,7 @@ import { unwrap } from "../../api/errors";
 import { inventoryKeys } from "../../api/invalidation";
 import type { components, operations } from "../../api/schema";
 import type { Tone } from "../common/DetailList";
-import { booleanOf, formatQuantity, pageOf } from "../common/lists";
+import { booleanOf, formatQuantityUnit, pageOf } from "../common/lists";
 import type { PageTab } from "../common/menu";
 import { SUPPLIER_RETURN_REASONS } from "../delivery/returns";
 
@@ -129,7 +129,7 @@ export function transactionTypeLabel(value: string | undefined): string {
 const TRANSACTION_STATUS_LABELS: Record<string, string> = {
   POSTED: "확정",
   DRAFT: "승인 대기",
-  REJECTED: "반려",
+  REJECTED: "반려됨",
   WITHDRAWN: "거둠",
 };
 
@@ -149,11 +149,11 @@ export function ownerLabel(ownerType: string | undefined, partnerName?: string):
   return ownerType === "THIRD_PARTY" ? `타사(${partnerName ?? ""})` : "자사";
 }
 
-/** 수량 변화는 +3, −2처럼 부호를 붙인다. 0에는 붙이지 않는다. */
-export function signed(quantity: number | undefined): string {
+/** 수량 변화는 +3, −2처럼 부호를 붙인다. 0에는 붙이지 않는다. unit을 주면 "+3 EA"처럼 단위를 붙인다. */
+export function signed(quantity: number | undefined, unit?: string): string {
   if (quantity === undefined) return "";
-  if (quantity === 0) return "0";
-  return `${quantity > 0 ? "+" : "−"}${formatQuantity(Math.abs(quantity))}`;
+  const sign = quantity > 0 ? "+" : quantity < 0 ? "−" : "";
+  return `${sign}${formatQuantityUnit(Math.abs(quantity), unit)}`;
 }
 
 function sortOf(search: URLSearchParams) {

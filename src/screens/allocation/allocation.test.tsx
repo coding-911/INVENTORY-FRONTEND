@@ -278,8 +278,8 @@ describe("S-50 배정 현황", () => {
       .closest("tr") as HTMLElement;
     expect(within(planned).getByText("—")).toBeInTheDocument();
     expect(within(planned).queryByText("자사")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("출처별 활성 배정")).toHaveTextContent(
-      "활성 배정 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 4",
+    expect(screen.getByLabelText("출처별 배정 중 수량")).toHaveTextContent(
+      "배정 중인 남은 수량: 보유 재고 3 · 검수 대기 0 · 발주 예정 4",
     );
     expect(allocationUrls()[0]!.searchParams.getAll("status")).toEqual(["ACTIVE"]);
     expect(screen.queryByRole("link", { name: "배정하기" })).not.toBeInTheDocument();
@@ -311,7 +311,7 @@ describe("S-50 배정 현황", () => {
       (await within(table).findByText(label, { selector: ".MuiChip-label" })).closest(
         ".MuiChip-root",
       );
-    expect(await chipOf("활성")).toHaveAccessibleDescription(
+    expect(await chipOf("배정 중")).toHaveAccessibleDescription(
       "남은 수량이 이 대상 몫으로 잡혀 있습니다.",
     );
     expect(await chipOf("해제")).toHaveAccessibleDescription(

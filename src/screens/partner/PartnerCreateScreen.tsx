@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch, type Control } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterPartnerCreate } from "../../api/invalidation";
+import { afterPartnerCreate, partnerKeys } from "../../api/invalidation";
+import { SimilarNotice, useSettled } from "../common/SimilarNotice";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
@@ -104,6 +105,7 @@ export function PartnerCreateScreen() {
       >
         {create.isError && <PartnerErrorAlert error={create.error} />}
         <PartnerFormFields form={form} />
+        <SimilarPartners control={form.control} />
 
         <Stack direction="row" sx={{ alignItems: "center", pt: 2 }}>
           <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
@@ -146,5 +148,57 @@ export function PartnerCreateScreen() {
         onClose={() => setOpen(false)}
       />
     </Box>
+  );
+}
+
+/** 비슷한 거래처 조회 하나. 검색어가 없으면 묻지 않는다. 사용 중지된 것도 찾는다. */
+function useSimilar(keyword: string) {
+  const query = { keyword, size: 5, sort: ["partnerName,asc"] };
+  return useQuery({
+    queryKey: partnerKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/partner", { params: { query } })),
+    enabled: !!keyword,
+  });
+}
+
+const digits = (value: string | undefined) => (value ?? "").replace(/\D/g, "");
+
+/**
+ * 거래처명으로 이미 있는 거래처를 찾아 알리고(MS4), 사업자등록번호가 같은 거래처가 있으면 따로 알린다. 번호는 다 넣었을 때(10자리)만
+ * 찾고, 하이픈은 빼고 견준다. 서버가 같은 번호를 막지만 저장 전에 알면 다시 넣지 않는다.
+ */
+function SimilarPartners({ control }: { control: Control<PartnerForm> }) {
+  const [partnerName, businessRegNo] = useWatch({
+    control,
+    name: ["partnerName", "businessRegNo"],
+  });
+  const byName = useSimilar(useSettled(partnerName));
+  const number = useSettled(digits(businessRegNo), 10);
+  const byNumber = useSimilar(number);
+  const sameNumber = (byNumber.data?.items ?? []).filter((p) => digits(p.businessRegNo) === number);
+  const hrefOf = (id: string) => `${PARTNERS_PATH}/${id}`;
+  return (
+    <>
+      <SimilarNotice
+        title="사업자등록번호가 같은 거래처"
+        total={sameNumber.length}
+        items={sameNumber.map((p) => ({
+          id: p.id,
+          label: p.partnerName ?? "",
+          isActive: p.isActive,
+        }))}
+        hrefOf={hrefOf}
+      />
+      <SimilarNotice
+        title="비슷한 이름의 거래처"
+        total={byName.data?.totalCount ?? 0}
+        items={(byName.data?.items ?? []).map((p) => ({
+          id: p.id,
+          label: p.partnerName ?? "",
+          isActive: p.isActive,
+        }))}
+        hrefOf={hrefOf}
+      />
+    </>
   );
 }

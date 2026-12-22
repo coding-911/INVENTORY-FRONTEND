@@ -185,6 +185,61 @@ describe("S-10 홈", () => {
   });
 });
 
+describe("처음 시작(MS2)", () => {
+  function setup(cutover: object) {
+    server.use(
+      http.get("*/api/v1/warehouse", () => page([{}])),
+      // 자사 위치는 있고 수리처·대여처 위치는 아직 없다.
+      http.get("*/api/v1/warehouse/location", ({ request }) =>
+        new URL(request.url).searchParams.getAll("locationType").includes("INTERNAL")
+          ? page([{}])
+          : page([]),
+      ),
+      http.get("*/api/v1/partner", () => page([{}])),
+      http.get("*/api/v1/product", () => page([])),
+      http.get("*/api/v1/inventory/cutover", () => ok(cutover)),
+    );
+  }
+
+  it("기준 정보 관리자에게 설정 순서와 끝난 것·남은 것을 보이고, 누르면 그 화면으로 간다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    setup({ cutoverDate: "2026-10-01", locked: false });
+    open();
+    const list = await screen.findByRole("list", { name: "처음 시작 순서" });
+    await waitFor(() => expect(within(list).getAllByText("남음")).toHaveLength(3));
+    const state = (name: RegExp) =>
+      within(within(list).getByRole("link", { name })).queryByText(/완료|남음/)?.textContent;
+    expect(state(/1\. 창고와 자사 위치/)).toBe("완료");
+    expect(state(/2\. 거래처/)).toBe("완료");
+    expect(state(/3\. 수리처·대여처 위치/)).toBe("남음");
+    expect(state(/4\. 제품/)).toBe("남음");
+    expect(state(/5\. 기준일 정하기/)).toBe("완료");
+    expect(state(/6\. 초기 재고 넣기/)).toBe("남음");
+    expect(screen.getByText("위에서부터 차례로 설정합니다. 남은 일 3개")).toBeInTheDocument();
+    expect(within(list).getByRole("link", { name: /4\. 제품/ })).toHaveAttribute(
+      "href",
+      "/products",
+    );
+  });
+
+  it("마감한 달이 있으면 보이지 않고, 권한이 없으면 묻지도 않는다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    months = [{ periodMonth: "2026-10", status: "CLOSED" }];
+    setup({ cutoverDate: "2026-10-01", locked: true });
+    open();
+    await card("내 할 일");
+    await waitFor(() => expect(sent("/inventory/period-closing").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("heading", { name: "처음 시작" })).not.toBeInTheDocument();
+    cleanup();
+    me = ME;
+    urls = [];
+    open();
+    await card("내 할 일");
+    expect(screen.queryByRole("heading", { name: "처음 시작" })).not.toBeInTheDocument();
+    expect(sent("/inventory/period-closing")).toHaveLength(0);
+  });
+});
+
 describe("내 할 일", () => {
   it("할 일 칸이 권한대로 승인부터 보이고, 줄은 그 건이 골라진 처리 화면으로 간다", async () => {
     me = withPermissions("STOCK_OPERATE", "DOCUMENT_MANAGE", "APPROVE");

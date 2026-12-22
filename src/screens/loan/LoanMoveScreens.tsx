@@ -27,7 +27,7 @@ import {
   fillLineQuantities,
   overText,
 } from "../common/lineParts";
-import { formatQuantity } from "../common/lists";
+import { formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
@@ -445,11 +445,12 @@ function ReceiveForm({
             name: `${line.lineNo}번 품목`,
             cells: {
               product: productLabel(line.product),
-              quantity: formatQuantity(line.quantity),
-              left: formatQuantity(movableQuantity(line)),
+              quantity: formatQuantityUnit(line.quantity, line.product?.unit),
+              left: formatQuantityUnit(movableQuantity(line), line.product?.unit),
               received: (
                 <NumberField
                   label="받은 수량"
+                  unit={line.product?.unit}
                   size="small"
                   sx={{ width: 120 }}
                   value={v.quantity}
@@ -507,6 +508,7 @@ interface OutLine {
   /** 줄의 이름. 서버 오류도 이 이름으로 알린다. */
   name: string;
   productId: string;
+  unit?: string;
   serial: boolean;
   /** 제품·수량처럼 고정된 칸. */
   cells: Record<string, ReactNode>;
@@ -710,6 +712,7 @@ function OutQuantityField({
   return (
     <NumberField
       label="수량"
+      unit={line.unit}
       size="small"
       sx={{ width: 110 }}
       value={value.quantity}
@@ -753,11 +756,12 @@ function IssueForm({
       key: l.id!,
       name: `${l.lineNo}번 품목`,
       productId: l.product?.id ?? "",
+      unit: l.product?.unit,
       serial: serialManaged(l.product?.id),
       cells: {
         product: productLabel(l.product),
-        quantity: formatQuantity(l.quantity),
-        left: formatQuantity(movableQuantity(l)),
+        quantity: formatQuantityUnit(l.quantity, l.product?.unit),
+        left: formatQuantityUnit(movableQuantity(l), l.product?.unit),
       },
       max: movableQuantity(l),
       loanLineId: l.id,
@@ -903,8 +907,12 @@ function TempInstallForm({
       key: productId,
       name: productLabel(product),
       productId,
+      unit: product?.unit,
       serial: serialManaged(productId),
-      cells: { product: productLabel(product), received: formatQuantity(received(productId)) },
+      cells: {
+        product: productLabel(product),
+        received: formatQuantityUnit(received(productId), product?.unit),
+      },
     })),
   );
   const [businessDate, setBusinessDate] = useState(today());

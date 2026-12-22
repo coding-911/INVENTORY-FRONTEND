@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { rowAction } from "../../test-rowActions";
 import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -102,13 +103,17 @@ describe("S-92 품목군 관리", () => {
   });
 
   it("사용 중인 것과 중지된 것을 모두 보여 준다", async () => {
+    const ui = userEvent.setup();
     open();
     const table = await screen.findByRole("table", { name: "품목군 목록" });
-    expect(await within(table).findByRole("button", { name: "UPS 사용 중지" })).toBeInTheDocument();
-    expect(within(table).getByRole("button", { name: "KVM 다시 사용" })).toBeInTheDocument();
+    expect(await within(table).findByRole("button", { name: "UPS 더 보기" })).toBeInTheDocument();
+    expect(within(table).getAllByText("사용 중지").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "품목군" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { level: 1, name: "품목군" })).toBeInTheDocument();
     expect(document.title).toBe("품목군 - 재고관리");
+    // 줄에는 고치기만 두고 사용 중지·삭제는 "더 보기"에 있다(MS8).
+    await rowAction(ui, "KVM", "다시 사용");
+    expect(screen.getByRole("dialog", { name: "KVM(KVM) 다시 사용" })).toBeInTheDocument();
   });
 
   it("등록한다. 순서를 비우면 보내지 않는다", async () => {
@@ -159,7 +164,7 @@ describe("S-92 품목군 관리", () => {
     const ui = userEvent.setup();
     const lost = /처리됐는지 알 수 없습니다. 다시 보내기 전에 결과를 확인해 주세요/;
 
-    await screen.findByRole("button", { name: "UPS 사용 중지" });
+    await screen.findByRole("button", { name: "UPS 더 보기" });
     await ui.click(screen.getByRole("button", { name: "품목군 등록" }));
     const form = screen.getByRole("form", { name: "품목군 등록" });
     await ui.type(within(form).getByLabelText("코드 *"), "BAT");
@@ -171,7 +176,7 @@ describe("S-92 품목군 관리", () => {
     await waitFor(() => expect(listCalls).toBe(2));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await ui.click(screen.getByRole("button", { name: "UPS 사용 중지" }));
+    await rowAction(ui, "UPS", "사용 중지");
     const dialog = screen.getByRole("dialog", { name: "UPS(UPS) 사용 중지" });
     await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
     expect(await within(dialog).findByText(lost)).toBeInTheDocument();
@@ -216,7 +221,7 @@ describe("S-92 품목군 관리", () => {
     capturePatch();
     open();
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "UPS 사용 중지" }));
+    await rowAction(ui, "UPS", "사용 중지");
     const dialog = screen.getByRole("dialog", { name: "UPS(UPS) 사용 중지" });
     expect(
       within(dialog).getByText(/새 제품에는 이 품목군을 고를 수 없습니다/),
@@ -232,7 +237,7 @@ describe("S-92 품목군 관리", () => {
     server.use(http.delete("*/api/v1/product/category/:id", () => fail(400, "CATEGORY_IN_USE")));
     open();
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "KVM 삭제" }));
+    await rowAction(ui, "KVM", "삭제");
     const dialog = screen.getByRole("dialog", { name: "KVM(KVM) 삭제" });
     await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
     expect(
@@ -249,7 +254,7 @@ describe("S-92 품목군 관리", () => {
     );
     open();
     const ui = userEvent.setup();
-    await ui.click(await screen.findByRole("button", { name: "KVM 삭제" }));
+    await rowAction(ui, "KVM", "삭제");
     await ui.click(
       within(screen.getByRole("dialog", { name: "KVM(KVM) 삭제" })).getByRole("button", {
         name: "삭제",

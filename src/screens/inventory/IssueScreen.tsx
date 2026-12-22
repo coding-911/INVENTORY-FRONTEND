@@ -14,7 +14,7 @@ import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { doneState, NextSteps, type NextStep } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import {
@@ -52,6 +52,7 @@ import { sameStockTotal, useOverStock } from "./overStock";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
 import { deliveryPath, ISSUE_TABS, useDeliveryList, type Delivery } from "../delivery/deliveries";
 
 export type IssueResult = components["schemas"]["IssueResponse"];
@@ -73,6 +74,7 @@ const lineSchema = z
     lineNo: z.number(),
     productId: z.string(),
     product: z.string(),
+    unit: z.string(),
     ordered: z.number(),
     remaining: z.number(),
     serialManaged: z.boolean(),
@@ -188,6 +190,7 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         meta="확정된 매출서의 창고 경유 품목을 창고 재고에서 고객사로 내보냅니다. 구성 묶음을 세트로 내보낼 때는 구성 묶음, 공급사가 고객사로 바로 보낸 것은 현장 직납에서 기록합니다."
       />
       <PageTabs label="출고" tabs={ISSUE_TABS} />
+      <BeforeOpeningNotice />
       {done.result ? (
         <IssueDone result={done.result} again={done.again} />
       ) : (
@@ -469,6 +472,7 @@ function IssueEntry({
           lineNo: line.lineNo ?? 0,
           productId: line.product?.id ?? "",
           product: productLabel(line.product),
+          unit: line.product?.unit ?? "",
           ordered: line.quantity ?? 0,
           remaining: issuable(line, prefill),
           serialManaged: serial,
@@ -641,14 +645,16 @@ function IssueEntry({
               {values.lineNo}. {values.product}
             </Typography>
             {values.serialManaged && <Note>시리얼 관리</Note>}
-            {stock.allocated > 0 && <Note>이 프로젝트 배정 {formatQuantity(stock.allocated)}</Note>}
+            {stock.allocated > 0 && (
+              <Note>이 프로젝트 배정 {formatQuantityUnit(stock.allocated, values.unit)}</Note>
+            )}
             {stock.issuable !== undefined && (
-              <Note>이 프로젝트 출고 가능 {formatQuantity(stock.issuable)}</Note>
+              <Note>이 프로젝트 출고 가능 {formatQuantityUnit(stock.issuable, values.unit)}</Note>
             )}
           </Box>
         ),
-        ordered: formatQuantity(values.ordered),
-        remaining: formatQuantity(values.remaining),
+        ordered: formatQuantityUnit(values.ordered, values.unit),
+        remaining: formatQuantityUnit(values.remaining, values.unit),
         quantity: values.serialManaged ? (
           <Box>
             <Typography variant="body2">{formatQuantity(values.equipment.length)}대</Typography>
@@ -871,6 +877,7 @@ function IssueQuantityField({
   return (
     <NumberField
       label="내보낼 수량"
+      unit={line.unit}
       sx={{ width: 120 }}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!hint}

@@ -25,7 +25,7 @@ import { unwrap } from "../../api/errors";
 import { afterLoanMethodChange } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { QueryNotice } from "../common/QueryState";
@@ -456,7 +456,7 @@ function InstalledSection({
           >
             <Typography sx={{ mb: 1 }}>
               {line.lineNo}. {productLabel(line.product)} · 받은 수량{" "}
-              {formatQuantity(line.movedQuantity)}
+              {formatQuantityUnit(line.movedQuantity, line.product?.unit)}
             </Typography>
             <Stack
               direction="row"
@@ -473,6 +473,7 @@ function InstalledSection({
               />
               <NumberField
                 label="임시 설치 수량"
+                unit={line.product?.unit}
                 value={value.quantity}
                 onChange={(e) => onQuantity(line, { quantity: e.target.value })}
                 error={!!error}
@@ -519,7 +520,7 @@ function TradeLineSelect({
       >
         {options.map((t) => (
           <MenuItem key={t.id} value={t.id}>
-            {t.lineNo}번 · 잔량 {formatQuantity(t.remainingQuantity)}
+            {t.lineNo}번 · 잔량 {formatQuantityUnit(t.remainingQuantity, t.product?.unit)}
           </MenuItem>
         ))}
       </Select>

@@ -354,6 +354,7 @@ function QuantityCell({ form, index }: { form: FormApi; index: number }) {
   return (
     <NumberField
       label="불량 수량"
+      unit={product?.unit}
       required
       sx={{ width: 120 }}
       {...form.register(`lines.${index}.quantity`)}

@@ -29,6 +29,7 @@ import {
 } from "./products";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
@@ -119,7 +120,18 @@ export function ProductListScreen() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 제품이 없습니다."
+        empty={
+          <ListEmpty
+            subject="제품이"
+            action={
+              <Can need="PRODUCT_MANAGE">
+                <Button size="small" component={Link} to={PRODUCT_NEW_PATH}>
+                  제품 등록
+                </Button>
+              </Can>
+            }
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

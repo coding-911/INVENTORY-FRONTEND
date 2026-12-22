@@ -10,6 +10,8 @@ import { PRODUCTS_PATH } from "../product/products";
 import { TRADE_DOCUMENTS_PATH, documentStatusLabel, routeLabel } from "../project/projects";
 import type { TradeDocumentStatus, TradeRoute } from "../project/projects";
 import { formatQuantity, pageOf } from "../common/lists";
+import { USERS_PATH } from "../user/users";
+import { ROLES_PATH } from "../user/roles";
 
 export type ChangeHistory = components["schemas"]["ChangeHistoryResponse"];
 export type ChangeHistoryQuery = NonNullable<
@@ -33,6 +35,8 @@ export const TARGET_TYPES: { value: ChangeTargetType; label: string }[] = [
   { value: "WARRANTY", label: "보증" },
   { value: "PRODUCT", label: "제품" },
   { value: "PERIOD", label: "마감" },
+  { value: "USER", label: "계정" },
+  { value: "ROLE", label: "역할" },
 ];
 
 export const targetTypeLabel = (v: ChangeTargetType | undefined) =>
@@ -78,6 +82,10 @@ export function changeTargetPath(change: ChangeHistory): string | undefined {
     case "EQUIPMENT":
     case "WARRANTY":
       return `${EQUIPMENT_PATH}/${id}`;
+    case "USER":
+      return `${USERS_PATH}/${id}`;
+    case "ROLE":
+      return ROLES_PATH;
     default:
       return undefined;
   }
@@ -103,6 +111,10 @@ const FIELD_LABELS: Record<string, string> = {
   settlementMethod: "정산 방식",
   approvalStatus: "승인",
   itemCode: "Item Code",
+  productName: "제품명",
+  serialManaged: "관리 방식",
+  roleId: "역할",
+  permissions: "권한",
   isActive: "사용 여부",
   SERIAL_CORRECTED: "시리얼 수정",
   SERIAL_CONFIRMED: "시리얼 확인",
@@ -118,8 +130,14 @@ const FIELD_LABELS: Record<string, string> = {
   REOPEN: "마감 해제",
 };
 
-/** 이력 한 줄의 항목·전·후. 삭제·복구는 항목 이름만, 승인 상태가 같으면 "승인 다시 요청"이다. */
-export function describeChange(change: ChangeHistory): {
+/**
+ * 이력 한 줄의 항목·전·후. 삭제·복구는 항목 이름만, 승인 상태가 같으면 "승인 다시 요청"이다. 역할의 권한은 쉼표로 이은 권한
+ * 코드로 오고, permissionNames(코드 → 이름)가 있으면 이름으로 보인다.
+ */
+export function describeChange(
+  change: ChangeHistory,
+  permissionNames?: Map<string, string>,
+): {
   item: string;
   before: string;
   after: string;
@@ -141,6 +159,13 @@ export function describeChange(change: ChangeHistory): {
         return approvalLabel(value as ApprovalStatus);
       case "isActive":
         return value === "true" ? "사용" : "사용 중지";
+      case "serialManaged":
+        return value === "true" ? "한 대씩 시리얼로 관리" : "수량으로만 관리";
+      case "permissions":
+        return value
+          .split(",")
+          .map((code) => permissionNames?.get(code) ?? code)
+          .join(", ");
       case "quantity":
       case "closedQuantity":
       case "openingFulfilledQuantity":

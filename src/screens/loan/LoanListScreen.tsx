@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
@@ -26,8 +25,14 @@ import {
   useSearchText,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
+import { MoreFilters } from "../common/MoreFilters";
 import { PageHeader } from "../common/PageHeader";
-import { PROJECTS_PATH, projectLabel } from "../project/projects";
+import { PartnerPicker } from "../partner/PartnerPicker";
+import { usePartner } from "../partner/partners";
+import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
+import { ProjectPicker } from "../project/ProjectPicker";
+import { PROJECTS_PATH, projectLabel, useProject } from "../project/projects";
 import {
   approvalLabel,
   approvalTone,
@@ -63,13 +68,18 @@ const COLUMNS: (ListColumn & { sort?: LoanSortField })[] = [
 
 /**
  * S-70 대차 목록. 차입·대여 문서를 찾고, "기한 지남"으로 기한이 지났는데 정산이 남은 대차만 본다. 검색 조건·페이지·정렬은
- * 주소에 담는다(컨벤션 2절). 프로젝트 조건은 프로젝트 상세(S-31)에서 넘어올 때 주소에 담겨 온다.
+ * 주소에 담는다(컨벤션 2절). 상대 업체·프로젝트·제품은 고르기 칸으로 걸고, 프로젝트 상세(S-31)·제품 상세에서 넘어올 때도
+ * 주소에 담겨 온다. 프로젝트·제품·정산 방식은 "조건 더 보기" 안에 접어 둔다.
  */
 export function LoanListScreen() {
   const [search, setSearch] = useSearchParams();
   const query = toLoanQuery(search);
   const list = useLoanList(query);
   const loanNo = useSearchText("loanNo");
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const partner = usePartner(query.partnerId ?? "", !!query.partnerId);
+  const project = useProject(query.projectId ?? "");
+  const product = useProduct(query.productId ?? "", !!query.productId);
   const selectedStatuses = query.status ?? [];
   const sort = useListSort(COLUMNS, "createdAt,desc", loanNo.changes);
 
@@ -94,23 +104,6 @@ export function LoanListScreen() {
           </>
         }
       />
-
-      {(query.projectId || query.partnerId) && (
-        <Alert
-          severity="info"
-          sx={{ mb: 2 }}
-          action={
-            <Button
-              color="inherit"
-              onClick={() => update({ projectId: undefined, partnerId: undefined })}
-            >
-              조건 빼기
-            </Button>
-          }
-        >
-          {query.projectId ? "한 프로젝트" : "한 거래처"}의 대차만 보고 있습니다.
-        </Alert>
-      )}
 
       <FilterBar
         onSubmit={() => update({})}
@@ -160,22 +153,11 @@ export function LoanListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl sx={{ minWidth: 140 }}>
-          <InputLabel id="settlement-filter">정산 방식</InputLabel>
-          <Select
-            labelId="settlement-filter"
-            label="정산 방식"
-            value={query.settlementMethod ?? ""}
-            onChange={(e) => update({ settlementMethod: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {SETTLEMENT_METHODS.map((m) => (
-              <MenuItem key={m.value} value={m.value}>
-                {m.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <PartnerPicker
+          label="상대 업체"
+          value={query.partnerId ? (partner.data ?? { id: query.partnerId }) : null}
+          onChange={(p) => update({ partnerId: p?.id })}
+        />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="overdue-filter">기한</InputLabel>
           <Select
@@ -189,6 +171,36 @@ export function LoanListScreen() {
             <MenuItem value="false">기한 안 지남</MenuItem>
           </Select>
         </FormControl>
+        <MoreFilters
+          count={[query.projectId, query.productId, query.settlementMethod].filter(Boolean).length}
+        >
+          <ProjectPicker
+            anyStatus
+            value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
+            onChange={(p) => update({ projectId: p?.id })}
+          />
+          <ProductPicker
+            includeInactive
+            value={query.productId ? (product.data ?? { id: query.productId }) : null}
+            onChange={(p) => update({ productId: p?.id })}
+          />
+          <FormControl sx={{ minWidth: 140 }}>
+            <InputLabel id="settlement-filter">정산 방식</InputLabel>
+            <Select
+              labelId="settlement-filter"
+              label="정산 방식"
+              value={query.settlementMethod ?? ""}
+              onChange={(e) => update({ settlementMethod: e.target.value || undefined })}
+            >
+              <MenuItem value="">전체</MenuItem>
+              {SETTLEMENT_METHODS.map((m) => (
+                <MenuItem key={m.value} value={m.value}>
+                  {m.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

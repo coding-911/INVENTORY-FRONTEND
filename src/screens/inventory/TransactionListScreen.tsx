@@ -27,7 +27,11 @@ import {
   type ListColumn,
   useSearchText,
 } from "../common/lists";
-import { serialLabel } from "../equipment/equipment";
+import { MoreFilters } from "../common/MoreFilters";
+import { serialLabel, useLocationOf } from "../equipment/equipment";
+import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
+import { LocationPicker } from "../warehouse/LocationPicker";
 import {
   conditionLabel,
   CORRECTED_LABEL,
@@ -75,17 +79,16 @@ const LINE_COLUMNS: ListColumn[] = [
   { label: "취소" },
 ];
 
-/** 주소에서 넘어온 제품·위치·장비 조건. 이름은 모르므로 "적용 중"으로만 보이고 지울 수 있다. */
+/** 주소에서 넘어온 장비·출처 문서 조건. 고르기 칸이 없어 "적용 중"으로만 보이고 지울 수 있다. */
 const ID_FILTERS = [
-  { key: "productId", label: "제품" },
-  { key: "locationId", label: "위치" },
   { key: "equipmentId", label: "장비" },
   { key: "sourceId", label: "출처 문서" },
 ];
 
 /**
  * S-48 처리 이력. 처리 묶음별(view 없음)과 품목별 줄(view=line)로 본다. 조건은 둘이 같고 주소에
- * 담는다. 기본 정렬은 처리 날짜 최신순. 장비 상세(S-46)에서 equipmentId, 대차 상세(S-72)에서 sourceId(출처 문서) 조건으로 들어온다.
+ * 담는다. 기본 정렬은 처리 날짜 최신순. 제품·위치는 고르기 칸으로 걸고(위치는 "조건 더 보기" 안), 장비 상세(S-46)에서
+ * equipmentId, 대차 상세(S-72)에서 sourceId(출처 문서) 조건으로 들어온다.
  */
 export function TransactionListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -96,6 +99,9 @@ export function TransactionListScreen() {
   const list = view === "line" ? lines : transactions;
   const columns = view === "line" ? LINE_COLUMNS : TRANSACTION_COLUMNS;
   const transactionNo = useSearchText("transactionNo");
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const product = useProduct(query.productId ?? "", !!query.productId);
+  const location = useLocationOf(query.locationId);
   const types = query.transactionType ?? [];
   const sort = useListSort(columns, "businessDate,desc", transactionNo.changes);
 
@@ -161,6 +167,11 @@ export function TransactionListScreen() {
             ))}
           </Select>
         </FormControl>
+        <ProductPicker
+          includeInactive
+          value={query.productId ? (product.data ?? { id: query.productId }) : null}
+          onChange={(p) => update({ productId: p?.id })}
+        />
         <DateFilter
           label="처리 날짜부터"
           value={query.businessDateFrom}
@@ -178,6 +189,13 @@ export function TransactionListScreen() {
             onDelete={() => update({ [f.key]: undefined })}
           />
         ))}
+        <MoreFilters count={query.locationId ? 1 : 0}>
+          <LocationPicker
+            label="위치"
+            value={query.locationId ? (location.data ?? { id: query.locationId }) : null}
+            onChange={(l) => update({ locationId: l?.id })}
+          />
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

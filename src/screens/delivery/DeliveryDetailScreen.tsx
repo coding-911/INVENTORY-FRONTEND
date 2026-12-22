@@ -21,7 +21,7 @@ import { afterDirectDelivery } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
@@ -205,9 +205,13 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
                     {l.loanLineId && "차입"}
                   </TableCell>
                 )}
-                <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
                 <TableCell align="right">
-                  {l.returnedQuantity ? formatQuantity(l.returnedQuantity) : ""}
+                  {formatQuantityUnit(l.quantity, l.product?.unit)}
+                </TableCell>
+                <TableCell align="right">
+                  {l.returnedQuantity
+                    ? formatQuantityUnit(l.returnedQuantity, l.product?.unit)
+                    : ""}
                 </TableCell>
               </TableRow>
             ))}
@@ -220,6 +224,7 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
 
 function DeliveryReturns({ delivery }: { delivery: Delivery }) {
   const lineNo = new Map(delivery.lines?.map((l) => [l.id, l.lineNo]));
+  const unitOf = new Map(delivery.lines?.map((l) => [l.id, l.product?.unit]));
   return (
     <>
       <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
@@ -241,7 +246,9 @@ function DeliveryReturns({ delivery }: { delivery: Delivery }) {
               <TableRow key={`${r.transactionId}-${r.deliveryLineId}-${i}`}>
                 <TableCell>{r.returnDate}</TableCell>
                 <TableCell>{lineNo.get(r.deliveryLineId)}번</TableCell>
-                <TableCell align="right">{formatQuantity(r.quantity)}</TableCell>
+                <TableCell align="right">
+                  {formatQuantityUnit(r.quantity, unitOf.get(r.deliveryLineId))}
+                </TableCell>
                 <TableCell sx={{ whiteSpace: "normal", minWidth: 200 }}>{r.reason}</TableCell>
                 <TableCell>
                   {r.transactionId && (

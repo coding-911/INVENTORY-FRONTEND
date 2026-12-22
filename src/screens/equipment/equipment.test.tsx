@@ -166,6 +166,51 @@ describe("S-45 장비 목록", () => {
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("serialNo")).toBeNull());
   });
 
+  it("납품처는 접힌 칸에 있고, 주소의 id면 펼쳐 이름을 보인다. 고르면 주소에 담는다", async () => {
+    const HANBIT = {
+      id: "0195f0b2-0000-7000-8000-0000000000e1",
+      partnerName: "한빛전자",
+      roles: ["CUSTOMER"],
+    };
+    const VERTIV = {
+      id: "0195f0b2-0000-7000-8000-0000000000e2",
+      partnerName: "버티브코리아",
+      roles: ["SUPPLIER"],
+    };
+    server.use(
+      // 납품처 칸은 고객사를 먼저 묶어 보인다(role 조건).
+      http.get("*/api/v1/partner", ({ request }) => {
+        const role = new URL(request.url).searchParams.get("role");
+        return page([HANBIT, VERTIV].filter((p) => !role || p.roles.includes(role)));
+      }),
+      http.get("*/api/v1/partner/:id", ({ params }) =>
+        ok([HANBIT, VERTIV].find((p) => p.id === params.id)),
+      ),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/equipment?deliveredPartnerId=${HANBIT.id}`);
+    await screen.findByRole("table", { name: "장비 목록" });
+    expect(screen.getByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const partner = screen.getByRole("combobox", { name: "납품처" });
+    await waitFor(() => expect(partner).toHaveValue("한빛전자"));
+    expect(urls.at(-1)!.searchParams.get("deliveredPartnerId")).toBe(HANBIT.id);
+    await ui.click(partner);
+    await ui.click(await screen.findByRole("option", { name: /버티브코리아/ }));
+    await waitFor(() =>
+      expect(urls.at(-1)!.searchParams.get("deliveredPartnerId")).toBe(VERTIV.id),
+    );
+    expect(new URLSearchParams(router.state.location.search).get("deliveredPartnerId")).toBe(
+      VERTIV.id,
+    );
+    // 조건을 지우면 접힌 칸의 조건도 빠진다.
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(screen.getByRole("button", { name: "조건 더 보기 (0)" })).toBeInTheDocument();
+  });
+
   it("2자를 친 채 다른 칸을 바꾸면 그 조건만 걸고, 시리얼 칸에는 글자를 두고 알린다", async () => {
     open("/equipment");
     await screen.findByRole("table", { name: "장비 목록" });

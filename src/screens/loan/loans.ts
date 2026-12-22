@@ -50,7 +50,7 @@ const APPROVAL_STATUSES: { value: ApprovalStatus; label: string }[] = [
   { value: "REQUIRED", label: "승인 요청 전" },
   { value: "PENDING", label: "승인 대기" },
   { value: "APPROVED", label: "승인됨" },
-  { value: "REJECTED", label: "반려" },
+  { value: "REJECTED", label: "반려됨" },
 ];
 
 function labelOf<T extends string>(list: { value: T; label: string }[], value: T | undefined) {
@@ -176,7 +176,7 @@ export const SETTLEMENT_KIND_LABELS: Record<SettlementKind, string> = {
 const SETTLEMENT_STATUSES: { value: SettlementStatus; label: string }[] = [
   { value: "PENDING_APPROVAL", label: "승인 대기" },
   { value: "POSTED", label: "확정" },
-  { value: "REJECTED", label: "반려" },
+  { value: "REJECTED", label: "반려됨" },
   { value: "WITHDRAWN", label: "거둠" },
   { value: "CANCELLED", label: "취소" },
 ];

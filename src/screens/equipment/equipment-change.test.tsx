@@ -193,7 +193,7 @@ describe("S-46 장비 시리얼·메모 수정", () => {
     await openEdit(ui);
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByText("확인된 시리얼을 바꾸면 확인 요청이 생깁니다"),
+      within(dialog).getByText("확인된 시리얼을 바꾸면 사후 확인 요청이 생깁니다"),
     ).toBeInTheDocument();
     const serial = within(dialog).getByLabelText("시리얼 *");
     await ui.clear(serial);

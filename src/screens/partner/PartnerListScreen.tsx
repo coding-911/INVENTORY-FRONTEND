@@ -33,6 +33,7 @@ import {
 } from "./partners";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: SortField }[] = [
@@ -123,7 +124,18 @@ export function PartnerListScreen() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 거래처가 없습니다."
+        empty={
+          <ListEmpty
+            subject="거래처가"
+            action={
+              <Can need="PARTNER_MANAGE">
+                <Button size="small" component={Link} to={PARTNER_NEW_PATH}>
+                  거래처 등록
+                </Button>
+              </Can>
+            }
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

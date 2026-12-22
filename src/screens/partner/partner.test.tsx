@@ -214,6 +214,19 @@ describe("S-26 거래처 목록", () => {
 });
 
 describe("S-27 거래처 등록", () => {
+  it("사업자등록번호가 같은 거래처가 있으면 알린다(MS4)", async () => {
+    me = MANAGER;
+    open("/partners/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "거래처 등록" });
+    await ui.type(within(form).getByLabelText("사업자등록번호"), "1234567890");
+    const notice = await screen.findByRole("status", { name: "사업자등록번호가 같은 거래처" });
+    expect(within(notice).getByRole("link", { name: "한빛전자" })).toHaveAttribute(
+      "href",
+      `/partners/${P1}`,
+    );
+  });
+
   it("PARTNER_MANAGE가 없으면 화면을 보여 주지 않는다", async () => {
     open("/partners/new");
     expect(await screen.findByText("이 화면을 볼 권한이 없습니다.")).toBeInTheDocument();
@@ -362,6 +375,15 @@ describe("S-27 거래처 상세", () => {
     expect(screen.queryByRole("button", { name: "담당자 추가" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "김담당 수정" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "한빛전자 사용 중지" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "한빛전자 삭제" })).not.toBeInTheDocument();
+  });
+
+  it("처리·문서 기록이 있으면 삭제 대신 사용 중지를 안내한다(MS8)", async () => {
+    me = MANAGER;
+    partners = [partner(P1, "한빛전자", { hasHistory: true })];
+    open(`/partners/${P1}`);
+    expect(await screen.findByText(/기록이 있는 거래처는 지울 수 없습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "한빛전자 사용 중지" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "한빛전자 삭제" })).not.toBeInTheDocument();
   });
 

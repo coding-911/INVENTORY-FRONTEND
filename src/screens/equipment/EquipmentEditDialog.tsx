@@ -134,7 +134,7 @@ export function EquipmentEditDialog({
                 : serialLocked
                   ? "납품한 장비의 시리얼은 기록 정정 권한자가 고칩니다"
                   : confirmed
-                    ? "확인된 시리얼을 바꾸면 확인 요청이 생깁니다"
+                    ? "확인된 시리얼을 바꾸면 사후 확인 요청이 생깁니다"
                     : "미확인 시리얼입니다. 채우면 확인된 시리얼이 됩니다"
             }
           />

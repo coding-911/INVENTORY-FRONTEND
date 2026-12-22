@@ -249,17 +249,35 @@ describe("S-91 계정 상세", () => {
     const name = within(form).getByLabelText("이름 *");
     await ui.clear(name);
     await ui.type(name, "이수정");
-    await ui.click(within(form).getByRole("switch", { name: "사용" }));
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await waitFor(() =>
       expect(lastBody).toEqual({
         name: "이수정",
         email: "lee@example.com",
         roleId: OPERATOR_ROLE.id,
-        isActive: false,
         version: 3,
       }),
     );
+  });
+
+  it("사용 중지는 화면 머리에서 한 번 더 묻고 사용 여부와 version만 보낸다(MS8)", async () => {
+    let lastBody: unknown;
+    server.use(
+      http.patch("*/api/v1/user/:id", async ({ request }) => {
+        lastBody = await request.json();
+        return ok({ ...users[1], isActive: false, version: 4 });
+      }),
+    );
+    open(`/admin/users/${LEE_ID}`);
+    const ui = userEvent.setup();
+    expect(
+      within(await screen.findByRole("form", { name: "계정 수정" })).queryByRole("switch"),
+    ).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "사용 중지" }));
+    const dialog = screen.getByRole("dialog", { name: "계정 사용 중지" });
+    expect(dialog).toHaveTextContent("바로 로그아웃");
+    await ui.click(within(dialog).getByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(lastBody).toEqual({ isActive: false, version: 3 }));
   });
 
   it("역할 목록을 읽기 전에도 지금 역할을 보이고 select 경고를 내지 않는다", async () => {
@@ -292,7 +310,7 @@ describe("S-91 계정 상세", () => {
       "aria-disabled",
       "true",
     );
-    expect(within(form).getByRole("switch", { name: "사용" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "사용 중지" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "계정 삭제" })).not.toBeInTheDocument();
   });
 
@@ -333,9 +351,9 @@ describe("S-91 계정 상세", () => {
 
     await ui.click(within(form).getByRole("button", { name: "저장" }));
     await ui.click(await within(form).findByRole("button", { name: "최신 내용 다시 보기" }));
-    expect(lastBody).toMatchObject({ name: "이입력2", isActive: true, version: 3 });
+    expect(lastBody).toMatchObject({ name: "이입력2", version: 3 });
     await waitFor(() => expect(within(form).getByLabelText("이름 *")).toHaveValue("이입력"));
-    expect(within(form).getByRole("switch", { name: "사용" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "다시 사용" })).toBeInTheDocument();
   });
 
   it("넣던 이름이 있는 채 비밀번호를 초기화해도 이름을 새 version으로 저장한다", async () => {

@@ -1,7 +1,18 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { warehouseKeys } from "../../api/invalidation";
 import { pickerList, useExactEnter } from "../common/picker";
-import { placeOf, useLocationList, type Location, type LocationType } from "./warehouses";
+import { PickerEmpty, useInactiveCount } from "../common/PickerEmpty";
+import {
+  LOCATION_TYPES,
+  placeOf,
+  useLocationList,
+  WAREHOUSES_PATH,
+  type Location,
+  type LocationType,
+} from "./warehouses";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -41,16 +52,49 @@ export function LocationPicker({
     const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [input]);
+  // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 위치도 보인다.
+  const searched = keyword && keyword !== locationLabel(value) ? keyword : undefined;
   const list = useLocationList({
-    // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 위치도 보인다.
-    keyword: keyword && keyword !== locationLabel(value) ? keyword : undefined,
+    keyword: searched,
     locationType: types,
     partnerId,
     isActive: true,
     size: 20,
     sort: ["locationCode,asc"],
   });
-  const { onOpen, ...listProps } = pickerList(list, "맞는 위치가 없습니다");
+  const inactiveQuery = {
+    keyword: searched,
+    locationType: types,
+    partnerId,
+    isActive: false,
+    size: 1,
+  };
+  const inactive = useInactiveCount(
+    warehouseKeys.locationList(inactiveQuery),
+    async () =>
+      unwrap(await api.GET("/api/v1/warehouse/location", { params: { query: inactiveQuery } })),
+    !!searched && list.data?.totalCount === 0,
+  );
+  // 종류를 좁혔으면 그 이름으로 말한다(예: "등록된 수리처 위치가 없습니다").
+  const kind = types
+    ?.map((t) => LOCATION_TYPES.find((x) => x.value === t)?.label)
+    .filter(Boolean)
+    .join("·");
+  const { onOpen, ...listProps } = pickerList(
+    list,
+    <PickerEmpty
+      searched={!!searched}
+      none="맞는 위치가 없습니다"
+      empty={kind ? `등록된 ${kind} 위치가 없습니다` : "등록된 위치가 없습니다"}
+      inactiveCount={inactive}
+      inactiveText="사용 중지된 위치"
+      manage={{
+        need: "MASTER_MANAGE",
+        to: `${WAREHOUSES_PATH}?tab=location`,
+        label: "위치 등록",
+      }}
+    />,
+  );
   const exactEnter = useExactEnter({
     input,
     keyword,

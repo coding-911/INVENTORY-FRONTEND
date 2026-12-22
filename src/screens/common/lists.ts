@@ -162,3 +162,13 @@ export function formatDateTime(value: string | undefined): string {
 export function formatQuantity(value: number | undefined | null): string {
   return value === undefined || value === null ? "—" : value.toLocaleString("ko-KR");
 }
+
+/** 수량과 제품 단위 → "1,200 EA". 단위가 없거나 수량이 없으면 formatQuantity와 같다. 상세·처리 화면용. */
+export function formatQuantityUnit(
+  value: number | undefined | null,
+  unit: string | undefined | null,
+): string {
+  const quantity = formatQuantity(value);
+  const u = unit?.trim();
+  return u && quantity !== "—" ? `${quantity} ${u}` : quantity;
+}

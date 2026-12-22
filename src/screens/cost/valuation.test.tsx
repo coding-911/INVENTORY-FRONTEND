@@ -81,6 +81,13 @@ const server = setupServer(
     urls.push(new URL(request.url));
     return ok({ items: [], page: 1, size: 50, totalCount: 0 });
   }),
+  // 거래 문서 목록의 고르기 칸(제품은 주소의 id로 이름을 읽는다).
+  http.get("*/api/v1/product/:id", () =>
+    ok({ id: CABLE, itemCode: "0456", productName: "케이블" }),
+  ),
+  http.get("*/api/v1/product", () => ok({ items: [], page: 1, size: 20, totalCount: 0 })),
+  http.get("*/api/v1/partner", () => ok({ items: [], page: 1, size: 20, totalCount: 0 })),
+  http.get("*/api/v1/project", () => ok({ items: [], page: 1, size: 20, totalCount: 0 })),
   http.get("*/api/v1/cost/opening-cost", ({ request }) => {
     urls.push(new URL(request.url));
     return ok({ items: [], page: 1, size: 50, totalCount: 0 });
@@ -261,7 +268,8 @@ describe("S-86 창고 재고 평가액", () => {
       "/stock/valuation/unplanned-receipt-costs?keyword=0456&missing=true",
     );
     await user.click(screen.getByRole("menuitem", { name: "이 제품의 발주 문서" }));
-    expect(await screen.findByText("한 제품이 든 문서만 보고 있습니다.")).toBeInTheDocument();
+    const product = await screen.findByRole("combobox", { name: "제품" });
+    await waitFor(() => expect(product).toHaveValue("0456 케이블"));
     await waitFor(() => {
       const last = urls.at(-1)!;
       expect(last.pathname).toContain("/project/trade-document");

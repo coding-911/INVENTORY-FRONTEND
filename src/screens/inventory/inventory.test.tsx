@@ -1097,6 +1097,43 @@ describe("S-48 처리 이력", () => {
     expect(within(rows[2]!).getAllByRole("cell")[5]).toHaveTextContent(/^1$/);
   });
 
+  it("주소의 제품·위치를 고르기 칸에 이름으로 보이고, 고르면 주소에 담는다", async () => {
+    server.use(
+      http.get("*/api/v1/product/:id", () => ok(UPS)),
+      http.get("*/api/v1/warehouse/location/:id", () => ok(A01)),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/stock/transactions?productId=${UPS.id}&locationId=${A01.id}`);
+    await screen.findByRole("table", { name: "처리 묶음 목록" });
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "제품" })).toHaveValue("01230850 UPS 3kVA"),
+    );
+    // 위치는 접힌 칸에 있고, 걸려 있으니 펼쳐져 있다.
+    expect(screen.getByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "위치" })).toHaveValue(
+        "A-01 1층 선반 (본사 창고)",
+      ),
+    );
+    expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("locationId")).toBe(
+      A01.id,
+    );
+    expect(screen.queryByText(/제품 조건 적용 중|위치 조건 적용 중/)).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "제품" }));
+    await ui.click(await screen.findByRole("option", { name: /전원 케이블/ }));
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get("productId")).toBe(CABLE.id),
+    );
+    await waitFor(() =>
+      expect(lastUrl("/api/v1/inventory/stock-transaction").searchParams.get("productId")).toBe(
+        CABLE.id,
+      ),
+    );
+  });
+
   it("출처 문서(sourceId)를 조건으로 보내고 조건이 걸려 있음을 보인다", async () => {
     const LOAN = "0195f0b2-0000-7000-8000-0000000000d1";
     open(`/stock/transactions?sourceId=${LOAN}`);

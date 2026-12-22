@@ -61,16 +61,26 @@ function countLink(value: number | undefined, to: string, unit = "건") {
 }
 
 /** 제품 상세 위의 요약 줄(U5-12): 재고(정상·검수 대기·배정 가능), 진행 중인 거래 문서, 활성 배정, 열린 대차, 든 구성 묶음. */
-export function ProductSummary({ productId, usage }: { productId: string; usage: ProductUsage }) {
+export function ProductSummary({
+  productId,
+  usage,
+  unit,
+}: {
+  productId: string;
+  usage: ProductUsage;
+  /** 재고 수 뒤에 붙일 제품 단위. */
+  unit?: string;
+}) {
+  const each = unit?.trim() ? ` ${unit.trim()}` : "";
   const stockTo = `${STOCK_PATH}?productId=${productId}`;
   return (
     <DetailList label="사용 현황">
-      <DetailItem label="정상 재고">{countLink(usage.stock?.available, stockTo, "")}</DetailItem>
+      <DetailItem label="정상 재고">{countLink(usage.stock?.available, stockTo, each)}</DetailItem>
       <DetailItem label="검수 대기" hint={GLOSSARY.received}>
-        {countLink(usage.stock?.inspection, stockTo, "")}
+        {countLink(usage.stock?.inspection, stockTo, each)}
       </DetailItem>
       <DetailItem label="배정 가능" hint={GLOSSARY.allocatable}>
-        {countLink(usage.stock?.allocatable, stockTo, "")}
+        {countLink(usage.stock?.allocatable, stockTo, each)}
       </DetailItem>
       <DetailItem label="진행 중인 거래 문서" hint="작성 중이거나 확정된 문서입니다.">
         {countLink(

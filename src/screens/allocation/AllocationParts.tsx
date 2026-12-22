@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { Link } from "react-router";
 import type { components } from "../../api/schema";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
   ALLOCATION_SOURCES,
@@ -51,12 +51,12 @@ const SUMMARY_FIELDS: Record<string, keyof AllocationSummary> = {
   PLANNED: "plannedQuantity",
 };
 
-/** 조건에 맞는 활성 배정의 남은 수량을 출처별로 (API "배정 목록" summary). */
+/** 조건에 맞는 배정 중인 배정의 남은 수량을 출처별로 (API "배정 목록" summary). */
 export function AllocationSummaryLine({ summary }: { summary?: AllocationSummary }) {
   if (!summary) return null;
   return (
-    <Typography variant="body2" aria-label="출처별 활성 배정">
-      활성 배정 남은 수량:{" "}
+    <Typography variant="body2" aria-label="출처별 배정 중 수량">
+      배정 중인 남은 수량:{" "}
       {ALLOCATION_SOURCES.map(
         (s) => `${s.label} ${formatQuantity(summary[SUMMARY_FIELDS[s.value]!] ?? 0)}`,
       ).join(" · ")}
@@ -95,7 +95,7 @@ export function ReleasedAllocationsTable({ released }: { released: ReleasedAlloc
               </TableCell>
               <TableCell>{r.product?.itemCode}</TableCell>
               <TableCell>{r.product?.productName}</TableCell>
-              <TableCell align="right">{formatQuantity(r.quantity)}</TableCell>
+              <TableCell align="right">{formatQuantityUnit(r.quantity, r.product?.unit)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -148,7 +148,9 @@ export function TransactionAllocationsTable({
                 </TableCell>
                 <TableCell>{a.product?.itemCode}</TableCell>
                 <TableCell>{a.product?.productName}</TableCell>
-                <TableCell align="right">{formatQuantity(a.quantity)}</TableCell>
+                <TableCell align="right">
+                  {formatQuantityUnit(a.quantity, a.product?.unit)}
+                </TableCell>
                 <TableCell>
                   <Link to={allocationPath(a.id!)}>배정 보기</Link>
                 </TableCell>

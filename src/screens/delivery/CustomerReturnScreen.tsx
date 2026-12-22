@@ -22,7 +22,7 @@ import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { doneState } from "../common/NextSteps";
@@ -416,7 +416,7 @@ function DeliveryLines({
             line: `${l.lineNo}번`,
             itemCode: l.product?.itemCode,
             productName: l.product?.productName,
-            returnable: formatQuantity(returnableOf(l)),
+            returnable: formatQuantityUnit(returnableOf(l), l.product?.unit),
             quantity: l.equipment ? (
               <FormControlLabel
                 label={serialLabel(l.equipment.serialNo)}
@@ -435,6 +435,7 @@ function DeliveryLines({
             ) : (
               <NumberField
                 size="small"
+                unit={l.product?.unit}
                 sx={{ width: 120 }}
                 value={value}
                 onChange={(e) => set(l.id!, e.target.value)}

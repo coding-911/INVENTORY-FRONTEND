@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
@@ -26,6 +25,9 @@ import {
   useListSort,
   useSearchText,
 } from "../common/lists";
+import { MoreFilters } from "../common/MoreFilters";
+import { PartnerPicker } from "../partner/PartnerPicker";
+import { usePartner } from "../partner/partners";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import {
   PROJECT_STATUS_HELP,
@@ -58,6 +60,9 @@ export function ProjectListScreen() {
   const query = toProjectQuery(search);
   const list = useProjectList(query);
   const keyword = useSearchText("keyword");
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const customer = usePartner(query.customerId ?? "", !!query.customerId);
+  const partner = usePartner(query.partnerId ?? "", !!query.partnerId);
   const [createOpen, setCreateOpen] = useState(false);
   const selectedStatuses = query.status ?? [];
   const sort = useListSort(COLUMNS, "createdAt,desc", keyword.changes);
@@ -80,33 +85,6 @@ export function ProjectListScreen() {
           </Can>
         }
       />
-
-      {query.customerId && (
-        <Alert
-          severity="info"
-          sx={{ mb: 2 }}
-          action={
-            <Button color="inherit" onClick={() => update({ customerId: undefined })}>
-              조건 빼기
-            </Button>
-          }
-        >
-          한 고객사의 프로젝트만 보고 있습니다.
-        </Alert>
-      )}
-      {query.partnerId && (
-        <Alert
-          severity="info"
-          sx={{ mb: 2 }}
-          action={
-            <Button color="inherit" onClick={() => update({ partnerId: undefined })}>
-              조건 빼기
-            </Button>
-          }
-        >
-          한 거래처와 연결된 프로젝트(고객사이거나 거래 문서의 거래처)만 보고 있습니다.
-        </Alert>
-      )}
 
       <FilterBar
         onSubmit={() => update({})}
@@ -140,22 +118,12 @@ export function ProjectListScreen() {
             ))}
           </Select>
         </FormControl>
-        <FormControl sx={{ minWidth: 160 }}>
-          <InputLabel id="type-filter">문서 구분</InputLabel>
-          <Select
-            labelId="type-filter"
-            label="문서 구분"
-            value={query.tradeType ?? ""}
-            onChange={(e) => update({ tradeType: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {TRADE_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>
-                {t.label} 있음
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <PartnerPicker
+          label="고객사"
+          preferRole="CUSTOMER"
+          value={query.customerId ? (customer.data ?? { id: query.customerId }) : null}
+          onChange={(p) => update({ customerId: p?.id })}
+        />
         <FormControlLabel
           control={
             <Switch
@@ -165,6 +133,30 @@ export function ProjectListScreen() {
           }
           label="스탁 프로젝트 보기"
         />
+        <MoreFilters count={[query.partnerId, query.tradeType].filter(Boolean).length}>
+          {/* 고객사이거나 거래 문서의 거래처인 프로젝트 */}
+          <PartnerPicker
+            label="연결된 거래처"
+            value={query.partnerId ? (partner.data ?? { id: query.partnerId }) : null}
+            onChange={(p) => update({ partnerId: p?.id })}
+          />
+          <FormControl sx={{ minWidth: 160 }}>
+            <InputLabel id="type-filter">문서 구분</InputLabel>
+            <Select
+              labelId="type-filter"
+              label="문서 구분"
+              value={query.tradeType ?? ""}
+              onChange={(e) => update({ tradeType: e.target.value || undefined })}
+            >
+              <MenuItem value="">전체</MenuItem>
+              {TRADE_TYPES.map((t) => (
+                <MenuItem key={t.value} value={t.value}>
+                  {t.label} 있음
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

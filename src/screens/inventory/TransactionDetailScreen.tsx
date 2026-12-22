@@ -327,7 +327,9 @@ export function TransactionDetailScreen() {
                     <TableCell>
                       {ownerLabel(line.ownerType, line.ownerPartner?.partnerName)}
                     </TableCell>
-                    <TableCell align="right">{signed(line.quantityDelta)}</TableCell>
+                    <TableCell align="right">
+                      {signed(line.quantityDelta, line.product?.unit)}
+                    </TableCell>
                     <TableCell>
                       {line.equipment && (
                         <Link to={`${EQUIPMENT_PATH}/${line.equipment.id}`}>

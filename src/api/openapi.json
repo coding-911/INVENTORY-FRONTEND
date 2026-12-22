@@ -20,7 +20,7 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "TRADE_DOCUMENT", "LOAN", "PRODUCT", "EQUIPMENT", "WARRANTY", "ALLOCATION", "PERIOD" ]
+              "enum" : [ "TRADE_DOCUMENT", "LOAN", "PRODUCT", "EQUIPMENT", "WARRANTY", "ALLOCATION", "PERIOD", "USER", "ROLE" ]
             }
           }
         }, {
@@ -2568,6 +2568,14 @@
               "type" : "string",
               "format" : "uuid"
             }
+          }
+        }, {
+          "in" : "query",
+          "name" : "exchangeDocumentId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }, {
           "description" : "One-based page index (1..N)",
@@ -10657,6 +10665,9 @@
           "code" : {
             "type" : "string"
           },
+          "hasProducts" : {
+            "type" : "boolean"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -10754,7 +10765,7 @@
           },
           "targetType" : {
             "type" : "string",
-            "enum" : [ "TRADE_DOCUMENT", "LOAN", "PRODUCT", "EQUIPMENT", "WARRANTY", "ALLOCATION", "PERIOD" ]
+            "enum" : [ "TRADE_DOCUMENT", "LOAN", "PRODUCT", "EQUIPMENT", "WARRANTY", "ALLOCATION", "PERIOD", "USER", "ROLE" ]
           }
         }
       },
@@ -14745,6 +14756,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "hasHistory" : {
+            "type" : "boolean"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -15152,6 +15166,9 @@
             "type" : "string"
           },
           "productName" : {
+            "type" : "string"
+          },
+          "unit" : {
             "type" : "string"
           }
         }
@@ -15769,6 +15786,10 @@
       "ReceiptSerial" : {
         "type" : "object",
         "properties" : {
+          "replacesEquipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "serialNo" : {
             "type" : "string",
             "maxLength" : 100,
@@ -17627,6 +17648,9 @@
           },
           "productName" : {
             "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
           }
         }
       },
@@ -17703,6 +17727,9 @@
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "hasLocations" : {
+            "type" : "boolean"
           },
           "id" : {
             "type" : "string",

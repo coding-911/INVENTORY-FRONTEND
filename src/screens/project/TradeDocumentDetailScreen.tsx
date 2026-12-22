@@ -26,7 +26,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantityUnit } from "../common/lists";
 import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
 import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
@@ -409,13 +409,21 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
                       )}
                     </LongCell>
                     <TableCell>{routeLabel(line.route)}</TableCell>
-                    <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
                     <TableCell align="right">
-                      {formatQuantity(line.openingFulfilledQuantity)}
+                      {formatQuantityUnit(line.quantity, line.product?.unit)}
                     </TableCell>
-                    <TableCell align="right">{formatQuantity(line.fulfilledQuantity)}</TableCell>
-                    <TableCell align="right">{formatQuantity(line.closedQuantity)}</TableCell>
-                    <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line.openingFulfilledQuantity, line.product?.unit)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line.fulfilledQuantity, line.product?.unit)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line.closedQuantity, line.product?.unit)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line.remainingQuantity, line.product?.unit)}
+                    </TableCell>
                     {canClose && (
                       <TableCell sx={stickyActionCell}>
                         {(line.remainingQuantity ?? 0) > 0 && (

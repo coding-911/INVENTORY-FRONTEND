@@ -20,7 +20,7 @@ import { ExpandableRow } from "../common/ExpandableRow";
 import { GLOSSARY } from "../common/glossary";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { QueryNotice } from "../common/QueryState";
 import { serialLabel } from "../equipment/equipment";
@@ -44,7 +44,7 @@ import {
 } from "./allocations";
 
 const SHOWN = 100;
-/** 주소의 보기: 활성만(없음) | 끝난 것 포함(all). */
+/** 주소의 보기: 배정 중만(없음) | 끝난 것 포함(all). */
 const VIEW_KEY = "allocations";
 const ALL_STATUSES: AllocationStatus[] = ["ACTIVE", "CONSUMED", "RELEASED"];
 /** 단계 순서: 발주 예정 → 검수 대기 → 보유 재고 (규칙 #88). */
@@ -59,6 +59,7 @@ interface ProductGroup {
   productId: string;
   itemCode: string;
   productName: string;
+  unit?: string;
   items: Allocation[];
 }
 
@@ -71,6 +72,7 @@ function groupByProduct(items: Allocation[]): ProductGroup[] {
       productId: id,
       itemCode: a.product?.itemCode ?? "",
       productName: a.product?.productName ?? "",
+      unit: a.product?.unit,
       items: [],
     };
     group.items.push(a);
@@ -142,7 +144,7 @@ export function ProjectAllocations({
             setSearch(next, { replace: true });
           }}
         >
-          <ToggleButton value="active">활성만</ToggleButton>
+          <ToggleButton value="active">배정 중만</ToggleButton>
           <ToggleButton value="all">끝난 것 포함</ToggleButton>
         </ToggleButtonGroup>
         <Button
@@ -190,7 +192,9 @@ export function ProjectAllocations({
                     <>
                       <TableCell>{g.itemCode}</TableCell>
                       <TableCell>{g.productName}</TableCell>
-                      <TableCell align="right">{formatQuantity(remainingOf(active))}</TableCell>
+                      <TableCell align="right">
+                        {formatQuantityUnit(remainingOf(active), g.unit)}
+                      </TableCell>
                       <TableCell>{stageText(active) || "—"}</TableCell>
                     </>
                   }
@@ -326,7 +330,9 @@ function AllocationRows({
               <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>
               <TableCell>{a.equipment ? serialLabel(a.equipment.serialNo) : ""}</TableCell>
               <TableCell>{formatDateTime(a.createdAt)}</TableCell>
-              <TableCell align="right">{formatQuantity(a.remainingQuantity)}</TableCell>
+              <TableCell align="right">
+                {formatQuantityUnit(a.remainingQuantity, a.product?.unit)}
+              </TableCell>
               <TableCell>
                 {a.status === "ACTIVE" && (
                   <Can need="STOCK_OPERATE">

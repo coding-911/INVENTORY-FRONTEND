@@ -35,6 +35,8 @@ import {
   type WarehouseSortField,
 } from "./warehouses";
 import { FilterBar, ListTable, LongCell } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
+import { MoreActions } from "../common/MoreActions";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: WarehouseSortField }[] = [
@@ -104,7 +106,7 @@ export function WarehouseTab() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 창고가 없습니다."
+        empty={<ListEmpty subject="창고가" />}
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
@@ -142,19 +144,24 @@ export function WarehouseTab() {
                     >
                       고치기
                     </Button>
-                    <Button
-                      aria-label={`${warehouse.warehouseCode} ${warehouse.isActive ? "사용 중지" : "다시 사용"}`}
-                      onClick={() => start("toggle", warehouse)}
-                    >
-                      {warehouse.isActive ? "사용 중지" : "다시 사용"}
-                    </Button>
-                    <Button
-                      color="error"
-                      aria-label={`${warehouse.warehouseCode} 삭제`}
-                      onClick={() => start("delete", warehouse)}
-                    >
-                      삭제
-                    </Button>
+                    <MoreActions
+                      variant="text"
+                      ariaLabel={`${warehouse.warehouseCode} 더 보기`}
+                      items={[
+                        {
+                          label: warehouse.isActive ? "사용 중지" : "다시 사용",
+                          onClick: () => start("toggle", warehouse),
+                        },
+                        {
+                          label: "삭제",
+                          danger: true,
+                          onClick: () => start("delete", warehouse),
+                          disabledReason: warehouse.hasLocations
+                            ? "위치가 있어 지울 수 없습니다. 사용 중지하세요"
+                            : undefined,
+                        },
+                      ]}
+                    />
                   </>
                 )}
               </Stack>

@@ -200,6 +200,33 @@ describe("S-70 대차 목록", () => {
     expect(await within(table).findByText("내보냄 0/5 · 정산 0/5")).toBeVisible();
   });
 
+  it("주소의 상대 업체·제품을 고르기 칸에 이름으로 보이고, 고르면 주소에 담는다", async () => {
+    server.use(
+      http.get("*/api/v1/partner/:id", ({ params }) =>
+        ok([PARTNER, OTHER].find((p) => p.id === params.id)),
+      ),
+      http.get("*/api/v1/product/:id", () => ok(UPS)),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/stock/loans?partnerId=${PARTNER.id}&productId=${UPS.id}`);
+    await screen.findByRole("link", { name: "LN-20261209-000001" });
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "상대 업체" })).toHaveValue("버티브코리아"),
+    );
+    // 제품은 접힌 칸에 있고, 걸려 있으니 펼쳐져 있다.
+    expect(screen.getByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "제품" })).toHaveValue("0123 UPS"),
+    );
+    expect(urls.at(-1)!.searchParams.get("productId")).toBe(UPS.id);
+    await pick(ui, screen.getByRole("search"), "상대 업체", /한빛전자/);
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBe(OTHER.id));
+    expect(new URLSearchParams(router.state.location.search).get("partnerId")).toBe(OTHER.id);
+  });
+
   it("조건을 지우면 대차 번호 칸도 비운다", async () => {
     const ui = userEvent.setup();
     const router = open("/stock/loans?loanNo=LN-1&size=20");
@@ -615,7 +642,7 @@ describe("S-72 대차 문서 상세", () => {
     );
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByText(/함께 확인합니다/)).not.toBeInTheDocument();
-    expect(within(dialog).getByText("고른 사람에게 확인 요청 알림이 갑니다")).toBeVisible();
+    expect(within(dialog).getByText("고른 사람에게 사후 확인 요청 알림이 갑니다")).toBeVisible();
     const date = within(dialog).getByLabelText(/새 기한/);
     await ui.clear(date);
     await ui.type(date, "2027-01-10");

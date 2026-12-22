@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { rowAction } from "../../test-rowActions";
 import { layoutHandlers, serverMessage } from "../../test-handlers";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -189,7 +190,7 @@ describe("S-25 창고 탭", () => {
     capture("delete", "*/api/v1/warehouse/:id", () => fail(400, "WAREHOUSE_IN_USE"));
     open("/admin/warehouses");
 
-    await userEvent.click(await screen.findByRole("button", { name: "W-MAIN 삭제" }));
+    await rowAction(userEvent, "W-MAIN", "삭제");
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "삭제" }));
 
@@ -282,7 +283,7 @@ describe.each([
     await waitFor(() => expect(urls().length).toBeGreaterThan(before));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    await ui.click(screen.getByRole("button", { name: `${code} 삭제` }));
+    await rowAction(ui, code, "삭제");
     const dialog = screen.getByRole("dialog");
     before = urls().length;
     await ui.click(within(dialog).getByRole("button", { name: "삭제" }));
@@ -291,7 +292,7 @@ describe.each([
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     // 다시 열면 앞의 오류 없이 처음부터다.
-    await ui.click(screen.getByRole("button", { name: `${code} 삭제` }));
+    await rowAction(ui, code, "삭제");
     expect(
       within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }),
     ).toBeInTheDocument();

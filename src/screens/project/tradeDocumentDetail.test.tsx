@@ -19,7 +19,12 @@ const T1 = "0195f0b2-0000-7000-8000-0000000000a1";
 const T2 = "0195f0b2-0000-7000-8000-0000000000a2";
 const DLV = "0195f0b2-0000-7000-8000-0000000000a3";
 const SUPPLIER = { id: "0195f0b2-0000-7000-8000-0000000000e2", partnerName: "버티브코리아" };
-const UPS = { id: "0195f0b2-0000-7000-8000-0000000000f1", itemCode: "0123", productName: "UPS" };
+const UPS = {
+  id: "0195f0b2-0000-7000-8000-0000000000f1",
+  itemCode: "0123",
+  productName: "UPS",
+  unit: "EA",
+};
 const PDU = { id: "0195f0b2-0000-7000-8000-0000000000f2", itemCode: "0456", productName: "PDU" };
 
 const ME = {
@@ -231,6 +236,12 @@ describe("S-34 화면 머리", () => {
       "메모",
     ]);
     const cells = within(within(lines).getAllByRole("row")[1]!).getAllByRole("cell");
+    // 수량 칸은 제품 단위를 붙인다. 단위가 없는 제품은 숫자만.
+    expect(cells[3]).toHaveTextContent(/^10 EA$/);
+    expect(cells[7]).toHaveTextContent(/^10 EA$/);
+    expect(within(within(lines).getAllByRole("row")[2]!).getAllByRole("cell")[3]).toHaveTextContent(
+      /^10$/,
+    );
     expect(
       within(cells[8]!).getByRole("button", { name: "발주서 PO-1 1번 품목 잔량 마감" }),
     ).toBeInTheDocument();

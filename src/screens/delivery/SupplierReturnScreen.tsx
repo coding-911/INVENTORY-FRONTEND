@@ -29,7 +29,7 @@ import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useConfirm } from "../common/ConfirmDialog";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { doneState } from "../common/NextSteps";
@@ -84,6 +84,7 @@ interface Candidate {
   key: string;
   tradeLineId?: string;
   productId: string;
+  unit?: string;
   /** "C-100 케이블". */
   name: string;
   label: string;
@@ -162,8 +163,9 @@ function documentCandidates(d: TradeDocument | undefined): Candidate[] {
         key: l.id!,
         tradeLineId: l.id!,
         productId: l.product?.id ?? "",
+        unit: l.product?.unit,
         name,
-        label: `${l.lineNo}번 · ${name} · 입고 ${formatQuantity(l.fulfilledQuantity ?? 0)}`,
+        label: `${l.lineNo}번 · ${name} · 입고 ${formatQuantityUnit(l.fulfilledQuantity ?? 0, l.product?.unit)}`,
       };
     });
 }
@@ -175,13 +177,14 @@ function unplannedCandidates(t: StockTransaction | undefined): Candidate[] {
     const c = byProduct.get(l.product.id) ?? {
       key: l.product.id,
       productId: l.product.id,
+      unit: l.product.unit,
       name: `${l.itemCodeSnapshot ?? ""} ${l.productNameSnapshot ?? ""}`,
       label: "",
       location: (l.location ?? undefined) as Location | undefined,
       quantity: 0,
     };
     c.quantity += l.quantityDelta ?? 0;
-    c.label = `${c.name} · 입고 ${formatQuantity(c.quantity)}`;
+    c.label = `${c.name} · 입고 ${formatQuantityUnit(c.quantity, c.unit)}`;
     byProduct.set(l.product.id, c);
   }
   return [...byProduct.values()];
@@ -729,6 +732,7 @@ function ReturnQuantityField({
     <NumberField
       label="수량"
       required
+      unit={candidates.find((c) => c.key === line.candidate)?.unit}
       sx={{ width: 110 }}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}

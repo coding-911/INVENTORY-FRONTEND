@@ -481,6 +481,7 @@ function AdjustmentRow({
         )}
         <NumberField
           label="늘리기·줄이기"
+          unit={row.product?.unit}
           required={!row.fromSource}
           error={!!errors.delta}
           helperText={errors.delta}

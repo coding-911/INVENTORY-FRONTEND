@@ -7,12 +7,13 @@ import {
   clearedSearch,
   formatDateTime,
   formatQuantity,
+  formatQuantityUnit,
   hasFilters,
+  type ListColumn,
   nextSearch,
   pageOf,
   useListSort,
   useSearchText,
-  type ListColumn,
 } from "./lists";
 
 const query = (text: string) => new URLSearchParams(text);
@@ -218,5 +219,13 @@ describe("목록의 값 표시", () => {
     expect(formatQuantity(0)).toBe("0");
     expect(formatQuantity(undefined)).toBe("—");
     expect(formatQuantity(null)).toBe("—");
+  });
+
+  it("단위를 붙인 수량은 수량 뒤에 단위, 단위나 수량이 없으면 수량만", () => {
+    expect(formatQuantityUnit(1200, "EA")).toBe("1,200 EA");
+    expect(formatQuantityUnit(3, " M ")).toBe("3 M");
+    expect(formatQuantityUnit(3, " ")).toBe("3");
+    expect(formatQuantityUnit(3, undefined)).toBe("3");
+    expect(formatQuantityUnit(undefined, "EA")).toBe("—");
   });
 });

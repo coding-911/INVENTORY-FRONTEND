@@ -107,6 +107,72 @@ describe("S-95 정합성 점검", () => {
     expect(await screen.findByText(/점검을 마쳤습니다/)).toBeInTheDocument();
   });
 
+  it("맨 위에 해결·월 마감 안내, 필터는 코드와 이름, 결과마다 고칠 방법 한 줄", async () => {
+    me = withPermissions("AUDIT_VIEW");
+    server.use(
+      http.get("*/api/v1/admin/integrity-check", () =>
+        ok({
+          items: [
+            {
+              id: "0195f0b2-0000-7000-8000-0000000000f1",
+              checkCode: "C1",
+              checkName: "현재 재고 = 원장 합계",
+              targetType: "STOCK_KEY",
+              targetKey: "k",
+              targetLabel: "재고 키",
+              summary: "현재 재고 3 · 원장 합계 2",
+              firstFoundAt: "2026-12-01T19:00:00Z",
+              lastFoundAt: "2026-12-06T19:00:00Z",
+            },
+            {
+              id: "0195f0b2-0000-7000-8000-0000000000f2",
+              checkCode: "C5",
+              checkName: "보유 재고 배정 합계 ≤ 자사 창고 정상 재고",
+              targetType: "PRODUCT",
+              targetKey: PRODUCT_ID,
+              targetLabel: "01230850 UPS 3kVA",
+              target: { type: "PRODUCT", id: PRODUCT_ID },
+              summary: "배정 합계 5 · 정상 재고 3",
+              firstFoundAt: "2026-12-01T19:00:00Z",
+              lastFoundAt: "2026-12-06T19:00:00Z",
+            },
+          ],
+          page: 1,
+          size: 20,
+          totalCount: 2,
+        }),
+      ),
+    );
+    const ui = userEvent.setup();
+    open("/admin/integrity");
+    const table = await screen.findByRole("table", { name: "정합성 점검 결과" });
+    expect(
+      screen.getByText(
+        "고친 뒤 지금 실행을 누르면 해결로 바뀝니다. 해결 안 된 결과가 있으면 월 마감을 할 수 없습니다.",
+      ),
+    ).toBeInTheDocument();
+
+    await within(table).findByText("배정 합계 5 · 정상 재고 3");
+    const [c1, c5] = within(table).getAllByRole("row").slice(1);
+    expect(c1).toHaveTextContent(
+      "현재 재고가 처리 기록 합계와 다릅니다. 개발 담당자에게 알려 주세요.",
+    );
+    expect(c5).toHaveTextContent("배정이 정상 재고보다 많습니다. 배정을 줄이거나 해제하세요.");
+    expect(c5).not.toHaveTextContent("개발 담당자");
+    expect(within(c5!).getByRole("link", { name: "배정 현황" })).toHaveAttribute(
+      "href",
+      `/allocations?productId=${PRODUCT_ID}&sourceType=STOCK`,
+    );
+
+    await ui.click(screen.getByRole("combobox", { name: "점검" }));
+    expect(
+      await screen.findByRole("option", { name: "C5 보유 재고 배정 합계 ≤ 자사 창고 정상 재고" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "C14 검수 대기 배정 합계 ≤ 자사 창고 검수 대기 재고" }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     { path: "/admin/integrity", text: "해결 안 된 결과가 없습니다." },
     { path: "/admin/integrity?openOnly=false", text: "점검 결과가 없습니다." },

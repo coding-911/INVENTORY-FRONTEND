@@ -26,7 +26,7 @@ export const ALLOCATIONS_PATH = "/allocations";
 export const ALLOCATION_NEW_PATH = "/allocations/new";
 
 export const ALLOCATION_STATUSES: { value: AllocationStatus; label: string }[] = [
-  { value: "ACTIVE", label: "활성" },
+  { value: "ACTIVE", label: "배정 중" },
   { value: "CONSUMED", label: "소진·전환됨" },
   { value: "RELEASED", label: "해제" },
 ];
@@ -129,7 +129,7 @@ export function eventQuantity(e: AllocationEvent): string {
 /** 정렬할 수 있는 항목 (API "배정 목록"). 기본은 createdAt 내림차순. */
 export const ALLOCATION_SORTABLE = ["createdAt", "itemCode", "projectCode"] as const;
 
-/** 상태 조건이 없으면 서버가 활성만 준다. 화면도 활성을 고른 것으로 보여 준다. */
+/** 상태 조건이 없으면 서버가 배정 중만 준다. 화면도 배정 중을 고른 것으로 보여 준다. */
 export const DEFAULT_STATUSES: AllocationStatus[] = ["ACTIVE"];
 
 /** 주소의 검색 조건 → API 쿼리 (컨벤션 2절). */

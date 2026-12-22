@@ -14,7 +14,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { DetailItem, DetailList } from "../common/DetailList";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantityUnit } from "../common/lists";
 import { serialLabel } from "../equipment/equipment";
 import { reasonCodeLabel, signed, useTransaction, type LedgerLine } from "../inventory/inventory";
 import {
@@ -289,7 +289,7 @@ function LedgerLines({ label, lines }: { label: string; lines: LedgerLine[] }) {
           line.itemCodeSnapshot ?? line.product?.itemCode,
           line.productNameSnapshot ?? line.product?.productName,
           // 폐기 줄은 음수로 오지만 "폐기할 수량"으로 읽힌다.
-          formatQuantity(Math.abs(line.quantityDelta ?? 0)),
+          formatQuantityUnit(Math.abs(line.quantityDelta ?? 0), line.product?.unit),
           line.equipment ? <Code>{serialLabel(line.equipment.serialNo)}</Code> : "",
           named(line.location?.locationCode, line.location?.locationName),
         ],
@@ -323,7 +323,11 @@ function LoanContent({ review, id }: { review: ReviewRequest; id: string }) {
         ]}
         rows={(loan.lines ?? []).map((line) => ({
           key: line.id ?? line.lineNo ?? 0,
-          cells: [line.product?.itemCode, line.product?.productName, formatQuantity(line.quantity)],
+          cells: [
+            line.product?.itemCode,
+            line.product?.productName,
+            formatQuantityUnit(line.quantity, line.product?.unit),
+          ],
         }))}
       />
     </Stack>
@@ -366,7 +370,7 @@ function EquivalentSettlements({ review, loan }: { review: ReviewRequest; loan: 
               product(from?.itemCode, from?.productName),
               "→",
               product(s.product?.itemCode, s.product?.productName),
-              formatQuantity(s.quantity),
+              formatQuantityUnit(s.quantity, s.product?.unit),
               s.equipment ? <Code>{serialLabel(s.equipment.serialNo)}</Code> : "",
             ],
           };
@@ -467,9 +471,9 @@ function CountContent({ review, id }: { review: ReviewRequest; id: string }) {
             line.product?.itemCode,
             line.product?.productName,
             <Code key="location">{line.location?.locationCode}</Code>,
-            formatQuantity(line.bookQuantity),
-            formatQuantity(line.countedQuantity),
-            signed(line.difference),
+            formatQuantityUnit(line.bookQuantity, line.product?.unit),
+            formatQuantityUnit(line.countedQuantity, line.product?.unit),
+            signed(line.difference, line.product?.unit),
           ],
           below: serials ? <>시리얼 차이: {serials}</> : undefined,
         };

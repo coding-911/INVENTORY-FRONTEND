@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
-import { describeChange, type ChangeHistory } from "./changes";
+import { changeTargetPath, describeChange, targetTypeLabel, type ChangeHistory } from "./changes";
 
 const DOC = "0195f0b2-0000-7000-8000-0000000000d1";
 const LOAN = "0195f0b2-0000-7000-8000-0000000000d2";
@@ -91,6 +91,12 @@ let urls: URL[] = [];
 const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(me)),
+  http.get("*/api/v1/user/permission", () =>
+    ok([
+      { code: "STOCK_OPERATE", name: "재고 처리" },
+      { code: "AUDIT_VIEW", name: "감사 조회" },
+    ]),
+  ),
   http.get("*/api/v1/admin/change-history", ({ request }) => {
     const url = new URL(request.url);
     urls.push(url);
@@ -184,6 +190,42 @@ describe("S-94 변경 이력", () => {
     for (const field of ["note", "lineNote", "documentNo", "itemCode", "SERIAL_CORRECTED"]) {
       expect(shown(field), field).toBe("1200");
     }
+  });
+
+  it("계정·역할·제품의 값을 이름으로 읽게 보인다(MS10)", async () => {
+    const names = new Map([
+      ["STOCK_OPERATE", "재고 처리"],
+      ["AUDIT_VIEW", "감사 조회"],
+    ]);
+    expect(
+      describeChange(
+        {
+          field: "permissions",
+          oldValue: "STOCK_OPERATE",
+          newValue: "AUDIT_VIEW,STOCK_OPERATE",
+        } as ChangeHistory,
+        names,
+      ),
+    ).toEqual({ item: "권한", before: "재고 처리", after: "감사 조회, 재고 처리" });
+    // 이름을 못 읽었으면 코드 그대로다.
+    expect(describeChange({ field: "permissions", newValue: "X_NEW" } as ChangeHistory).after).toBe(
+      "X_NEW",
+    );
+    expect(
+      describeChange({
+        field: "serialManaged",
+        oldValue: "false",
+        newValue: "true",
+      } as ChangeHistory),
+    ).toEqual({ item: "관리 방식", before: "수량으로만 관리", after: "한 대씩 시리얼로 관리" });
+    expect(
+      describeChange({ field: "roleId", oldValue: "입력자", newValue: "관리자" } as ChangeHistory)
+        .item,
+    ).toBe("역할");
+    expect(targetTypeLabel("USER")).toBe("계정");
+    expect(changeTargetPath({ targetType: "USER", targetId: "u1" } as ChangeHistory)).toBe(
+      "/admin/users/u1",
+    );
   });
 
   it("대상 종류·검색어·바꾼 날을 주소와 조회 조건으로 넘긴다", async () => {

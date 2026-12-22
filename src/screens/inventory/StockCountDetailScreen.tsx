@@ -25,7 +25,7 @@ import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { focusInvalidSoon } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
 import { useLeaveGuard } from "../common/leave";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { NumberField } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
@@ -484,11 +484,14 @@ function Lines({
                     <TableCell>{l.location?.locationCode}</TableCell>
                     <TableCell>{conditionLabel(l.stockCondition)}</TableCell>
                     <TableCell>{ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}</TableCell>
-                    <TableCell align="right">{formatQuantity(l.bookQuantity)}</TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(l.bookQuantity, l.product?.unit)}
+                    </TableCell>
                     <TableCell align="right">
                       {editable && !l.serialManaged ? (
                         <NumberField
                           size="small"
+                          unit={l.product?.unit}
                           value={drafts.lines[l.id!]?.value ?? quantityText(l.countedQuantity)}
                           onChange={(e) => onDraft(l, e.target.value, enter.saving)}
                           helperText={
@@ -521,12 +524,14 @@ function Lines({
                           }}
                         />
                       ) : (
-                        formatQuantity(l.countedQuantity)
+                        formatQuantityUnit(l.countedQuantity, l.product?.unit)
                       )}
                     </TableCell>
                     <TableCell align="right">
                       {/* 차이는 저장된 값으로 센다. 저장하지 않은 칸 옆에서는 비운다. */}
-                      {l.difference == null || changedIds.has(l.id!) ? "" : signed(l.difference)}
+                      {l.difference == null || changedIds.has(l.id!)
+                        ? ""
+                        : signed(l.difference, l.product?.unit)}
                       {l.recounted && " (다시 셈)"}
                     </TableCell>
                     <TableCell>
