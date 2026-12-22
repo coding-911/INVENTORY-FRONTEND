@@ -74,7 +74,7 @@ test("S-34 취소·잔량 마감·매출서로 복사, S-35 비교, S-96 되살�
     .getByRole("row", { name: new RegExp(`E2T${tag}`) });
   await expect(row).toContainText("미판매 3");
   await expect(row).toContainText("수량 차이");
-  await page.getByRole("combobox", { name: "발주서·선발주" }).click();
+  await page.getByRole("combobox", { name: "발주서·선발주" }).fill(`PO-${tag}`);
   await page.getByRole("option", { name: new RegExp(`PO-${tag}`) }).click();
   await expect(row).toContainText("일치");
 

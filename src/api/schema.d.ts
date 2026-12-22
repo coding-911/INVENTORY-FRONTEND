@@ -4916,6 +4916,8 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             customer?: components["schemas"]["PartnerRef"];
+            /** Format: int32 */
+            documentCount?: number;
             documents?: components["schemas"]["ProjectDocumentResponse"][];
             /** Format: uuid */
             id?: string;

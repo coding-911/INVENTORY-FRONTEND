@@ -466,6 +466,21 @@ describe("S-27 거래처로 프로젝트 찾기", () => {
 });
 
 describe("S-31 프로젝트 상세", () => {
+  it("거래 문서가 더 있으면 이 프로젝트로 필터한 거래 문서 목록으로 보낸다", async () => {
+    currentProject = project({ documentCount: 1234 });
+    open(`/projects/${PJ}`);
+    expect(
+      await screen.findByRole("link", { name: "거래 문서 1,234건 모두 보기" }),
+    ).toHaveAttribute("href", `/trade-documents?projectId=${PJ}`);
+  });
+
+  it("거래 문서가 모두 보이면 모두 보기를 두지 않는다", async () => {
+    currentProject = project({ documentCount: 1 });
+    open(`/projects/${PJ}`);
+    expect(await screen.findByRole("link", { name: /PO-1/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /모두 보기/ })).not.toBeInTheDocument();
+  });
+
   it("권한이 없으면 보기만 하고 문서 목록을 본다", async () => {
     const ui = userEvent.setup();
     open(`/projects/${PJ}`);
@@ -1721,6 +1736,11 @@ describe("S-35 매입·매출 비교", () => {
 
   function comparisonHandler() {
     server.use(
+      http.get("*/api/v1/project/trade-document", ({ request }) => {
+        const types = new URL(request.url).searchParams.getAll("tradeType");
+        const documents = currentProject.documents as { tradeType: string }[];
+        return page(documents.filter((d) => types.includes(d.tradeType)));
+      }),
       http.get("*/api/v1/project/:id/purchase-sales-comparison", ({ request }) => {
         urls.push(new URL(request.url));
         return ok(COMPARISON);

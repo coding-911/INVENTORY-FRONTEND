@@ -77,13 +77,33 @@ const COPIED = {
 };
 let item = ONLY_PURCHASE;
 
+const DOCUMENTS = [
+  { id: PURCHASE, tradeType: "PURCHASE", documentNo: "PO-1", status: "CONFIRMED" },
+  { id: SALES, tradeType: "SALES", documentNo: "SO-1", status: "DRAFT" },
+  { id: SALES2, tradeType: "SALES", documentNo: "SO-2", status: "DRAFT" },
+];
+let searches: URLSearchParams[] = [];
+
 const server = setupServer(
   http.get("*/api/v1/user/me", () => ok(ME)),
   http.get("*/api/v1/*", () =>
     down ? new HttpResponse("Bad Gateway", { status: 502 }) : undefined,
   ),
   ...layoutHandlers,
-  http.get("*/api/v1/project/trade-document/:id", () => ok({ id: SALES, version: 5 })),
+  http.get("*/api/v1/project/trade-document", ({ request }) => {
+    const search = new URL(request.url).searchParams;
+    searches.push(search);
+    const items = DOCUMENTS.filter(
+      (d) =>
+        search.getAll("tradeType").includes(d.tradeType) &&
+        search.getAll("status").includes(d.status) &&
+        d.documentNo.includes(search.get("documentNo") ?? ""),
+    );
+    return ok({ items, page: 1, size: 20, totalCount: items.length });
+  }),
+  http.get("*/api/v1/project/trade-document/:id", ({ params }) =>
+    ok({ ...DOCUMENTS.find((d) => d.id === params.id), version: 5 }),
+  ),
   http.get("*/api/v1/project/:id/purchase-sales-comparison", () => ok({ items: [item] })),
   http.get("*/api/v1/project/:id", () =>
     ok({
@@ -91,11 +111,7 @@ const server = setupServer(
       projectCode: "P-2026-000001",
       projectName: "서울 데이터센터",
       status: "ACTIVE",
-      documents: [
-        { id: PURCHASE, tradeType: "PURCHASE", documentNo: "PO-1", status: "CONFIRMED" },
-        { id: SALES, tradeType: "SALES", documentNo: "SO-1", status: "DRAFT" },
-        { id: SALES2, tradeType: "SALES", documentNo: "SO-2", status: "DRAFT" },
-      ],
+      documents: DOCUMENTS,
       version: 2,
     }),
   ),
@@ -106,6 +122,7 @@ afterEach(() => {
   server.resetHandlers();
   down = false;
   item = ONLY_PURCHASE;
+  searches = [];
   focusManager.setFocused(undefined);
 });
 afterAll(() => server.close());
@@ -141,6 +158,47 @@ describe("S-35 매입·매출 비교", () => {
   });
 });
 
+describe("S-35 비교할 문서 고르기", () => {
+  it("이 프로젝트의 문서를 문서번호로 찾아 주소에 담고, 비우면 전체로 돌아간다", async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: [`/projects/${PROJECT}/comparison`],
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const ui = userEvent.setup();
+    const field = await screen.findByRole("combobox", { name: "매출서" });
+    await ui.type(field, "SO-2");
+    await waitFor(() => expect(searches.some((s) => s.get("documentNo") === "SO-2")).toBe(true));
+    const search = searches.find((s) => s.get("documentNo") === "SO-2")!;
+    expect(search.get("projectId")).toBe(PROJECT);
+    expect(search.getAll("tradeType")).toEqual(["SALES"]);
+    expect(search.getAll("status")).toEqual(["DRAFT", "CONFIRMED", "COMPLETED"]);
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    await ui.click(screen.getByRole("option", { name: /매출서 SO-2/ }));
+    await waitFor(() => expect(router.state.location.search).toContain(SALES2));
+    await ui.clear(screen.getByRole("combobox", { name: "매출서" }));
+    await waitFor(() => expect(router.state.location.search).not.toContain(SALES2));
+  });
+
+  it("주소의 문서는 최근 문서에 없어도 이름이 보인다", async () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: [`/projects/${PROJECT}/comparison?salesDocumentId=${SALES}`],
+          })}
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "매출서" })).toHaveValue("매출서 SO-1"),
+    );
+  });
+});
+
 describe("S-35 반대쪽으로 복사 대화상자", () => {
   it("문서를 고른 뒤에는 Esc로 닫히지 않고, 닫고 다시 열면 고르지 않은 상태다", async () => {
     render(
@@ -173,9 +231,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     dialog = await openCopy();
-    expect(within(dialog).getByRole("combobox", { name: "복사할 문서" })).not.toHaveTextContent(
-      "SO-1",
-    );
+    expect(within(dialog).getByRole("combobox", { name: "복사할 문서" })).toHaveValue("");
     await ui.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -254,10 +310,7 @@ describe("S-35 반대쪽으로 복사 대화상자", () => {
     const { ui, dialog } = await copy();
     const close = within(dialog).getByRole("button", { name: "취소" });
     await waitFor(() => expect(close).toBeDisabled());
-    expect(within(dialog).getByRole("combobox", { name: "복사할 문서" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(within(dialog).getByRole("combobox", { name: "복사할 문서" })).toBeDisabled();
     reply();
     expect(await within(dialog).findByText(/처리됐는지 알 수 없습니다/)).toBeInTheDocument();
     // 문서를 바꿔 오류 안내가 사라져도 앞 요청이 반영됐을 수 있다.
