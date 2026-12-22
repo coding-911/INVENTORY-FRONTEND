@@ -120,7 +120,7 @@ function ProductDetail({ product }: { product: Product }) {
           </>
         }
       />
-      <ProductSummary productId={product.id!} usage={usage} />
+      <ProductSummary productId={product.id!} usage={usage} unit={product.unit} />
       <Box sx={{ maxWidth: canManage ? 560 : undefined }}>
         {canManage ? (
           <EditForm key={product.id} product={product} />

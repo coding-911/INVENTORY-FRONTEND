@@ -29,7 +29,7 @@ import {
 import type { components } from "../../api/schema";
 import { REVIEWS_PATH } from "../admin/reviews";
 import { focusInvalidSoon } from "../common/focus";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { SerialListField, serialProblem, serialsOf } from "../common/serials";
@@ -829,11 +829,14 @@ export function LineDialog({
           )}
           <NumberField
             label="실물 수량"
+            unit={line.product?.unit}
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             error={!!invalid}
-            helperText={invalid ?? `장부 ${formatQuantity(now.bookQuantity ?? 0)}`}
+            helperText={
+              invalid ?? `장부 ${formatQuantityUnit(now.bookQuantity ?? 0, line.product?.unit)}`
+            }
             sx={{ width: 200 }}
           />
           {line.serialManaged && (
@@ -1018,6 +1021,7 @@ export function AddLineDialog({
           </Stack>
           <NumberField
             label="실물 수량"
+            unit={product?.unit}
             required
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}

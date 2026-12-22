@@ -33,6 +33,7 @@ import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
   formatQuantity,
+  formatQuantityUnit,
   hasFilters,
   nextSearch,
   pageOf,
@@ -564,6 +565,7 @@ export function InspectionDialog({
             ) : (
               <NumberField
                 label="수량"
+                unit={stock.product?.unit}
                 required
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
@@ -763,10 +765,11 @@ function BatchInspectionDialog({
                 product: productLabel(row.product),
                 location: row.location?.locationCode,
                 owner: ownerLabel(row.ownerType, row.ownerPartner?.partnerName),
-                stock: formatQuantity(row.quantity),
+                stock: formatQuantityUnit(row.quantity, row.product?.unit),
                 quantity: (
                   <NumberField
                     label="판정 수량"
+                    unit={row.product?.unit}
                     required
                     sx={{ width: 120 }}
                     value={quantities[i]}

@@ -15,7 +15,7 @@ import { Link, useParams } from "react-router";
 import { Can } from "../../auth/can";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { AllocationSourceText } from "./AllocationParts";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
 import { NextSteps, useJustDone, type NextStep } from "../common/NextSteps";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
@@ -172,11 +172,15 @@ function AllocationDetail({ id }: { id: string }) {
                 </Link>
               </DetailItem>
             )}
-            <DetailItem label="배정 수량">{formatQuantity(a.quantity)}</DetailItem>
-            <DetailItem label={`${usedWord(a.sourceType)} 수량`}>
-              {formatQuantity(a.consumedQuantity)}
+            <DetailItem label="배정 수량">
+              {formatQuantityUnit(a.quantity, a.product?.unit)}
             </DetailItem>
-            <DetailItem label="남은 수량">{formatQuantity(a.remainingQuantity)}</DetailItem>
+            <DetailItem label={`${usedWord(a.sourceType)} 수량`}>
+              {formatQuantityUnit(a.consumedQuantity, a.product?.unit)}
+            </DetailItem>
+            <DetailItem label="남은 수량">
+              {formatQuantityUnit(a.remainingQuantity, a.product?.unit)}
+            </DetailItem>
             {a.note && (
               <DetailItem label="비고" wide>
                 <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
@@ -248,7 +252,7 @@ function createdLine(a: Allocation): string {
   return `배정 ${a.createdBy?.name ?? ""} ${formatDateTime(a.createdAt)}`;
 }
 
-/** 끝난 배정의 머리: 같은 대상·제품에 아직 활성인 배정이 얼마나 남았는지와 그 목록. */
+/** 끝난 배정의 머리: 같은 대상·제품에 아직 배정 중인 배정이 얼마나 남았는지와 그 목록. */
 function ActiveLeft({ allocation: a }: { allocation: Allocation }) {
   const loan = a.target?.type === "LOAN_REPAY";
   const target = loan
@@ -268,7 +272,7 @@ function ActiveLeft({ allocation: a }: { allocation: Allocation }) {
   });
   return (
     <>
-      이 대상·제품의 활성 배정 남은 {formatQuantity(left)}개{" "}
+      이 대상·제품에 배정 중인 남은 수량 {formatQuantity(left)}개{" "}
       <Link to={`${ALLOCATIONS_PATH}?${search}`}>배정 현황</Link>
     </>
   );

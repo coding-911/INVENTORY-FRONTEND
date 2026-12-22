@@ -201,7 +201,7 @@ describe("S-50 배정 상세 이력 (U5-18)", () => {
     const heading = await screen.findByRole("heading", { level: 1 });
     expect(heading.parentElement).toHaveTextContent("옮김");
     expect(screen.queryByText("해제", { selector: ".MuiChip-label" })).not.toBeInTheDocument();
-    const left = await screen.findByText(/이 대상·제품의 활성 배정 남은 7개/);
+    const left = await screen.findByText(/이 대상·제품에 배정 중인 남은 수량 7개/);
     const link = within(left).getByRole("link", { name: "배정 현황" });
     expect(link.getAttribute("href")).toBe(`/allocations?projectId=${P1.id}&productId=${UPS.id}`);
     const sent = listUrls.at(-1)!.searchParams;

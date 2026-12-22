@@ -1,4 +1,4 @@
-import { TextField, useForkRef, type TextFieldProps } from "@mui/material";
+import { InputAdornment, TextField, useForkRef, type TextFieldProps } from "@mui/material";
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatQuantity } from "./lists";
 
@@ -35,11 +35,17 @@ export function quantityProblem(
  */
 export function NumberField({
   decimal = false,
+  unit,
   onChange,
   slotProps,
   inputRef,
   ...props
-}: TextFieldProps & { decimal?: boolean }) {
+}: TextFieldProps & {
+  decimal?: boolean;
+  /** 수량 칸 뒤에 붙일 제품 단위("EA"). 비었으면 붙이지 않는다. */
+  unit?: string | null;
+}) {
+  const shownUnit = unit?.trim();
   const input = useRef<HTMLInputElement | null>(null);
   const ref = useForkRef(input, inputRef);
   const [filled, setFilled] = useState(false);
@@ -64,6 +70,14 @@ export function NumberField({
         ...slotProps,
         // 비었으면 MUI가 정한다(누르고 있으면 올린다).
         inputLabel: { ...(filled ? { shrink: true } : {}), ...slotProps?.inputLabel },
+        ...(shownUnit
+          ? {
+              input: {
+                endAdornment: <InputAdornment position="end">{shownUnit}</InputAdornment>,
+                ...slotProps?.input,
+              },
+            }
+          : {}),
         htmlInput: {
           inputMode: decimal ? "decimal" : "numeric",
           autoComplete: "off",

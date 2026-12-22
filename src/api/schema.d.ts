@@ -2993,6 +2993,7 @@ export interface components {
         };
         CategoryResponse: {
             code?: string;
+            hasProducts?: boolean;
             /** Format: uuid */
             id?: string;
             isActive?: boolean;
@@ -3030,7 +3031,7 @@ export interface components {
             targetId?: string;
             targetLabel?: string;
             /** @enum {string} */
-            targetType?: "TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD";
+            targetType?: "TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD" | "USER" | "ROLE";
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -4536,6 +4537,7 @@ export interface components {
             contacts?: components["schemas"]["ContactResponse"][];
             /** Format: date-time */
             createdAt?: string;
+            hasHistory?: boolean;
             /** Format: uuid */
             id?: string;
             isActive?: boolean;
@@ -4677,6 +4679,7 @@ export interface components {
             id?: string;
             itemCode?: string;
             productName?: string;
+            unit?: string;
         };
         ProductResponse: {
             category?: components["schemas"]["Category"];
@@ -4907,6 +4910,8 @@ export interface components {
             tradeDocumentId: string;
         };
         ReceiptSerial: {
+            /** Format: uuid */
+            replacesEquipmentId?: string;
             serialNo?: string;
         };
         ReleasedAllocationRef: {
@@ -5612,6 +5617,7 @@ export interface components {
             id?: string;
             itemCode?: string;
             productName?: string;
+            unit?: string;
         };
         VersionReasonRequest: {
             reason?: string;
@@ -5638,6 +5644,7 @@ export interface components {
             address?: string;
             /** Format: date-time */
             createdAt?: string;
+            hasLocations?: boolean;
             /** Format: uuid */
             id?: string;
             isActive?: boolean;
@@ -5745,7 +5752,7 @@ export interface operations {
     changeHistoryList: {
         parameters: {
             query?: {
-                targetType?: ("TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD")[];
+                targetType?: ("TRADE_DOCUMENT" | "LOAN" | "PRODUCT" | "EQUIPMENT" | "WARRANTY" | "ALLOCATION" | "PERIOD" | "USER" | "ROLE")[];
                 targetId?: string;
                 projectId?: string;
                 keyword?: string;
@@ -7141,6 +7148,7 @@ export interface operations {
                 deliveredPartnerId?: string;
                 originType?: "LEDGER" | "PRE_CUTOVER_DELIVERY" | "DIRECT_DELIVERY";
                 loanLineId?: string[];
+                exchangeDocumentId?: string;
                 /** @description One-based page index (1..N) */
                 page?: number;
                 /** @description The size of the page to be returned */

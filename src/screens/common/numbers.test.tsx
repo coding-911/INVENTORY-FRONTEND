@@ -28,6 +28,24 @@ describe("수량 검사 (quantityProblem)", () => {
 });
 
 describe("숫자 칸 (NumberField)", () => {
+  it("제품 단위를 주면 칸 뒤에 붙이고, 비었으면 붙이지 않는다", () => {
+    const { rerender } = render(
+      <NumberField
+        label="수량"
+        unit="EA"
+        slotProps={{ htmlInput: { "aria-label": "1번 수량" } }}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "1번 수량" });
+    expect(field.parentElement!.querySelector(".MuiInputAdornment-root")).toHaveTextContent(/^EA$/);
+    rerender(<NumberField label="수량" unit=" " />);
+    expect(
+      screen
+        .getByRole("textbox", { name: "수량" })
+        .parentElement!.querySelector(".MuiInputAdornment-root"),
+    ).toBeNull();
+  });
+
   it("치거나 붙여 넣은 쉼표와 공백을 빼고, 숫자가 아닌 글자는 폼이 검사하게 둔다", async () => {
     const changed = vi.fn();
     function Field() {

@@ -527,6 +527,7 @@ function LineFields({
         />
         <NumberField
           label="수량"
+          unit={line.product?.unit}
           required
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}

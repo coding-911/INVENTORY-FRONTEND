@@ -18,6 +18,7 @@ import {
   clearedSearch,
   useListSort,
 } from "../common/lists";
+import { MoreFilters } from "../common/MoreFilters";
 import { ownerLabel } from "../inventory/inventory";
 import { PartnerPicker } from "../partner/PartnerPicker";
 import { usePartner } from "../partner/partners";
@@ -56,7 +57,7 @@ const COLUMNS: ListColumn[] = [
 /**
  * S-45 장비 목록. 시리얼 일부(3자 이상, 대소문자 무시)·상태·제품·위치·납품처·프로젝트로 장비를 찾는다. 조건은 주소에 담고,
  * 다른 화면이 건 조건(제품 상세의 productId, 거래처 상세의 deliveredPartnerId 등)도 고르기 칸에 이름으로 보인다. 시리얼을 모르는
- * 장비는 "미확인" 칩과 "장비 보기" 링크로 보인다.
+ * 장비는 "미확인" 칩과 "장비 보기" 링크로 보인다. 납품처·프로젝트는 "조건 더 보기" 안에 접어 둔다.
  */
 export function EquipmentListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -136,19 +137,21 @@ export function EquipmentListScreen() {
           value={query.locationId ? (location.data ?? { id: query.locationId }) : null}
           onChange={(l) => update({ locationId: l?.id })}
         />
-        <PartnerPicker
-          label="납품처"
-          preferRole="CUSTOMER"
-          value={
-            query.deliveredPartnerId ? (partner.data ?? { id: query.deliveredPartnerId }) : null
-          }
-          onChange={(p) => update({ deliveredPartnerId: p?.id })}
-        />
-        <ProjectPicker
-          anyStatus
-          value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
-          onChange={(p) => update({ projectId: p?.id })}
-        />
+        <MoreFilters count={[query.deliveredPartnerId, query.projectId].filter(Boolean).length}>
+          <PartnerPicker
+            label="납품처"
+            preferRole="CUSTOMER"
+            value={
+              query.deliveredPartnerId ? (partner.data ?? { id: query.deliveredPartnerId }) : null
+            }
+            onChange={(p) => update({ deliveredPartnerId: p?.id })}
+          />
+          <ProjectPicker
+            anyStatus
+            value={query.projectId ? (project.data ?? { id: query.projectId }) : null}
+            onChange={(p) => update({ projectId: p?.id })}
+          />
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

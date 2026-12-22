@@ -1,4 +1,4 @@
-import { Button, Divider, Menu, MenuItem } from "@mui/material";
+import { Button, Divider, ListItemText, Menu, MenuItem } from "@mui/material";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { permits, type Permission } from "../../auth/can";
@@ -13,6 +13,8 @@ export interface MoreAction {
   need?: Permission | Permission[];
   /** 되돌리기 어려운 동작(삭제·문서 취소). 맨 아래 구분선 밑에 빨간 글자로 둔다. onClick은 확인 대화상자를 연다. */
   danger?: boolean;
+  /** 지금은 할 수 없으면 그 까닭. 항목을 흐리게 두고 까닭을 밑에 보인다(숨기면 왜 없는지 모른다). */
+  disabledReason?: string;
 }
 
 /**
@@ -23,9 +25,15 @@ export interface MoreAction {
 export function MoreActions({
   items,
   label = "더 보기",
+  ariaLabel,
+  variant = "outlined",
 }: {
   items: (MoreAction | false | null | undefined)[];
   label?: string;
+  /** 목록 줄에서 어느 줄의 메뉴인지 읽히게(예: "W01 더 보기"). */
+  ariaLabel?: string;
+  /** 목록 줄에서는 text로 고치기 단추와 같은 무게로 둔다. */
+  variant?: "outlined" | "text";
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const id = useId();
@@ -38,6 +46,18 @@ export function MoreActions({
 
   const item = (a: MoreAction) => {
     const sx = a.danger ? { color: "error.main" } : undefined;
+    if (a.disabledReason) {
+      // 흐린 항목도 읽히게 aria-disabled로 두고 누르면 아무것도 하지 않는다.
+      return (
+        <MenuItem key={a.label} aria-disabled sx={{ ...sx, opacity: 0.6, cursor: "default" }}>
+          <ListItemText
+            primary={a.label}
+            secondary={a.disabledReason}
+            slotProps={{ secondary: { sx: { whiteSpace: "normal", maxWidth: 260 } } }}
+          />
+        </MenuItem>
+      );
+    }
     return a.to ? (
       <MenuItem key={a.label} component={Link} to={a.to} onClick={close} sx={sx}>
         {a.label}
@@ -60,7 +80,8 @@ export function MoreActions({
     <>
       <Button
         id={id}
-        variant="outlined"
+        variant={variant}
+        aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={!!anchor}
         endIcon={<span aria-hidden>▾</span>}

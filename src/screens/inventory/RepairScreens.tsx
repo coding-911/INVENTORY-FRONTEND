@@ -517,6 +517,7 @@ function OutQuantityCell({ form, index }: { form: OutApi; index: number }) {
   return (
     <NumberField
       label="수량"
+      unit={product?.unit}
       required
       sx={{ width: 110 }}
       {...form.register(`lines.${index}.quantity`)}
@@ -1168,6 +1169,7 @@ function InQuantityCell({
   return (
     <NumberField
       label="수량"
+      unit={product?.unit}
       required
       sx={{ width: 110 }}
       {...form.register(`lines.${index}.quantity`)}

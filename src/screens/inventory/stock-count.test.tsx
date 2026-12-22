@@ -294,6 +294,32 @@ describe("S-80 실사 목록", () => {
     expect(urls[0]!.searchParams.get("warehouseId")).toBe(WAREHOUSE.id);
   });
 
+  it("주소의 위치를 접힌 칸을 펼쳐 이름으로 보이고, 제품을 고르면 주소에 담는다", async () => {
+    server.use(
+      http.get("*/api/v1/product/:id", () => ok(UPS)),
+      http.get("*/api/v1/warehouse/location/:id", () => ok(A01)),
+    );
+    const ui = userEvent.setup();
+    const router = open(`/stock/count?locationId=${A01.id}`);
+    await screen.findByRole("table", { name: "실사 목록" });
+    expect(screen.getByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "위치" })).toHaveValue("A-01 1층 선반"),
+    );
+    expect(urls[0]!.searchParams.get("locationId")).toBe(A01.id);
+    expect(screen.queryByText(/조건 적용 중/)).not.toBeInTheDocument();
+    await choose(ui, "제품", /UPS 3kVA/);
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get("productId")).toBe(UPS.id),
+    );
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("productId")).toBe(UPS.id));
+    expect(screen.getByRole("button", { name: "조건 더 보기 (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "제품" })).toHaveValue("01230850 UPS 3kVA");
+  });
+
   it("범위 줄이 모두 전체면 보내지 않는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     open("/stock/count");

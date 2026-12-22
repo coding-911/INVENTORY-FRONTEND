@@ -431,6 +431,39 @@ describe("S-41 발주 입고", () => {
     });
   });
 
+  it("교환 요청으로 반품한 장비를 대신 받는 장비로 고르면 시리얼 첫 줄부터 짝지어 보낸다(EQ11)", async () => {
+    me = withPermissions("STOCK_OPERATE");
+    capture("*/api/v1/delivery/receipt", () =>
+      ok({ id: TX, transactionNo: "ST-20261201-000001" }, 201),
+    );
+    open(`/stock/receipt?documentId=${DOC_ID}`);
+    const ui = userEvent.setup();
+    const ups = await screen.findByRole("rowgroup", { name: "2번 품목" });
+    await ui.type(within(ups).getByLabelText("받은 수량"), "2");
+    await pick(ui, ups, "위치", /^A-01/);
+    await ui.type(within(ups).getByLabelText("시리얼 (한 줄에 하나)"), "SN-9{Enter}SN-10");
+    await pick(ui, ups, "대신 받는 장비(선택)", /^SN-001$/);
+    expect(
+      urls.some(
+        (u) =>
+          u.pathname.endsWith("/api/v1/equipment") &&
+          u.searchParams.get("exchangeDocumentId") === DOC_ID,
+      ),
+    ).toBe(true);
+    await ui.click(screen.getByRole("button", { name: "입고" }));
+
+    await waitFor(() =>
+      expect(posts[0]!.body).toMatchObject({
+        lines: [
+          {
+            tradeLineId: LINE_UPS,
+            serials: [{ serialNo: "SN-9", replacesEquipmentId: E1.id }, { serialNo: "SN-10" }],
+          },
+        ],
+      }),
+    );
+  });
+
   it("시리얼만 넣고 수량을 비운 품목이 있으면, 말없이 빼지 않고 막는다", async () => {
     me = withPermissions("STOCK_OPERATE");
     capture("*/api/v1/delivery/receipt");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 interface PickerList {
   isError: boolean;
@@ -10,7 +10,7 @@ interface PickerList {
  * 고르기 칸(Autocomplete)이 목록을 기다리고, 없고, 못 읽었을 때의 공통 속성. 못 읽었으면 맞는 것이 없다고 하지 않고
  * 그렇게 알리며, 칸을 다시 열면 다시 읽는다. none은 맞는 것이 없을 때의 문구다.
  */
-export function pickerList(list: PickerList, none: string) {
+export function pickerList(list: PickerList, none: ReactNode) {
   return {
     loading: list.isFetching,
     loadingText: "찾는 중…",

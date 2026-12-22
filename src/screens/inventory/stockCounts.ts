@@ -17,7 +17,7 @@ export type SerialResult = NonNullable<components["schemas"]["SerialView"]["resu
 export const STOCK_COUNTS_PATH = "/stock/count";
 
 const STATUS_LABELS: Record<StockCountStatus, string> = {
-  PREPARED: "준비",
+  PREPARED: "준비 중",
   IN_PROGRESS: "진행 중",
   REVIEW: "승인 대기",
   APPROVED: "완료",

@@ -1,12 +1,18 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { productKeys } from "../../api/invalidation";
 import { pickerList, useExactEnter } from "../common/picker";
-import { useProductList } from "./products";
+import { PickerEmpty, useInactiveCount } from "../common/PickerEmpty";
+import { PRODUCT_NEW_PATH, useProductList } from "./products";
 
 export interface ProductChoice {
   id?: string;
   itemCode?: string;
   productName?: string;
+  /** 수량 단위("EA"). 수량 칸 뒤에 붙인다. */
+  unit?: string;
   serialManaged?: boolean;
   isActive?: boolean;
 }
@@ -52,14 +58,31 @@ export function ProductPicker({
     const timer = setTimeout(() => setKeyword(input.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [input]);
+  // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 제품도 보인다.
+  const searched = keyword && keyword !== (value ? optionLabel(value) : "") ? keyword : undefined;
   const list = useProductList({
-    // 고른 값의 이름이 칸에 들어 있을 뿐이면 검색하지 않는다. 다시 열면 다른 제품도 보인다.
-    keyword: keyword && keyword !== (value ? optionLabel(value) : "") ? keyword : undefined,
+    keyword: searched,
     isActive: includeInactive ? undefined : true,
     size: 20,
     sort: ["itemCode,asc"],
   });
-  const { onOpen, ...listProps } = pickerList(list, "맞는 제품이 없습니다");
+  const inactiveQuery = { keyword: searched, isActive: false, size: 1 };
+  const inactive = useInactiveCount(
+    productKeys.list(inactiveQuery),
+    async () => unwrap(await api.GET("/api/v1/product", { params: { query: inactiveQuery } })),
+    !includeInactive && !!searched && list.data?.totalCount === 0,
+  );
+  const { onOpen, ...listProps } = pickerList(
+    list,
+    <PickerEmpty
+      searched={!!searched}
+      none="맞는 제품이 없습니다"
+      empty="등록된 제품이 없습니다"
+      inactiveCount={inactive}
+      inactiveText="사용 중지된 제품"
+      manage={{ need: "PRODUCT_MANAGE", to: PRODUCT_NEW_PATH, label: "제품 등록" }}
+    />,
+  );
   const exactEnter = useExactEnter({
     input,
     keyword,

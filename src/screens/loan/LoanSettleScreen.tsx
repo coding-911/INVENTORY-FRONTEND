@@ -21,7 +21,7 @@ import { unwrap } from "../../api/errors";
 import { afterLoanSettle } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PermissionHint } from "../common/PermissionHint";
@@ -581,9 +581,10 @@ function LineFields({
     <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
       <Typography sx={{ mb: 1 }}>
         {line.lineNo}. {productLabel(line.product)} · {movedLabel(loan.direction)}{" "}
-        {formatQuantity(line.movedQuantity)} · 정산 {formatQuantity(line.settledQuantity)}
-        {pending > 0 && ` · 승인 대기 ${formatQuantity(pending)}`} · 정산할 수 있음{" "}
-        <b>{formatQuantity(settlable)}</b>
+        {formatQuantityUnit(line.movedQuantity, line.product?.unit)} · 정산{" "}
+        {formatQuantityUnit(line.settledQuantity, line.product?.unit)}
+        {pending > 0 && ` · 승인 대기 ${formatQuantityUnit(pending, line.product?.unit)}`} · 정산할
+        수 있음 <b>{formatQuantityUnit(settlable, line.product?.unit)}</b>
       </Typography>
       <Stack
         direction="row"
@@ -661,6 +662,7 @@ function LineFields({
         ) : (
           <NumberField
             label="정산 수량"
+            unit={line.product?.unit}
             sx={{ width: 130 }}
             value={value.quantity}
             onChange={(e) => onChange({ quantity: e.target.value })}
@@ -688,7 +690,7 @@ function LineFields({
             >
               {tradeLines.map((t) => (
                 <MenuItem key={t.id} value={t.id}>
-                  {t.lineNo}번 · 잔량 {formatQuantity(t.remainingQuantity)}
+                  {t.lineNo}번 · 잔량 {formatQuantityUnit(t.remainingQuantity, t.product?.unit)}
                 </MenuItem>
               ))}
             </Select>

@@ -15,11 +15,11 @@ import {
   Typography,
 } from "@mui/material";
 import { Link } from "react-router";
-import { Controller, useFieldArray, type UseFormReturn } from "react-hook-form";
+import { Controller, useFieldArray, useWatch, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { DetailItem, DetailList } from "../common/DetailList";
 import { setFieldErrors } from "../common/forms";
-import { formatQuantity } from "../common/lists";
+import { formatQuantityUnit } from "../common/lists";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { sentLineLabel } from "../common/work";
 import type { Bundle } from "./bundles";
@@ -121,6 +121,7 @@ export const bundleFieldLabel = sentLineLabel([], { components: "구성품" });
 /** 묶음 코드·이름·비고와 구성품 줄. 고칠 권한(MASTER_MANAGE)이 없는 사람의 상세는 칸 대신 BundleInfo로 보인다. */
 export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) {
   const components = useFieldArray({ control: form.control, name: "components" });
+  const picked = useWatch({ control: form.control, name: "components" });
   const { errors } = form.formState;
   return (
     <Stack spacing={2}>
@@ -173,6 +174,7 @@ export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) 
                 render={({ field: { ref, ...field }, fieldState }) => (
                   <NumberField
                     label="세트당 수량"
+                    unit={picked[index]?.product?.unit}
                     required
                     sx={{ width: 180 }}
                     {...field}
@@ -261,7 +263,9 @@ export function BundleInfo({ bundle }: { bundle: Bundle }) {
                     <Link to={`${PRODUCTS_PATH}/${c.product?.id}`}>{c.product?.itemCode}</Link>
                   </TableCell>
                   <TableCell>{c.product?.productName}</TableCell>
-                  <TableCell align="right">{formatQuantity(c.quantityPerSet)}</TableCell>
+                  <TableCell align="right">
+                    {formatQuantityUnit(c.quantityPerSet, c.product?.unit)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

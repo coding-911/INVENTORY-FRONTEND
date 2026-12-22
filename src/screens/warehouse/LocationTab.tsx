@@ -38,6 +38,8 @@ import {
   type LocationType,
 } from "./warehouses";
 import { FilterBar, ListTable, LongCell } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
+import { MoreActions } from "../common/MoreActions";
 import { StatusChip } from "../common/DetailList";
 
 const COLUMNS: { label: string; sort?: LocationSortField }[] = [
@@ -135,7 +137,7 @@ export function LocationTab() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 위치가 없습니다."
+        empty={<ListEmpty subject="위치가" />}
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
@@ -166,19 +168,24 @@ export function LocationTab() {
                   >
                     고치기
                   </Button>
-                  <Button
-                    aria-label={`${location.locationCode} ${location.isActive ? "사용 중지" : "다시 사용"}`}
-                    onClick={() => start("toggle", location)}
-                  >
-                    {location.isActive ? "사용 중지" : "다시 사용"}
-                  </Button>
-                  <Button
-                    color="error"
-                    aria-label={`${location.locationCode} 삭제`}
-                    onClick={() => start("delete", location)}
-                  >
-                    삭제
-                  </Button>
+                  <MoreActions
+                    variant="text"
+                    ariaLabel={`${location.locationCode} 더 보기`}
+                    items={[
+                      {
+                        label: location.isActive ? "사용 중지" : "다시 사용",
+                        onClick: () => start("toggle", location),
+                      },
+                      {
+                        label: "삭제",
+                        danger: true,
+                        onClick: () => start("delete", location),
+                        disabledReason: location.hasHistory
+                          ? "기록이 있어 지울 수 없습니다. 사용 중지하세요"
+                          : undefined,
+                      },
+                    ]}
+                  />
                 </Stack>
               )}
             </TableCell>

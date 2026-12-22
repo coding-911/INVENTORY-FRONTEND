@@ -1,11 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Stack } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useForm, useWatch, type Control } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
-import { afterProductCreate } from "../../api/invalidation";
+import { afterProductCreate, productKeys } from "../../api/invalidation";
+import { SimilarNotice, useSettled } from "../common/SimilarNotice";
 import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { useLeaveGuard } from "../common/leave";
@@ -41,7 +42,7 @@ export function ProductCreateScreen() {
             itemCode: values.itemCode,
             productName: values.productName,
             categoryId: values.categoryId,
-            serialManaged: values.serialManaged,
+            serialManaged: values.serialManaged === true,
             modelName: values.modelName || undefined,
             manufacturer: values.manufacturer || undefined,
             componentRole: values.componentRole || undefined,
@@ -77,10 +78,9 @@ export function ProductCreateScreen() {
           helpers={{
             itemCode: "앞자리 0도 그대로 둡니다. 지운 제품의 Item Code도 다시 쓸 수 없습니다",
             unit: "비우면 EA",
-            serialManaged:
-              "켜면 한 대씩 시리얼 번호로 관리합니다. 처리 기록이 생긴 뒤에는 바꿀 수 없습니다",
           }}
         />
+        <SimilarProducts control={form.control} />
         <Stack direction="row" spacing={1}>
           <SubmitButton busy={create.isPending}>등록</SubmitButton>
           <Button component={Link} to={PRODUCTS_PATH}>
@@ -89,5 +89,44 @@ export function ProductCreateScreen() {
         </Stack>
       </Stack>
     </Box>
+  );
+}
+
+/** 비슷한 제품 조회 하나. 검색어가 없으면 묻지 않는다. 사용 중지된 것도 찾는다. */
+function useSimilar(keyword: string) {
+  const query = { keyword, size: 5, sort: ["itemCode,asc"] };
+  return useQuery({
+    queryKey: productKeys.list(query),
+    queryFn: async () => unwrap(await api.GET("/api/v1/product", { params: { query } })),
+    enabled: !!keyword,
+  });
+}
+
+/** 제품명·모델명으로 이미 있는 제품을 찾아 알린다(MS4). 둘로 찾은 것을 합치고 겹치면 하나로 둔다. */
+function SimilarProducts({ control }: { control: Control<ProductForm> }) {
+  const [productName, modelName] = useWatch({ control, name: ["productName", "modelName"] });
+  const byName = useSimilar(useSettled(productName));
+  const byModel = useSimilar(useSettled(modelName));
+  const found = new Map<
+    string,
+    { id?: string; itemCode?: string; productName?: string; isActive?: boolean }
+  >();
+  for (const p of [...(byName.data?.items ?? []), ...(byModel.data?.items ?? [])]) {
+    if (p.id) found.set(p.id, p);
+  }
+  const items = [...found.values()];
+  // 두 조회의 건수 중 큰 쪽과 합친 수 중 큰 것(겹친 것을 두 번 세지 않게).
+  const total = Math.max(byName.data?.totalCount ?? 0, byModel.data?.totalCount ?? 0, items.length);
+  return (
+    <SimilarNotice
+      title="비슷한 제품"
+      total={total}
+      items={items.map((p) => ({
+        id: p.id,
+        label: `${p.itemCode ?? ""} ${p.productName ?? ""}`.trim(),
+        isActive: p.isActive,
+      }))}
+      hrefOf={(id) => `${PRODUCTS_PATH}/${id}`}
+    />
   );
 }

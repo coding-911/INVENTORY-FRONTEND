@@ -126,6 +126,54 @@ describe("목록을 읽지 못한 칸", () => {
   });
 });
 
+describe("고를 것이 없을 때 안내(MS5)", () => {
+  function renderProduct(permissions: string[]) {
+    server.use(
+      http.get("*/api/v1/user/me", () =>
+        HttpResponse.json({ status: 200, code: "OK", message: "", data: { permissions } }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProductPicker value={null} onChange={() => undefined} />
+      </QueryClientProvider>,
+    );
+    return { ui: userEvent.setup(), box: screen.getByRole("combobox", { name: "제품" }) };
+  }
+
+  it("검색어 없이 0건이면 등록 권한이 있을 때 등록 화면을 새 탭 링크로 준다", async () => {
+    server.use(http.get("*/api/v1/product", () => page([])));
+    const { ui, box } = renderProduct(["PRODUCT_MANAGE"]);
+    await ui.click(box);
+    const link = await screen.findByRole("link", { name: "제품 등록(새 탭)" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByText(/등록된 제품이 없습니다/)).toBeInTheDocument();
+  });
+
+  it("등록 권한이 없으면 관리자에게 요청하라고 한다", async () => {
+    server.use(http.get("*/api/v1/product", () => page([])));
+    const { ui, box } = renderProduct([]);
+    await ui.click(box);
+    expect(await screen.findByText(/관리자에게 요청하세요/)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("검색어로 사용 중인 것은 없고 사용 중지된 것이 맞으면 그 수를 알린다", async () => {
+    server.use(
+      http.get("*/api/v1/product", ({ request }) =>
+        new URL(request.url).searchParams.get("isActive") === "false"
+          ? page([PRODUCTS[1]])
+          : page([]),
+      ),
+    );
+    const { ui, box } = renderProduct([]);
+    await ui.type(box, "케이블");
+    expect(
+      await screen.findByText("맞는 제품이 없습니다. 사용 중지된 제품 1건이 있습니다"),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("고른 칸 다시 열기", () => {
   it.each([
     ["위치", "LB", "LB 선반 (본사 창고)", "LA 선반 (본사 창고)"],

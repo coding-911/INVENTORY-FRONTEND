@@ -22,6 +22,8 @@ import {
 } from "./categories";
 import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListTable } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
+import { MoreActions } from "../common/MoreActions";
 import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
@@ -111,7 +113,16 @@ export function CategoryScreen() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 품목군이 없습니다."
+        empty={
+          <ListEmpty
+            subject="품목군이"
+            action={
+              <Button size="small" onClick={() => start("form")}>
+                품목군 등록
+              </Button>
+            }
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
@@ -139,19 +150,24 @@ export function CategoryScreen() {
                 >
                   고치기
                 </Button>
-                <Button
-                  aria-label={`${category.code} ${category.isActive ? "사용 중지" : "다시 사용"}`}
-                  onClick={() => start("toggle", category)}
-                >
-                  {category.isActive ? "사용 중지" : "다시 사용"}
-                </Button>
-                <Button
-                  color="error"
-                  aria-label={`${category.code} 삭제`}
-                  onClick={() => start("delete", category)}
-                >
-                  삭제
-                </Button>
+                <MoreActions
+                  variant="text"
+                  ariaLabel={`${category.code} 더 보기`}
+                  items={[
+                    {
+                      label: category.isActive ? "사용 중지" : "다시 사용",
+                      onClick: () => start("toggle", category),
+                    },
+                    {
+                      label: "삭제",
+                      danger: true,
+                      onClick: () => start("delete", category),
+                      disabledReason: category.hasProducts
+                        ? "이 품목군의 제품이 있어 지울 수 없습니다. 사용 중지하세요"
+                        : undefined,
+                    },
+                  ]}
+                />
               </Stack>
             </TableCell>
           </TableRow>

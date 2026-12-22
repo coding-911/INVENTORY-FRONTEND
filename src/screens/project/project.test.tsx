@@ -155,7 +155,14 @@ const server = setupServer(
     ];
     return page(role ? all.filter((p) => p.roles.includes(role)) : all);
   }),
+  http.get("*/api/v1/partner/:id", ({ params }) =>
+    ok([CUSTOMER, SUPPLIER].find((p) => p.id === params.id)),
+  ),
   http.get("*/api/v1/product", () => page([UPS, PDU])),
+  // 목록 고르기 칸이 주소의 id로 이름을 읽는다. 모르는 id는 UPS로 답한다.
+  http.get("*/api/v1/product/:id", ({ params }) =>
+    ok(params.id === PDU.id ? PDU : { ...UPS, id: params.id }),
+  ),
   // S-31의 배정 칸(배정 화면 테스트는 allocation.test.tsx).
   http.get("*/api/v1/allocation", ({ request }) => {
     urls.push(new URL(request.url));
@@ -344,13 +351,37 @@ describe("S-30 프로젝트 목록", () => {
 });
 
 describe("S-27 거래처로 프로젝트 찾기", () => {
-  it("거래처 조건을 주소에서 서버로 보내고 뺄 수 있다", async () => {
+  it("거래처 조건을 주소에서 서버로 보내고, 접힌 칸을 펼쳐 이름을 보인다. 바꾸고 뺄 수 있다", async () => {
     const ui = userEvent.setup();
-    open(`/projects?partnerId=${SUPPLIER.id}`);
-    await screen.findByText(/한 거래처와 연결된 프로젝트/);
+    const router = open(`/projects?partnerId=${SUPPLIER.id}`);
+    expect(await screen.findByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const partner = screen.getByRole("combobox", { name: "연결된 거래처" });
+    await waitFor(() => expect(partner).toHaveValue("버티브코리아"));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBe(SUPPLIER.id));
-    await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
+    await pick(ui, screen.getByRole("search"), "연결된 거래처", /한빛전자/);
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBe(CUSTOMER.id));
+    expect(new URLSearchParams(router.state.location.search).get("partnerId")).toBe(CUSTOMER.id);
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBeNull());
+  });
+
+  it("고객사를 고르면 주소에 담아 서버로 보낸다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/projects");
+    await screen.findByText("서울 데이터센터");
+    // 접힌 칸은 처음에 닫혀 있다.
+    expect(screen.getByRole("button", { name: "조건 더 보기 (0)" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByRole("combobox", { name: "연결된 거래처" })).not.toBeInTheDocument();
+    await pick(ui, screen.getByRole("search"), "고객사", /한빛전자/);
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("customerId")).toBe(CUSTOMER.id));
+    expect(new URLSearchParams(router.state.location.search).get("customerId")).toBe(CUSTOMER.id);
+    expect(screen.getByRole("combobox", { name: "고객사" })).toHaveValue("한빛전자");
   });
 
   it("연결된 프로젝트·거래 문서를 못 읽으면 빈 표 대신 오류와 다시 시도를 보이고, 읽은 뒤에만 없다고 한다", async () => {
@@ -826,14 +857,24 @@ describe("S-32 거래 문서 목록", () => {
     expect(urls.every((u) => !u.searchParams.has("priceMissing"))).toBe(true);
   });
 
-  it("진행표 숫자에서 오면 프로젝트·제품 조건을 함께 알리고 그 조건으로 부른다", async () => {
+  it("진행표 숫자에서 오면 프로젝트·제품 조건을 고르기 칸에 이름으로 보이고 그 조건으로 부른다", async () => {
     open(
       `/trade-documents?projectId=${PJ}&productId=p-1&tradeType=SALES&status=CONFIRMED&status=COMPLETED`,
     );
     await screen.findByRole("table", { name: "거래 문서 목록" });
-    expect(
-      await screen.findByText("한 프로젝트·한 제품이 든 문서만 보고 있습니다."),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
+    // 제품은 접힌 칸에 있고, 걸려 있으니 펼쳐져 있다.
+    expect(screen.getByRole("button", { name: "조건 더 보기 (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "제품" })).toHaveValue("0123 UPS"),
+    );
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("productId")).toBe("p-1"));
     expect(urls.at(-1)!.searchParams.getAll("status")).toEqual(["CONFIRMED", "COMPLETED"]);
   });
@@ -856,9 +897,13 @@ describe("S-32 거래 문서 목록", () => {
     const table = await screen.findByRole("table", { name: "거래 문서 목록" });
     expect(await within(table).findByText("PO-1")).toBeInTheDocument();
     expect(urls.at(-1)!.searchParams.get("projectId")).toBe(PJ);
-    expect(screen.getByText("한 프로젝트의 문서만 보고 있습니다.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "프로젝트" })).toHaveValue(
+        "P-2026-000001 서울 데이터센터",
+      ),
+    );
     expect(screen.queryByRole("link", { name: "거래 문서 만들기" })).not.toBeInTheDocument();
-    await ui.click(screen.getByRole("button", { name: "조건 빼기" }));
+    await ui.click(screen.getByRole("button", { name: "조건 지우기" }));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get("projectId")).toBeNull());
     // 삭제된 문서는 목록에서 들어간다 (B9).
     const main = screen.getByRole("main");
@@ -895,6 +940,15 @@ describe("S-32 거래 문서 목록", () => {
     open("/trade-documents");
     const table = await screen.findByRole("table", { name: "거래 문서 목록" });
     expect(await within(table).findByText("2/5 · 마감 1")).toBeInTheDocument();
+  });
+
+  it("거래처를 고르면 주소에 담아 서버로 보낸다", async () => {
+    const ui = userEvent.setup();
+    const router = open("/trade-documents");
+    await screen.findByRole("table", { name: "거래 문서 목록" });
+    await pick(ui, screen.getByRole("search"), "거래처", /버티브코리아/);
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("partnerId")).toBe(SUPPLIER.id));
+    expect(new URLSearchParams(router.state.location.search).get("partnerId")).toBe(SUPPLIER.id);
   });
 
   it("구분은 여러 개를 함께 고른다", async () => {

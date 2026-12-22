@@ -22,7 +22,7 @@ import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
 import { NextSteps } from "../common/NextSteps";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
@@ -56,6 +56,7 @@ const lineSchema = z
     lineNo: z.number(),
     productId: z.string(),
     product: z.string(),
+    unit: z.string(),
     ordered: z.number(),
     remaining: z.number(),
     serialManaged: z.boolean(),
@@ -314,6 +315,7 @@ function DirectEntry({
         lineNo: line.lineNo ?? 0,
         productId: line.product?.id ?? "",
         product: productLabel(line.product),
+        unit: line.product?.unit ?? "",
         ordered: line.quantity ?? 0,
         remaining: line.remainingQuantity ?? 0,
         serialManaged: serialManaged(line.product?.id),
@@ -508,8 +510,8 @@ function directLine(
           )}
         </>
       ),
-      ordered: formatQuantity(values.ordered),
-      remaining: <b>{formatQuantity(values.remaining)}</b>,
+      ordered: formatQuantityUnit(values.ordered, values.unit),
+      remaining: <b>{formatQuantityUnit(values.remaining, values.unit)}</b>,
       source: (
         <Controller
           control={form.control}
@@ -564,6 +566,7 @@ function directLine(
       quantity: (
         <NumberField
           label="받은 수량"
+          unit={values.unit}
           sx={{ width: 130 }}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity || !!over}

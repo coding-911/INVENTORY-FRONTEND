@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControl,
   InputLabel,
   ListItemText,
@@ -23,8 +22,11 @@ import {
   useSearchText,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
+import { MoreFilters } from "../common/MoreFilters";
+import { useLocationOf } from "../equipment/equipment";
 import { CategoryPicker } from "../product/CategoryPicker";
 import { ProductPicker } from "../product/ProductPicker";
+import { useProduct } from "../product/products";
 import { StockOperatorPicker, useStockOperators } from "../user/StockOperatorPicker";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
@@ -53,7 +55,7 @@ const COLUMNS = [
 
 /**
  * S-80 실사 목록 (기능별 가이드 J1). 기본은 기준일 최신순. 창고·위치·품목군·제품 조건은 범위가 그것과 겹치는
- * 실사다. 준비는 STOCK_OPERATE.
+ * 실사다. 이 넷은 "조건 더 보기" 안에 접어 둔다. 준비는 STOCK_OPERATE.
  */
 export function StockCountListScreen() {
   const [search, setSearch] = useSearchParams();
@@ -65,6 +67,9 @@ export function StockCountListScreen() {
   const statuses = query.status ?? [];
   const sort = useListSort(COLUMNS, "baseDate,desc", countNo.changes);
   const assignee = (operators.data ?? []).find((o) => o.id === query.assigneeId) ?? null;
+  // 주소의 id로 고르기 칸에 보일 이름을 가져온다.
+  const location = useLocationOf(query.locationId);
+  const product = useProduct(query.productId ?? "", !!query.productId);
 
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     setSearch(
@@ -133,35 +138,33 @@ export function StockCountListScreen() {
           value={query.baseDateTo}
           onChange={(date) => update({ baseDateTo: date || undefined })}
         />
-        <WarehousePicker
-          value={query.warehouseId}
-          onChange={(warehouseId) => update({ warehouseId })}
-        />
-        <CategoryPicker
-          value={query.categoryId}
-          onChange={(categoryId) => update({ categoryId })}
-          sx={{ minWidth: 200 }}
-        />
-        {/* 위치·제품은 이름을 주소에 넣지 않으므로 고른 뒤에는 "적용 중"으로만 보이고 지울 수 있다. */}
-        {query.locationId ? (
-          <Chip label="위치 조건 적용 중" onDelete={() => update({ locationId: undefined })} />
-        ) : (
+        <MoreFilters
+          count={
+            [query.warehouseId, query.categoryId, query.locationId, query.productId].filter(Boolean)
+              .length
+          }
+        >
+          <WarehousePicker
+            value={query.warehouseId}
+            onChange={(warehouseId) => update({ warehouseId })}
+          />
+          <CategoryPicker
+            value={query.categoryId}
+            onChange={(categoryId) => update({ categoryId })}
+            sx={{ minWidth: 200 }}
+          />
           <LocationPicker
             label="위치"
             types={["INTERNAL"]}
-            value={null}
+            value={query.locationId ? (location.data ?? { id: query.locationId }) : null}
             onChange={(next) => update({ locationId: next?.id })}
           />
-        )}
-        {query.productId ? (
-          <Chip label="제품 조건 적용 중" onDelete={() => update({ productId: undefined })} />
-        ) : (
           <ProductPicker
             includeInactive
-            value={null}
+            value={query.productId ? (product.data ?? { id: query.productId }) : null}
             onChange={(next) => update({ productId: next?.id })}
           />
-        )}
+        </MoreFilters>
       </FilterBar>
 
       <ListTable

@@ -21,7 +21,7 @@ import { LoanFeeSection, LoanRentalCostSection } from "../cost/LoanFeeSection";
 import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { HiddenText } from "../common/HiddenText";
 import { MoreActions } from "../common/MoreActions";
-import { formatDateTime, formatQuantity } from "../common/lists";
+import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
 import { PageHeader } from "../common/PageHeader";
@@ -327,14 +327,20 @@ function LoanDetail({ loan }: { loan: Loan }) {
               <TableRow key={line.id}>
                 <TableCell>{line.lineNo}</TableCell>
                 <TableCell>{productLabel(line.product)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.quantity)}</TableCell>
-                <TableCell align="right">{formatQuantity(line.movedQuantity)}</TableCell>
                 <TableCell align="right">
-                  {formatQuantity(line.settledQuantity)}
-                  {pendingQuantity(loan, line) > 0 &&
-                    ` · 승인 대기 ${formatQuantity(pendingQuantity(loan, line))}`}
+                  {formatQuantityUnit(line.quantity, line.product?.unit)}
                 </TableCell>
-                <TableCell align="right">{formatQuantity(line.remainingQuantity)}</TableCell>
+                <TableCell align="right">
+                  {formatQuantityUnit(line.movedQuantity, line.product?.unit)}
+                </TableCell>
+                <TableCell align="right">
+                  {formatQuantityUnit(line.settledQuantity, line.product?.unit)}
+                  {pendingQuantity(loan, line) > 0 &&
+                    ` · 승인 대기 ${formatQuantityUnit(pendingQuantity(loan, line), line.product?.unit)}`}
+                </TableCell>
+                <TableCell align="right">
+                  {formatQuantityUnit(line.remainingQuantity, line.product?.unit)}
+                </TableCell>
                 <LongCell text={line.note} />
               </TableRow>
             ))}
@@ -456,7 +462,7 @@ function SettlementRow({ loan, settlement: s }: { loan: Loan; settlement: LoanSe
         {equivalent && " (동급 모델)"}
       </TableCell>
       <TableCell>{serial}</TableCell>
-      <TableCell align="right">{formatQuantity(s.quantity)}</TableCell>
+      <TableCell align="right">{formatQuantityUnit(s.quantity, s.product?.unit)}</TableCell>
       <TableCell>
         {s.transaction ? (
           <Link to={`${TRANSACTIONS_PATH}/${s.transaction.id}`}>{s.transaction.transactionNo}</Link>

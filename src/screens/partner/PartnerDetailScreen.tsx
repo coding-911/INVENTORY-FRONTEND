@@ -69,6 +69,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
   const [dialog, setDialog] = useState<"activation" | "delete">();
   const [dialogKey, setDialogKey] = useState(0);
   const verb = partner.isActive ? "사용 중지" : "다시 사용";
+  const canManage = useCan("PARTNER_MANAGE");
 
   function start(next: "activation" | "delete") {
     setDialogKey((k) => k + 1);
@@ -86,7 +87,18 @@ function PartnerDetail({ partner }: { partner: Partner }) {
             tone={partner.isActive ? "positive" : "neutral"}
           />
         }
-        meta={`등록한 때 ${formatDateTime(partner.createdAt)} · 마지막 수정 ${formatDateTime(partner.updatedAt)}`}
+        meta={
+          <>
+            등록한 때 {formatDateTime(partner.createdAt)} · 마지막 수정{" "}
+            {formatDateTime(partner.updatedAt)}
+            {canManage && partner.hasHistory && (
+              <>
+                <br />
+                처리·문서 기록이 있는 거래처는 지울 수 없습니다. 더 쓰지 않으면 사용 중지하세요.
+              </>
+            )}
+          </>
+        }
         actions={
           <Can need="PARTNER_MANAGE">
             <Button
@@ -96,14 +108,16 @@ function PartnerDetail({ partner }: { partner: Partner }) {
             >
               {verb}
             </Button>
-            <Button
-              color="error"
-              variant="outlined"
-              aria-label={`${partner.partnerName} 삭제`}
-              onClick={() => start("delete")}
-            >
-              삭제
-            </Button>
+            {!partner.hasHistory && (
+              <Button
+                color="error"
+                variant="outlined"
+                aria-label={`${partner.partnerName} 삭제`}
+                onClick={() => start("delete")}
+              >
+                삭제
+              </Button>
+            )}
           </Can>
         }
       />

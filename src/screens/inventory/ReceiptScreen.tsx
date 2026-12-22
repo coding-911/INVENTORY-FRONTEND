@@ -26,7 +26,7 @@ import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { PermissionHint } from "../common/PermissionHint";
 import { NumberField, quantityProblem } from "../common/numbers";
@@ -67,6 +67,8 @@ import {
 } from "./inventory";
 import { useAvailable } from "../allocation/allocations";
 import { PageHeader, PageTabs } from "../common/PageHeader";
+import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
+import { ExchangeReplacesField } from "./ExchangeReplacesField";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { RECEIPT_TABS } from "../inventory/inventory";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
@@ -103,6 +105,7 @@ const lineSchema = z
     location: z.custom<Location | null>(),
     stockCondition: z.enum(["AVAILABLE", "INSPECTION", "DEFECTIVE"]),
     serials: z.string(),
+    replaces: z.array(z.string()),
     closeRemaining: z.boolean(),
     closeReason: z.string(),
   })
@@ -131,6 +134,13 @@ const lineSchema = z
     if (line.serialManaged) {
       const message = serialProblem(serialsOf(line.serials), quantity);
       if (message) ctx.addIssue({ code: "custom", path: ["serials"], message });
+    }
+    if (line.replaces.length > quantity) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["replaces"],
+        message: `받는 수량(${formatQuantity(quantity)})보다 많이 골랐습니다`,
+      });
     }
     if (line.closeRemaining && quantity < line.remaining && !line.closeReason.trim()) {
       ctx.addIssue({
@@ -183,6 +193,7 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
         meta="확정된 발주서·선발주에서 받은 물건을 창고에 넣습니다. 발주에 없는 물건이나 발주보다 더 온 것은 발주 없이 입고에서 넣습니다."
       />
       <PageTabs label="입고" tabs={RECEIPT_TABS} />
+      <BeforeOpeningNotice />
       {documentId ? (
         <>
           <OtherDocumentButton />
@@ -325,6 +336,7 @@ function ReceiptEntry({
           location: before?.location ?? null,
           stockCondition: (before?.stockCondition ?? "INSPECTION") as ReceiptCondition,
           serials: before?.serials.join("\n") ?? "",
+          replaces: [],
           closeRemaining: false,
           closeReason: "",
         };
@@ -357,7 +369,10 @@ function ReceiptEntry({
             quantity,
             // 모르는 시리얼은 빈 칸으로 보내 미확인 장비로 만든다.
             serials: line.serialManaged
-              ? Array.from({ length: quantity }, (_, i) => ({ serialNo: serials[i] }))
+              ? Array.from({ length: quantity }, (_, i) => ({
+                  serialNo: serials[i],
+                  replacesEquipmentId: line.replaces[i],
+                }))
               : undefined,
             closeRemaining: close || undefined,
             closeReason: close ? line.closeReason.trim() : undefined,
@@ -421,6 +436,7 @@ function ReceiptEntry({
     const over = overText(quantity, [["잔량", values.remaining]]);
     // 잔량보다 적게 받으면 남은 것을 더 받지 않을지(잔량 마감) 정할 수 있다. CLOSING이 없으면 누가 하는지만 보인다(U4-13).
     const partial = quantity > 0 && quantity < values.remaining;
+    const unit = lines.find((l) => l.id === values.tradeLineId)?.product?.unit;
     return {
       key: item.id,
       name: `${values.lineNo}번 품목`,
@@ -437,11 +453,12 @@ function ReceiptEntry({
             )}
           </Box>
         ),
-        ordered: formatQuantity(values.ordered),
-        remaining: formatQuantity(values.remaining),
+        ordered: formatQuantityUnit(values.ordered, unit),
+        remaining: formatQuantityUnit(values.remaining, unit),
         quantity: (
           <NumberField
             label="받은 수량"
+            unit={unit}
             sx={{ width: 120 }}
             {...form.register(`lines.${index}.quantity`)}
             error={!!errors?.quantity || !!over}
@@ -522,6 +539,22 @@ function ReceiptEntry({
                     // 시리얼만 넣었다는 오류는 수량 칸에 있다. 시리얼을 지우면 그 오류도 지운다.
                     if (form.formState.isSubmitted) void form.trigger(`lines.${index}.quantity`);
                   }}
+                />
+              )}
+            />
+          )}
+          {values.serialManaged && (
+            <Controller
+              control={form.control}
+              name={`lines.${index}.replaces`}
+              render={({ field, fieldState }) => (
+                <ExchangeReplacesField
+                  documentId={document.id!}
+                  productId={productIdOf(values.tradeLineId)}
+                  value={field.value}
+                  onChange={field.onChange}
+                  quantity={quantity}
+                  error={fieldState.error?.message}
                 />
               )}
             />

@@ -19,7 +19,7 @@ import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { HiddenText } from "../common/HiddenText";
 import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
 import type { TradeDocument } from "../project/projects";
@@ -197,7 +197,9 @@ export function LinePriceSection({
                   >
                     <TableCell>{price.lineNo}</TableCell>
                     <LongCell wrap text={productLabel(line?.product)} maxWidth={200} />
-                    <TableCell align="right">{formatQuantity(line?.quantity)}</TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line?.quantity, line?.product?.unit)}
+                    </TableCell>
                     {priced ? (
                       <>
                         <TableCell align="right">
@@ -247,7 +249,7 @@ export function LinePriceSection({
       <PriceDialog
         open={open}
         title={`${target?.line.lineNo ?? ""}번 품목 단가 ${hasPrice ? "고치기" : "넣기"}`}
-        summary={`${productLabel(target?.line.product)} · 수량 ${formatQuantity(target?.line.quantity)}`}
+        summary={`${productLabel(target?.line.product)} · 수량 ${formatQuantityUnit(target?.line.quantity, target?.line.product?.unit)}`}
         amountLabel="단가"
         initial={initial}
         hasPrice={hasPrice}

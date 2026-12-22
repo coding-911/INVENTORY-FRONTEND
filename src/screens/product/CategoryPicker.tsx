@@ -1,7 +1,9 @@
 import { Autocomplete, TextField, type SxProps, type Theme } from "@mui/material";
 import { useEffect, useState } from "react";
 import { pickerList } from "../common/picker";
+import { PickerEmpty } from "../common/PickerEmpty";
 import {
+  CATEGORIES_PATH,
   categoryLabel,
   useCategoriesById,
   useCategory,
@@ -68,7 +70,15 @@ export function CategoryPicker({
       getOptionLabel={categoryLabel}
       getOptionKey={(o) => o.id ?? ""}
       isOptionEqualToValue={(o, v) => o.id === v.id}
-      {...pickerList(list, "맞는 품목군이 없습니다")}
+      {...pickerList(
+        list,
+        <PickerEmpty
+          searched={!!keyword}
+          none="맞는 품목군이 없습니다"
+          empty="등록된 품목군이 없습니다"
+          manage={{ need: "MASTER_MANAGE", to: CATEGORIES_PATH, label: "품목군 관리" }}
+        />,
+      )}
       disabled={disabled}
       sx={sx ?? { minWidth: 200 }}
       renderInput={(params) => (

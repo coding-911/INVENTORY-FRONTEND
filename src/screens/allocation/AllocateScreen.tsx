@@ -26,7 +26,7 @@ import { onInvalid } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity } from "../common/lists";
+import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { useCancelTo } from "../common/trail";
@@ -405,13 +405,13 @@ export function AllocateScreen() {
                                 {c.project?.projectCode} {c.project?.projectName}
                               </TableCell>
                               <TableCell align="right">
-                                {formatQuantity(c.remainingQuantity)}
+                                {formatQuantityUnit(c.remainingQuantity, product?.unit)}
                               </TableCell>
                               <TableCell align="right">
-                                {formatQuantity(c.plannedAllocated)}
+                                {formatQuantityUnit(c.plannedAllocated, product?.unit)}
                               </TableCell>
                               <TableCell align="right">
-                                {formatQuantity(plannableQuantity(c))}
+                                {formatQuantityUnit(plannableQuantity(c), product?.unit)}
                               </TableCell>
                             </TableRow>
                           );
@@ -432,10 +432,11 @@ export function AllocateScreen() {
                 <Typography>
                   배정 가능 수량 합계:{" "}
                   <strong>
-                    {formatQuantity(
+                    {formatQuantityUnit(
                       repay
                         ? owners.reduce((sum, o) => sum + (o.availableQuantity ?? 0), 0)
                         : available.data.availableQuantity,
+                      product?.unit,
                     )}
                   </strong>
                   {repay && " (자사 소유)"}
@@ -499,13 +500,13 @@ export function AllocateScreen() {
                                   </TableCell>
                                   <TableCell>{name}</TableCell>
                                   <TableCell align="right">
-                                    {formatQuantity(o.stockQuantity)}
+                                    {formatQuantityUnit(o.stockQuantity, product?.unit)}
                                   </TableCell>
                                   <TableCell align="right">
-                                    {formatQuantity(o.allocatedQuantity)}
+                                    {formatQuantityUnit(o.allocatedQuantity, product?.unit)}
                                   </TableCell>
                                   <TableCell align="right">
-                                    {formatQuantity(o.availableQuantity)}
+                                    {formatQuantityUnit(o.availableQuantity, product?.unit)}
                                   </TableCell>
                                 </TableRow>
                               );
@@ -523,6 +524,7 @@ export function AllocateScreen() {
                   )}
                   <NumberField
                     label="수량"
+                    unit={product?.unit}
                     required
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}

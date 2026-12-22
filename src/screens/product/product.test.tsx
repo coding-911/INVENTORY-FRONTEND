@@ -160,6 +160,17 @@ describe("S-20 제품 목록", () => {
     expect(screen.queryByRole("link", { name: "제품 등록" })).not.toBeInTheDocument();
   });
 
+  it("빈 목록은 조건이 있으면 조건 지우기를, 없으면 아직 없다고 알린다(MS2)", async () => {
+    products = [];
+    const router = open("/products?keyword=없는것");
+    const ui = userEvent.setup();
+    const table = await screen.findByRole("table", { name: "제품 목록" });
+    expect(await within(table).findByText("조건에 맞는 제품이 없습니다.")).toBeInTheDocument();
+    await ui.click(within(table).getByRole("button", { name: "조건 지우기" }));
+    await waitFor(() => expect(router.state.location.search).not.toContain("keyword"));
+    expect(await screen.findByText("아직 등록한 제품이 없습니다.")).toBeInTheDocument();
+  });
+
   it("PRODUCT_MANAGE가 있으면 등록 화면으로 간다", async () => {
     me = withPermissions("PRODUCT_MANAGE");
     const router = open("/products");
@@ -242,7 +253,10 @@ describe("S-21 제품 등록", () => {
     // 사용 중지된 품목군은 고를 수 없다.
     expect(options.map((o) => o.textContent)).toEqual(["UPS", "배터리"]);
     await ui.click(screen.getByRole("option", { name: "배터리" }));
-    await ui.click(within(form).getByRole("switch", { name: "시리얼 관리" }));
+    // 관리 방식은 기본값이 없어 고르지 않으면 등록하지 않는다(MS3).
+    await ui.click(within(form).getByRole("button", { name: "등록" }));
+    expect(await within(form).findByText("관리 방식을 골라 주세요")).toBeInTheDocument();
+    await ui.click(within(form).getByRole("radio", { name: /^한 대씩 시리얼로 관리/ }));
     await ui.click(within(form).getByRole("button", { name: "등록" }));
     return form;
   }
@@ -268,6 +282,22 @@ describe("S-21 제품 등록", () => {
     });
     expect(await screen.findByRole("heading", { name: "00123" })).toBeInTheDocument();
     expect(screen.getByText("00123 제품을 등록했습니다")).toBeInTheDocument();
+  });
+
+  it("제품명이 비슷한 제품이 있으면 새 탭 링크로 알리고 막지는 않는다(MS4)", async () => {
+    me = withPermissions("PRODUCT_MANAGE");
+    products = [product(P1, "01230850", { isActive: false })];
+    open("/products/new");
+    const ui = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "제품 등록" });
+    await ui.type(within(form).getByLabelText("제품명 *"), "제품 0123");
+    const notice = await screen.findByRole("status", { name: "비슷한 제품" });
+    expect(notice).toHaveTextContent("비슷한 제품 1건이 이미 있습니다");
+    const link = within(notice).getByRole("link", { name: "01230850 제품 01230850 (사용 중지)" });
+    expect(link).toHaveAttribute("href", `/products/${P1}`);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(listUrls.some((u) => u.searchParams.get("keyword") === "제품 0123")).toBe(true);
+    expect(listUrls.every((u) => !u.searchParams.has("isActive"))).toBe(true);
   });
 
   it("필수 칸이 비면 보내지 않는다", async () => {
@@ -305,7 +335,7 @@ describe("S-22 제품 상세", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(info).getByText("제품 01230850")).toBeInTheDocument();
     expect(within(info).getByText("UPS")).toBeInTheDocument();
-    expect(within(info).getByText("예")).toBeInTheDocument();
+    expect(within(info).getByText("한 대씩 시리얼로 관리")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "01230850 사용 중지" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "01230850 삭제" })).not.toBeInTheDocument();
@@ -461,7 +491,7 @@ describe("S-22 제품 상세", () => {
     me = withPermissions("PRODUCT_MANAGE");
     open(`/products/${P2}`);
     const form = await screen.findByRole("form", { name: "제품 정보" });
-    expect(within(form).getByRole("switch", { name: "시리얼 관리" })).toBeDisabled();
+    expect(within(form).getByRole("radio", { name: /^한 대씩 시리얼로 관리/ })).toBeDisabled();
     expect(within(form).getByLabelText("Item Code *")).toBeDisabled();
     expect(within(form).getByLabelText("제품명 *")).toBeEnabled();
     expect(screen.queryByRole("button", { name: "01230851 삭제" })).not.toBeInTheDocument();

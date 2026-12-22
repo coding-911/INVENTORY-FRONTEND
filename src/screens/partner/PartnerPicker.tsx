@@ -1,7 +1,11 @@
 import { Autocomplete, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { unwrap } from "../../api/errors";
+import { partnerKeys } from "../../api/invalidation";
 import { pickerList } from "../common/picker";
-import { ROLES, usePartnerList, type PartnerRole } from "./partners";
+import { PickerEmpty, useInactiveCount } from "../common/PickerEmpty";
+import { PARTNER_NEW_PATH, ROLES, usePartnerList, type PartnerRole } from "./partners";
 
 export interface PartnerChoice {
   id?: string;
@@ -59,6 +63,12 @@ export function PartnerPicker({
       ]
     : (list.data?.items ?? []);
   const preferredLabel = ROLES.find((r) => r.value === preferRole)?.label;
+  const inactiveQuery = { keyword: query.keyword, isActive: false, size: 1 };
+  const inactive = useInactiveCount(
+    partnerKeys.list(inactiveQuery),
+    async () => unwrap(await api.GET("/api/v1/partner", { params: { query: inactiveQuery } })),
+    !!query.keyword && list.data?.totalCount === 0,
+  );
 
   return (
     <Autocomplete<PartnerChoice>
@@ -79,7 +89,14 @@ export function PartnerPicker({
           refetch: () =>
             [list, preferred].filter((q) => q.isError).forEach((q) => void q.refetch()),
         },
-        "맞는 거래처가 없습니다",
+        <PickerEmpty
+          searched={!!query.keyword}
+          none="맞는 거래처가 없습니다"
+          empty="등록된 거래처가 없습니다"
+          inactiveCount={inactive}
+          inactiveText="사용 중지된 거래처"
+          manage={{ need: "PARTNER_MANAGE", to: PARTNER_NEW_PATH, label: "거래처 등록" }}
+        />,
       )}
       disabled={disabled}
       sx={{ minWidth: 260 }}

@@ -111,7 +111,9 @@ export function DueDateButton({ loan, title }: { loan: Loan; title: string }) {
             onChange={setReviewer}
             error={reviewerMissing}
             helperText={
-              reviewerMissing ? "확인자를 골라 주세요" : "고른 사람에게 확인 요청 알림이 갑니다"
+              reviewerMissing
+                ? "확인자를 골라 주세요"
+                : "고른 사람에게 사후 확인 요청 알림이 갑니다"
             }
           />
         </Stack>

@@ -106,9 +106,9 @@ describe("S-22 제품 사용 현황 (U5-12)", () => {
     const summary = await screen.findByLabelText("사용 현황");
     const link = async (name: string) => within(summary).findByRole("link", { name });
 
-    expect(await link("6")).toHaveAttribute("href", `/stock?productId=${P1}`);
-    expect(await link("3")).toBeInTheDocument();
-    expect(await link("2")).toBeInTheDocument();
+    expect(await link("6 EA")).toHaveAttribute("href", `/stock?productId=${P1}`);
+    expect(await link("3 EA")).toBeInTheDocument();
+    expect(await link("2 EA")).toBeInTheDocument();
     expect(await link("2건")).toHaveAttribute(
       "href",
       `/trade-documents?productId=${P1}&status=DRAFT&status=CONFIRMED`,
@@ -137,7 +137,7 @@ describe("S-22 제품 사용 현황 (U5-12)", () => {
     );
     open(`/products/${P1}`);
     const summary = await screen.findByLabelText("사용 현황");
-    expect(await within(summary).findAllByRole("link", { name: "0" })).toHaveLength(3);
+    expect(await within(summary).findAllByRole("link", { name: "0 EA" })).toHaveLength(3);
     const loans = within(summary).getByText("열린 대차").closest("div")!;
     expect(loans).toHaveTextContent("열린 대차—");
   });

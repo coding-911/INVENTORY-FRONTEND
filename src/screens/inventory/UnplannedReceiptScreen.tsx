@@ -178,7 +178,7 @@ export function UnplannedReceiptScreen() {
     <Box sx={{ maxWidth: 1100 }}>
       <PageHeader
         title="입고"
-        meta="발주 없이 들어온 물건(발주보다 더 온 것·다른 물건·무상 교체품·샘플 등)을 검수 대기로 넣습니다. 고른 승인자에게 확인 요청 알림이 가고, 관련 발주를 골라도 발주 잔량은 바뀌지 않습니다."
+        meta="발주 없이 들어온 물건(발주보다 더 온 것·다른 물건·무상 교체품·샘플 등)을 검수 대기로 넣습니다. 고른 승인자에게 사후 확인 요청 알림이 가고, 관련 발주를 골라도 발주 잔량은 바뀌지 않습니다."
       />
       <PageTabs label="입고" tabs={RECEIPT_TABS} />
 
@@ -426,6 +426,7 @@ function receiptLine(
       quantity: (
         <NumberField
           label="수량"
+          unit={line?.product?.unit}
           required
           sx={{ width: 110 }}
           {...form.register(`lines.${index}.quantity`)}

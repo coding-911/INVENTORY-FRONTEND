@@ -12,6 +12,7 @@ import { Link, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
+import { ListEmpty } from "../common/ListEmpty";
 import {
   clearedSearch,
   DEFAULT_PAGE_SIZE,
@@ -106,7 +107,18 @@ export function BundleListScreen() {
         columns={COLUMNS}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 구성 묶음이 없습니다."
+        empty={
+          <ListEmpty
+            subject="구성 묶음이"
+            action={
+              <Can need="MASTER_MANAGE">
+                <Button size="small" component={Link} to={BUNDLE_NEW_PATH}>
+                  구성 묶음 등록
+                </Button>
+              </Can>
+            }
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

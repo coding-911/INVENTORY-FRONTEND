@@ -24,6 +24,7 @@ import {
   useSearchText,
 } from "../common/lists";
 import { FilterBar, ListTable } from "../common/ListTable";
+import { usePermissions } from "../user/roles";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import {
   type ChangeHistory,
@@ -57,11 +58,16 @@ function TargetCell({ change }: { change: ChangeHistory }) {
 }
 
 /**
- * S-94 변경 이력 (AUDIT_VIEW, 가이드 O4). 거래 문서·대차·배정·장비·보증·제품·마감에서 사람이 바꾼 기록을
+ * S-94 변경 이력 (AUDIT_VIEW, 가이드 O4). 거래 문서·대차·배정·장비·보증·제품·마감·계정·역할에서 사람이 바꾼 기록을
  * 최근 것부터 본다. 재고 처리는 처리 이력(S-48)에서 본다. 대상 화면에서 오면 그 대상(`targetId`)만, 프로젝트 상세에서
  * 오면 그 프로젝트의 거래 문서·대차 문서·배정(`projectId`)만 보인다.
  */
 export function ChangeHistoryScreen() {
+  // 역할의 권한 변경을 이름으로 보인다. 못 읽으면 권한 코드 그대로다.
+  const permissions = usePermissions();
+  const permissionNames = new Map(
+    (permissions.data ?? []).map((p) => [p.code ?? "", p.name ?? p.code ?? ""]),
+  );
   const [search, setSearch] = useSearchParams();
   const query = toChangeQuery(search);
   const list = useChangeHistory(query);
@@ -169,7 +175,7 @@ export function ChangeHistoryScreen() {
         }}
       >
         {items.map((change) => {
-          const row = describeChange(change);
+          const row = describeChange(change, permissionNames);
           return (
             <TableRow key={change.id}>
               <TableCell>{formatDateTime(change.changedAt)}</TableCell>

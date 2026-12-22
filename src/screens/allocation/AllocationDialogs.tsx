@@ -232,6 +232,7 @@ export function ChangeDialog({
     >
       <NumberField
         label="배정 수량"
+        unit={allocation.product?.unit}
         required={!byEquipment}
         value={quantity}
         disabled={byEquipment}
@@ -387,6 +388,7 @@ export function MoveDialog({
       {!byEquipment && (
         <NumberField
           label="옮길 수량"
+          unit={current.product?.unit}
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
           error={checked && !!quantityError}

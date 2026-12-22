@@ -16,6 +16,7 @@ import { formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import { readRecent } from "../common/trail";
+import { FirstSteps } from "./FirstSteps";
 import { useAttention } from "./home";
 import { Overview } from "./Overview";
 import { WorkCards } from "./WorkCards";
@@ -23,12 +24,13 @@ import { WorkCards } from "./WorkCards";
 /** 홈에 보이는 최근 본 것의 수. */
 const RECENT_ROWS = 8;
 
-/** S-10 홈. 위에서부터 내 할 일 → 주의 → 최근 본 것 → 현황. 할 일이 먼저 보이고, 볼 것은 아래에 접어 둔다. */
+/** S-10 홈. 처음 설정이 남았으면 맨 위에 처음 시작(MS2), 그다음 내 할 일 → 주의 → 최근 본 것 → 현황. 할 일이 먼저 보이고, 볼 것은 아래에 접어 둔다. */
 export function HomeScreen() {
   const workId = useId();
   return (
     <Box>
       <PageHeader title="홈" />
+      <FirstSteps />
       <Box component="section" aria-labelledby={workId}>
         <Typography id={workId} component="h2" variant="h6" sx={{ mb: 1 }}>
           내 할 일

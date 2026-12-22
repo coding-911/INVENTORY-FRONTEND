@@ -1,16 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Alert,
-  Box,
-  Button,
-  Divider,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Divider, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -35,9 +24,9 @@ import { preventEnterSubmit, SaveButton, SubmitButton, WorkError } from "../comm
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
 
 /**
- * S-91 계정 상세. 이름·이메일·역할·사용 여부를 고치고, 비밀번호를 초기화하고, 계정을 지운다.
- * 자기 역할·사용 여부 변경과 자기 삭제는 막는다(권한 매트릭스 1.6 R2). 역할·사용 여부를
- * 바꾸면 그 사람의 세션이 끊긴다(R5).
+ * S-91 계정 상세. 이름·이메일·역할을 고치고, 화면 머리에서 사용 중지·다시 사용하고(MS8), 비밀번호를 초기화하고, 계정을
+ * 지운다. 자기 역할·사용 여부 변경과 자기 삭제는 막는다(권한 매트릭스 1.6 R2). 역할·사용 여부를 바꾸면 그 사람의 세션이
+ * 끊긴다(R5).
  */
 export function UserDetailScreen() {
   const { id = "" } = useParams();
@@ -57,6 +46,7 @@ function UserDetail({ user }: { user: User }) {
   const me = useMe();
   const isMe = me.data?.id === user.id;
   const [deleting, setDeleting] = useState({ open: false, key: 0 });
+  const [activating, setActivating] = useState({ open: false, key: 0 });
   return (
     <Box>
       <PageHeader
@@ -74,13 +64,21 @@ function UserDetail({ user }: { user: User }) {
         meta={`마지막 로그인 ${formatDateTime(user.lastLoginAt)} · 등록한 때 ${formatDateTime(user.createdAt)}`}
         actions={
           !isMe && (
-            <Button
-              color="error"
-              variant="outlined"
-              onClick={() => setDeleting((d) => ({ open: true, key: d.key + 1 }))}
-            >
-              계정 삭제
-            </Button>
+            <>
+              <Button
+                variant="outlined"
+                onClick={() => setActivating((d) => ({ open: true, key: d.key + 1 }))}
+              >
+                {user.isActive ? "사용 중지" : "다시 사용"}
+              </Button>
+              <Button
+                color="error"
+                variant="outlined"
+                onClick={() => setDeleting((d) => ({ open: true, key: d.key + 1 }))}
+              >
+                계정 삭제
+              </Button>
+            </>
           )
         }
       />
@@ -89,6 +87,14 @@ function UserDetail({ user }: { user: User }) {
         <Divider sx={{ my: 4 }} />
         <ResetPasswordForm user={user} />
       </Box>
+      {!isMe && (
+        <ActivationDialog
+          key={`a${activating.key}`}
+          user={user}
+          open={activating.open}
+          onClose={() => setActivating((d) => ({ ...d, open: false }))}
+        />
+      )}
       {!isMe && (
         <DeleteDialog
           key={deleting.key}
@@ -105,7 +111,6 @@ const editSchema = z.object({
   name: z.string().trim().min(1, "이름을 넣어 주세요").max(100, "100자까지 넣을 수 있습니다"),
   email: emailSchema,
   roleId: z.string().min(1, "역할을 골라 주세요"),
-  isActive: z.boolean(),
 });
 type EditForm = z.infer<typeof editSchema>;
 
@@ -114,7 +119,6 @@ function toForm(user: User): EditForm {
     name: user.name ?? "",
     email: user.email ?? "",
     roleId: user.role?.id ?? "",
-    isActive: user.isActive ?? true,
   };
 }
 
@@ -209,23 +213,6 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
           </TextField>
         )}
       />
-      <Controller
-        control={form.control}
-        name="isActive"
-        render={({ field }) => (
-          <FormControlLabel
-            label="사용"
-            disabled={isMe}
-            control={
-              <Switch
-                checked={field.value}
-                onChange={(e) => field.onChange(e.target.checked)}
-                slotProps={{ input: { "aria-label": "사용" } }}
-              />
-            }
-          />
-        )}
-      />
       <SaveButton
         busy={update.isPending}
         disabled={!isDirty}
@@ -315,6 +302,62 @@ function ResetPasswordForm({ user }: { user: User }) {
   );
 }
 
+/**
+ * 사용 중지·다시 사용(MS8). 사용 중지하면 그 사람은 바로 로그아웃되고 로그인할 수 없다(R5). 연 때의 version을 보낸다(key로
+ * 새로 만든다).
+ */
+function ActivationDialog({
+  user: latest,
+  open,
+  onClose,
+}: {
+  user: User;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const [user] = useState(latest);
+  const notify = useNotice();
+  const active = !user.isActive;
+  const verb = active ? "다시 사용" : "사용 중지";
+  const change = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.PATCH("/api/v1/user/{id}", {
+          params: { path: { id: user.id! } },
+          body: { isActive: active, version: user.version! },
+        }),
+      ),
+    onSuccess: async (saved) => {
+      notify({
+        message: `${saved.loginId} 계정을 ${active ? "다시 사용합니다" : "사용 중지했습니다"}`,
+      });
+      onClose();
+      await afterUserChange(queryClient, user.id!, me.data?.id);
+    },
+  });
+
+  return (
+    <ConfirmDialog
+      open={open}
+      title={`계정 ${verb}`}
+      confirmLabel={verb}
+      destructive={!active}
+      pending={change.isPending}
+      error={change.error}
+      onConfirm={() => change.mutate()}
+      onClose={onClose}
+    >
+      <Typography>
+        {active
+          ? `${user.loginId} 계정을 다시 쓰게 합니다. 그 사람은 지금 역할로 다시 로그인할 수 있습니다.`
+          : `${user.loginId} 계정을 사용 중지합니다. 그 사람은 바로 로그아웃되고 다시 사용할 때까지 로그인할 수 없습니다. 처리한 기록은 그대로 남습니다.`}
+      </Typography>
+    </ConfirmDialog>
+  );
+}
+
 /** 계정 삭제. 되돌릴 수 없고 같은 로그인 ID는 다시 쓸 수 없다(가이드 O2). 연 때의 version을 보낸다(key로 새로 만든다). */
 function DeleteDialog({
   user: latest,
@@ -363,7 +406,7 @@ function DeleteDialog({
     >
       <Typography>
         {user.loginId} 계정을 지웁니다. 되돌릴 수 없고, 같은 로그인 ID는 다시 쓸 수 없습니다. 처리한
-        기록은 이름과 함께 그대로 남습니다. 다시 쓸 수도 있다면 "사용"을 끄세요.
+        기록은 이름과 함께 그대로 남습니다. 다시 쓸 수도 있다면 사용 중지하세요.
       </Typography>
     </ConfirmDialog>
   );
