@@ -118,7 +118,7 @@ describe("S-97 역할 관리", () => {
     await userEvent.click(await screen.findByRole("link", { name: "역할" }));
 
     const table = await screen.findByRole("table", { name: "역할 목록" });
-    const operator = within(table).getByText("일반 운영자").closest("tr")!;
+    const operator = (await within(table).findByText("일반 운영자")).closest("tr")!;
     expect(await within(operator).findByText("제품 관리")).toBeInTheDocument();
     const viewer = within(table).getByText("일반 사용자").closest("tr")!;
     expect(within(viewer).getByText("없음 (보기만)")).toBeInTheDocument();

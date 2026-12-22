@@ -32,6 +32,8 @@ export const ISSUE_PATH = "/stock/issue";
 export const TRANSFER_PATH = "/stock/transfer";
 export const INSPECTION_PATH = "/stock/inspection";
 export const TRANSACTIONS_PATH = "/stock/transactions";
+/** S-83 재고 조정. 처리 상세(S-49)에서 원래 처리를 정해 연다. */
+export const adjustmentPath = (id: string) => `${TRANSACTIONS_PATH}/${id}/adjustment`;
 export const REPAIR_OUT_PATH = "/stock/repair-out";
 export const REPAIR_IN_PATH = "/stock/repair-in";
 export const DISPOSAL_PATH = "/stock/disposal";

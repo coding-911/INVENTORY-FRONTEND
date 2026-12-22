@@ -52,7 +52,7 @@ import { sameStockTotal, useOverStock } from "./overStock";
 import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
-import { pickingOfDocument } from "../print/PickingListScreen";
+import { pickingOfDocument } from "../print/paths";
 import { PrintLink } from "../print/PrintPage";
 import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
 import { deliveryPath, ISSUE_TABS, useDeliveryList, type Delivery } from "../delivery/deliveries";

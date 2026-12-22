@@ -11,11 +11,6 @@ import { LOANS_PATH, loanTitle, movableQuantity, useLoan } from "../loan/loans";
 import { TRADE_DOCUMENTS_PATH, useTradeDocument } from "../project/projects";
 import { PrintPage, SerialBlanks } from "./PrintPage";
 
-/** 피킹 리스트 주소. 출고할 매출서(documentId)나 대여(loanId) 하나. */
-export const PICKING_PATH = "/print/picking";
-export const pickingOfDocument = (id: string) => `${PICKING_PATH}?documentId=${id}`;
-export const pickingOfLoan = (id: string) => `${PICKING_PATH}?loanId=${id}`;
-
 interface PickLine {
   key: string;
   lineNo?: number;

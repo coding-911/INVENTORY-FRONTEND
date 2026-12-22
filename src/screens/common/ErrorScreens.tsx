@@ -1,7 +1,8 @@
 import { Alert, AlertTitle, Button, Stack } from "@mui/material";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate, useRouteError } from "react-router";
 import type { Permission } from "../../auth/can";
 import { useMe } from "../../auth/me";
+import { ScreenLoadError } from "./lazyScreen";
 import { PageHeader } from "./PageHeader";
 
 /** 권한 이름(권한 매트릭스 1절). 권한 목록 API는 계정·역할 관리자만 읽으므로 권한이 없다는 안내에는 이 표를 쓴다. */
@@ -76,16 +77,27 @@ export function NotFoundScreen() {
   );
 }
 
-/** 화면을 그리다 난 오류. 메뉴는 남아서 다른 화면으로 갈 수 있다. 오류 내용은 라우터가 콘솔에 남긴다. */
+/**
+ * 화면을 그리다 난 오류. 메뉴는 남아서 다른 화면으로 갈 수 있다. 오류 내용은 라우터가 콘솔에 남긴다. 화면 파일을 받지 못한
+ * 것이면(새 버전 배포·인터넷 끊김) 고장이 아니므로 새로고침하면 된다고 알린다.
+ */
 export function ScreenError() {
+  const notLoaded = useRouteError() instanceof ScreenLoadError;
   return (
     <>
       <PageHeader title="화면을 보여 주지 못했습니다" />
       <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
-        <Alert severity="error">
-          화면을 그리다 오류가 났습니다. 새로고침해도 같으면 관리자에게 이 화면의 주소를 알려
-          주세요.
-        </Alert>
+        {notLoaded ? (
+          <Alert severity="warning">
+            화면 파일을 받지 못했습니다. 새 버전이 나왔거나 인터넷이 끊겼을 수 있습니다. 새로고침해
+            주세요.
+          </Alert>
+        ) : (
+          <Alert severity="error">
+            화면을 그리다 오류가 났습니다. 새로고침해도 같으면 관리자에게 이 화면의 주소를 알려
+            주세요.
+          </Alert>
+        )}
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={() => window.location.reload()}>
             새로고침

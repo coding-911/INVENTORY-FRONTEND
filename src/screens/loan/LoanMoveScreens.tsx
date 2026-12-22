@@ -56,7 +56,7 @@ import { productLabel } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
 import { LocationPicker, locationLabel } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
-import { pickingOfLoan } from "../print/PickingListScreen";
+import { pickingOfLoan } from "../print/paths";
 import { PrintLink } from "../print/PrintPage";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
 
