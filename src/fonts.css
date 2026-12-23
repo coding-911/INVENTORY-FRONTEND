@@ -1,0 +1,9 @@
+/* 로고와 홈의 큰 숫자에만 쓰는 글꼴. 로마자 파일 하나만 싣고, 다른 글꼴로 먼저 보였다 바뀌지 않게 기다린다. */
+@font-face {
+  font-family: "Imbue Variable";
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/imbue/files/imbue-latin-opsz-normal.woff2")
+    format("woff2-variations");
+}

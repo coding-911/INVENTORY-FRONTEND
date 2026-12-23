@@ -110,7 +110,7 @@ describe("S-92 품목군 관리", () => {
     expect(within(table).getAllByText("사용 중지").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "품목군" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { level: 1, name: "품목군" })).toBeInTheDocument();
-    expect(document.title).toBe("품목군 - 재고관리");
+    expect(document.title).toBe("품목군 - INVENFOLD");
     // 줄에는 고치기만 두고 사용 중지·삭제는 "더 보기"에 있다(MS8).
     await rowAction(ui, "KVM", "다시 사용");
     expect(screen.getByRole("dialog", { name: "KVM(KVM) 다시 사용" })).toBeInTheDocument();

@@ -25,15 +25,24 @@ import { AccountIcon, MenuIcon } from "./icons";
 import { LeaveDialog, LeaveGuardProvider, useAnyDirty } from "./leave";
 import { NoticeProvider, useNotice } from "./notice";
 import { PASSWORD_PATH } from "./paths";
+import { Logo } from "./Logo";
 import { QueryNotice } from "./QueryState";
 import { SideMenu } from "./SideMenu";
 import { KeptProvider } from "./kept";
 import { TrailProvider } from "./trail";
 
-const MENU_WIDTH = 232;
+const MENU_WIDTH = 216;
+
+const MENU_PAPER = {
+  boxSizing: "border-box",
+  width: MENU_WIDTH,
+  border: 0,
+  bgcolor: "primary.main",
+  color: "primary.contrastText",
+} as const;
 
 /**
- * 로그인한 뒤의 화면 틀: 위 막대(재고관리·어디서든 검색·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
+ * 로그인한 뒤의 화면 틀: 위 막대(로고·어디서든 검색·알림·내 메뉴)와 왼쪽 메뉴. 900px 미만에서는 메뉴를 숨기고 ☰로
  * 연다. 로그인 전이면 S-01, 비밀번호를 바꿔야 하면 S-02로 보낸다. 내 정보를 읽은 뒤에는 다시 읽다 실패해도 화면을
  * 내리지 않고 한 줄로 알린다(넣던 값이 사라지지 않게).
  *
@@ -124,8 +133,26 @@ function Frame() {
         본문으로 건너뛰기
       </Box>
       {/* 인쇄할 때는 본문만 찍는다(피킹 리스트·실사표). */}
-      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1, displayPrint: "none" }}>
-        <Toolbar variant="dense" sx={{ gap: 1 }}>
+      {/* 넓은 화면에서는 로고 자리까지만 초록이라 왼쪽 메뉴와 한 기둥으로 이어지고, 나머지는 본문과 같은 종이다. */}
+      <AppBar
+        position="fixed"
+        color="transparent"
+        sx={{
+          zIndex: (t) => t.zIndex.drawer + 1,
+          displayPrint: "none",
+          color: wide ? "text.primary" : "primary.contrastText",
+          background: (t) =>
+            wide
+              ? `linear-gradient(to right, ${t.palette.primary.main} ${MENU_WIDTH}px, ${t.palette.background.default} ${MENU_WIDTH}px)`
+              : t.palette.primary.main,
+          "& .MuiButtonBase-root.Mui-focusVisible": { outlineColor: "currentColor" },
+        }}
+      >
+        <Toolbar
+          variant="dense"
+          disableGutters
+          sx={{ gap: 1, pl: { xs: 2, md: 0 }, pr: { xs: 2, md: 3.5 } }}
+        >
           {!wide && (
             <IconButton
               color="inherit"
@@ -141,18 +168,22 @@ function Frame() {
             component={Link}
             to="/"
             sx={{
-              flex: "1 1 0",
+              flex: { xs: "1 1 0", md: `0 0 ${MENU_WIDTH}px` },
+              pl: { md: 2.5 },
+              height: 48,
+              display: "flex",
+              alignItems: "center",
+              mr: { md: 2.5 },
               whiteSpace: "nowrap",
-              color: "inherit",
+              color: "primary.contrastText",
               textDecoration: "none",
-              fontWeight: 600,
+              "&:focus-visible": { outline: "2px solid currentColor", outlineOffset: -4 },
             }}
           >
-            재고관리
+            <Logo />
           </Typography>
           <GlobalSearch wide={wide} />
-          {/* 왼쪽 이름과 같은 몫을 차지해 검색 칸을 가운데 둔다. */}
-          <Box sx={{ flex: { md: "1 1 0" }, display: "flex", justifyContent: "flex-end", gap: 1 }}>
+          <Box sx={{ ml: "auto", display: "flex", gap: 1 }}>
             <NotificationMenu />
             <UserMenu name={me.data.name ?? ""} loginId={me.data.loginId ?? ""} />
           </Box>
@@ -164,11 +195,7 @@ function Frame() {
         sx={{ width: { md: MENU_WIDTH }, flexShrink: 0, displayPrint: "none" }}
       >
         {wide ? (
-          <Drawer
-            variant="permanent"
-            slotProps={{ paper: { sx: { width: MENU_WIDTH } } }}
-            sx={{ "& .MuiDrawer-paper": { boxSizing: "border-box" } }}
-          >
+          <Drawer variant="permanent" slotProps={{ paper: { sx: MENU_PAPER } }}>
             <Toolbar variant="dense" />
             {nav}
           </Drawer>
@@ -177,7 +204,7 @@ function Frame() {
             variant="temporary"
             open={menuOpen}
             onClose={() => setMenuOpen(false)}
-            slotProps={{ paper: { sx: { width: MENU_WIDTH } } }}
+            slotProps={{ paper: { sx: MENU_PAPER } }}
           >
             {/* 위 막대가 메뉴 위에 있어 그 높이만큼 비운다. */}
             <Toolbar variant="dense" />
@@ -193,7 +220,8 @@ function Frame() {
         sx={{
           flexGrow: 1,
           minWidth: 0,
-          p: { xs: 2, md: 3 },
+          px: { xs: 2, md: 3.5 },
+          py: { xs: 2, md: 1.5 },
           "@media print": { p: 0 },
           "&:focus": { outline: "none" },
         }}

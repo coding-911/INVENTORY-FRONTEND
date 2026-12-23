@@ -36,6 +36,61 @@ import {
 } from "./menu";
 import { FRESH_START } from "./trail";
 
+/**
+ * 짙은 초록 기둥 위의 메뉴 모양. 지금 화면의 줄은 상자 대신 분홍 글자와 왼쪽 끝에 접힌 종이 한 폭으로 가리킨다. 대화상자는
+ * 이 상자 밖에 그려져 영향을 받지 않는다.
+ */
+const ON_GREEN = {
+  overflowY: "auto",
+  pb: 2,
+  scrollbarWidth: "thin",
+  scrollbarColor: "#4d6a60 transparent",
+  "& .MuiListItemButton-root": {
+    position: "relative",
+    minHeight: 32,
+    px: 2.5,
+    py: 0.25,
+    "&:hover, &.Mui-selected:hover": { bgcolor: "rgba(254, 253, 251, 0.08)" },
+    "&.Mui-selected": {
+      bgcolor: "transparent",
+      color: "secondary.main",
+      "& .MuiListItemText-primary": { fontWeight: 700 },
+      "&::before": {
+        content: '""',
+        position: "absolute",
+        left: 0,
+        top: "calc(50% - 9px)",
+        width: 9,
+        height: 18,
+        bgcolor: "secondary.main",
+        clipPath: "polygon(0 0, 100% 22%, 100% 100%, 0 78%)",
+      },
+    },
+    "&.Mui-focusVisible": {
+      bgcolor: "transparent",
+      outline: "2px solid",
+      outlineColor: "secondary.main",
+      outlineOffset: -2,
+    },
+  },
+  "& .MuiListItemText-root": { my: 0 },
+  "& .MuiListItemText-primary": { fontSize: "0.84375rem" },
+  "& .MuiListSubheader-root": {
+    px: 2.5,
+    bgcolor: "transparent",
+    color: "#b4c4bc",
+    fontWeight: 400,
+  },
+  "& .MuiListSubheader-root .MuiButton-root": {
+    color: "inherit",
+    px: 0,
+    textDecoration: "underline",
+    textUnderlineOffset: 3,
+    "&.Mui-focusVisible": { outlineColor: "currentColor" },
+  },
+  "& .MuiDivider-root": { mx: 2.5, borderColor: "rgba(254, 253, 251, 0.18)" },
+} as const;
+
 const shortcutsKey = (userId: string) => `menu.shortcuts.${userId}`;
 
 /** 저장한 바로가기. 저장한 적이 없거나 읽지 못하면 null(권한으로 정한 기본값을 쓴다). */
@@ -193,7 +248,7 @@ export function SideMenu({
         selected={active === id}
         aria-current={active === id ? "page" : undefined}
         onClick={onNavigate}
-        sx={{ py: 0.5, pl: indent ? 4 : undefined }}
+        sx={indent ? { "&.MuiListItemButton-root": { pl: 4 } } : undefined}
       >
         <ListItemText primary={label} />
         {badge}
@@ -202,7 +257,7 @@ export function SideMenu({
   );
 
   return (
-    <Box ref={box} sx={{ overflowY: "auto" }}>
+    <Box ref={box} sx={ON_GREEN}>
       <List dense>
         {item("review", reviewsTitle(canApprove), REVIEWS.to, {
           // 숫자가 무엇인지 권한에 따라 다르다: APPROVE면 처리할 요청, 아니면 내가 낸 요청 중 기다리는 것.
@@ -215,9 +270,17 @@ export function SideMenu({
               aria-hidden
               badgeContent={pending}
               max={99}
-              // 내가 처리할 수 있는 요청(APPROVE)이면 눈에 띄게, 내가 낸 요청이 기다리는 중이면 회색.
-              color={canApprove ? "error" : "default"}
-              sx={{ mr: 1, "& .MuiBadge-badge": { position: "static", transform: "none" } }}
+              // 내가 처리할 수 있는 요청(APPROVE)이면 굵게, 내가 낸 요청이 기다리는 중이면 보통 글자.
+              sx={{
+                "& .MuiBadge-badge": {
+                  position: "static",
+                  transform: "none",
+                  p: 0,
+                  minWidth: 0,
+                  fontSize: "0.84375rem",
+                  fontWeight: canApprove ? 700 : 400,
+                },
+              }}
             />
           ),
         })}
@@ -241,12 +304,7 @@ export function SideMenu({
         >
           {shortcuts.map((s) => item(`s:${s.key}`, s.label, s.to))}
           {shortcuts.length === 0 && (
-            <Typography
-              component="li"
-              variant="body2"
-              color="text.secondary"
-              sx={{ px: 2, py: 0.5 }}
-            >
+            <Typography component="li" variant="body2" sx={{ px: 2.5, py: 0.5, color: "#b4c4bc" }}>
               자주 하는 일을 편집으로 넣어 두세요.
             </Typography>
           )}
@@ -255,7 +313,6 @@ export function SideMenu({
               component="button"
               aria-haspopup="dialog"
               onClick={() => setChoosing(true)}
-              sx={{ py: 0.5 }}
             >
               <ListItemText primary="모든 처리…" />
             </ListItemButton>
@@ -280,11 +337,11 @@ export function SideMenu({
                 aria-current={hidesCurrent ? "true" : undefined}
                 selected={hidesCurrent}
                 onClick={() => toggle(group.key)}
-                sx={{ width: "100%", py: 0.5 }}
+                sx={{ width: "100%" }}
               >
                 <ListItemText
                   primary={group.label}
-                  slotProps={{ primary: { color: "text.secondary", sx: { fontWeight: 600 } } }}
+                  slotProps={{ primary: { sx: { fontWeight: 700 } } }}
                 />
                 <ExpandIcon open={open} />
               </ListItemButton>
@@ -327,10 +384,7 @@ export function SideMenu({
 
 function ExpandIcon({ open }: { open: boolean }) {
   return (
-    <SvgIcon
-      fontSize="small"
-      sx={{ color: "text.secondary", transform: open ? "rotate(180deg)" : undefined }}
-    >
+    <SvgIcon fontSize="small" sx={{ transform: open ? "rotate(180deg)" : undefined }}>
       <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
     </SvgIcon>
   );

@@ -76,12 +76,15 @@ function SearchBox() {
       inputRef={input}
       hint
       sx={{
-        flex: "0 1 480px",
-        // 막대의 파란 바탕에서 초점이 보이게 흰 테두리를 바깥에 두른다.
-        "& .MuiOutlinedInput-root.Mui-focused": {
-          outline: "2px solid",
-          outlineColor: "common.white",
-          outlineOffset: 1,
+        flex: "0 1 440px",
+        // 표 위에서 상자가 하나 더 보이지 않게 밑줄만 둔다. 초점은 밑줄이 굵어져 보인다.
+        "& .MuiOutlinedInput-root": { bgcolor: "transparent" },
+        "& .MuiInputBase-root .MuiOutlinedInput-notchedOutline": {
+          borderWidth: "0 0 1px",
+          borderRadius: 0,
+        },
+        "& .MuiInputBase-root.Mui-focused .MuiOutlinedInput-notchedOutline": {
+          borderWidth: "0 0 2px",
         },
       }}
     />
@@ -342,7 +345,6 @@ function SearchField({
               },
             }}
             sx={{
-              "& .MuiOutlinedInput-root": { bgcolor: "background.paper" },
               // 안내 글자의 기본 흐림은 흰 바탕에서 대비가 모자란다.
               "& input::placeholder": { color: "text.secondary", opacity: 1 },
             }}

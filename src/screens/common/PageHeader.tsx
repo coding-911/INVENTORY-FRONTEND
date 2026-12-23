@@ -40,7 +40,14 @@ export function PageHeader({
           state={GOING_BACK}
           variant="body2"
           underline="hover"
-          sx={{ overflowWrap: "anywhere" }}
+          sx={{
+            overflowWrap: "anywhere",
+            "@media (pointer: coarse)": {
+              display: "inline-flex",
+              minHeight: 44,
+              alignItems: "center",
+            },
+          }}
         >
           ← {back.label}
         </MuiLink>
@@ -94,7 +101,7 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
       variant="scrollable"
       scrollButtons="auto"
       allowScrollButtonsMobile
-      sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
+      sx={{ mb: 2 }}
     >
       {visible.map((t) => (
         <Tab key={t.to} label={t.label} value={t.to} component={Link} to={t.to} />
@@ -107,9 +114,9 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
 export function usePageTitle(title: ReactNode) {
   useEffect(() => {
     if (typeof title !== "string") return;
-    document.title = `${title} - 재고관리`;
+    document.title = `${title} - INVENFOLD`;
     return () => {
-      document.title = "재고관리";
+      document.title = "INVENFOLD";
     };
   }, [title]);
 }

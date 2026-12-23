@@ -51,7 +51,7 @@ test("S-10 최근 본 것", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: project.projectName, level: 1, exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "재고관리", exact: true }).click();
+  await page.getByRole("link", { name: "INVENFOLD", exact: true }).click();
   await recent.getByRole("link").click();
   await expect(page).toHaveURL(`/projects/${project.id}`);
 });

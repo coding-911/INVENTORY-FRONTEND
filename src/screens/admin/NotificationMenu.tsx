@@ -98,11 +98,17 @@ export function NotificationMenu() {
         {/* 글자 위에 겹치면 "99+"가 "알림"을 가린다. */}
         <Badge
           badgeContent={unread}
-          color="error"
           max={99}
           sx={{
             ml: unread ? 0.75 : 0,
-            "& .MuiBadge-badge": { position: "static", transform: "none" },
+            "& .MuiBadge-badge": {
+              position: "static",
+              transform: "none",
+              p: 0,
+              minWidth: 0,
+              fontSize: "inherit",
+              fontWeight: 700,
+            },
           }}
         />
       </Button>

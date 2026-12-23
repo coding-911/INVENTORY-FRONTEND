@@ -10,6 +10,22 @@ export function MenuIcon(props: SvgIconProps) {
   );
 }
 
+/** 펼치는 줄의 화살표. 펼치면 아래를 본다. */
+export function ExpandArrow({ open }: { open: boolean }) {
+  return (
+    <SvgIcon
+      fontSize="small"
+      sx={{
+        transform: open ? "rotate(90deg)" : undefined,
+        transition: "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+      }}
+    >
+      <path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z" />
+    </SvgIcon>
+  );
+}
+
 export function AccountIcon(props: SvgIconProps) {
   return (
     <SvgIcon {...props}>

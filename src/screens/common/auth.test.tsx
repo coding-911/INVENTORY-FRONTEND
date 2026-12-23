@@ -67,7 +67,7 @@ describe("S-01 로그인", () => {
   it("로그인하지 않았으면 로그인 화면으로 보낸다", async () => {
     const router = open("/");
 
-    expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "INVENFOLD 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
     // 스스로 초기화하는 길이 없으니 누구에게 부탁할지 알린다(U4-16).
     expect(
@@ -133,7 +133,7 @@ describe("S-01 로그인", () => {
     expect(within(menu).getByText(ME.loginId)).toBeInTheDocument();
     await userEvent.click(within(menu).getByRole("menuitem", { name: "로그아웃" }));
 
-    expect(await screen.findByRole("heading", { name: "재고관리 로그인" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "INVENFOLD 로그인" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });
 

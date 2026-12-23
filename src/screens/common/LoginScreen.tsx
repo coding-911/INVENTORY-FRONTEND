@@ -8,6 +8,7 @@ import { z } from "zod";
 import { api, hasCsrfToken } from "../../api/client";
 import { errorMessage, unwrap } from "../../api/errors";
 import { ME_KEY, signedOut, useMe } from "../../auth/me";
+import { FoldedLabel } from "./Logo";
 import { PASSWORD_PATH, type LoginNotice } from "./paths";
 
 const schema = z.object({
@@ -17,6 +18,25 @@ const schema = z.object({
 type LoginForm = z.infer<typeof schema>;
 
 /** S-01 로그인. 로그아웃은 화면 틀(AppLayout)의 버튼이다. */
+/** 짙은 초록 바탕 위의 폼. 이름·안내·초점이 바탕에서 보이게 밝은 색으로 바꾼다. */
+const ON_GREEN = {
+  width: 320,
+  maxWidth: "calc(100% - 32px)",
+  mx: "auto",
+  "& .MuiInputLabel-root, & .MuiInputLabel-root.Mui-focused": { color: "inherit" },
+  "& .MuiInputLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error": {
+    color: "secondary.main",
+  },
+  "& .MuiInputBase-root, & .MuiButton-root": { minHeight: 46, fontSize: 16 },
+  "& .MuiInputBase-root": { bgcolor: "background.paper" },
+  "& .MuiInputBase-root:is(.Mui-focused, .Mui-error) .MuiOutlinedInput-notchedOutline": {
+    borderColor: "secondary.main",
+    borderWidth: 3,
+  },
+  "& .MuiButton-root.Mui-focusVisible": { outlineColor: "currentColor", outlineOffset: 3 },
+  "& .MuiButton-root.Mui-disabled": { bgcolor: "secondary.main", opacity: 0.6 },
+} as const;
+
 export function LoginScreen() {
   const me = useMe();
   const notice = (useLocation().state as LoginNotice | null)?.notice;
@@ -54,16 +74,29 @@ export function LoginScreen() {
 
   const { errors } = form.formState;
   return (
-    <Box sx={{ maxWidth: 360, mx: "auto", mt: 12 }}>
-      <Typography variant="h5" component="h1" gutterBottom>
-        재고관리 로그인
-      </Typography>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        py: 6,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        gap: 6,
+        bgcolor: "primary.main",
+        color: "primary.contrastText",
+      }}
+    >
+      <FoldedLabel />
       <Stack
         component="form"
         noValidate
         spacing={2}
+        sx={ON_GREEN}
         onSubmit={form.handleSubmit((values) => login.mutate(values))}
       >
+        <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700 }}>
+          INVENFOLD 로그인
+        </Typography>
         {notice && !login.isError && <Alert severity="info">{notice}</Alert>}
         {login.isError && <Alert severity="error">{errorMessage(login.error)}</Alert>}
         <TextField
@@ -82,11 +115,11 @@ export function LoginScreen() {
           error={!!errors.password}
           helperText={errors.password?.message}
         />
-        <Button type="submit" variant="contained" disabled={login.isPending}>
+        <Button type="submit" variant="contained" color="secondary" disabled={login.isPending}>
           로그인
         </Button>
         {/* 스스로 초기화하는 길은 없다. 계정 관리 권한자가 초기화한다(U4-16). */}
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ opacity: 0.8 }}>
           비밀번호를 잊었으면 관리자에게 초기화를 요청하세요.
         </Typography>
       </Stack>

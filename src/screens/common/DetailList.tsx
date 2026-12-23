@@ -1,5 +1,6 @@
 import { Box, Chip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
+import { DOT } from "../../theme";
 import { HintLabel, HintTooltip, HINT_UNDERLINE } from "./HintLabel";
 
 /**
@@ -54,21 +55,13 @@ export function DetailItem({
 }
 
 /**
- * 상태 칩의 다섯 가지 뜻. 상태 → 뜻 표는 모듈마다 한 곳에 둬서 같은 상태는 어느 화면에서나 같은 색이 된다.
+ * 상태 표시의 다섯 가지 뜻(글자 앞 점의 색, 색은 theme.ts의 DOT). 상태 → 뜻 표는 모듈마다 한 곳에 둬서 같은 상태는 어느 화면에서나 같은 색이 된다. 주의와 막힘은 글자도 굵다.
  * positive 정상·완료 / active 진행 중·대기 / warning 주의 / negative 취소·불량·막힘 / neutral 끝·사용 중지.
  */
 export type Tone = "positive" | "active" | "warning" | "negative" | "neutral";
 
-const TONE_COLOR = {
-  positive: "success",
-  active: "info",
-  warning: "warning",
-  negative: "error",
-  neutral: "default",
-} as const;
-
 /**
- * 상태 칩. description은 상태의 뜻으로, 칩에 마우스를 올리거나 포커스를 두거나 손가락으로 누르면 보인다(HintTooltip, 문구는
+ * 상태 표시: 색 상자 없이 앞에 점 하나를 둔 글자다. description은 상태의 뜻으로, 칩에 마우스를 올리거나 포커스를 두거나 손가락으로 누르면 보인다(HintTooltip, 문구는
  * 모듈 상태 표 옆 help). 뜻이 있는 칩만 포커스를 받고 글자에 점선 밑줄이 있다. 누르는 칩처럼 보이지 않게 clickable을 끈다.
  */
 export function StatusChip({
@@ -80,14 +73,34 @@ export function StatusChip({
   tone: Tone;
   description?: string;
 }) {
+  const strong = tone === "warning" || tone === "negative";
   const chip = (
     <Chip
       size="small"
       label={label}
-      color={TONE_COLOR[tone]}
       clickable={false}
       tabIndex={description ? 0 : undefined}
-      sx={description ? { "& .MuiChip-label": HINT_UNDERLINE } : undefined}
+      sx={{
+        height: "auto",
+        bgcolor: "transparent",
+        borderRadius: 0,
+        gap: 0.875,
+        color: tone === "negative" ? "error.main" : "text.primary",
+        fontSize: "0.84375rem",
+        fontWeight: strong ? 700 : 400,
+        "&:focus-visible": { outline: "2px solid currentColor", outlineOffset: 3 },
+        "&::before": {
+          content: '""',
+          flexShrink: 0,
+          boxSizing: "border-box",
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          border: `1.5px solid ${DOT[tone]}`,
+          bgcolor: tone === "neutral" ? "transparent" : DOT[tone],
+        },
+        "& .MuiChip-label": { px: 0, ...(description ? HINT_UNDERLINE : {}) },
+      }}
     />
   );
   return description ? <HintTooltip hint={description}>{chip}</HintTooltip> : chip;
