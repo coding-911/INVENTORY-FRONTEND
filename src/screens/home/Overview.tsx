@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   CardActionArea,
-  Paper,
   Skeleton,
   Table,
   TableBody,
@@ -21,6 +20,7 @@ import { ListRow } from "../common/ListTable";
 import { QueryNotice } from "../common/QueryState";
 import { STOCK_PATH } from "../inventory/inventory";
 import { PROJECTS_PATH, tradeTypeLabel, type TradeType } from "../project/projects";
+import { BigNumber, TOP_RULE } from "./parts";
 import { readOverviewOpen, saveOverviewOpen, useHome, type Home } from "./home";
 
 /**
@@ -38,7 +38,7 @@ export function Overview() {
   const bodyId = useId();
   return (
     <Box component="section" aria-labelledby={headingId} sx={{ mt: 4 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
         <Typography id={headingId} component="h2" variant="h6">
           현황
         </Typography>
@@ -55,7 +55,7 @@ export function Overview() {
         </Button>
       </Box>
       {open ? (
-        <Box id={bodyId}>
+        <Box id={bodyId} sx={{ mt: 1 }}>
           <StockSummary />
         </Box>
       ) : (
@@ -92,8 +92,9 @@ function StockSummary() {
         <Box
           sx={{
             display: "grid",
-            gap: 2,
+            columnGap: 3.5,
             maxWidth: 720,
+            ...TOP_RULE,
             gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))",
           }}
         >
@@ -101,30 +102,28 @@ function StockSummary() {
             const label = tradeTypeLabel(tradeType);
             const count = data?.projectCounts?.[key];
             return (
-              <Paper key={key} variant="outlined">
-                <CardActionArea
-                  component={Link}
-                  to={`${PROJECTS_PATH}?tradeType=${tradeType}&status=ACTIVE&includeStock=false`}
-                  aria-label={`${label} 프로젝트 보기`}
-                  sx={{ px: 2, py: 1.5 }}
-                >
-                  <Typography variant="body2" color="text.secondary">
-                    {label}
-                  </Typography>
-                  <Typography
-                    variant="h5"
-                    component="p"
-                    aria-label={
-                      count === undefined
-                        ? undefined
-                        : `${label} 프로젝트 ${formatQuantity(count)}개`
-                    }
-                    sx={{ fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {formatQuantity(count)}
-                  </Typography>
-                </CardActionArea>
-              </Paper>
+              <CardActionArea
+                key={key}
+                component={Link}
+                to={`${PROJECTS_PATH}?tradeType=${tradeType}&status=ACTIVE&includeStock=false`}
+                aria-label={`${label} 프로젝트 보기`}
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  height: 64,
+                  borderRadius: 0,
+                  borderBottom: 1,
+                  borderBottomColor: "divider",
+                }}
+              >
+                <Typography variant="body2">{label}</Typography>
+                <BigNumber
+                  value={count}
+                  component="p"
+                  label={`${label} 프로젝트 ${formatQuantity(count)}개`}
+                />
+              </CardActionArea>
             );
           })}
         </Box>
@@ -139,7 +138,7 @@ function StockSummary() {
 
 function SummaryHeading({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <Typography id={id} component="h3" variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+    <Typography id={id} component="h3" variant="subtitle1" sx={{ mb: 0.75 }}>
       {children}
     </Typography>
   );
@@ -159,7 +158,7 @@ function CategoryTable({ categories }: { categories: Home["categories"] }) {
     );
   }
   return (
-    <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 720 }}>
+    <TableContainer sx={{ maxWidth: 720 }}>
       <Table aria-label="품목군별 창고 재고">
         <TableHead>
           <TableRow>

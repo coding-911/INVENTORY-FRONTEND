@@ -125,6 +125,13 @@ export const theme = createTheme(
           },
         },
       },
+      // MUI 9는 color="text.secondary" 같은 점 표기를 타입 오류 없이 무시한다. 화면에서 쓰는 두 가지를 여기서 받는다.
+      MuiTypography: {
+        variants: [
+          { props: { color: "text.secondary" }, style: { color: COLOR.muted } },
+          { props: { color: "warning.main" }, style: { color: "#7c5a10" } },
+        ],
+      },
       MuiAppBar: { defaultProps: { elevation: 0 } },
       MuiButton: {
         defaultProps: { size: "small", disableElevation: true },
@@ -212,7 +219,10 @@ export const theme = createTheme(
         },
       },
       MuiAlert: {
-        styleOverrides: { root: { border: "1px solid", paddingBlock: 2, alignItems: "center" } },
+        styleOverrides: {
+          root: { border: "1px solid", paddingBlock: 2, alignItems: "center" },
+          action: { flexShrink: 0, whiteSpace: "nowrap", paddingTop: 0, alignItems: "center" },
+        },
         variants: [
           {
             props: { variant: "standard", severity: "error" },

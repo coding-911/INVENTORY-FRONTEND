@@ -9,7 +9,7 @@ import { createQueryClient } from "../../queryClient";
 import { routes } from "../../router";
 import { layoutHandlers } from "../../test-handlers";
 import { daysBefore, today } from "../common/work";
-import { lateDays } from "./home";
+import { lateDays, readFirstStepsShown } from "./home";
 
 // S-10 홈: 내 할 일 → 주의 → 최근 본 것 → 현황.
 const ME = {
@@ -237,6 +237,19 @@ describe("처음 시작(MS2)", () => {
     await card("내 할 일");
     expect(screen.queryByRole("heading", { name: "처음 시작" })).not.toBeInTheDocument();
     expect(sent("/inventory/period-closing")).toHaveLength(0);
+  });
+
+  it("지난번에 보였는지 기억해 자리를 비워 두고, 달을 마감하면 잊는다", async () => {
+    me = withPermissions("MASTER_MANAGE");
+    setup({ cutoverDate: "2026-10-01", locked: true });
+    open();
+    await screen.findByRole("heading", { name: "처음 시작" });
+    await waitFor(() => expect(readFirstStepsShown(String(me.id))).toBe(true));
+    cleanup();
+    months = [{ periodMonth: "2026-10", status: "CLOSED" }];
+    open();
+    await waitFor(() => expect(readFirstStepsShown(String(me.id))).toBe(false));
+    expect(screen.queryByRole("heading", { name: "처음 시작" })).not.toBeInTheDocument();
   });
 });
 

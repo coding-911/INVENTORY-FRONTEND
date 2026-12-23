@@ -55,6 +55,7 @@ import { QueryNotice, QueryState } from "../common/QueryState";
 import { StatusChip } from "../common/DetailList";
 import { dialogClose } from "../common/dialog";
 import { focusInvalidSoon } from "../common/focus";
+import { isLoadingNew } from "../common/reading";
 
 type Side = "PURCHASE" | "SALES";
 
@@ -222,7 +223,7 @@ function Comparison({ id, project }: { id: string; project: Project }) {
       ) : (
         <QueryNotice query={comparison} />
       )}
-      {comparison.isFetching && <LinearProgress />}
+      {(isLoadingNew(comparison) || (stale && comparison.isFetching)) && <LinearProgress />}
 
       <TableContainer>
         <Table size="small" aria-label="매입·매출 비교" sx={{ whiteSpace: "nowrap" }}>
@@ -522,7 +523,7 @@ function CopyLineDialog({
             helperText={missing ? "복사할 문서를 골라 주세요" : undefined}
           />
         </Box>
-        {target.isFetching && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
+        {isLoadingNew(target) && <LinearProgress sx={{ mt: 2 }} aria-label="문서 불러오는 중" />}
         {target.isError && (
           <Box sx={{ mt: 2 }}>
             <QueryNotice query={target} />

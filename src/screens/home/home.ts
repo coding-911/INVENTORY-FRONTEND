@@ -106,6 +106,26 @@ export function useAttention(): Attention[] {
   return all;
 }
 
+const firstStepsKey = (userId: string) => `home.firstSteps.${userId}`;
+
+/** 지난번에 "처음 시작"이 보였는지. 읽는 동안 그 자리를 비워 둘지 정한다. */
+export function readFirstStepsShown(userId: string): boolean {
+  try {
+    return localStorage.getItem(firstStepsKey(userId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function saveFirstStepsShown(userId: string, shown: boolean) {
+  try {
+    if (shown) localStorage.setItem(firstStepsKey(userId), "shown");
+    else localStorage.removeItem(firstStepsKey(userId));
+  } catch {
+    // 저장하지 못하면 다음에 자리를 비워 두지 않을 뿐이다.
+  }
+}
+
 const overviewKey = (userId: string) => `home.overview.${userId}`;
 
 /** "현황"을 펼쳐 두었는지. 접거나 편 적이 없으면 undefined. */

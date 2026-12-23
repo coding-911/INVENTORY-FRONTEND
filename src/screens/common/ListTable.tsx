@@ -37,6 +37,7 @@ import { HiddenText } from "./HiddenText";
 import { HintLabel, HINT_UNDERLINE } from "./HintLabel";
 import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort, type PickAll } from "./lists";
 import { QueryNotice } from "./QueryState";
+import { isLoadingNew } from "./reading";
 
 export type { ListColumn, PickAll } from "./lists";
 
@@ -181,7 +182,7 @@ interface QueryLike {
 }
 
 /**
- * 목록 표 (docs/screens/components.md). 정렬 머리, 불러오는 중 막대(이전 줄은 남김), 오류, 빈 목록 문구,
+ * 목록 표 (docs/screens/components.md). 정렬 머리, 불러오는 중 막대(처음 읽거나 조건을 바꿀 때만, 이전 줄은 남김), 오류, 빈 목록 문구,
  * 서버 페이지 넘기기(API 명세서 1.7)를 맡는다. 줄은 children으로 받는다(ListRow). 좁은 화면에서는
  * 가로로 스크롤한다. 세로로는 표 안이 아니라 화면 전체가 스크롤되고, 표가 폭에 다 들어가면 머리가 위에 남는다.
  *
@@ -267,7 +268,7 @@ export function ListTable({
         pagination && known && <ListTotal count={pagination.count} />
       )}
       <Box sx={{ height: 4 }}>
-        {query?.isFetching && <LinearProgress aria-label="목록 불러오는 중" />}
+        {query && isLoadingNew(query) && <LinearProgress aria-label="목록 불러오는 중" />}
       </Box>
       <TableContainer ref={box} sx={{ overflowX: fits ? "visible" : "auto" }}>
         <Table

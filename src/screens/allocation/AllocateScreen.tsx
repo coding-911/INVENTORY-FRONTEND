@@ -59,6 +59,7 @@ import {
 import { PageHeader } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import { AvailableEquipmentPicker } from "./AvailableEquipmentPicker";
+import { isLoadingNew } from "../common/reading";
 
 const fieldLabel = sentLineLabel(undefined, {
   loanDocumentId: "차입 문서",
@@ -344,7 +345,7 @@ export function AllocateScreen() {
             />
           </Stack>
 
-          {available.isFetching && (
+          {isLoadingNew(available) && (
             <CircularProgress size={24} aria-label="배정 가능 수량 불러오는 중" />
           )}
           <QueryNotice query={available} />

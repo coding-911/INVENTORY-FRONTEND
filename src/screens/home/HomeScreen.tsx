@@ -1,16 +1,5 @@
-import {
-  Alert,
-  Box,
-  Button,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemText,
-  Paper,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, List, ListItemText, Typography } from "@mui/material";
 import { useId, type ReactNode } from "react";
-import { Link } from "react-router";
 import { useMe } from "../../auth/me";
 import { formatQuantity } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
@@ -19,6 +8,7 @@ import { readRecent } from "../common/trail";
 import { FirstSteps } from "./FirstSteps";
 import { useAttention } from "./home";
 import { Overview } from "./Overview";
+import { LinkRow, TOP_RULE } from "./parts";
 import { WorkCards } from "./WorkCards";
 
 /** 홈에 보이는 최근 본 것의 수. */
@@ -40,9 +30,10 @@ export function HomeScreen() {
       <Box
         sx={{
           display: "grid",
-          gap: 2,
-          mt: 4,
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
+          columnGap: 3.5,
+          rowGap: 3.75,
+          mt: 3.5,
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
           alignItems: "start",
         }}
       >
@@ -61,12 +52,13 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
       <Typography id={headingId} component="h2" variant="h6" sx={{ mb: 1 }}>
         {title}
       </Typography>
-      <Paper variant="outlined">{children}</Paper>
+      <Box sx={TOP_RULE}>{children}</Box>
     </Box>
   );
 }
 
-const note = { px: 2, py: 1.5 };
+const ROW_HEIGHT = 38;
+const note = { py: 1 };
 
 /** 주의: 있는 것만 한 줄씩. 다 읽고 모두 0일 때만 없다고 한다(읽는 중이거나 못 읽은 것을 없는 것으로 보이지 않게). */
 function AttentionList() {
@@ -78,36 +70,29 @@ function AttentionList() {
   return (
     <Panel title="주의">
       {stale && (
-        <Box sx={{ px: 2, pt: 1 }}>
+        <Box sx={{ pt: 1 }}>
           <QueryNotice query={stale.query} />
         </Box>
       )}
       {found.length > 0 && (
         <List dense disablePadding>
           {found.map((a) => (
-            <ListItem key={a.label} disablePadding>
-              <ListItemButton component={Link} to={a.to}>
-                <ListItemText primary={a.label} />
-                <Typography
-                  variant="body2"
-                  sx={{
-                    ml: 1,
-                    flexShrink: 0,
-                    fontWeight: 600,
-                    color: "warning.main",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {a.detail ?? `${formatQuantity(a.count)}건`}
-                </Typography>
-              </ListItemButton>
-            </ListItem>
+            <LinkRow key={a.label} to={a.to} minHeight={ROW_HEIGHT}>
+              <ListItemText primary={a.label} sx={{ my: 0 }} />
+              <Typography
+                variant="body2"
+                sx={{ flexShrink: 0, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+              >
+                {a.detail ?? `${formatQuantity(a.count)}건`}
+              </Typography>
+            </LinkRow>
           ))}
         </List>
       )}
       {failed.length > 0 && (
         <Alert
           severity="error"
+          sx={{ mt: 1 }}
           action={
             <Button color="inherit" onClick={() => failed.forEach((a) => void a.query.refetch())}>
               다시 시도
@@ -144,18 +129,16 @@ function RecentList() {
       ) : (
         <List dense disablePadding>
           {recent.map((r) => (
-            <ListItem key={r.path} disablePadding>
-              <ListItemButton component={Link} to={r.path} sx={{ gap: 1 }}>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ width: 72, flexShrink: 0 }}
-                >
-                  {r.kind}
-                </Typography>
-                <ListItemText primary={r.title} slotProps={{ primary: { noWrap: true } }} />
-              </ListItemButton>
-            </ListItem>
+            <LinkRow key={r.path} to={r.path} minHeight={ROW_HEIGHT}>
+              <Typography variant="body2" color="text.secondary" sx={{ width: 64, flexShrink: 0 }}>
+                {r.kind}
+              </Typography>
+              <ListItemText
+                primary={r.title}
+                sx={{ my: 0 }}
+                slotProps={{ primary: { noWrap: true, sx: { fontWeight: 500 } } }}
+              />
+            </LinkRow>
           ))}
         </List>
       )}
