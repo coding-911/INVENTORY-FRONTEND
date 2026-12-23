@@ -58,8 +58,10 @@ export function DeletedDocumentsScreen() {
 
   return (
     <Box>
-      <PageHeader title="삭제된 문서" />
-      <PageTabs label="삭제된 문서" tabs={DELETED_TABS} />
+      <PageHeader
+        title="삭제된 문서"
+        views={<PageTabs label="삭제된 문서" tabs={DELETED_TABS} />}
+      />
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}

@@ -22,6 +22,20 @@ export function WarehouseScreen() {
     <Box>
       <PageHeader
         title="창고·위치"
+        views={
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="보기"
+            value={tab}
+            onChange={(_, next: string | null) =>
+              next && setSearch(next === "location" ? { tab: "location" } : {})
+            }
+          >
+            <ToggleButton value="warehouse">창고</ToggleButton>
+            <ToggleButton value="location">위치</ToggleButton>
+          </ToggleButtonGroup>
+        }
         actions={
           <Can need="MASTER_MANAGE">
             <Button variant="contained" onClick={() => setAdding(tab)}>
@@ -30,19 +44,6 @@ export function WarehouseScreen() {
           </Can>
         }
       />
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        aria-label="보기"
-        value={tab}
-        onChange={(_, next: string | null) =>
-          next && setSearch(next === "location" ? { tab: "location" } : {})
-        }
-        sx={{ mb: 2 }}
-      >
-        <ToggleButton value="warehouse">창고</ToggleButton>
-        <ToggleButton value="location">위치</ToggleButton>
-      </ToggleButtonGroup>
       {tab === "location" ? <LocationTab /> : <WarehouseTab />}
       <WarehouseFormDialog
         open={adding === "warehouse"}

@@ -56,7 +56,7 @@ export function BundleCreateScreen() {
   useKeepFocus(create.isPending);
 
   return (
-    <Box sx={{ maxWidth: 720 }}>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader back={{ to: BUNDLES_PATH, label: "구성 묶음 목록" }} title="구성 묶음 등록" />
       <Stack
         component="form"
@@ -70,8 +70,10 @@ export function BundleCreateScreen() {
       >
         {create.isError && <WorkError error={create.error} fieldLabel={bundleFieldLabel} />}
         <BundleFormFields form={form} />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={create.isPending}>등록</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={create.isPending}>
+            등록
+          </SubmitButton>
           <Button component={Link} to={BUNDLES_PATH}>
             취소
           </Button>

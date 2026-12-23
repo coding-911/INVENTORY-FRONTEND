@@ -1,6 +1,5 @@
 import {
   Link as MuiLink,
-  Paper,
   Skeleton,
   Stack,
   Table,
@@ -10,6 +9,7 @@ import {
   TableHead,
   TableRow,
   Typography,
+  Box,
 } from "@mui/material";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -25,6 +25,8 @@ import {
 } from "../inventory/stockCounts";
 import { useLoan, type Loan } from "../loan/loans";
 import { requestTypeLabel, targetPath, type ReviewRequest } from "./reviews";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
+import { TOUCH_LINKS } from "../../theme";
 
 /**
  * S-90 승인 상세 맨 위의 "승인할 내용"(확인 종류는 "확인할 내용"). 대상 화면을 오가지 않고 판단하게 유형마다 대상 상세에서
@@ -37,17 +39,21 @@ export function ReviewTargetSummary({ review }: { review: ReviewRequest }) {
   const title = review.kind === "CONFIRM" ? "확인할 내용" : "승인할 내용";
   const to = targetPath(review.target);
   return (
-    <Paper component="section" variant="outlined" aria-label={title} sx={{ p: 2, mb: 2 }}>
+    <Box
+      component="section"
+      aria-label={title}
+      sx={{ ...RULED, ...RULED_ITEM, mb: 2, "& dl": { mb: 0 }, ...TOUCH_LINKS }}
+    >
       <Typography variant="subtitle1" component="h3" sx={{ mb: 1, fontWeight: 600 }}>
         {title}
       </Typography>
       <Content review={review} />
       {to && (
-        <MuiLink component={Link} to={to} variant="body2" sx={{ display: "inline-block", mt: 1 }}>
+        <MuiLink component={Link} to={to} variant="body2" sx={{ display: "inline-block", mt: 1.5 }}>
           대상 보기
         </MuiLink>
       )}
-    </Paper>
+    </Box>
   );
 }
 

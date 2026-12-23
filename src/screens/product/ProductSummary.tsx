@@ -74,7 +74,7 @@ export function ProductSummary({
   const each = unit?.trim() ? ` ${unit.trim()}` : "";
   const stockTo = `${STOCK_PATH}?productId=${productId}`;
   return (
-    <DetailList label="사용 현황">
+    <DetailList label="사용 현황" ruled>
       <DetailItem label="정상 재고">{countLink(usage.stock?.available, stockTo, each)}</DetailItem>
       <DetailItem label="검수 대기" hint={GLOSSARY.received}>
         {countLink(usage.stock?.inspection, stockTo, each)}

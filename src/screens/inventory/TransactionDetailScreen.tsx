@@ -20,6 +20,7 @@ import { formatDateTime } from "../common/lists";
 import { LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
 import type { ReviewSummary } from "../admin/reviews";
+import { Section, Sections } from "../common/Section";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
@@ -266,7 +267,7 @@ export function TransactionDetailScreen() {
               않았습니다. 아래 줄은 요청한 줄입니다.
             </Alert>
           )}
-          <DetailList label="처리 정보">
+          <DetailList label="처리 정보" ruled>
             <DetailItem label="유형">{transactionTypeLabel(t.transactionType)}</DetailItem>
             <DetailItem label="처리 날짜">{t.businessDate}</DetailItem>
             <DetailItem label="처리한 사람">
@@ -298,7 +299,7 @@ export function TransactionDetailScreen() {
               </DetailItem>
             )}
           </DetailList>
-          <TableContainer>
+          <TableContainer sx={{ mt: 3 }}>
             <Table size="small" aria-label="원장 줄" sx={{ whiteSpace: "nowrap" }}>
               <TableHead>
                 <TableRow>
@@ -354,17 +355,16 @@ export function TransactionDetailScreen() {
             </Table>
           </TableContainer>
           {!!t.allocations?.length && (
-            <Box sx={{ mt: 3 }}>
-              <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-                이 처리의 배정
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                이 처리가 소진(출고)·전환(입고·검수)한 배정과, 재고·발주 잔량이 줄어 자동으로 풀린
-                배정입니다. 자동으로 풀리면 배정한 사람에게 알림이 갑니다. 처리 취소로 되돌린 만큼은
-                뺐습니다.
-              </Typography>
-              <TransactionAllocationsTable allocations={t.allocations} />
-            </Box>
+            <Sections>
+              <Section label="이 처리의 배정">
+                <Typography variant="body2" color="text.secondary">
+                  이 처리가 소진(출고)·전환(입고·검수)한 배정과, 재고·발주 잔량이 줄어 자동으로 풀린
+                  배정입니다. 자동으로 풀리면 배정한 사람에게 알림이 갑니다. 처리 취소로 되돌린
+                  만큼은 뺐습니다.
+                </Typography>
+                <TransactionAllocationsTable allocations={t.allocations} />
+              </Section>
+            </Sections>
           )}
           {reversal.key > 0 && (
             <ReversalDialog

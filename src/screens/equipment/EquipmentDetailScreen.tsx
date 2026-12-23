@@ -12,7 +12,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -59,6 +58,7 @@ import {
   type EquipmentEvent,
 } from "./equipment";
 import { warrantyBrief, warrantyHolder, warrantyPassedOn } from "./warranties";
+import { Section, Sections } from "../common/Section";
 
 /**
  * S-46 장비 상세. 장비 한 대의 위치·상태·소유·메모와 이력을 보고, 시리얼·메모를 고친다. 머리 보조 줄에 제품·납품일·보증을
@@ -113,7 +113,7 @@ function EquipmentDetail({
     (e.warranty?.status === "CONFIRMED" || AT_CUSTOMER.includes(e.status ?? "") || !!delivered);
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         back={{ to: EQUIPMENT_PATH, label: "장비 목록" }}
         title={serialLabel(e.serialNo)}
@@ -197,7 +197,7 @@ function EquipmentDetail({
           {predecessorName}를 대신한 장비입니다.
         </Alert>
       )}
-      <DetailList label="장비 정보">
+      <DetailList label="장비 정보" ruled>
         <DetailItem label="현재 위치">
           {e.currentLocation &&
             `${e.currentLocation.locationCode} ${e.currentLocation.locationName}`}
@@ -270,57 +270,57 @@ function EquipmentDetail({
           onClose={() => setEditing((f) => ({ ...f, open: false }))}
         />
       )}
-      {e.status !== "RECEIPT_CANCELLED" && (
-        <WarrantySection key={e.id} equipmentId={e.id!} holder={holder} />
-      )}
-
-      <Typography variant="h6" component="h2" gutterBottom>
-        이력
-      </Typography>
-      <TableContainer>
-        <Table size="small" aria-label="장비 이력" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>처리 날짜</TableCell>
-              <TableCell>내용</TableCell>
-              <TableCell>상태</TableCell>
-              <TableCell>위치</TableCell>
-              <TableCell>바뀐 값</TableCell>
-              <TableCell>메모</TableCell>
-              <TableCell>처리한 사람</TableCell>
-              <TableCell>처리한 때</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {e.events?.map((event) => (
-              <TableRow key={event.id}>
-                <TableCell>{event.businessDate}</TableCell>
-                <TableCell>
-                  <EventContent event={event} />
-                </TableCell>
-                <TableCell>
-                  {event.fromStatus && `${equipmentStatusLabel(event.fromStatus)} → `}
-                  {equipmentStatusLabel(event.toStatus)}
-                </TableCell>
-                <TableCell>
-                  {event.fromLocation && `${event.fromLocation.locationCode} → `}
-                  {event.toLocation?.locationCode}
-                </TableCell>
-                <LongCell
-                  text={
-                    event.oldValue || event.newValue
-                      ? `${event.oldValue ?? "(없음)"} → ${event.newValue ?? "(없음)"}`
-                      : undefined
-                  }
-                />
-                <LongCell text={event.note} />
-                <TableCell>{event.createdBy?.name}</TableCell>
-                <TableCell>{formatDateTime(event.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <Sections>
+        {e.status !== "RECEIPT_CANCELLED" && (
+          <WarrantySection key={e.id} equipmentId={e.id!} holder={holder} />
+        )}
+        <Section label="이력">
+          <TableContainer>
+            <Table size="small" aria-label="장비 이력" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>처리 날짜</TableCell>
+                  <TableCell>내용</TableCell>
+                  <TableCell>상태</TableCell>
+                  <TableCell>위치</TableCell>
+                  <TableCell>바뀐 값</TableCell>
+                  <TableCell>메모</TableCell>
+                  <TableCell>처리한 사람</TableCell>
+                  <TableCell>처리한 때</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {e.events?.map((event) => (
+                  <TableRow key={event.id}>
+                    <TableCell>{event.businessDate}</TableCell>
+                    <TableCell>
+                      <EventContent event={event} />
+                    </TableCell>
+                    <TableCell>
+                      {event.fromStatus && `${equipmentStatusLabel(event.fromStatus)} → `}
+                      {equipmentStatusLabel(event.toStatus)}
+                    </TableCell>
+                    <TableCell>
+                      {event.fromLocation && `${event.fromLocation.locationCode} → `}
+                      {event.toLocation?.locationCode}
+                    </TableCell>
+                    <LongCell
+                      text={
+                        event.oldValue || event.newValue
+                          ? `${event.oldValue ?? "(없음)"} → ${event.newValue ?? "(없음)"}`
+                          : undefined
+                      }
+                    />
+                    <LongCell text={event.note} />
+                    <TableCell>{event.createdBy?.name}</TableCell>
+                    <TableCell>{formatDateTime(event.createdAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Section>
+      </Sections>
     </Box>
   );
 }

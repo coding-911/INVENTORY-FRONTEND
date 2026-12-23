@@ -1,4 +1,4 @@
-import { Box, TableCell, Typography } from "@mui/material";
+import { Box, TableCell } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { DEFAULT_PAGE_SIZE, formatDateTime, formatQuantity, nextSearch } from "../common/lists";
 import { ListRow, ListTable } from "../common/ListTable";
@@ -27,8 +27,7 @@ export function ClosingScreen() {
 
   return (
     <Box>
-      <PageHeader title="월 마감" />
-      {data?.cutoverDate && <Typography sx={{ mb: 2 }}>기준일: {data.cutoverDate}</Typography>}
+      <PageHeader title="월 마감" meta={data?.cutoverDate && <>기준일: {data.cutoverDate}</>} />
       <NextClosing />
       <ListTable
         label="월 마감 목록"

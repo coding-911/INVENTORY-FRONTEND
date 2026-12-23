@@ -6,8 +6,8 @@ import {
   FormGroup,
   FormHelperText,
   FormLabel,
-  Stack,
   TextField,
+  type TextFieldProps,
 } from "@mui/material";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
@@ -23,6 +23,7 @@ import {
   type Partner,
   type PartnerRole,
 } from "./partners";
+import { FormGrid, SPAN_2, SPAN_ALL } from "../common/FormGrid";
 
 const max = (n: number) => z.string().trim().max(n, `${n}자까지 넣을 수 있습니다`);
 
@@ -146,14 +147,14 @@ export function PartnerFormFields({ form }: { form: UseFormReturn<PartnerForm> }
   const text = (
     name: Exclude<keyof PartnerForm, "roles">,
     label: string,
-    extra: { multiline?: boolean; helper?: string } = {},
+    extra: { multiline?: boolean; helper?: string; sx?: TextFieldProps["sx"] } = {},
   ) => (
     <TextField
       label={label}
       required={name === "partnerName"}
       autoComplete="off"
       multiline={extra.multiline}
-      minRows={extra.multiline ? 2 : undefined}
+      sx={extra.sx}
       {...form.register(name)}
       error={!!errors[name]}
       helperText={errors[name]?.message ?? extra.helper}
@@ -161,7 +162,7 @@ export function PartnerFormFields({ form }: { form: UseFormReturn<PartnerForm> }
   );
 
   return (
-    <Stack spacing={2}>
+    <FormGrid>
       {text("partnerName", "거래처명")}
       {text("businessRegNo", "사업자등록번호", {
         helper: "숫자 10자리. 해외 업체처럼 번호가 없으면 비워 둡니다",
@@ -196,9 +197,9 @@ export function PartnerFormFields({ form }: { form: UseFormReturn<PartnerForm> }
           </FormControl>
         )}
       />
-      {text("address", "주소")}
+      {text("address", "주소", { sx: SPAN_2 })}
       {text("phone", "대표 번호")}
-      {text("note", "비고", { multiline: true })}
-    </Stack>
+      {text("note", "비고", { multiline: true, sx: SPAN_ALL })}
+    </FormGrid>
   );
 }

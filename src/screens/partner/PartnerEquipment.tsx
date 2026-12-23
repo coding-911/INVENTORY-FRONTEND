@@ -8,7 +8,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { Link } from "react-router";
 import { StatusChip } from "../common/DetailList";
@@ -25,6 +24,7 @@ import {
 } from "../equipment/equipment";
 import { warrantyHolder, warrantyState } from "../equipment/warranties";
 import { projectLabel } from "../project/projects";
+import { Section } from "../common/Section";
 
 const PREVIEW_SIZE = 10;
 /** 제품·프로젝트 칸의 최대 폭. 줄여 보여 보증·마지막 처리일까지 보통 폭(1280)에 들어오게 한다. */
@@ -54,17 +54,16 @@ export function PartnerEquipment({
   if (!customer && list.data && count === 0) return null;
 
   return (
-    <Stack spacing={1}>
-      <Stack direction="row" sx={{ alignItems: "center" }}>
-        <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-          납품한 장비
-        </Typography>
-        {count > PREVIEW_SIZE && (
+    <Section
+      label="납품한 장비"
+      actions={
+        count > PREVIEW_SIZE && (
           <Button component={Link} to={`${EQUIPMENT_PATH}?deliveredPartnerId=${partnerId}`}>
             모두 보기 ({formatQuantity(count)})
           </Button>
-        )}
-      </Stack>
+        )
+      }
+    >
       <QueryNotice query={list} />
       {list.isPending && <LinearProgress aria-label="납품한 장비 불러오는 중" />}
       {list.data && (
@@ -121,6 +120,6 @@ export function PartnerEquipment({
           </Table>
         </TableContainer>
       )}
-    </Stack>
+    </Section>
   );
 }

@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -29,6 +29,7 @@ import {
   type BundleForm,
 } from "./BundleFormFields";
 import { BUNDLES_PATH, useBundle, type Bundle } from "./bundles";
+import { Tag } from "../common/Tag";
 
 type UpdateBody = components["schemas"]["BundleUpdateRequest"];
 
@@ -63,7 +64,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
   }
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         back={{ to: BUNDLES_PATH, label: "구성 묶음 목록" }}
         title={bundle.bundleCode}
@@ -73,7 +74,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
               label={bundle.isActive ? "사용" : "사용 중지"}
               tone={bundle.isActive ? "positive" : "neutral"}
             />
-            {bundle.hasHistory && <Chip label="납품 기록 있음" />}
+            {bundle.hasHistory && <Tag label="납품 기록 있음" />}
           </>
         }
         meta={
@@ -103,9 +104,7 @@ function BundleDetail({ bundle }: { bundle: Bundle }) {
           </Can>
         }
       />
-      <Box sx={{ maxWidth: 720 }}>
-        {canManage ? <EditForm key={bundle.id} bundle={bundle} /> : <BundleInfo bundle={bundle} />}
-      </Box>
+      {canManage ? <EditForm key={bundle.id} bundle={bundle} /> : <BundleInfo bundle={bundle} />}
       <ActivationDialog
         key={`activation-${dialogKey}`}
         bundle={bundle}
@@ -180,6 +179,7 @@ function EditForm({ bundle }: { bundle: Bundle }) {
       <BundleFormFields form={form} />
       <Box>
         <SaveButton
+          page
           busy={update.isPending}
           disabled={!isDirty}
           error={update.error}

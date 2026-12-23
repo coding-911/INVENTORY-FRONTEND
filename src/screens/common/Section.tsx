@@ -44,7 +44,9 @@ export function Section({
           </Stack>
         )}
       </Stack>
-      <Stack spacing={1.5}>{children}</Stack>
+      <Stack spacing={1.5} sx={{ "& > dl": { mb: 0 } }}>
+        {children}
+      </Stack>
     </Box>
   );
 }

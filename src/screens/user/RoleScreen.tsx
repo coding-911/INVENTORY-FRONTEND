@@ -1,10 +1,18 @@
-import { Box, Button, Chip, Stack, TableCell, TableRow, Typography } from "@mui/material";
+import { Box, Button, Stack, TableCell, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { ListTable } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
 import { RoleDeleteDialog, RoleFormDialog } from "./RoleDialogs";
 import { ADMIN_ROLE, usePermissions } from "./roles";
 import { useRoles, type Role } from "./users";
+
+/** 권한 이름들. 이름 안에서는 줄을 바꾸지 않고 사이를 가운뎃점으로 나눈다. */
+const PERMISSIONS = {
+  display: "flex",
+  flexWrap: "wrap",
+  whiteSpace: "nowrap",
+  "& > span:not(:last-child)::after": { content: '"·"', mx: 0.75, color: "text.secondary" },
+} as const;
 
 /**
  * S-97 역할 관리 (USER_MANAGE). 역할은 몇 개뿐이라 페이지 없이 모두 보여 준다. 관리자 역할은
@@ -62,11 +70,11 @@ export function RoleScreen() {
             </TableCell>
             <TableCell>
               {role.permissions?.length ? (
-                <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
+                <Box sx={PERMISSIONS}>
                   {role.permissions.map((code) => (
-                    <Chip key={code} size="small" label={permissionName(code)} />
+                    <span key={code}>{permissionName(code)}</span>
                   ))}
-                </Stack>
+                </Box>
               ) : (
                 <Typography variant="body2" color="text.secondary">
                   없음 (보기만)

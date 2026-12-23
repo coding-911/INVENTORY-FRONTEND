@@ -2,8 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  IconButton,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -25,6 +23,9 @@ import { sentLineLabel } from "../common/work";
 import type { Bundle } from "./bundles";
 import { ProductPicker, type ProductChoice } from "./ProductPicker";
 import { PRODUCTS_PATH } from "./products";
+import { FormGrid, SPAN_2 } from "../common/FormGrid";
+import { RULED } from "../common/SubjectBar";
+import { FormLine } from "../common/FormLine";
 
 const componentSchema = z.object({
   product: z.custom<ProductChoice | null>(),
@@ -125,49 +126,49 @@ export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) 
   const { errors } = form.formState;
   return (
     <Stack spacing={2}>
-      <TextField
-        label="묶음 코드"
-        required
-        {...form.register("bundleCode")}
-        error={!!errors.bundleCode}
-        helperText={errors.bundleCode?.message ?? "지운 묶음의 코드도 다시 쓸 수 없습니다"}
-      />
-      <TextField
-        label="묶음명"
-        required
-        {...form.register("bundleName")}
-        error={!!errors.bundleName}
-        helperText={errors.bundleName?.message}
-      />
+      <FormGrid>
+        <TextField
+          label="묶음 코드"
+          required
+          {...form.register("bundleCode")}
+          error={!!errors.bundleCode}
+          helperText={errors.bundleCode?.message ?? "지운 묶음의 코드도 다시 쓸 수 없습니다"}
+        />
+        <TextField
+          label="묶음명"
+          required
+          {...form.register("bundleName")}
+          error={!!errors.bundleName}
+          helperText={errors.bundleName?.message}
+          sx={SPAN_2}
+        />
+      </FormGrid>
       <ComponentsHeading />
       {components.fields.length === 0 && <NoComponents />}
-      {components.fields.map((_, index) => {
-        const name = `구성품 ${index + 1}`;
-        return (
-          // 저장하면 item.id가 모두 바뀐다. 그것을 key로 쓰면 칸이 새로 만들어져 포커스와 이어 친 글자를 잃는다.
-          <Paper key={index} variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "flex-start", flexWrap: "wrap", rowGap: 2 }}
+      {components.fields.length > 0 && (
+        <Box sx={RULED}>
+          {components.fields.map((_, index) => (
+            // 저장하면 item.id가 모두 바뀐다. 그것을 key로 쓰면 칸이 새로 만들어져 포커스와 이어 친 글자를 잃는다.
+            <FormLine
+              key={index}
+              label={`구성품 ${index + 1}`}
+              columns={{ sm: "minmax(0, 1fr) 180px" }}
+              onRemove={() => components.remove(index)}
             >
-              {/* 제품 이름이 잘리지 않게 줄의 남은 너비를 다 쓴다. */}
-              <Box sx={{ flex: 1, minWidth: 260 }}>
-                <Controller
-                  control={form.control}
-                  name={`components.${index}.product`}
-                  render={({ field, fieldState }) => (
-                    <ProductPicker
-                      label="제품"
-                      required
-                      value={field.value}
-                      onChange={field.onChange}
-                      error={!!fieldState.error}
-                      helperText={fieldState.error?.message}
-                    />
-                  )}
-                />
-              </Box>
+              <Controller
+                control={form.control}
+                name={`components.${index}.product`}
+                render={({ field, fieldState }) => (
+                  <ProductPicker
+                    label="제품"
+                    required
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                  />
+                )}
+              />
               <Controller
                 control={form.control}
                 name={`components.${index}.quantityPerSet`}
@@ -176,7 +177,6 @@ export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) 
                     label="세트당 수량"
                     unit={picked[index]?.product?.unit}
                     required
-                    sx={{ width: 180 }}
                     {...field}
                     inputRef={ref}
                     error={!!fieldState.error}
@@ -184,23 +184,16 @@ export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) 
                   />
                 )}
               />
-              <IconButton
-                aria-label={`${name} 빼기`}
-                onClick={() => components.remove(index)}
-                sx={{ mt: 1 }}
-              >
-                ✕
-              </IconButton>
-            </Stack>
-          </Paper>
-        );
-      })}
+            </FormLine>
+          ))}
+        </Box>
+      )}
       <Box>
         <Button onClick={() => components.append({ product: null, quantityPerSet: "1" })}>
           구성품 추가
         </Button>
       </Box>
-      <TextField label="비고" multiline minRows={2} {...form.register("note")} />
+      <TextField label="비고" multiline {...form.register("note")} />
     </Stack>
   );
 }
@@ -232,7 +225,7 @@ export function BundleInfo({ bundle }: { bundle: Bundle }) {
   const components = bundle.components ?? [];
   return (
     <Stack spacing={2}>
-      <DetailList label="구성 묶음 정보">
+      <DetailList label="구성 묶음 정보" ruled>
         <DetailItem label="묶음 코드">{bundle.bundleCode}</DetailItem>
         <DetailItem label="묶음명">{bundle.bundleName}</DetailItem>
         <DetailItem label="비고" wide>

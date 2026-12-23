@@ -1,7 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -26,6 +25,7 @@ import { HiddenText } from "../common/HiddenText";
 import { preventEnterSubmit, SaveButton, WorkError } from "../common/work";
 import { contactSchema, type ContactForm } from "./PartnerFormFields";
 import { dialogClose } from "../common/dialog";
+import { Tag } from "../common/Tag";
 
 /** 담당자 표. actions가 있으면 줄마다 버튼 칸을 둔다. */
 export function ContactTable({
@@ -57,9 +57,7 @@ export function ContactTable({
             <TableRow key={contact.key}>
               <TableCell>
                 {contact.name}
-                {contact.isPrimary && (
-                  <Chip size="small" label="주 담당자" color="primary" sx={{ ml: 1 }} />
-                )}
+                {contact.isPrimary && <Tag label="주 담당자" sx={{ ml: 1 }} />}
               </TableCell>
               <TableCell>{contact.department}</TableCell>
               <TableCell>{contact.position}</TableCell>

@@ -7,7 +7,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -29,6 +28,7 @@ import {
   ClosingDialog,
   type ClosingTarget,
 } from "./ClosingChecklist";
+import { Section, Sections } from "../common/Section";
 
 const BACK = { to: CLOSING_PATH, label: "월 마감" };
 
@@ -58,7 +58,7 @@ function ClosingDetail({ closing: p }: { closing: PeriodClosing }) {
   const closed = p.status === "CLOSED";
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title={`${period} 마감`}
         back={BACK}
@@ -89,36 +89,37 @@ function ClosingDetail({ closing: p }: { closing: PeriodClosing }) {
         {p.reopenable && <DetailItem label="차례">해제할 차례</DetailItem>}
       </DetailList>
 
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        마감·해제 이력
-      </Typography>
-      <TableContainer>
-        <Table size="small" aria-label="마감·해제 이력" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>처리한 때</TableCell>
-              <TableCell>한 일</TableCell>
-              <TableCell>한 사람</TableCell>
-              <TableCell sx={{ minWidth: 240 }}>해제 사유</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {p.events?.map((e, i) => (
-              <TableRow key={i}>
-                <TableCell>{formatDateTime(e.actedAt)}</TableCell>
-                <TableCell>{closingActionLabel(e.action)}</TableCell>
-                <TableCell>{e.actedBy?.name}</TableCell>
-                <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
-              </TableRow>
-            ))}
-            {!p.events?.length && (
-              <TableRow>
-                <TableCell colSpan={4}>이력이 없습니다.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <Sections>
+        <Section label="마감·해제 이력">
+          <TableContainer>
+            <Table size="small" aria-label="마감·해제 이력" sx={{ whiteSpace: "nowrap" }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>처리한 때</TableCell>
+                  <TableCell>한 일</TableCell>
+                  <TableCell>한 사람</TableCell>
+                  <TableCell sx={{ minWidth: 240 }}>해제 사유</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {p.events?.map((e, i) => (
+                  <TableRow key={i}>
+                    <TableCell>{formatDateTime(e.actedAt)}</TableCell>
+                    <TableCell>{closingActionLabel(e.action)}</TableCell>
+                    <TableCell>{e.actedBy?.name}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
+                  </TableRow>
+                ))}
+                {!p.events?.length && (
+                  <TableRow>
+                    <TableCell colSpan={4}>이력이 없습니다.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Section>
+      </Sections>
       {dialog.target && (
         <ClosingDialog
           key={dialog.key}
