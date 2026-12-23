@@ -32,6 +32,9 @@ import { CategoryPicker } from "../product/CategoryPicker";
 import { productLabel } from "../product/ProductPicker";
 import { PRODUCTS_PATH, useProduct } from "../product/products";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
+import { useWarehouse, warehouseLabel } from "../warehouse/warehouses";
+import { QueryNotice } from "../common/QueryState";
+import { TOUCH_LINKS } from "../../theme";
 import {
   conditionLabel,
   STOCK_CONDITIONS,
@@ -39,16 +42,21 @@ import {
   useStockList,
   type StockBalance,
   type StockGrouping,
+  type StockQuery,
 } from "./inventory";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { StockProductRow } from "./StockExpandRows";
 import { StockQuantity } from "./StockQuantity";
-import { narrowsQuantities } from "./stockRows";
+import { BY_WAREHOUSE, narrowsQuantities, STOCK_WAREHOUSES_PATH } from "./stockRows";
+import { StockWarehouses } from "./StockWarehouses";
 
-/** 화면이 보이는 두 보기. 주소에 묶는 방식이 없거나 옛 "재고 줄"(NONE)이면 제품별이다. */
-type View = Exclude<StockGrouping, "NONE">;
+/**
+ * 화면이 보이는 세 보기. 주소에 묶는 방식이 없거나 옛 "재고 줄"(NONE)이면 제품별이다. 창고별은 창고를 고르면 그 창고의 재고를
+ * 제품별로 보인다.
+ */
+type View = Exclude<StockGrouping, "NONE"> | typeof BY_WAREHOUSE;
 
 type Column = {
   label: string;
@@ -117,6 +125,13 @@ const COLUMNS: Record<View, Column[]> = {
     ...conditionCells,
     TOTAL_COLUMN,
   ],
+  // 배정·배정 가능은 창고와 상관없는 제품 전체 값이라 두지 않는다.
+  WAREHOUSE: [
+    { label: "Item Code", sort: "itemCode", cell: productCell },
+    { label: "제품명", sort: "productName", long: 320, cell: (r) => r.product?.productName },
+    ...conditionCells,
+    TOTAL_COLUMN,
+  ],
   LOCATION: [
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
     {
@@ -172,22 +187,75 @@ function cellsOf(columns: Column[], row: StockBalance) {
   );
 }
 
+function viewOf(search: URLSearchParams): View {
+  const groupBy = search.get("groupBy");
+  return groupBy === "LOCATION" || groupBy === BY_WAREHOUSE ? groupBy : "PRODUCT";
+}
+
+/** 제목과 보기 전환. onChange의 값이 없으면 지금 보기를 다시 누른 것이다. */
+function StockHeader({
+  view,
+  onChange,
+}: {
+  view: View;
+  onChange: (next: View | undefined) => void;
+}) {
+  return (
+    <PageHeader
+      title="재고"
+      views={
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label="보기"
+          value={view}
+          onChange={(_, next: View | null) => onChange(next ?? undefined)}
+        >
+          <ToggleButton value="PRODUCT">제품별</ToggleButton>
+          <ToggleButton value={BY_WAREHOUSE}>창고별</ToggleButton>
+          <ToggleButton value="LOCATION">위치별</ToggleButton>
+        </ToggleButtonGroup>
+      }
+    />
+  );
+}
+
 /**
- * S-40 재고 목록. 제품별(기본)과 위치별로 본다. 제품 행을 펼치면 같은 필터의 그 제품 재고를 위치별로 보인다(U5-9). 검색
- * 조건·보기·페이지·정렬은 주소에 담는다. 제품별의 배정·배정 가능은 필터와 상관없이 제품 전체 기준이고, 배정 가능은
- * 배정하기(S-51)와 같은 값이다(API 명세서 StockBalance).
+ * S-40 재고 목록. 제품별(기본)과 창고별, 위치별로 본다. 창고별은 창고 목록에서 하나를 고르면 그 창고의 재고를 보인다. 검색
+ * 조건·보기·고른 창고·페이지·정렬은 주소에 담는다.
  */
 export function StockListScreen() {
   const [search, setSearch] = useSearchParams();
+  if (viewOf(search) !== BY_WAREHOUSE || search.get("warehouseId")) return <StockList />;
+  return (
+    <Box>
+      {/* 창고를 찾던 검색어와 정렬은 재고의 것이 아니라 두고 간다. */}
+      <StockHeader
+        view={BY_WAREHOUSE}
+        onChange={(next) => next && setSearch(next === "PRODUCT" ? {} : { groupBy: next })}
+      />
+      <StockWarehouses />
+    </Box>
+  );
+}
+
+/**
+ * 재고 표. 제품 행을 펼치면 같은 필터의 그 제품 재고를 위치별로 보인다(U5-9). 제품별의 배정·배정 가능은 필터와 상관없이 제품
+ * 전체 기준이고, 배정 가능은 배정하기(S-51)와 같은 값이다(API 명세서 StockBalance).
+ */
+function StockList() {
+  const [search, setSearch] = useSearchParams();
   const query = toStockQuery(search);
-  const view: View = query.groupBy === "LOCATION" ? "LOCATION" : "PRODUCT";
+  const view = viewOf(search);
+  const inWarehouse = view === BY_WAREHOUSE;
+  const warehouse = useWarehouse(inWarehouse ? query.warehouseId : undefined);
   const columns = COLUMNS[view];
   const listColumns = [
-    // 제품별은 맨 앞에 펼침 단추 열을 둔다(ExpandableRow).
-    ...(view === "PRODUCT" ? [{ label: "", key: "expand" }] : []),
+    // 제품이 한 줄이면 맨 앞에 펼침 단추 열을 둔다(ExpandableRow).
+    ...(view !== "LOCATION" ? [{ label: "", key: "expand" }] : []),
     ...columns.map(({ label, hint, sort, numeric }) => ({ label, hint, sort, numeric })),
   ];
-  const stockQuery = { ...query, groupBy: view };
+  const stockQuery: StockQuery = { ...query, groupBy: inWarehouse ? "PRODUCT" : view };
   const list = useStockList(stockQuery);
   const keyword = useSearchText("keyword");
   // 제품 상세의 사용 현황·펼친 행의 "위치별 보기에서 모두 보기"가 거는 제품 조건. 필터 칸이 없어 표 위에 알린다.
@@ -205,6 +273,10 @@ export function StockListScreen() {
     keywordChanges,
   );
 
+  // 창고별에서 고른 창고는 조건이 아니라 보는 곳이다. 조건을 지워도 남는다.
+  const chosenWarehouse = { warehouseId: inWarehouse ? query.warehouseId : undefined };
+  const filters = inWarehouse ? nextSearch(search, { warehouseId: undefined }) : search;
+
   function update(changes: Record<string, string | string[] | undefined>, keepPage = false) {
     // 쪽을 넘길 때는 치던 글자를 걸지 않으므로 제품 조건도 그대로 둔다.
     setSearch(nextSearch(search, keepPage ? changes : { ...keywordChanges, ...changes }, keepPage));
@@ -212,23 +284,25 @@ export function StockListScreen() {
 
   return (
     <Box>
-      <PageHeader
-        title="재고"
-        views={
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            aria-label="보기"
-            value={view}
-            onChange={(_, value: View | null) =>
-              value && update({ groupBy: value === "PRODUCT" ? undefined : value, sort: undefined })
-            }
-          >
-            <ToggleButton value="PRODUCT">제품별</ToggleButton>
-            <ToggleButton value="LOCATION">위치별</ToggleButton>
-          </ToggleButtonGroup>
-        }
+      <StockHeader
+        view={view}
+        onChange={(next) => {
+          // 창고별은 늘 창고 목록에서 시작한다. 창고 안에서 다시 눌러도 목록으로 돌아간다.
+          if (next === BY_WAREHOUSE || (!next && inWarehouse)) setSearch({ groupBy: BY_WAREHOUSE });
+          else if (next)
+            update({ groupBy: next === "PRODUCT" ? undefined : next, sort: undefined });
+        }}
       />
+
+      {inWarehouse && (
+        <Box sx={{ mb: 2, ...TOUCH_LINKS }}>
+          <Link to={STOCK_WAREHOUSES_PATH}>← 창고 목록</Link>
+          <Typography variant="h6" component="h2" sx={{ mt: 0.5 }}>
+            {warehouseLabel(warehouse.data ?? null) || "창고"}
+          </Typography>
+          <QueryNotice query={warehouse} />
+        </Box>
+      )}
 
       {query.productId && (
         <Alert
@@ -246,7 +320,11 @@ export function StockListScreen() {
 
       <FilterBar
         onSubmit={() => update({})}
-        onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
+        onClear={
+          hasFilters(filters)
+            ? () => setSearch(nextSearch(clearedSearch(search), chosenWarehouse))
+            : undefined
+        }
       >
         <TextField
           label="Item Code·제품명"
@@ -259,11 +337,13 @@ export function StockListScreen() {
           onChange={(categoryId) => update({ categoryId })}
           sx={filterWidth(148)}
         />
-        <WarehousePicker
-          value={query.warehouseId}
-          onChange={(warehouseId) => update({ warehouseId })}
-          sx={filterWidth(160)}
-        />
+        {!inWarehouse && (
+          <WarehousePicker
+            value={query.warehouseId}
+            onChange={(warehouseId) => update({ warehouseId })}
+            sx={filterWidth(160)}
+          />
+        )}
         <FormControl sx={filterWidth(140)}>
           <InputLabel id="condition-filter">상태</InputLabel>
           <Select<string[]>
@@ -295,15 +375,17 @@ export function StockListScreen() {
           label="0개도 보기"
         />
         {/* 창고 재고(자사 창고 위치만). 홈 품목군 카드가 이 조건으로 연다. */}
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={query.internalOnly === true}
-              onChange={(e) => update({ internalOnly: e.target.checked ? "true" : undefined })}
-            />
-          }
-          label="자사 창고만"
-        />
+        {!inWarehouse && (
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={query.internalOnly === true}
+                onChange={(e) => update({ internalOnly: e.target.checked ? "true" : undefined })}
+              />
+            }
+            label="자사 창고만"
+          />
+        )}
       </FilterBar>
 
       {/* 필터로 상태별 수량은 줄었는데 배정·배정 가능은 그대로라 서로 맞지 않아 보인다(N0-3). */}
@@ -318,7 +400,11 @@ export function StockListScreen() {
         columns={listColumns}
         query={list}
         rowCount={list.data?.items?.length ?? 0}
-        empty="조건에 맞는 재고가 없습니다."
+        empty={
+          inWarehouse && !hasFilters(filters)
+            ? "이 창고에 재고가 없습니다."
+            : "조건에 맞는 재고가 없습니다."
+        }
         actions={
           <ExportButton
             path="/api/v1/inventory/stock/export"
@@ -336,13 +422,14 @@ export function StockListScreen() {
         }}
       >
         {list.data?.items?.map((row) =>
-          view === "PRODUCT" ? (
+          view !== "LOCATION" ? (
             <StockProductRow
               key={rowKey(row)}
               row={row}
               query={query}
               cells={cellsOf(columns, row)}
               colSpan={listColumns.length}
+              leadColumns={listColumns.length - STOCK_CONDITIONS.length - 1}
             />
           ) : (
             <ListRow key={rowKey(row)}>{cellsOf(columns, row)}</ListRow>

@@ -71,6 +71,16 @@ export function expandQuery(query: StockQuery, productId: string): StockQuery {
   };
 }
 
+/** 창고별 보기의 주소 값(groupBy). 화면에만 있고 서버에는 제품별(PRODUCT)로 묻는다. */
+export const BY_WAREHOUSE = "WAREHOUSE";
+
+/** 창고별 보기의 창고 목록. */
+export const STOCK_WAREHOUSES_PATH = `${STOCK_PATH}?groupBy=${BY_WAREHOUSE}`;
+
+/** 창고별 보기에서 한 창고의 재고. */
+export const warehouseStockPath = (warehouseId: string) =>
+  `${STOCK_WAREHOUSES_PATH}&warehouseId=${warehouseId}`;
+
 /** 위치별 보기에서 이 제품을 모두 보는 주소. 지금 필터는 두고 정렬·쪽은 뺀다. */
 export function locationViewPath(search: URLSearchParams, productId: string): string {
   const next = new URLSearchParams(search);
