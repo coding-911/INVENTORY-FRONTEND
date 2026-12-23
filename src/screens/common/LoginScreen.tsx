@@ -76,7 +76,7 @@ export function LoginScreen() {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         py: 6,
         display: "flex",
         flexDirection: "column",

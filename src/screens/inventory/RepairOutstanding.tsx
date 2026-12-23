@@ -93,7 +93,7 @@ export function RepairOutstanding({
     [p?.itemCode, p?.productName].filter(Boolean).join(" ");
   return (
     <Box>
-      <Typography variant="subtitle2" sx={{ mb: 0.5 }} id="repair-outstanding">
+      <Typography variant="subtitle2" component="h2" sx={{ mb: 0.5 }} id="repair-outstanding">
         수리처에 나가 있는 것 · 체크하면 받을 줄에 넣습니다
       </Typography>
       {missed.length > 0 && (

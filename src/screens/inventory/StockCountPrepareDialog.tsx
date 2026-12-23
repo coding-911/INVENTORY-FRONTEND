@@ -188,7 +188,9 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
           onKeyDown={preventEnterSubmit}
         >
           {prepare.isError && <WorkError error={prepare.error} fieldLabel={fieldLabel} />}
-          <Typography variant="subtitle2">범위 (줄마다 위치 쪽 × 제품 쪽, 비우면 전체)</Typography>
+          <Typography variant="subtitle2" component="h3">
+            범위 (줄마다 위치 쪽 × 제품 쪽, 비우면 전체)
+          </Typography>
           <Box sx={RULED}>
             {scopes.fields.map((field, index) => (
               <ScopeRow

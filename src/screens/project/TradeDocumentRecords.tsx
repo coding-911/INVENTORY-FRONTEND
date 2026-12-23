@@ -114,7 +114,10 @@ function Transactions({ documentId }: { documentId: string }) {
                     <TableCell>{t.createdBy?.name}</TableCell>
                     <TableCell>
                       {reversal && (
-                        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+                        <Stack
+                          direction="row"
+                          sx={{ gap: 1, alignItems: "center", ...TOUCH_LINKS }}
+                        >
                           <StatusChip
                             label="취소됨"
                             tone="negative"

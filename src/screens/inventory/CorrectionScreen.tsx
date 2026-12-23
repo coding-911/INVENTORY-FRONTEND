@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { productKeys } from "../../api/invalidation";
+import { TOUCH_LINKS } from "../../theme";
 import { NoPermission } from "../common/ErrorScreens";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, ReopenGuard, useOpened } from "../common/QueryState";
@@ -74,7 +75,7 @@ export function CorrectionScreen() {
             />
           )}
           {allowed && !can && (
-            <Box sx={{ mb: 2 }}>
+            <Box sx={{ mb: 2, ...TOUCH_LINKS }}>
               <Alert severity="info" sx={{ mb: 1 }}>
                 정정할 수 없는 처리입니다. 취소 처리, 모두 취소된 처리, 화면에서 넣지 않는 유형은
                 정정하지 않습니다.

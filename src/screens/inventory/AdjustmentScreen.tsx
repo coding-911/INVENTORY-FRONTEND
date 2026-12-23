@@ -16,6 +16,7 @@ import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterAdjustment } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { TOUCH_LINKS } from "../../theme";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
@@ -212,7 +213,7 @@ export function AdjustmentScreen() {
             }
           />
           {!adjustable && (
-            <Box sx={{ mb: 2 }}>
+            <Box sx={{ mb: 2, ...TOUCH_LINKS }}>
               <Alert severity="info" sx={{ mb: 1 }}>
                 마감된 달의 확정된 처리만 재고 조정으로 바로잡습니다. 열린 달의 처리는 처리 상세에서
                 취소하거나 정정합니다.
