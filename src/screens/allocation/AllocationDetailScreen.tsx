@@ -8,7 +8,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -19,6 +18,8 @@ import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/li
 import { NextSteps, useJustDone, type NextStep } from "../common/NextSteps";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { gapAfterNumber } from "../common/ListTable";
+import { Section, Sections } from "../common/Section";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import {
   ISSUE_PATH,
@@ -155,7 +156,7 @@ function AllocationDetail({ id }: { id: string }) {
               <Link to={allocationPath(moved.id!)}>옮긴 배정 보기</Link>
             </Alert>
           )}
-          <DetailList label="배정 정보">
+          <DetailList ruled label="배정 정보">
             <DetailItem label="배정 대상">
               <Link to={targetPath(a.target)}>{targetLabel(a.target)}</Link>
             </DetailItem>
@@ -179,7 +180,7 @@ function AllocationDetail({ id }: { id: string }) {
               {formatQuantityUnit(a.consumedQuantity, a.product?.unit)}
             </DetailItem>
             <DetailItem label="남은 수량">
-              {formatQuantityUnit(a.remainingQuantity, a.product?.unit)}
+              <b>{formatQuantityUnit(a.remainingQuantity, a.product?.unit)}</b>
             </DetailItem>
             {a.note && (
               <DetailItem label="비고" wide>
@@ -190,35 +191,40 @@ function AllocationDetail({ id }: { id: string }) {
             )}
           </DetailList>
 
-          <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-            이력
-          </Typography>
-          <TableContainer>
-            <Table size="small" aria-label="배정 이력" sx={{ whiteSpace: "nowrap" }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>처리한 때</TableCell>
-                  <TableCell>동작</TableCell>
-                  <TableCell align="right">수량</TableCell>
-                  <TableCell>사유</TableCell>
-                  <TableCell>처리한 사람</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {a.events?.map((e, i) => (
-                  <TableRow key={i}>
-                    <TableCell>{formatDateTime(e.actedAt)}</TableCell>
-                    <TableCell>
-                      <EventText event={e} allocation={a} />
-                    </TableCell>
-                    <TableCell align="right">{eventQuantity(e)}</TableCell>
-                    <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
-                    <TableCell>{e.actedBy?.name ?? ""}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+          <Sections>
+            <Section label="이력">
+              <TableContainer>
+                <Table
+                  size="small"
+                  aria-label="배정 이력"
+                  sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}
+                >
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>처리한 때</TableCell>
+                      <TableCell>동작</TableCell>
+                      <TableCell align="right">수량</TableCell>
+                      <TableCell>사유</TableCell>
+                      <TableCell>처리한 사람</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {a.events?.map((e, i) => (
+                      <TableRow key={i}>
+                        <TableCell>{formatDateTime(e.actedAt)}</TableCell>
+                        <TableCell>
+                          <EventText event={e} allocation={a} />
+                        </TableCell>
+                        <TableCell align="right">{eventQuantity(e)}</TableCell>
+                        <TableCell sx={{ whiteSpace: "normal" }}>{e.reason ?? ""}</TableCell>
+                        <TableCell>{e.actedBy?.name ?? ""}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Section>
+          </Sections>
 
           {dialog.action === "change" && (
             <ChangeDialog key={dialog.key} open={dialog.open} allocation={a} onClose={close} />

@@ -25,6 +25,8 @@ import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { gapAfterNumber } from "../common/ListTable";
+import { Section, Sections } from "../common/Section";
 import { useIdempotencyKey } from "../common/work";
 import { EQUIPMENT_PATH, serialLabel } from "../equipment/equipment";
 import { TRANSACTIONS_PATH } from "../inventory/inventory";
@@ -106,7 +108,7 @@ export function DeliveryDetailScreen() {
               창고 출고 회차는 처리 보기에서 취소하거나 정정합니다.
             </Typography>
           )}
-          <DetailList label="납품 정보">
+          <DetailList ruled label="납품 정보">
             <DetailItem label="경로">{deliveryRouteLabel(d.route)}</DetailItem>
             <DetailItem label="납품일">{d.deliveryDate}</DetailItem>
             {d.bundle && (
@@ -145,8 +147,10 @@ export function DeliveryDetailScreen() {
               </DetailItem>
             )}
           </DetailList>
-          <DeliveryLines delivery={d} />
-          {(d.returns?.length ?? 0) > 0 && <DeliveryReturns delivery={d} />}
+          <Sections>
+            <DeliveryLines delivery={d} />
+            {(d.returns?.length ?? 0) > 0 && <DeliveryReturns delivery={d} />}
+          </Sections>
           <CancelDialog
             key={cancelling.key}
             delivery={d}
@@ -162,11 +166,8 @@ export function DeliveryDetailScreen() {
 function DeliveryLines({ delivery }: { delivery: Delivery }) {
   const direct = delivery.route === "DIRECT";
   return (
-    <>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        품목
-      </Typography>
-      <TableContainer sx={{ mb: 3 }}>
+    <Section label="품목">
+      <TableContainer>
         <Table size="small" aria-label="납품 품목" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
             <TableRow>
@@ -218,7 +219,7 @@ function DeliveryLines({ delivery }: { delivery: Delivery }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </>
+    </Section>
   );
 }
 
@@ -226,12 +227,9 @@ function DeliveryReturns({ delivery }: { delivery: Delivery }) {
   const lineNo = new Map(delivery.lines?.map((l) => [l.id, l.lineNo]));
   const unitOf = new Map(delivery.lines?.map((l) => [l.id, l.product?.unit]));
   return (
-    <>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        반품
-      </Typography>
+    <Section label="반품">
       <TableContainer>
-        <Table size="small" aria-label="반품 기록" sx={{ whiteSpace: "nowrap" }}>
+        <Table size="small" aria-label="반품 기록" sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}>
           <TableHead>
             <TableRow>
               <TableCell>반품일</TableCell>
@@ -260,7 +258,7 @@ function DeliveryReturns({ delivery }: { delivery: Delivery }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </>
+    </Section>
   );
 }
 

@@ -12,7 +12,10 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { StatusChip } from "../common/DetailList";
 import { formatQuantity } from "../common/lists";
+import { gapAfterNumber } from "../common/ListTable";
 import { QueryNotice } from "../common/QueryState";
+import { Section } from "../common/Section";
+import { TOUCH_LINKS } from "../../theme";
 import {
   DEFAULT_DELIVERY_STATUSES,
   deliveryPath,
@@ -42,28 +45,27 @@ export function TradeDocumentRecords({ document }: { document: TradeDocument }) 
   const sales = document.tradeType === "SALES";
   const direct = !sales && (document.lines ?? []).some((line) => line.route === "DIRECT");
   return (
-    <Stack component="section" aria-label="처리 기록" spacing={2} sx={{ mt: 3 }}>
-      <Typography variant="h6" component="h2">
-        처리 기록
-      </Typography>
-      <Transactions documentId={document.id!} />
-      {sales && (
-        <Deliveries
-          title="납품 회차"
-          empty="납품한 회차가 없습니다."
-          condition={{ salesDocumentId: document.id! }}
-          more={`${DELIVERIES_PATH}?salesDocumentId=${document.id}`}
-        />
-      )}
-      {direct && (
-        <Deliveries
-          title="현장 직납"
-          empty="이 문서의 품목으로 직납한 회차가 없습니다."
-          condition={{ purchaseDocumentId: document.id! }}
-          more={`${DELIVERIES_PATH}?purchaseDocumentId=${document.id}`}
-        />
-      )}
-    </Stack>
+    <Section label="처리 기록">
+      <Stack spacing={3}>
+        <Transactions documentId={document.id!} />
+        {sales && (
+          <Deliveries
+            title="납품 회차"
+            empty="납품한 회차가 없습니다."
+            condition={{ salesDocumentId: document.id! }}
+            more={`${DELIVERIES_PATH}?salesDocumentId=${document.id}`}
+          />
+        )}
+        {direct && (
+          <Deliveries
+            title="현장 직납"
+            empty="이 문서의 품목으로 직납한 회차가 없습니다."
+            condition={{ purchaseDocumentId: document.id! }}
+            more={`${DELIVERIES_PATH}?purchaseDocumentId=${document.id}`}
+          />
+        )}
+      </Stack>
+    </Section>
   );
 }
 
@@ -83,7 +85,11 @@ function Transactions({ documentId }: { documentId: string }) {
       )}
       {items.length > 0 && (
         <TableContainer>
-          <Table size="small" aria-label="재고 처리" sx={{ whiteSpace: "nowrap" }}>
+          <Table
+            size="small"
+            aria-label="재고 처리"
+            sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}
+          >
             <TableHead>
               <TableRow>
                 <TableCell>처리 번호</TableCell>
@@ -200,7 +206,7 @@ function Block({
 }) {
   return (
     <Stack spacing={1}>
-      <Stack direction="row" sx={{ alignItems: "baseline", gap: 2 }}>
+      <Stack direction="row" sx={{ alignItems: "baseline", gap: 2, ...TOUCH_LINKS }}>
         <Typography variant="subtitle1" component="h3">
           {title}
         </Typography>

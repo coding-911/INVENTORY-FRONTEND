@@ -1,7 +1,5 @@
 import {
-  Box,
   Button,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -19,6 +17,7 @@ import { afterLoanFeeChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { DetailItem, DetailList } from "../common/DetailList";
 import { QueryNotice } from "../common/QueryState";
+import { Section } from "../common/Section";
 import type { Loan } from "../loan/loans";
 import { PROJECTS_PATH, projectLabel } from "../project/projects";
 import { LockedChip } from "./attribution";
@@ -99,30 +98,30 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
   }
 
   return (
-    <Box component="section" aria-label="대여료" sx={{ mb: 3 }}>
-      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          대여료
-        </Typography>
-        <Box sx={{ flexGrow: 1 }} />
-        <Link to={costChangesOf("targetId", loan.id!)}>대여료 변경 이력</Link>
-        {canEdit && fee.data && current?.locked && (
-          <LockedChip period={current.attributionPeriod} />
-        )}
-        {canEdit && fee.data && !current?.locked && (
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => {
-              setTarget(current);
-              setOpen(true);
-            }}
-            aria-label={`${title} 대여료 ${current ? "고치기" : "넣기"}`}
-          >
-            {current ? "고치기" : "넣기"}
-          </Button>
-        )}
-      </Stack>
+    <Section
+      label="대여료"
+      actions={
+        <>
+          <Link to={costChangesOf("targetId", loan.id!)}>대여료 변경 이력</Link>
+          {canEdit && fee.data && current?.locked && (
+            <LockedChip period={current.attributionPeriod} />
+          )}
+          {canEdit && fee.data && !current?.locked && (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                setTarget(current);
+                setOpen(true);
+              }}
+              aria-label={`${title} 대여료 ${current ? "고치기" : "넣기"}`}
+            >
+              {current ? "고치기" : "넣기"}
+            </Button>
+          )}
+        </>
+      }
+    >
       <QueryNotice query={fee} />
       {fee.data &&
         (current ? (
@@ -160,7 +159,7 @@ export function LoanFeeSection({ loan, title }: { loan: Loan; title: string }) {
         onReload={() => afterLoanFeeChange(queryClient, loan.id!)}
         onClose={() => setOpen(false)}
       />
-    </Box>
+    </Section>
   );
 }
 
@@ -173,15 +172,14 @@ export function LoanRentalCostSection({ loan }: { loan: Loan }) {
   const minorUnit = useMinorUnits();
   const items = costs.data?.items ?? [];
   return (
-    <Box component="section" aria-label="대여료 비용" sx={{ mb: 3 }}>
-      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          대여료 비용
-        </Typography>
-        {costs.data && (
+    <Section
+      label="대여료 비용"
+      beside={
+        costs.data && (
           <Typography color="text.secondary">합계 {formatAmount(costs.data.totalKrw)}원</Typography>
-        )}
-      </Stack>
+        )
+      }
+    >
       <QueryNotice query={costs} />
       {costs.data &&
         (items.length === 0 ? (
@@ -226,6 +224,6 @@ export function LoanRentalCostSection({ loan }: { loan: Loan }) {
             </Table>
           </TableContainer>
         ))}
-    </Box>
+    </Section>
   );
 }

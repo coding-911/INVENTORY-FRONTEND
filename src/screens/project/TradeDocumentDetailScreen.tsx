@@ -2,7 +2,6 @@ import {
   Alert,
   Box,
   Button,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -27,12 +26,14 @@ import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { useLeaveGuard } from "../common/leave";
 import { formatDateTime, formatQuantityUnit } from "../common/lists";
-import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
+import { gapAfterNumber, LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
 import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
 import { changesOf } from "../admin/changes";
 import { PageHeader } from "../common/PageHeader";
+import { Quantity } from "../common/Quantity";
 import { QueryState } from "../common/QueryState";
+import { Section, Sections } from "../common/Section";
 import { useIdempotencyKey } from "../common/work";
 import { DELIVERIES_PATH, DIRECT_DELIVERY_PATH } from "../delivery/deliveries";
 import { ISSUE_PATH, RECEIPT_PATH } from "../inventory/inventory";
@@ -298,7 +299,7 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
         </Alert>
       )}
 
-      <DetailList label="문서 정보">
+      <DetailList ruled label="문서 정보">
         <DetailItem label="프로젝트">
           <Link to={`${PROJECTS_PATH}/${document.project?.id}`}>
             {projectLabel(document.project)}
@@ -326,135 +327,146 @@ function DocumentDetail({ document }: { document: TradeDocument }) {
             ({documentStatusLabel(copied.status)})
           </DetailItem>
         )}
-        <DetailItem label="메모" wide>
+        <DetailItem label="메모" wide={!!document.note}>
           {document.note}
         </DetailItem>
       </DetailList>
 
-      <Stack direction="row" sx={{ alignItems: "center", mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          품목
-        </Typography>
-        {costView && (
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={view}
-            aria-label="품목 보기"
-            onChange={(_, value: LineView | null) => {
-              if (!value) return;
-              const next = new URLSearchParams(search);
-              next.set("view", value);
-              // 주소의 #price-는 버린다(보기를 고른 것이 이긴다).
-              setSearch(next, { replace: true });
-            }}
-          >
-            <ToggleButton value="quantity">수량</ToggleButton>
-            <ToggleButton value="amount">금액</ToggleButton>
-          </ToggleButtonGroup>
-        )}
-      </Stack>
-      {view === "amount" ? (
-        <LinePriceSection document={document} title={title} focusLineId={focusLineId} />
-      ) : (
-        <>
-          {closeByOthers && (
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가 합니다.
-            </Typography>
-          )}
-          {/* 잔량 마감은 잔량 바로 뒤에 두고 태블릿 폭(1024)에서는 오른쪽에 붙인다: 긴 마감 사유·메모가 있어도 가로로 밀지 않고
+      <Sections>
+        <Section
+          label="품목"
+          beside={
+            costView && (
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={view}
+                aria-label="품목 보기"
+                onChange={(_, value: LineView | null) => {
+                  if (!value) return;
+                  const next = new URLSearchParams(search);
+                  next.set("view", value);
+                  // 주소의 #price-는 버린다(보기를 고른 것이 이긴다).
+                  setSearch(next, { replace: true });
+                }}
+              >
+                <ToggleButton value="quantity">수량</ToggleButton>
+                <ToggleButton value="amount">금액</ToggleButton>
+              </ToggleButtonGroup>
+            )
+          }
+        >
+          {view === "amount" ? (
+            <LinePriceSection document={document} title={title} focusLineId={focusLineId} />
+          ) : (
+            <>
+              {closeByOthers && (
+                <Typography variant="body2" color="text.secondary">
+                  잔량을 더 처리하지 않으려면 잔량 마감이 필요합니다. 잔량 마감은 마감 권한자가
+                  합니다.
+                </Typography>
+              )}
+              {/* 잔량 마감은 잔량 바로 뒤에 두고 태블릿 폭(1024)에서는 오른쪽에 붙인다: 긴 마감 사유·메모가 있어도 가로로 밀지 않고
               누른다. 제품은 줄을 바꿔 다 보이고, 긴 열 이름은 두 줄로 둔다. */}
-          <TableContainer>
-            <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>번호</TableCell>
-                  <TableCell>제품</TableCell>
-                  <TableCell>
-                    <HintLabel
-                      label="경로"
-                      hint={`창고 경유: ${ROUTE_HELP.WAREHOUSE} 현장 직납: ${ROUTE_HELP.DIRECT}`}
-                    />
-                  </TableCell>
-                  <TableCell align="right">수량</TableCell>
-                  <TableCell align="right" sx={TWO_LINE_HEAD}>
-                    기준일 이전 처리
-                  </TableCell>
-                  <TableCell align="right">처리</TableCell>
-                  <TableCell align="right">
-                    <HintLabel label="마감" hint={GLOSSARY.closeRemaining} />
-                  </TableCell>
-                  <TableCell align="right">잔량</TableCell>
-                  {canClose && (
-                    <TableCell sx={stickyActionHead}>
-                      <HiddenText>동작</HiddenText>
-                    </TableCell>
-                  )}
-                  <TableCell>마감 사유</TableCell>
-                  <TableCell>메모</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {lines.map((line) => (
-                  <TableRow key={line.id}>
-                    <TableCell>{line.lineNo}</TableCell>
-                    <LongCell wrap maxWidth={180}>
-                      {line.product?.id ? (
-                        <Link to={`${PRODUCTS_PATH}/${line.product.id}`}>
-                          {productLabel(line.product)}
-                        </Link>
-                      ) : (
-                        productLabel(line.product)
-                      )}
-                    </LongCell>
-                    <TableCell>{routeLabel(line.route)}</TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(line.quantity, line.product?.unit)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(line.openingFulfilledQuantity, line.product?.unit)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(line.fulfilledQuantity, line.product?.unit)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(line.closedQuantity, line.product?.unit)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatQuantityUnit(line.remainingQuantity, line.product?.unit)}
-                    </TableCell>
-                    {canClose && (
-                      <TableCell sx={stickyActionCell}>
-                        {(line.remainingQuantity ?? 0) > 0 && (
-                          <CloseLineButton
-                            document={document}
-                            line={line}
-                            title={title}
-                            onReleased={(label, items) => {
-                              setReleased({ label, items });
-                              setReleasedOpen(true);
-                            }}
-                          />
-                        )}
+              <TableContainer>
+                <Table
+                  size="small"
+                  aria-label="품목"
+                  sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}
+                >
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>번호</TableCell>
+                      <TableCell>제품</TableCell>
+                      <TableCell>
+                        <HintLabel
+                          label="경로"
+                          hint={`창고 경유: ${ROUTE_HELP.WAREHOUSE} 현장 직납: ${ROUTE_HELP.DIRECT}`}
+                        />
                       </TableCell>
+                      <TableCell align="right">수량</TableCell>
+                      <TableCell align="right" sx={TWO_LINE_HEAD}>
+                        기준일 이전 처리
+                      </TableCell>
+                      <TableCell align="right">처리</TableCell>
+                      <TableCell align="right">
+                        <HintLabel label="마감" hint={GLOSSARY.closeRemaining} />
+                      </TableCell>
+                      <TableCell align="right">잔량</TableCell>
+                      {canClose && (
+                        <TableCell sx={stickyActionHead}>
+                          <HiddenText>동작</HiddenText>
+                        </TableCell>
+                      )}
+                      <TableCell>마감 사유</TableCell>
+                      <TableCell>메모</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {lines.map((line) => (
+                      <TableRow key={line.id}>
+                        <TableCell>{line.lineNo}</TableCell>
+                        <LongCell wrap maxWidth={180}>
+                          {line.product?.id ? (
+                            <Link to={`${PRODUCTS_PATH}/${line.product.id}`}>
+                              {productLabel(line.product)}
+                            </Link>
+                          ) : (
+                            productLabel(line.product)
+                          )}
+                        </LongCell>
+                        <TableCell>{routeLabel(line.route)}</TableCell>
+                        <TableCell align="right">
+                          {formatQuantityUnit(line.quantity, line.product?.unit)}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Quantity
+                            value={line.openingFulfilledQuantity}
+                            unit={line.product?.unit}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Quantity value={line.fulfilledQuantity} unit={line.product?.unit} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Quantity value={line.closedQuantity} unit={line.product?.unit} />
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>
+                          <Quantity value={line.remainingQuantity} unit={line.product?.unit} />
+                        </TableCell>
+                        {canClose && (
+                          <TableCell sx={stickyActionCell}>
+                            {(line.remainingQuantity ?? 0) > 0 && (
+                              <CloseLineButton
+                                document={document}
+                                line={line}
+                                title={title}
+                                onReleased={(label, items) => {
+                                  setReleased({ label, items });
+                                  setReleasedOpen(true);
+                                }}
+                              />
+                            )}
+                          </TableCell>
+                        )}
+                        <LongCell text={line.closedReason} maxWidth={200} />
+                        <LongCell text={line.note} maxWidth={200} />
+                      </TableRow>
+                    ))}
+                    {lines.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={canClose ? 11 : 10}>품목이 없습니다.</TableCell>
+                      </TableRow>
                     )}
-                    <LongCell text={line.closedReason} maxWidth={200} />
-                    <LongCell text={line.note} maxWidth={200} />
-                  </TableRow>
-                ))}
-                {lines.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={canClose ? 11 : 10}>품목이 없습니다.</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </>
-      )}
-      {!deleted && document.status !== "DRAFT" && <TradeDocumentRecords document={document} />}
-      {!deleted && <AttachmentSection targetType="TRADE_DOCUMENT" targetId={document.id!} />}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          )}
+        </Section>
+        {!deleted && document.status !== "DRAFT" && <TradeDocumentRecords document={document} />}
+        {!deleted && <AttachmentSection targetType="TRADE_DOCUMENT" targetId={document.id!} />}
+      </Sections>
       <ReleasedAllocationsDialog
         open={releasedOpen}
         released={released.items}

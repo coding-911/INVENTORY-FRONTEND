@@ -17,6 +17,7 @@ import { afterAttachmentChange } from "../../api/invalidation";
 import { Can } from "../../auth/can";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatDateTime } from "../common/lists";
+import { Section } from "../common/Section";
 import { ListTable } from "../common/ListTable";
 import { useNotice } from "../common/notice";
 import { useIdempotencyKey, type CheckPlace } from "../common/work";
@@ -125,39 +126,34 @@ export function AttachmentSection({
 
   // 마지막 첨부를 지우면 "첨부 없음" 줄로 바뀐다. 대화상자는 같은 자리에 두어 바뀌는 동안에도 남게 한다.
   return (
-    <section aria-label="증빙 첨부">
-      {none ? (
-        <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, gap: 2 }}>
-          <Typography variant="h6" component="h2">
-            증빙 첨부
-          </Typography>
-          <Typography color="text.secondary">첨부 없음</Typography>
+    <Section
+      label="증빙 첨부"
+      beside={
+        <>
+          {none && <Typography color="text.secondary">첨부 없음</Typography>}
           <Can need="DOCUMENT_MANAGE">
-            <Button size="small" variant="outlined" onClick={openUpload} aria-label="파일 올리기">
-              올리기
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={openUpload}
+              aria-label={none ? "파일 올리기" : undefined}
+            >
+              {none ? "올리기" : "파일 올리기"}
             </Button>
           </Can>
-        </Stack>
-      ) : (
+        </>
+      }
+    >
+      {!none && (
         <>
-          <Stack direction="row" sx={{ alignItems: "baseline", mt: 3, mb: 1, gap: 2 }}>
-            <Typography variant="h6" component="h2">
-              증빙 첨부
-            </Typography>
-            <Can need="DOCUMENT_MANAGE">
-              <Button size="small" variant="outlined" onClick={openUpload}>
-                파일 올리기
-              </Button>
-            </Can>
-          </Stack>
           {openError !== undefined && (
-            <Alert severity="error" sx={{ mb: 1 }} onClose={() => setOpenError(undefined)}>
+            <Alert severity="error" onClose={() => setOpenError(undefined)}>
               파일을 열지 못했습니다. {errorMessage(openError)}
             </Alert>
           )}
           {/* 이름만 보이고 열 수 없는 파일이 있으면 까닭을 한 번 적는다(U4-17). 열 수 있는지는 서버가 파일마다 준다. */}
           {data?.items?.some((a) => !a.canOpen) && (
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography variant="body2" color="text.secondary">
               파일 열기·내려받기는 금액 보기 권한이 있거나 자기가 올린 파일이어야 합니다.
             </Typography>
           )}
@@ -265,7 +261,7 @@ export function AttachmentSection({
       )}
       {uploadDialog}
       {detachDialog}
-    </section>
+    </Section>
   );
 }
 

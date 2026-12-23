@@ -3,7 +3,6 @@ import {
   Box,
   CircularProgress,
   FormControlLabel,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -25,6 +24,7 @@ import { afterAllocationChange, allocationKeys } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
+import { LongCell } from "../common/ListTable";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
@@ -57,6 +57,9 @@ import {
   type PlannedCandidate,
 } from "./allocations";
 import { PageHeader } from "../common/PageHeader";
+import { Quantity } from "../common/Quantity";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
+import { COLOR } from "../../theme";
 import { QueryNotice } from "../common/QueryState";
 import { AvailableEquipmentPicker } from "./AvailableEquipmentPicker";
 import { isLoadingNew } from "../common/reading";
@@ -276,7 +279,13 @@ export function AllocateScreen() {
   }
 
   return (
-    <Box component="form" noValidate onSubmit={submit} onKeyDown={preventEnterSubmit}>
+    <Box
+      component="form"
+      noValidate
+      onSubmit={submit}
+      onKeyDown={preventEnterSubmit}
+      sx={{ maxWidth: 1100 }}
+    >
       <PageHeader
         back={back}
         title="배정하기"
@@ -291,66 +300,68 @@ export function AllocateScreen() {
           />
         </Box>
       )}
-      <Paper sx={{ p: 2 }}>
-        <Stack spacing={2}>
-          <RadioGroup
-            row
-            value={repay ? "repay" : "project"}
-            onChange={(e) => {
-              setRepay(e.target.value === "repay");
-              setOwner("");
-              setEquipment(null);
-            }}
-            aria-label="배정 대상"
-          >
-            <FormControlLabel value="project" control={<Radio />} label="프로젝트" />
-            <FormControlLabel value="repay" control={<Radio />} label="차입 상환" />
-          </RadioGroup>
-          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
-            {repay ? (
-              <LoanPicker
-                label="차입 문서"
+      <Stack spacing={2}>
+        <Box sx={RULED}>
+          <Stack spacing={1.5} sx={RULED_ITEM}>
+            <RadioGroup
+              row
+              value={repay ? "repay" : "project"}
+              onChange={(e) => {
+                setRepay(e.target.value === "repay");
+                setOwner("");
+                setEquipment(null);
+              }}
+              aria-label="배정 대상"
+            >
+              <FormControlLabel value="project" control={<Radio />} label="프로젝트" />
+              <FormControlLabel value="repay" control={<Radio />} label="차입 상환" />
+            </RadioGroup>
+            <Box sx={HALVES}>
+              {repay ? (
+                <LoanPicker
+                  label="차입 문서"
+                  required
+                  direction="IN"
+                  methods={["IN_KIND"]}
+                  value={loan}
+                  onChange={setLoanChoice}
+                  error={checked && !!projectError}
+                  helperText={
+                    checked && projectError
+                      ? projectError
+                      : "현물로 갚을 진행 중인 차입. 자사 재고로만 갚습니다"
+                  }
+                />
+              ) : (
+                <ProjectPicker
+                  required
+                  noStock
+                  value={project}
+                  onChange={setProjectChoice}
+                  error={checked && !!projectError}
+                  helperText={
+                    checked && projectError
+                      ? projectError
+                      : "진행 중인 프로젝트에만 배정합니다. 스탁은 고를 수 없습니다"
+                  }
+                />
+              )}
+              <ProductPicker
                 required
-                direction="IN"
-                methods={["IN_KIND"]}
-                value={loan}
-                onChange={setLoanChoice}
-                error={checked && !!projectError}
-                helperText={
-                  checked && projectError
-                    ? projectError
-                    : "현물로 갚을 진행 중인 차입. 자사 재고로만 갚습니다"
-                }
+                value={product}
+                onChange={changeProduct}
+                error={checked && !!productError}
+                helperText={checked ? productError : undefined}
               />
-            ) : (
-              <ProjectPicker
-                required
-                noStock
-                value={project}
-                onChange={setProjectChoice}
-                error={checked && !!projectError}
-                helperText={
-                  checked && projectError
-                    ? projectError
-                    : "진행 중인 프로젝트에만 배정합니다. 스탁은 고를 수 없습니다"
-                }
-              />
-            )}
-            <ProductPicker
-              required
-              value={product}
-              onChange={changeProduct}
-              error={checked && !!productError}
-              helperText={checked ? productError : undefined}
-            />
+            </Box>
           </Stack>
 
           {isLoadingNew(available) && (
-            <CircularProgress size={24} aria-label="배정 가능 수량 불러오는 중" />
+            <CircularProgress size={24} aria-label="배정 가능 수량 불러오는 중" sx={{ mt: 2 }} />
           )}
           <QueryNotice query={available} />
           {available.data && (
-            <>
+            <Stack spacing={2} sx={RULED_ITEM}>
               <Box>
                 <RadioGroup
                   row
@@ -391,7 +402,10 @@ export function AllocateScreen() {
                         {candidates.map((c) => {
                           const label = tradeLineLabel(c.tradeLine);
                           return (
-                            <TableRow key={c.tradeLine?.id}>
+                            <TableRow
+                              key={c.tradeLine?.id}
+                              sx={chosenRow(chosenCandidate?.tradeLine?.id === c.tradeLine?.id)}
+                            >
                               <TableCell padding="checkbox">
                                 <Radio
                                   checked={chosenCandidate?.tradeLine?.id === c.tradeLine?.id}
@@ -401,18 +415,20 @@ export function AllocateScreen() {
                                 />
                               </TableCell>
                               <TableCell>{label}</TableCell>
-                              <TableCell>{c.tradeLine?.partner?.partnerName}</TableCell>
-                              <TableCell>
+                              <LongCell wrap maxWidth={180}>
+                                {c.tradeLine?.partner?.partnerName}
+                              </LongCell>
+                              <LongCell wrap maxWidth={220}>
                                 {c.project?.projectCode} {c.project?.projectName}
-                              </TableCell>
+                              </LongCell>
                               <TableCell align="right">
                                 {formatQuantityUnit(c.remainingQuantity, product?.unit)}
                               </TableCell>
                               <TableCell align="right">
-                                {formatQuantityUnit(c.plannedAllocated, product?.unit)}
+                                <Quantity value={c.plannedAllocated} unit={product?.unit} />
                               </TableCell>
-                              <TableCell align="right">
-                                {formatQuantityUnit(plannableQuantity(c), product?.unit)}
+                              <TableCell align="right" sx={{ fontWeight: 700 }}>
+                                <Quantity value={plannableQuantity(c)} unit={product?.unit} />
                               </TableCell>
                             </TableRow>
                           );
@@ -490,7 +506,10 @@ export function AllocateScreen() {
                             {owners.map((o) => {
                               const name = ownerLabel(o.ownerType, o.ownerPartner?.partnerName);
                               return (
-                                <TableRow key={ownerKey(o)}>
+                                <TableRow
+                                  key={ownerKey(o)}
+                                  sx={chosenRow(ownerValue === ownerKey(o))}
+                                >
                                   <TableCell padding="checkbox">
                                     <Radio
                                       checked={ownerValue === ownerKey(o)}
@@ -501,13 +520,13 @@ export function AllocateScreen() {
                                   </TableCell>
                                   <TableCell>{name}</TableCell>
                                   <TableCell align="right">
-                                    {formatQuantityUnit(o.stockQuantity, product?.unit)}
+                                    <Quantity value={o.stockQuantity} unit={product?.unit} />
                                   </TableCell>
                                   <TableCell align="right">
-                                    {formatQuantityUnit(o.allocatedQuantity, product?.unit)}
+                                    <Quantity value={o.allocatedQuantity} unit={product?.unit} />
                                   </TableCell>
-                                  <TableCell align="right">
-                                    {formatQuantityUnit(o.availableQuantity, product?.unit)}
+                                  <TableCell align="right" sx={{ fontWeight: 700 }}>
+                                    <Quantity value={o.availableQuantity} unit={product?.unit} />
                                   </TableCell>
                                 </TableRow>
                               );
@@ -535,20 +554,27 @@ export function AllocateScreen() {
                   />
                 </>
               )}
-            </>
+            </Stack>
           )}
-          <TextField
-            label="비고"
-            multiline
-            minRows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <Box>
-            <SubmitButton busy={allocate.isPending || lookingUp}>배정</SubmitButton>
-          </Box>
-        </Stack>
-      </Paper>
+        </Box>
+        <TextField label="비고" multiline value={note} onChange={(e) => setNote(e.target.value)} />
+        <Box>
+          <SubmitButton page busy={allocate.isPending || lookingUp}>
+            배정
+          </SubmitButton>
+        </Box>
+      </Stack>
     </Box>
   );
 }
+
+/** 배정 대상과 제품을 반씩. 태블릿까지 나란히 두고 표와 폭을 맞춘다. */
+const HALVES = {
+  display: "grid",
+  gap: 2,
+  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+  "&& > *": { minWidth: 0, width: "100%" },
+} as const;
+
+/** 고른 줄의 바탕. 처리 화면에서 수량을 넣은 줄과 같다. */
+const chosenRow = (chosen: boolean) => ({ bgcolor: chosen ? COLOR.openSub : undefined });

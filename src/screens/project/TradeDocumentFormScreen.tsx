@@ -5,7 +5,6 @@ import {
   Button,
   ListItemText,
   MenuItem,
-  Paper,
   Skeleton,
   Stack,
   TextField,
@@ -39,7 +38,9 @@ import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { ProductPicker, type ProductChoice } from "../product/ProductPicker";
 import { ProjectPicker, type ProjectChoice } from "./ProjectPicker";
 import { loanSettlePath, useLoan, type Loan } from "../loan/loans";
+import { FormLine } from "../common/FormLine";
 import { PageHeader } from "../common/PageHeader";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 import { QueryState, useOpened } from "../common/QueryState";
 import { readLatest } from "../common/useEditForm";
 import {
@@ -375,7 +376,7 @@ function DocumentFormBody(props: {
         {save.isError && (
           <SaveError error={save.error} sent={save.variables.lines.map(lineLabel)} />
         )}
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
+        <Box sx={editing ? HEAD_EDIT : HEAD}>
           {!editing && (
             <Controller
               control={form.control}
@@ -388,7 +389,6 @@ function DocumentFormBody(props: {
                   onChange={(e) => field.onChange(e.target.value as TradeType)}
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message ?? "등록한 뒤에는 바꿀 수 없습니다"}
-                  sx={{ minWidth: 140 }}
                   slotProps={{
                     select: { renderValue: (v) => tradeTypeLabel(v as TradeType) },
                   }}
@@ -431,7 +431,7 @@ function DocumentFormBody(props: {
               />
             )}
           />
-          <Box sx={{ minWidth: 260 }}>
+          <Box>
             <Controller
               control={form.control}
               name="partner"
@@ -449,8 +449,6 @@ function DocumentFormBody(props: {
               )}
             />
           </Box>
-        </Stack>
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
           <TextField
             label="문서번호"
             {...form.register("documentNo")}
@@ -472,26 +470,28 @@ function DocumentFormBody(props: {
               htmlInput: { min: MIN_DATE, readOnly: noteOnly },
             }}
           />
-        </Stack>
+        </Box>
 
-        <Typography variant="h6" component="h2">
+        <Typography variant="h6" component="h2" sx={{ pt: 2 }}>
           품목
         </Typography>
-        {lines.fields.map((item, index) => (
-          <LineFields
-            key={item.key}
-            form={form}
-            index={index}
-            readOnly={noteOnly}
-            showOpening={showOpening}
-            onRemove={() => lines.remove(index)}
-          />
-        ))}
-        {lines.fields.length === 0 && (
-          <Typography color="text.secondary">
-            품목이 없습니다. 확정하려면 품목이 있어야 합니다.
-          </Typography>
-        )}
+        <Box sx={RULED}>
+          {lines.fields.map((item, index) => (
+            <LineFields
+              key={item.key}
+              form={form}
+              index={index}
+              readOnly={noteOnly}
+              showOpening={showOpening}
+              onRemove={() => lines.remove(index)}
+            />
+          ))}
+          {lines.fields.length === 0 && (
+            <Typography color="text.secondary" sx={RULED_ITEM}>
+              품목이 없습니다. 확정하려면 품목이 있어야 합니다.
+            </Typography>
+          )}
+        </Box>
         {!noteOnly && (
           <Box>
             <Button onClick={() => lines.append(EMPTY_LINE)}>품목 추가</Button>
@@ -500,13 +500,12 @@ function DocumentFormBody(props: {
         <TextField
           label="메모"
           multiline
-          minRows={2}
           {...form.register("note")}
           error={!!form.formState.errors.note}
           helperText={form.formState.errors.note?.message}
         />
         <Box>
-          <SaveButton busy={save.isPending} error={save.error} onReload={() => void reload()}>
+          <SaveButton page busy={save.isPending} error={save.error} onReload={() => void reload()}>
             {editing ? "저장" : "만들기"}
           </SaveButton>
         </Box>
@@ -514,6 +513,22 @@ function DocumentFormBody(props: {
     </Box>
   );
 }
+
+/** 머리의 칸들. PC는 한 줄, 태블릿은 세 칸(고칠 때는 두 칸)씩 두 줄로 표 폭에 맞춘다. */
+const headGrid = (sm: number, lg: string) =>
+  ({
+    display: "grid",
+    gap: 2,
+    gridTemplateColumns: {
+      xs: "minmax(0, 1fr)",
+      sm: `repeat(${sm}, minmax(0, 1fr))`,
+      lg,
+    },
+    // 고르기 부품의 최소 폭이 칸보다 넓어 옆 칸을 덮지 않게 한다.
+    "&& > *, && > .MuiBox-root > *": { minWidth: 0, width: "100%" },
+  }) as const;
+const HEAD = headGrid(3, "148px minmax(0, 1fr) minmax(0, 1fr) 180px 150px");
+const HEAD_EDIT = headGrid(2, "minmax(0, 1fr) minmax(0, 1fr) 180px 150px");
 
 function EditHelp({
   status,
@@ -623,86 +638,92 @@ function LineFields({
   const label = lineLabel(line);
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+    <FormLine
+      label={label}
+      columns={showOpening ? COLUMNS_WITH_OPENING : COLUMNS}
+      onRemove={readOnly ? undefined : onRemove}
+      removeDisabled={processed > 0}
+    >
+      <Controller
+        control={form.control}
+        name={`lines.${index}.product`}
+        render={({ field, fieldState }) => (
+          <ProductPicker
+            required={!readOnly}
+            value={field.value}
+            onChange={field.onChange}
+            disabled={readOnly || processed > 0}
+            error={!!fieldState.error}
+            helperText={
+              fieldState.error?.message ??
+              (processed > 0 && !readOnly ? "처리된 품목은 제품을 바꿀 수 없습니다" : undefined)
+            }
+          />
+        )}
+      />
+      <NumberField
+        label="수량"
+        required={!readOnly}
+        unit={line.product?.unit}
+        {...form.register(`lines.${index}.quantity`)}
+        error={!!errors?.quantity}
+        helperText={
+          errors?.quantity?.message ??
+          (processed > 0 ? `처리됨 ${formatQuantity(processed)}` : undefined)
+        }
+        slotProps={{ htmlInput: { readOnly } }}
+      />
+      <Controller
+        control={form.control}
+        name={`lines.${index}.route`}
+        render={({ field }) => (
+          <TextField
+            select
+            label="경로"
+            value={field.value}
+            onChange={(e) => field.onChange(e.target.value as TradeRoute)}
+            disabled={readOnly}
+            slotProps={{ select: { renderValue: (v) => routeLabel(v as TradeRoute) } }}
+          >
+            {ROUTES.map((r) => (
+              <MenuItem
+                key={r.value}
+                value={r.value}
+                aria-label={r.label}
+                aria-describedby={`route-help-${index}-${r.value}`}
+                sx={{ maxWidth: 480 }}
+              >
+                <ListItemText
+                  primary={r.label}
+                  secondary={ROUTE_HELP[r.value]}
+                  slotProps={{
+                    secondary: {
+                      id: `route-help-${index}-${r.value}`,
+                      sx: { whiteSpace: "normal" },
+                    },
+                  }}
+                />
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+      />
+      {/* 태블릿은 메모를 둘째 줄에 칸들과 같은 폭으로 둔다. */}
+      <Box
+        sx={{
+          display: { xs: "contents", sm: "flex", lg: "contents" },
+          gap: 2,
+          gridColumn: "1 / -1",
+          "& > *": { minWidth: 0 },
+          "& > :last-child": { flexGrow: 1 },
+        }}
       >
-        <Typography sx={{ pt: 2, minWidth: 64 }}>{label}</Typography>
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required={!readOnly}
-              value={field.value}
-              onChange={field.onChange}
-              disabled={readOnly || processed > 0}
-              error={!!fieldState.error}
-              helperText={
-                fieldState.error?.message ??
-                (processed > 0 && !readOnly ? "처리된 품목은 제품을 바꿀 수 없습니다" : undefined)
-              }
-            />
-          )}
-        />
-        <NumberField
-          label="수량"
-          required={!readOnly}
-          unit={line.product?.unit}
-          {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={
-            errors?.quantity?.message ??
-            (processed > 0 ? `처리됨 ${formatQuantity(processed)}` : undefined)
-          }
-          sx={{ width: 120 }}
-          slotProps={{ htmlInput: { readOnly } }}
-        />
-        <Controller
-          control={form.control}
-          name={`lines.${index}.route`}
-          render={({ field }) => (
-            <TextField
-              select
-              label="경로"
-              value={field.value}
-              onChange={(e) => field.onChange(e.target.value as TradeRoute)}
-              disabled={readOnly}
-              sx={{ minWidth: 130 }}
-              slotProps={{ select: { renderValue: (v) => routeLabel(v as TradeRoute) } }}
-            >
-              {ROUTES.map((r) => (
-                <MenuItem
-                  key={r.value}
-                  value={r.value}
-                  aria-label={r.label}
-                  aria-describedby={`route-help-${index}-${r.value}`}
-                  sx={{ maxWidth: 480 }}
-                >
-                  <ListItemText
-                    primary={r.label}
-                    secondary={ROUTE_HELP[r.value]}
-                    slotProps={{
-                      secondary: {
-                        id: `route-help-${index}-${r.value}`,
-                        sx: { whiteSpace: "normal" },
-                      },
-                    }}
-                  />
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-        />
         {showOpening && (
           <NumberField
             label="기준일 이전 처리"
             {...form.register(`lines.${index}.opening`)}
             error={!!errors?.opening}
             helperText={errors?.opening?.message ?? "첫 월 마감 전까지"}
-            sx={{ width: 150 }}
           />
         )}
         <TextField
@@ -710,24 +731,21 @@ function LineFields({
           {...form.register(`lines.${index}.note`)}
           error={!!errors?.note}
           helperText={errors?.note?.message}
-          sx={{ flexGrow: 1, minWidth: 160 }}
           slotProps={{ htmlInput: { readOnly } }}
         />
-        {!readOnly && (
-          <Button
-            color="error"
-            onClick={onRemove}
-            disabled={processed > 0}
-            aria-label={`${label} 빼기`}
-            sx={{ mt: 1 }}
-          >
-            빼기
-          </Button>
-        )}
-      </Stack>
-    </Paper>
+      </Box>
+    </FormLine>
   );
 }
+
+const COLUMNS = {
+  sm: "minmax(0, 1fr) 120px 140px",
+  lg: "minmax(0, 1.2fr) 110px 130px minmax(0, 1fr)",
+};
+const COLUMNS_WITH_OPENING = {
+  sm: COLUMNS.sm,
+  lg: "minmax(0, 1.2fr) 110px 130px 130px minmax(0, 1fr)",
+};
 
 function toCreateBody(values: DocumentForm): CreateBody {
   return {

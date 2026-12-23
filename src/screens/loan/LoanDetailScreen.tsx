@@ -22,10 +22,13 @@ import { DetailItem, DetailList, StatusChip } from "../common/DetailList";
 import { HiddenText } from "../common/HiddenText";
 import { MoreActions } from "../common/MoreActions";
 import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
-import { LongCell } from "../common/ListTable";
+import { gapAfterNumber, LongCell } from "../common/ListTable";
 import { ReviewNotice } from "../admin/ReviewNotice";
 import { PageHeader } from "../common/PageHeader";
+import { Quantity } from "../common/Quantity";
 import { QueryState } from "../common/QueryState";
+import { Section, Sections } from "../common/Section";
+import { TOUCH_LINKS } from "../../theme";
 import { productLabel } from "../product/ProductPicker";
 import { PROJECTS_PATH, projectLabel, TRADE_DOCUMENTS_PATH } from "../project/projects";
 import {
@@ -268,7 +271,7 @@ function LoanDetail({ loan }: { loan: Loan }) {
         </Alert>
       )}
 
-      <DetailList label="대차 정보">
+      <DetailList ruled label="대차 정보">
         <DetailItem label="구분">
           {directionLabel(loan.direction)}
           {loan.preCutover ? " (기준일 전, 승인 없음)" : ""}
@@ -301,88 +304,99 @@ function LoanDetail({ loan }: { loan: Loan }) {
               ` ${loan.approval.approvedBy.name} · ${formatDateTime(loan.approval.approvedAt)}`}
           </DetailItem>
         )}
-        <DetailItem label="메모" wide>
+        <DetailItem label="메모" wide={!!loan.note}>
           {loan.note}
         </DetailItem>
       </DetailList>
 
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        품목
-      </Typography>
-      <TableContainer sx={{ mb: 3 }}>
-        <Table size="small" aria-label="품목" sx={{ whiteSpace: "nowrap" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>번호</TableCell>
-              <TableCell>제품</TableCell>
-              <TableCell align="right">수량</TableCell>
-              <TableCell align="right">{movedLabel(loan.direction)}</TableCell>
-              <TableCell align="right">정산</TableCell>
-              <TableCell align="right">정산 남음</TableCell>
-              <TableCell>메모</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {lines.map((line) => (
-              <TableRow key={line.id}>
-                <TableCell>{line.lineNo}</TableCell>
-                <TableCell>{productLabel(line.product)}</TableCell>
-                <TableCell align="right">
-                  {formatQuantityUnit(line.quantity, line.product?.unit)}
-                </TableCell>
-                <TableCell align="right">
-                  {formatQuantityUnit(line.movedQuantity, line.product?.unit)}
-                </TableCell>
-                <TableCell align="right">
-                  {formatQuantityUnit(line.settledQuantity, line.product?.unit)}
-                  {pendingQuantity(loan, line) > 0 &&
-                    ` · 승인 대기 ${formatQuantityUnit(pendingQuantity(loan, line), line.product?.unit)}`}
-                </TableCell>
-                <TableCell align="right">
-                  {formatQuantityUnit(line.remainingQuantity, line.product?.unit)}
-                </TableCell>
-                <LongCell text={line.note} />
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <Sections>
+        <Section label="품목">
+          <TableContainer>
+            <Table size="small" aria-label="품목" sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}>
+              <TableHead>
+                <TableRow>
+                  <TableCell>번호</TableCell>
+                  <TableCell>제품</TableCell>
+                  <TableCell align="right">수량</TableCell>
+                  <TableCell align="right">{movedLabel(loan.direction)}</TableCell>
+                  <TableCell align="right">정산</TableCell>
+                  <TableCell align="right">정산 남음</TableCell>
+                  <TableCell>메모</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {lines.map((line) => (
+                  <TableRow key={line.id}>
+                    <TableCell>{line.lineNo}</TableCell>
+                    <TableCell>{productLabel(line.product)}</TableCell>
+                    <TableCell align="right">
+                      {formatQuantityUnit(line.quantity, line.product?.unit)}
+                    </TableCell>
+                    <TableCell align="right">
+                      <Quantity value={line.movedQuantity} unit={line.product?.unit} />
+                    </TableCell>
+                    <TableCell align="right">
+                      {pendingQuantity(loan, line) > 0 ? (
+                        `${formatQuantityUnit(line.settledQuantity, line.product?.unit)} · 승인 대기 ${formatQuantityUnit(pendingQuantity(loan, line), line.product?.unit)}`
+                      ) : (
+                        <Quantity value={line.settledQuantity} unit={line.product?.unit} />
+                      )}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      <Quantity value={line.remainingQuantity} unit={line.product?.unit} />
+                    </TableCell>
+                    <LongCell text={line.note} />
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
 
-      {borrowed && loan.settlementMethod === "IN_KIND" && !deleted && (
-        <Box sx={{ mb: 3, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
-          <Typography>
-            현물로 갚을 물량은 차입 상환에 배정해 두면 다른 프로젝트가 쓰지 않습니다.
-          </Typography>
-          <Link to={`${ALLOCATIONS_PATH}?loanDocumentId=${loan.id}`}>상환 배정 보기</Link>
-          {open && (
-            <Can need="STOCK_OPERATE">
-              <Button
-                size="small"
-                variant="outlined"
-                component={Link}
-                to={`${ALLOCATION_NEW_PATH}?loanDocumentId=${loan.id}`}
-                aria-label={`${title} 상환 배정하기`}
-              >
-                상환 배정하기
-              </Button>
-            </Can>
+          {borrowed && loan.settlementMethod === "IN_KIND" && !deleted && (
+            <Box
+              sx={{
+                display: "flex",
+                gap: 2,
+                alignItems: "center",
+                flexWrap: "wrap",
+                ...TOUCH_LINKS,
+              }}
+            >
+              <Typography>
+                현물로 갚을 물량은 차입 상환에 배정해 두면 다른 프로젝트가 쓰지 않습니다.
+              </Typography>
+              <Link to={`${ALLOCATIONS_PATH}?loanDocumentId=${loan.id}`}>상환 배정 보기</Link>
+              {open && (
+                <Can need="STOCK_OPERATE">
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    component={Link}
+                    to={`${ALLOCATION_NEW_PATH}?loanDocumentId=${loan.id}`}
+                    aria-label={`${title} 상환 배정하기`}
+                  >
+                    상환 배정하기
+                  </Button>
+                </Can>
+              )}
+            </Box>
           )}
-        </Box>
-      )}
+        </Section>
 
-      <Settlements loan={loan} />
+        <Settlements loan={loan} />
 
-      {!deleted && (
-        <Can need="COST_VIEW">
-          {borrowed ? (
-            <LoanRentalCostSection loan={loan} />
-          ) : (
-            <LoanFeeSection loan={loan} title={title} />
-          )}
-        </Can>
-      )}
+        {!deleted && (
+          <Can need="COST_VIEW">
+            {borrowed ? (
+              <LoanRentalCostSection loan={loan} />
+            ) : (
+              <LoanFeeSection loan={loan} title={title} />
+            )}
+          </Can>
+        )}
 
-      <Changes changes={loan.changes ?? []} />
+        <Changes changes={loan.changes ?? []} />
+      </Sections>
     </Box>
   );
 }
@@ -394,26 +408,27 @@ function LoanDetail({ loan }: { loan: Loan }) {
 function Settlements({ loan }: { loan: Loan }) {
   const settlements = loan.settlements ?? [];
   return (
-    <Box sx={{ mb: 3 }}>
-      <Box sx={{ mb: 1, display: "flex", gap: 2, alignItems: "baseline", flexWrap: "wrap" }}>
-        <Typography variant="h6" component="h2">
-          정산 기록
-        </Typography>
-        <Link to={`${TRANSACTIONS_PATH}?sourceId=${loan.id}`}>이 대차의 처리 이력 보기</Link>
-        {loan.convertedTradeDocument && (
-          <Typography>
-            전환 문서{" "}
-            <Link to={`${TRADE_DOCUMENTS_PATH}/${loan.convertedTradeDocument.id}`}>
-              {loan.convertedTradeDocument.documentNo}
-            </Link>
-          </Typography>
-        )}
-      </Box>
+    <Section
+      label="정산 기록"
+      beside={
+        <>
+          <Link to={`${TRANSACTIONS_PATH}?sourceId=${loan.id}`}>이 대차의 처리 이력 보기</Link>
+          {loan.convertedTradeDocument && (
+            <Typography>
+              전환 문서{" "}
+              <Link to={`${TRADE_DOCUMENTS_PATH}/${loan.convertedTradeDocument.id}`}>
+                {loan.convertedTradeDocument.documentNo}
+              </Link>
+            </Typography>
+          )}
+        </>
+      }
+    >
       {settlements.length === 0 ? (
         <Typography color="text.secondary">정산한 것이 없습니다.</Typography>
       ) : (
         <>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="text.secondary">
             재고가 움직인 정산은 그 처리를 열어 처리 묶음 전체를 취소합니다. 동급 모델 정산은
             승인·확인 대기함에서 승인하면 그날 처리됩니다.
           </Typography>
@@ -444,7 +459,7 @@ function Settlements({ loan }: { loan: Loan }) {
           </TableContainer>
         </>
       )}
-    </Box>
+    </Section>
   );
 }
 
@@ -553,10 +568,7 @@ const CHANGED_VALUE = { whiteSpace: "normal", overflowWrap: "anywhere", minWidth
 /** 변경 이력: 만든 뒤 바뀐 항목, 승인 상태, 삭제·복구. 오래된 순. */
 function Changes({ changes }: { changes: LoanChange[] }) {
   return (
-    <>
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        변경 이력
-      </Typography>
+    <Section label="변경 이력">
       {changes.length === 0 ? (
         <Typography color="text.secondary">바뀐 것이 없습니다.</Typography>
       ) : (
@@ -590,6 +602,6 @@ function Changes({ changes }: { changes: LoanChange[] }) {
           </Table>
         </TableContainer>
       )}
-    </>
+    </Section>
   );
 }

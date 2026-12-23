@@ -18,7 +18,8 @@ import { unwrap } from "../../api/errors";
 import { afterLinePriceChange } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
 import { HiddenText } from "../common/HiddenText";
-import { LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
+import { gapAfterNumber, LongCell, stickyActionCell, stickyActionHead } from "../common/ListTable";
+import { TOUCH_LINKS } from "../../theme";
 import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { productLabel } from "../product/ProductPicker";
@@ -155,7 +156,10 @@ export function LinePriceSection({
 
   return (
     <Box component="section" aria-label="단가">
-      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2, flexWrap: "wrap" }}>
+      <Stack
+        direction="row"
+        sx={{ alignItems: "baseline", mb: 1, gap: 2, flexWrap: "wrap", ...TOUCH_LINKS }}
+      >
         {prices.data && (
           <Typography color="text.secondary">
             합계 {formatAmount(prices.data.totalAmountKrw)}원
@@ -168,7 +172,11 @@ export function LinePriceSection({
       <QueryNotice query={prices} />
       {prices.data && (
         <TableContainer>
-          <Table size="small" aria-label="품목 단가" sx={{ whiteSpace: "nowrap" }}>
+          <Table
+            size="small"
+            aria-label="품목 단가"
+            sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}
+          >
             <TableHead>
               <TableRow>
                 <TableCell>번호</TableCell>
