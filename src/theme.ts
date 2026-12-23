@@ -209,6 +209,25 @@ export const theme = createTheme(
               "& > .MuiAutocomplete-input": { padding: "4px 4px 4px 6px" },
             },
           },
+          // 여럿 고르는 칸에서 고른 것(시리얼 등). 손가락으로는 지우기를 44px로 누른다.
+          tag: {
+            height: 28,
+            borderRadius: 2,
+            backgroundColor: COLOR.open,
+            fontSize: "0.84375rem",
+            fontVariantNumeric: "tabular-nums",
+            "& .MuiChip-deleteIcon": { color: COLOR.muted, "&:hover": { color: COLOR.green } },
+            "@media (pointer: coarse)": {
+              height: 44,
+              "& .MuiChip-deleteIcon": {
+                boxSizing: "border-box",
+                width: 44,
+                height: 44,
+                margin: 0,
+                padding: 13,
+              },
+            },
+          },
           listbox: { [COARSE_SM_UP]: { "& .MuiAutocomplete-option": { minHeight: 44 } } },
         },
       },

@@ -147,7 +147,8 @@ export function PurchaseLinePicker({
             list,
             "이 프로젝트·스탁 프로젝트에 이 제품의 잔량이 남은 확정 발주가 없습니다",
           )}
-          sx={{ minWidth: 280 }}
+          // 줄 입력 표는 최소 폭을 없앤다. 그때도 칸을 채우고, 품목 칸과 같이 못 들어가면 줄을 나눈다.
+          sx={{ minWidth: 280, flex: "1 1 200px" }}
           renderInput={(params) => (
             <TextField
               {...params}

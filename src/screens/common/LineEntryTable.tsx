@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { COLOR } from "../../theme";
 
 export interface LineColumn {
   key: string;
@@ -18,6 +19,10 @@ export interface LineColumn {
   align?: "left" | "right";
   /** 칸의 최소 폭. 고르기·입력 칸이 좁아지지 않게 한다. */
   minWidth?: number;
+  /** 칸의 폭. 남는 폭은 폭을 정하지 않은 열(제품)이 가져간다. */
+  width?: number | { xs: number; lg: number };
+  /** 이 화면에서 넣는 수량. 그 줄에서 가장 크게 보인다. */
+  main?: boolean;
 }
 
 export interface EntryLine {
@@ -27,6 +32,8 @@ export interface EntryLine {
   cells: Record<string, ReactNode>;
   /** 시리얼·잔량 마감·안내처럼 넓은 칸은 줄 아래에 펼친다. */
   detail?: ReactNode;
+  /** 이번에 처리할 줄. 옅은 초록 바탕으로 비워 둔 줄과 구분한다. */
+  active?: boolean;
 }
 
 /**
@@ -89,6 +96,31 @@ const HEADED_CELL = {
   },
 } as const;
 
+/** 이번에 넣는 수량(글자든 칸이든). */
+const MAIN_CELL = {
+  fontSize: "1.125rem",
+  fontWeight: 700,
+  "& .MuiInputBase-input": {
+    height: "1.5rem",
+    fontSize: "1.125rem",
+    fontWeight: 700,
+    textAlign: "right",
+  },
+} as const;
+
+/**
+ * 표 안의 칸 높이(PC 36px, 손가락으로 누르는 기기는 테마의 44px)와, 옆 글자 칸을 그 칸의 가운데에 맞추는 위 여백.
+ * 글자 줄 높이는 보통 20px, 넣는 수량(main)은 27px이다.
+ */
+const cellRow = (main?: boolean) => ({
+  pt: 1,
+  "&:not(:has(input, button, textarea))": { pt: main ? "12.5px" : 2 },
+  "@media (pointer: fine)": { "& .MuiInputBase-root": { minHeight: 36 } },
+  "@media (pointer: coarse)": {
+    "&:not(:has(input, button, textarea))": { pt: main ? "16.5px" : 2.5 },
+  },
+});
+
 /**
  * 처리 화면의 줄 입력 표 (공통 부품 "줄 입력 표"). 주문·잔량·이번 수량을 한 줄에서 비교하게 품목마다 한 줄로 그린다.
  * 줄 하나는 이름이 붙은 묶음(rowgroup)이라 칸을 줄 안에서 찾는다. 태블릿처럼 좁은 자리에서
@@ -123,7 +155,7 @@ export function LineEntryTable({
           <Paper
             key={line.key}
             variant="outlined"
-            sx={{ p: 2 }}
+            sx={{ p: 2, bgcolor: line.active ? COLOR.openSub : undefined }}
             role="group"
             aria-label={line.name}
           >
@@ -133,7 +165,9 @@ export function LineEntryTable({
                   <Typography variant="caption" color="text.secondary" component="div">
                     {column.header}
                   </Typography>
-                  <Box sx={HEADED_CELL}>{line.cells[column.key] ?? "—"}</Box>
+                  <Box sx={{ ...HEADED_CELL, ...(column.main && MAIN_CELL) }}>
+                    {line.cells[column.key] ?? "—"}
+                  </Box>
                 </Box>
               ))}
               {line.detail}
@@ -152,26 +186,40 @@ export function LineEntryTable({
           <TableHead>
             <TableRow>
               {columns.map((column) => (
-                <TableCell key={column.key} align={column.align} sx={{ minWidth: column.minWidth }}>
+                <TableCell
+                  key={column.key}
+                  align={column.align}
+                  sx={{ minWidth: column.minWidth, width: column.width }}
+                >
                   {column.header}
                 </TableCell>
               ))}
             </TableRow>
           </TableHead>
           {lines.map((line) => (
-            <TableBody key={line.key} aria-label={line.name}>
+            <TableBody
+              key={line.key}
+              aria-label={line.name}
+              sx={{ bgcolor: line.active ? COLOR.openSub : undefined }}
+            >
               <TableRow sx={{ verticalAlign: "top" }}>
                 {columns.map((column) => (
                   <TableCell
                     key={column.key}
                     align={column.align}
-                    // 칸 안 입력의 위쪽과 글자 칸의 줄을 맞춘다.
                     // 고르기 칸의 자체 최소 폭(필터·폼용) 대신 열의 minWidth를 따라, PC 본문에 표가 들어가게 한다.
                     sx={{
-                      pt: 1.5,
+                      pb: line.detail ? 1 : 1.5,
+                      // "96 개"가 두 줄로 접히지 않게 한다.
+                      whiteSpace:
+                        typeof line.cells[column.key] === "string" && column.align === "right"
+                          ? "nowrap"
+                          : undefined,
                       borderBottom: line.detail ? "none" : undefined,
                       "& .MuiAutocomplete-root": { minWidth: 0 },
                       ...HEADED_CELL,
+                      ...cellRow(column.main),
+                      ...(column.main && MAIN_CELL),
                     }}
                   >
                     {line.cells[column.key] ?? "—"}
@@ -180,7 +228,7 @@ export function LineEntryTable({
               </TableRow>
               {line.detail && (
                 <TableRow>
-                  <TableCell colSpan={columns.length} sx={{ pt: 0 }}>
+                  <TableCell colSpan={columns.length} sx={{ pt: 0, pb: 1.5 }}>
                     {line.detail}
                   </TableCell>
                 </TableRow>

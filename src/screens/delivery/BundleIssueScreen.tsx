@@ -6,13 +6,13 @@ import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import {
-  DocumentSummary,
+  IssueDocumentBar,
   IssueDone,
   IssueForDocument,
   useDoneResult,
   type IssueResult,
 } from "../inventory/IssueScreen";
-import { OtherDocumentButton, PendingDocumentList } from "../inventory/PendingDocumentList";
+import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { BundlePicker } from "../product/BundlePicker";
 import { componentsLabel, type Bundle } from "../product/bundles";
 import { useTradeDocument } from "../project/projects";
@@ -32,13 +32,13 @@ export function BundleIssueScreen() {
       <PageHeader
         title="출고"
         meta="확정된 매출서의 구성품 품목을 구성 묶음 세트 단위로 창고에서 고객사로 한 번에 내보냅니다. 구성품을 낱개로 보낼 때는 창고 출고에서 합니다."
+        views={<PageTabs label="출고" tabs={ISSUE_TABS} />}
       />
-      <PageTabs label="출고" tabs={ISSUE_TABS} />
       {done.result ? (
         <IssueDone result={done.result} again={done.again} />
       ) : documentId ? (
         <>
-          <OtherDocumentButton />
+          <IssueDocumentBar documentId={documentId} />
           <BundleChoice key={documentId} documentId={documentId} onDone={done.set} />
         </>
       ) : (
@@ -74,7 +74,6 @@ function BundleChoice({
     <Stack spacing={2}>
       {/* 묶음을 고르면 아래 품목 입력이 같은 문서의 실패를 알린다. */}
       {!bundle && <QueryNotice query={document} />}
-      {document.data && <DocumentSummary document={document.data} />}
       <Stack
         direction="row"
         spacing={2}
@@ -103,7 +102,6 @@ function BundleChoice({
             key={bundle.id}
             documentId={documentId}
             bundle={{ bundle, setQuantity: lastValid, invalid: !valid }}
-            showDocument={false}
             onDone={onDone}
           />
         </>

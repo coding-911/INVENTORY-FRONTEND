@@ -46,7 +46,7 @@ export const clearsEquipment = (count: number) =>
 
 /** 시리얼 줄의 수량 칸: 고른 대수. */
 export function PickedCount({ count }: { count: number }) {
-  return <Typography sx={{ pt: 1 }}>{formatQuantity(count)}대</Typography>;
+  return <Typography>{formatQuantity(count)}대</Typography>;
 }
 
 /** 줄 빼기 열. 줄이 둘 이상일 때만 둔다. */

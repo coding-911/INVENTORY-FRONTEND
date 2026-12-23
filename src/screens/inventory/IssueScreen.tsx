@@ -9,6 +9,7 @@ import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterIssue, afterReversal, allocationKeys, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
+import { COLOR, TOUCH_LINKS } from "../../theme";
 import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
@@ -190,8 +191,8 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
       <PageHeader
         title="출고"
         meta="확정된 매출서의 창고 경유 품목을 창고 재고에서 고객사로 내보냅니다. 구성 묶음을 세트로 내보낼 때는 구성 묶음, 공급사가 고객사로 바로 보낸 것은 현장 직납에서 기록합니다."
+        views={<PageTabs label="출고" tabs={ISSUE_TABS} />}
       />
-      <PageTabs label="출고" tabs={ISSUE_TABS} />
       <BeforeOpeningNotice />
       {done.result ? (
         <IssueDone result={done.result} again={done.again} />
@@ -199,10 +200,9 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         <>
           {documentId ? (
             <>
-              <Stack direction="row" spacing={1}>
-                <OtherDocumentButton />
+              <IssueDocumentBar documentId={documentId}>
                 <PrintLink to={pickingOfDocument(documentId)} label="피킹 리스트 인쇄" />
-              </Stack>
+              </IssueDocumentBar>
               <IssueForDocument key={documentId} documentId={documentId} onDone={done.set} />
             </>
           ) : (
@@ -306,14 +306,11 @@ export function IssueForDocument({
   documentId,
   correcting,
   bundle: chosenBundle,
-  showDocument = true,
   onDone,
 }: {
   documentId: string;
   correcting?: StockTransaction;
   bundle?: BundleIssue;
-  /** false면 문서 한 줄({@link DocumentSummary})을 부모가 이미 보인다. */
-  showDocument?: boolean;
   onDone: (result: IssueResult) => void;
 }) {
   const document = useTradeDocument(documentId);
@@ -404,7 +401,6 @@ export function IssueForDocument({
                   place={entry.place}
                   // 세트 수는 부모가 바꾼다. 정정의 묶음은 연 때의 것이다.
                   bundle={chosenBundle ?? entry.bundle}
-                  showDocument={showDocument}
                 />
               </ReopenGuard>
             )}
@@ -416,14 +412,46 @@ export function IssueForDocument({
 }
 
 /** 출고할 문서 한 줄: 문서 번호(문서 상세 링크) · 납품처 · 프로젝트. */
-export function DocumentSummary({ document }: { document: TradeDocument }) {
+function DocumentSummary({ document }: { document: TradeDocument }) {
   return (
-    <Typography>
+    <Typography sx={{ fontWeight: 500, ...TOUCH_LINKS }}>
       <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>
         {tradeTypeLabel(document.tradeType)} {document.documentNo ?? "(번호 없음)"}
       </Link>{" "}
       · 납품처 {document.partner?.partnerName} · {projectLabel(document.project)}
     </Typography>
+  );
+}
+
+/** 출고 화면 셋의 문서 줄: 왼쪽에 지금 문서, 오른쪽에 "다른 문서 고르기"와 그 화면의 동작(children). */
+export function IssueDocumentBar({
+  documentId,
+  children,
+}: {
+  documentId: string;
+  children?: ReactNode;
+}) {
+  const document = useTradeDocument(documentId).data;
+  return (
+    <Stack
+      direction="row"
+      sx={{
+        minHeight: 40,
+        mb: 2,
+        py: 0.5,
+        alignItems: "center",
+        flexWrap: "wrap",
+        columnGap: 2,
+        borderTop: `1.5px solid ${COLOR.green}`,
+        borderBottom: `1px solid ${COLOR.line}`,
+      }}
+    >
+      {document?.tradeType === "SALES" && <DocumentSummary document={document} />}
+      <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
+        <OtherDocumentButton />
+        {children}
+      </Stack>
+    </Stack>
   );
 }
 
@@ -436,7 +464,6 @@ function IssueEntry({
   prefill,
   place,
   bundle,
-  showDocument,
 }: {
   document: TradeDocument;
   lines: TradeLine[];
@@ -446,7 +473,6 @@ function IssueEntry({
   prefill: Map<string, TradeLinePrefill>;
   place: string;
   bundle?: BundleIssue;
-  showDocument: boolean;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -643,27 +669,36 @@ function IssueEntry({
     return {
       key: item.id,
       name: `${values.lineNo}번 품목`,
+      active: isIssued(values),
       cells: {
         product: (
           <Box>
-            <Typography variant="body2">
+            <Typography variant="body2" sx={{ fontWeight: 500 }}>
               {values.lineNo}. {values.product}
             </Typography>
-            {values.serialManaged && <Note>시리얼 관리</Note>}
-            {stock.allocated > 0 && (
-              <Note>이 프로젝트 배정 {formatQuantityUnit(stock.allocated, values.unit)}</Note>
-            )}
-            {stock.issuable !== undefined && (
-              <Note>이 프로젝트 출고 가능 {formatQuantityUnit(stock.issuable, values.unit)}</Note>
-            )}
+            <Box sx={NOTES}>
+              {values.serialManaged && <span>시리얼 관리</span>}
+              {stock.allocated > 0 && (
+                <span>이 프로젝트 배정 {formatQuantityUnit(stock.allocated, values.unit)}</span>
+              )}
+              {stock.issuable !== undefined && (
+                <span>이 프로젝트 출고 가능 {formatQuantityUnit(stock.issuable, values.unit)}</span>
+              )}
+            </Box>
           </Box>
         ),
         ordered: formatQuantityUnit(values.ordered, values.unit),
         remaining: formatQuantityUnit(values.remaining, values.unit),
         quantity: values.serialManaged ? (
           <Box>
-            <Typography variant="body2">{formatQuantity(values.equipment.length)}대</Typography>
-            {over && <Note error>{over}</Note>}
+            <Box sx={values.equipment.length ? undefined : NONE_PICKED}>
+              {formatQuantity(values.equipment.length)}대
+            </Box>
+            {over && (
+              <Typography variant="caption" component="div" color="error" sx={{ fontWeight: 600 }}>
+                {over}
+              </Typography>
+            )}
           </Box>
         ) : (
           <IssueQuantityField
@@ -731,7 +766,7 @@ function IssueEntry({
         }, onInvalid)(e);
       }}
     >
-      {showDocument && <DocumentSummary document={document} />}
+      {correcting && <DocumentSummary document={document} />}
       {bundle && <BundleSummary bundle={bundle} lines={watched} />}
       {issue.isError && <IssueError error={issue.error} sent={issue.variables} />}
       {correction.field}
@@ -793,9 +828,15 @@ function IssueEntry({
           </>
         }
       />
-      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <TextField
+        label="메모"
+        multiline
+        minRows={2}
+        sx={{ maxWidth: 640 }}
+        {...form.register("note")}
+      />
       <Box>
-        <SubmitButton busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
+        <SubmitButton page busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
           {correcting ? "정정" : "출고"}
         </SubmitButton>
       </Box>
@@ -807,23 +848,26 @@ const COLUMNS = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "ordered", header: "주문", align: "right" as const },
   { key: "remaining", header: "잔량", align: "right" as const },
-  { key: "quantity", header: "이번 수량", align: "right" as const },
-  { key: "location", header: "위치", minWidth: 200 },
+  {
+    key: "quantity",
+    header: "이번 수량",
+    align: "right" as const,
+    width: { xs: 132, lg: 150 },
+    main: true,
+  },
+  { key: "location", header: "위치", width: { xs: 220, lg: 290 } },
 ];
 
-/** 줄 칸 아래 작은 글자. */
-function Note({ error, children }: { error?: boolean; children: ReactNode }) {
-  return (
-    <Typography
-      variant="caption"
-      component="div"
-      color={error ? "error" : "text.secondary"}
-      sx={{ fontWeight: error ? 600 : undefined }}
-    >
-      {children}
-    </Typography>
-  );
-}
+/** 제품 이름 아래 작은 글자들. 가운뎃점으로 잇고, 좁으면 하나씩 통째로 다음 줄로 넘긴다. */
+const NOTES = {
+  typography: "caption",
+  color: "text.secondary",
+  "& > span": { display: "inline-block" },
+  "& > span:not(:last-child)::after": { content: '"·"', marginInline: "0.35em" },
+} as const;
+
+/** 아직 장비를 고르지 않은 줄의 "0대". */
+const NONE_PICKED = { fontWeight: 400, color: "text.secondary" } as const;
 
 const codeOf = (location: Location | null | undefined) => location?.locationCode ?? "빈 위치";
 
@@ -883,7 +927,7 @@ function IssueQuantityField({
     <NumberField
       label="내보낼 수량"
       unit={line.unit}
-      sx={{ width: 120 }}
+      sx={{ width: "100%", maxWidth: 150 }}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!hint}
       helperText={error?.message ?? hint}

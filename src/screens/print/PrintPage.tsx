@@ -73,7 +73,7 @@ export function SerialBlanks({ count }: { count: number }) {
 /** 찍는 화면을 새 탭으로 여는 단추(넣던 처리 화면을 두고 연다). */
 export function PrintLink({ to, label }: { to: string; label: string }) {
   return (
-    <Button component="a" href={to} target="_blank" rel="noopener" sx={{ mb: 2 }}>
+    <Button component="a" href={to} target="_blank" rel="noopener">
       {label}(새 탭)
     </Button>
   );
