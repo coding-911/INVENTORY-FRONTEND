@@ -76,9 +76,17 @@ export function LinkRow({
 }
 
 /** 읽는 동안 줄이 들어올 자리를 미리 잡아, 다 읽었을 때 아래가 밀리지 않게 한다. */
-export function RowsPlaceholder({ rows, height }: { rows: number; height: number }) {
+export function RowsPlaceholder({
+  rows,
+  height,
+  label,
+}: {
+  rows: number;
+  height: number;
+  label: string;
+}) {
   return (
-    <Box aria-hidden>
+    <Box role="progressbar" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
         <Box
           key={i}

@@ -1,4 +1,4 @@
-import { Box, Button, LinearProgress, List, ListItemText, Typography } from "@mui/material";
+import { Box, Button, List, ListItemText, Typography } from "@mui/material";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Can, useCan } from "../../auth/can";
@@ -20,7 +20,6 @@ import {
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
-import { DOT } from "../../theme";
 import { lateDays } from "./home";
 import { BigNumber, LinkRow, RowsPlaceholder, TOP_RULE } from "./parts";
 
@@ -301,12 +300,12 @@ function TaskCard({
   allTo: string;
 }) {
   const headingId = useId();
+  // 처음 읽을 때만 불러오는 중을 보인다. 창을 다시 볼 때마다 조용히 다시 읽는 것까지 보이면 멈춘 화면이 움직인다.
   const loading = count === undefined && !query.isError;
   return (
     <Box component="section" aria-labelledby={headingId} sx={{ minWidth: 0, ...TOP_RULE }}>
       <Box
         sx={{
-          position: "relative",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -320,26 +319,15 @@ function TaskCard({
           {title}
         </Typography>
         <BigNumber value={count} label={`${formatQuantity(count)}건`} />
-        {query.isFetching && (
-          <LinearProgress
-            aria-label={`${title} 불러오는 중`}
-            sx={{
-              position: "absolute",
-              insetInline: 0,
-              bottom: -1,
-              height: 2,
-              // 여러 칸이 함께 움직이므로 분홍 대신 조용한 색을 쓴다.
-              "& .MuiLinearProgress-bar": { bgcolor: DOT.active },
-            }}
-          />
-        )}
       </Box>
       {query.isError && (
         <Box sx={{ mt: 1.5 }}>
           <QueryNotice query={query} />
         </Box>
       )}
-      {loading && <RowsPlaceholder rows={ROWS} height={ROW_HEIGHT} />}
+      {loading && (
+        <RowsPlaceholder rows={ROWS} height={ROW_HEIGHT} label={`${title} 불러오는 중`} />
+      )}
       {rows.length === 0 ? (
         count !== undefined && (
           <Typography variant="body2" color="text.secondary" sx={{ pt: 1.25, pb: 0.5 }}>
