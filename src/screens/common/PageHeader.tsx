@@ -16,6 +16,7 @@ export function PageHeader({
   name,
   back: home,
   status,
+  views,
   meta,
   actions,
 }: {
@@ -24,6 +25,8 @@ export function PageHeader({
   name?: string;
   back?: Back;
   status?: ReactNode;
+  /** 제목 옆에 두는 보기 전환(`ToggleButtonGroup`). */
+  views?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -65,6 +68,7 @@ export function PageHeader({
             {title}
           </Typography>
           {status}
+          {views && <Box sx={{ ml: 1 }}>{views}</Box>}
         </Stack>
         {actions && (
           <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "center" }}>

@@ -173,6 +173,7 @@ export function AttachmentSection({
             ]}
             query={attachments}
             rowCount={data?.items?.length ?? 0}
+            emptyMark={false}
             empty="붙은 파일이 없습니다."
             pagination={{
               count: data?.totalCount ?? 0,

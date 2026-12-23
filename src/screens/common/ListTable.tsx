@@ -32,6 +32,7 @@ import {
   type RefObject,
 } from "react";
 import { useNavigate, useNavigationType, useSearchParams } from "react-router";
+import { FoldedMark } from "./Logo";
 import { HiddenText } from "./HiddenText";
 import { HintLabel, HINT_UNDERLINE } from "./HintLabel";
 import { nextSearch, PAGE_SIZES, type ListColumn, type ListSort, type PickAll } from "./lists";
@@ -68,7 +69,20 @@ export function FilterBar({
       aria-label={label}
       onSubmit={submit}
       direction="row"
-      sx={{ mb: 1.5, columnGap: 1.5, rowGap: 1, flexWrap: "wrap", alignItems: "flex-end" }}
+      sx={{
+        mb: 1.5,
+        columnGap: 1.5,
+        rowGap: 1,
+        flexWrap: "wrap",
+        alignItems: "flex-end",
+        // 체크 칸은 옆 입력 칸과 높이를 맞춘다.
+        "& > .MuiFormControlLabel-root": {
+          height: 32,
+          mr: 0.5,
+          whiteSpace: "nowrap",
+          "@media (pointer: coarse)": { height: 44 },
+        },
+      }}
     >
       {children}
       {onSubmit && (
@@ -180,8 +194,10 @@ export function ListTable({
   query,
   rowCount,
   empty,
-  sort,
   pagination,
+  emptyMark = !!pagination && pagination.sizes?.length !== 0,
+  actions,
+  sort,
   children,
 }: {
   label: string;
@@ -189,6 +205,10 @@ export function ListTable({
   query?: QueryLike;
   rowCount: number;
   empty: ReactNode;
+  /** 빈 목록에 접힌 종이 표시를 둔다. 쪽을 넘기는 목록이면 기본으로 두고, 상세 화면의 한 구역이면 false를 준다. */
+  emptyMark?: boolean;
+  /** 건수 줄 오른쪽의 동작(목록 내보내기). */
+  actions?: ReactNode;
   /** useListSort의 결과. */
   sort?: ListSort;
   pagination?: {
@@ -235,7 +255,17 @@ export function ListTable({
           인터넷이 끊겨 목록을 새로 불러오지 못했습니다. 다시 연결되면 저절로 불러옵니다.
         </Alert>
       )}
-      {pagination && known && <ListTotal count={pagination.count} />}
+      {actions ? (
+        <Stack
+          direction="row"
+          sx={{ gap: 1, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
+        >
+          {pagination && known ? <ListTotal count={pagination.count} /> : <span />}
+          {actions}
+        </Stack>
+      ) : (
+        pagination && known && <ListTotal count={pagination.count} />
+      )}
       <Box sx={{ height: 4 }}>
         {query?.isFetching && <LinearProgress aria-label="목록 불러오는 중" />}
       </Box>
@@ -272,7 +302,19 @@ export function ListTable({
             {children}
             {known && rowCount === 0 && !pastEnd && (
               <TableRow>
-                <TableCell colSpan={columns.length} sx={{ color: "text.secondary", py: 3 }}>
+                <TableCell
+                  colSpan={columns.length}
+                  sx={{
+                    color: "text.secondary",
+                    py: 3,
+                    ...(emptyMark && {
+                      py: 6,
+                      textAlign: "center",
+                      "& > .MuiBox-root": { justifyContent: "center" },
+                    }),
+                  }}
+                >
+                  {emptyMark && <FoldedMark />}
                   {empty}
                 </TableCell>
               </TableRow>

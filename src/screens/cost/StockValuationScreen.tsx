@@ -83,14 +83,6 @@ export function StockValuationScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-        actions={
-          <ExportButton
-            path="/api/v1/cost/stock-valuation/export"
-            query={query}
-            fileName="재고 평가액.csv"
-            disabled={future || valuation.isPending}
-          />
-        }
       >
         <DateFilter
           label="기준일"
@@ -183,6 +175,14 @@ export function StockValuationScreen() {
       <ListTable
         label="재고 평가액"
         columns={COLUMNS}
+        actions={
+          <ExportButton
+            path="/api/v1/cost/stock-valuation/export"
+            query={query}
+            fileName="재고 평가액.csv"
+            disabled={future || valuation.isPending}
+          />
+        }
         sort={sort}
         // 미래 기준일은 부르지 않는다. 앞 조건의 조회 상태로 "총 0건"이라 하지 않게 한다.
         query={future ? undefined : valuation}

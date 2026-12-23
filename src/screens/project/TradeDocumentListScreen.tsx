@@ -127,15 +127,6 @@ export function TradeDocumentListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-        actions={
-          <ExportButton
-            path="/api/v1/project/trade-document/line/export"
-            query={query}
-            label="품목 내보내기(CSV)"
-            fileName="거래 문서 품목.csv"
-            disabled={list.isPending}
-          />
-        }
       >
         <TextField
           label="문서번호"
@@ -257,6 +248,15 @@ export function TradeDocumentListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 거래 문서가 없습니다."
+        actions={
+          <ExportButton
+            path="/api/v1/project/trade-document/line/export"
+            query={query}
+            label="품목 내보내기(CSV)"
+            fileName="거래 문서 품목.csv"
+            disabled={list.isPending}
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

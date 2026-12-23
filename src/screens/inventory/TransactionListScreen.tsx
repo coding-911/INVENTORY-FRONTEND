@@ -148,16 +148,6 @@ export function TransactionListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-        actions={
-          view === "line" && (
-            <ExportButton
-              path="/api/v1/inventory/stock-transaction/line/export"
-              query={query}
-              fileName="처리 이력_품목별.csv"
-              disabled={lines.isPending}
-            />
-          )
-        }
       >
         <TextField
           label="처리 번호"
@@ -227,6 +217,16 @@ export function TransactionListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 처리가 없습니다."
+        actions={
+          view === "line" && (
+            <ExportButton
+              path="/api/v1/inventory/stock-transaction/line/export"
+              query={query}
+              fileName="처리 이력_품목별.csv"
+              disabled={lines.isPending}
+            />
+          )
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,
