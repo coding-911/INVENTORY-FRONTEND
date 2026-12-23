@@ -1,10 +1,8 @@
 import {
   Box,
   Button,
-  Checkbox,
   FormControl,
   InputLabel,
-  ListItemText,
   MenuItem,
   Select,
   Stack,
@@ -13,6 +11,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SearchMultiSelect } from "../common/SearchSelect";
 import { StatusChip } from "../common/DetailList";
 import {
   clearedSearch,
@@ -77,29 +76,16 @@ export function UserListScreen() {
           value={keyword.text}
           onChange={(e) => keyword.setText(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 200, maxWidth: 360 }}>
-          <InputLabel id="role-filter">역할</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="role-filter"
-            label="역할"
-            value={selectedRoles}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ role: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(codes) =>
-              codes.map((code) => roles.data?.find((r) => r.code === code)?.name ?? code).join(", ")
-            }
-          >
-            {roles.data?.map((role) => (
-              <MenuItem key={role.id} value={role.code}>
-                <Checkbox size="small" checked={selectedRoles.includes(role.code ?? "")} />
-                <ListItemText primary={role.name} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchMultiSelect
+          label="역할"
+          options={(roles.data ?? []).map((role) => ({
+            value: role.code ?? "",
+            label: role.name ?? "",
+          }))}
+          value={selectedRoles}
+          onChange={(value) => update({ role: value })}
+          sx={{ minWidth: 240, maxWidth: 360 }}
+        />
         <FormControl sx={{ minWidth: 140 }}>
           <InputLabel id="active-filter">상태</InputLabel>
           <Select

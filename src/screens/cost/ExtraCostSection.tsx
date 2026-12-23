@@ -22,6 +22,7 @@ import { useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
+import { SearchSelect } from "../common/SearchSelect";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterExtraCostChange } from "../../api/invalidation";
@@ -538,20 +539,17 @@ function ExtraCostDialog({
               control={form.control}
               name="currency"
               render={({ field }) => (
-                <TextField
-                  select
+                <SearchSelect
                   label="통화"
-                  {...field}
+                  options={codes.map((code) => ({ value: code, label: code }))}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  inputRef={field.ref}
                   error={!!errors.currency}
                   helperText={errors.currency?.message}
                   sx={{ flex: 1 }}
-                >
-                  {codes.map((code) => (
-                    <MenuItem key={code} value={code}>
-                      {code}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               )}
             />
           </Stack>

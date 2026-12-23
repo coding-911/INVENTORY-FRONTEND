@@ -293,7 +293,7 @@ describe("S-91 계정 상세", () => {
     );
     open(`/admin/users/${LEE_ID}`);
     const form = await screen.findByRole("form", { name: "계정 수정" });
-    expect(within(form).getByRole("combobox", { name: /역할/ })).toHaveTextContent("입력자");
+    expect(within(form).getByRole("combobox", { name: /역할/ })).toHaveValue("입력자");
     const outOfRange = [...warn.mock.calls, ...error.mock.calls].filter((call) =>
       String(call[0]).includes("out-of-range"),
     );
@@ -306,10 +306,7 @@ describe("S-91 계정 상세", () => {
   it("자기 계정: 역할·사용 여부를 바꿀 수 없고 삭제가 없다", async () => {
     open(`/admin/users/${ME_ID}`);
     const form = await screen.findByRole("form", { name: "계정 수정" });
-    expect(within(form).getByRole("combobox", { name: "역할" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(within(form).getByRole("combobox", { name: "역할" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "사용 중지" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "계정 삭제" })).not.toBeInTheDocument();
   });

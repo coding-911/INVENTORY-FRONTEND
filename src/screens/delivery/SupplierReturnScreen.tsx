@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { SearchSelect } from "../common/SearchSelect";
 import { pickerList } from "../common/picker";
 import { GOING_BACK, useCancelTo } from "../common/trail";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
@@ -561,37 +562,33 @@ function supplierReturnLine({
           control={form.control}
           name={`lines.${index}.candidate`}
           render={({ field, fieldState }) => (
-            <FormControl fullWidth sx={{ minWidth: 200 }} required error={!!fieldState.error}>
-              <InputLabel id={`supplier-return-line-${index}`}>품목</InputLabel>
-              <Select
-                labelId={`supplier-return-line-${index}`}
-                label="품목"
-                value={field.value}
-                onChange={(e) => {
-                  const next = candidates.find((c) => c.key === e.target.value);
-                  clearing("품목", candidate?.name ?? "빈 칸", next?.name ?? "빈 칸", () => {
-                    field.onChange(e.target.value);
-                    // 발주 없이 입고한 물건은 들어온 위치로 채우고 칸 아래에 알린다.
-                    if (next?.location) {
-                      form.setValue(`lines.${index}.location`, next.location, {
-                        shouldDirty: true,
-                        shouldValidate: validate,
-                      });
-                      form.setValue(`lines.${index}.filled`, true);
-                    }
-                  });
-                }}
-              >
-                {candidates.map((c) => (
-                  <MenuItem key={c.key} value={c.key}>
-                    {c.label}
-                  </MenuItem>
-                ))}
-              </Select>
-              <FormHelperText>
-                {fieldState.error?.message ?? (candidates.length ? "" : "돌려보낼 품목이 없습니다")}
-              </FormHelperText>
-            </FormControl>
+            <SearchSelect
+              label="품목"
+              sx={{ width: "100%", minWidth: 200 }}
+              required
+              error={!!fieldState.error}
+              helperText={
+                fieldState.error?.message ??
+                (candidates.length ? undefined : "돌려보낼 품목이 없습니다")
+              }
+              emptyText="돌려보낼 품목이 없습니다"
+              options={candidates.map((c) => ({ value: c.key, label: c.label }))}
+              value={field.value}
+              onChange={(key) => {
+                const next = candidates.find((c) => c.key === key);
+                clearing("품목", candidate?.name ?? "빈 칸", next?.name ?? "빈 칸", () => {
+                  field.onChange(key);
+                  // 발주 없이 입고한 물건은 들어온 위치로 채우고 칸 아래에 알린다.
+                  if (next?.location) {
+                    form.setValue(`lines.${index}.location`, next.location, {
+                      shouldDirty: true,
+                      shouldValidate: validate,
+                    });
+                    form.setValue(`lines.${index}.filled`, true);
+                  }
+                });
+              }}
+            />
           )}
         />
       ),

@@ -1,9 +1,7 @@
 import {
   Box,
-  Checkbox,
   FormControl,
   InputLabel,
-  ListItemText,
   MenuItem,
   Select,
   Stack,
@@ -11,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
+import { SearchMultiSelect } from "../common/SearchSelect";
 import {
   DEFAULT_PAGE_SIZE,
   nextSearch,
@@ -94,27 +93,13 @@ export function EquipmentListScreen() {
           error={serialNo.tooShort}
           helperText={serialNo.tooShort ? `${MIN_SERIAL_SEARCH}자 이상 넣어 주세요` : undefined}
         />
-        <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
-          <InputLabel id="status-filter">상태</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="status-filter"
-            label="상태"
-            value={statuses}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ status: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(values) => values.map(equipmentStatusLabel).join(", ")}
-          >
-            {EQUIPMENT_STATUSES.map((s) => (
-              <MenuItem key={s.value} value={s.value}>
-                <Checkbox size="small" checked={statuses.includes(s.value)} />
-                <ListItemText primary={s.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchMultiSelect
+          label="상태"
+          options={EQUIPMENT_STATUSES}
+          value={statuses}
+          onChange={(value) => update({ status: value })}
+          sx={{ minWidth: 240, maxWidth: 360 }}
+        />
         <FormControl sx={{ minWidth: 150 }}>
           <InputLabel id="serial-status-filter">시리얼 확인</InputLabel>
           <Select

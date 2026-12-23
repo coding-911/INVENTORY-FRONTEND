@@ -301,7 +301,7 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     await ui.click(await screen.findByRole("option", { name: /S-01/ }));
     await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
     await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
-    await within(pdu).findByText("2번 · 잔량 5");
+    await within(pdu).findByDisplayValue("2번 · 잔량 5");
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
     const line = "2번 품목: 설치한 수량보다 많습니다";
     expect(await within(form).findByText(line)).toBeVisible();
@@ -332,7 +332,7 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     expect(documents.searchParams.get("projectId")).toBe(PROJECT.id);
     expect(documents.searchParams.getAll("tradeType")).toEqual(["SALES"]);
     // 직납 품목은 빼므로 창고 경로 품목 하나가 자동으로 골라진다.
-    expect(await within(group).findByText("1번 · 잔량 5")).toBeVisible();
+    expect(await within(group).findByDisplayValue("1번 · 잔량 5")).toBeVisible();
 
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -377,7 +377,7 @@ describe("S-72-method 정산 방식 바꾸기", () => {
     const group = await within(form).findByRole("group", { name: "0123 UPS 임시 설치 장비" });
     await ui.click(within(form).getByRole("combobox", { name: "매출서" }));
     await ui.click(await screen.findByRole("option", { name: /SO-0001/ }));
-    expect(await within(group).findByText("1번 · 잔량 5")).toBeVisible();
+    expect(await within(group).findByDisplayValue("1번 · 잔량 5")).toBeVisible();
     await ui.click(within(form).getByRole("button", { name: "정산 방식 바꾸기" }));
     expect(
       await within(form).findByRole("link", { name: "처리 이력 새 탭으로 열기" }),

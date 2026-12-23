@@ -9,7 +9,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
-  FormHelperText,
   InputLabel,
   MenuItem,
   Select,
@@ -26,6 +25,7 @@ import {
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+import { SearchSelect } from "../common/SearchSelect";
 import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
 import { doneState } from "../common/NextSteps";
 import {
@@ -1076,29 +1076,25 @@ function LoanLineCell({
   const error = form.formState.errors.lines?.[index]?.product;
   const loanLines = (loan.lines ?? []).filter((l) => movableQuantity(l) > 0);
   return (
-    <FormControl required sx={{ minWidth: 260 }} error={!!error}>
-      <InputLabel id={`loan-line-${index}`}>대차 품목</InputLabel>
-      <Select
-        labelId={`loan-line-${index}`}
-        label="대차 품목"
-        value={loanLineId}
-        onChange={(e) => {
-          const line = loanLines.find((l) => l.id === e.target.value);
-          form.setValue(`lines.${index}.loanLineId`, e.target.value, { shouldDirty: true });
-          form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""), {
-            shouldDirty: true,
-          });
-        }}
-      >
-        {loanLines.map((l) => (
-          <MenuItem key={l.id} value={l.id}>
-            {l.lineNo}. {productLabel(l.product)} · 남은{" "}
-            {formatQuantityUnit(movableQuantity(l), l.product?.unit)}
-          </MenuItem>
-        ))}
-      </Select>
-      <FormHelperText>{error ? "대차 품목을 골라 주세요" : undefined}</FormHelperText>
-    </FormControl>
+    <SearchSelect
+      label="대차 품목"
+      sx={{ minWidth: 260 }}
+      required
+      error={!!error}
+      helperText={error ? "대차 품목을 골라 주세요" : undefined}
+      options={loanLines.map((l) => ({
+        value: l.id!,
+        label: `${l.lineNo}. ${productLabel(l.product)} · 남은 ${formatQuantityUnit(movableQuantity(l), l.product?.unit)}`,
+      }))}
+      value={loanLineId}
+      onChange={(id) => {
+        const line = loanLines.find((l) => l.id === id);
+        form.setValue(`lines.${index}.loanLineId`, id, { shouldDirty: true });
+        form.setValue(`lines.${index}.product`, productOf(line?.product?.id ?? ""), {
+          shouldDirty: true,
+        });
+      }}
+    />
   );
 }
 

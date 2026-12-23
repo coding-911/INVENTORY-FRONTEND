@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { SearchSelect } from "../common/SearchSelect";
 import { pickerList } from "../common/picker";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../../api/client";
@@ -698,24 +699,20 @@ function LineFields({
           />
         )}
         {tradeLines && (
-          <FormControl required={chosen} error={!!error && !tradeLineId}>
-            <InputLabel id={`trade-line-${line.id}`}>거래 품목</InputLabel>
-            <Select
-              labelId={`trade-line-${line.id}`}
-              label="거래 품목"
-              value={tradeLineId}
-              onChange={(e) => onChange({ tradeLineId: e.target.value })}
-            >
-              {tradeLines.map((t) => (
-                <MenuItem key={t.id} value={t.id}>
-                  {t.lineNo}번 · 잔량 {formatQuantityUnit(t.remainingQuantity, t.product?.unit)}
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              {tradeLines.length ? "같은 제품의 문서 품목" : "문서에 같은 제품 품목이 없습니다"}
-            </FormHelperText>
-          </FormControl>
+          <SearchSelect
+            label="거래 품목"
+            required={chosen}
+            error={!!error && !tradeLineId}
+            helperText={
+              tradeLines.length ? "같은 제품의 문서 품목" : "문서에 같은 제품 품목이 없습니다"
+            }
+            options={tradeLines.map((t) => ({
+              value: t.id!,
+              label: `${t.lineNo}번 · 잔량 ${formatQuantityUnit(t.remainingQuantity, t.product?.unit)}`,
+            }))}
+            value={tradeLineId}
+            onChange={(id) => onChange({ tradeLineId: id })}
+          />
         )}
       </Box>
     </Box>

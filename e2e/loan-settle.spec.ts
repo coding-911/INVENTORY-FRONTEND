@@ -78,7 +78,7 @@ test("S-72-settle 매입 전환 → 정산 기록·정산 취소 → 처리 취�
     if (document) await pick(page, form, "발주서", document);
     const row = form.getByRole("group", { name: "1번 품목" });
     if (location) await pick(page, row, "있는 위치", location);
-    await expect(row.getByRole("combobox", { name: "거래 품목" })).toContainText("1번");
+    await expect(row.getByRole("combobox", { name: "거래 품목" })).toHaveValue(/^1번/);
     await row.getByLabel("정산 수량").fill(quantity);
     await form.getByRole("button", { name: "정산" }).click();
     await expect(page).toHaveURL(new RegExp(`/stock/loans/${loan.id}$`));

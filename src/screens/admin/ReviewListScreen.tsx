@@ -16,6 +16,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { SearchSelect } from "../common/SearchSelect";
 import { useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { StatusChip } from "../common/DetailList";
@@ -311,22 +312,14 @@ export function ReviewListScreen() {
               </Select>
             </FormControl>
           )}
-          <FormControl sx={{ minWidth: 170 }}>
-            <InputLabel id="review-type-filter">요청 유형</InputLabel>
-            <Select
-              labelId="review-type-filter"
-              label="요청 유형"
-              value={query.requestType ?? ""}
-              onChange={(e) => update({ requestType: e.target.value || undefined })}
-            >
-              <MenuItem value="">전체</MenuItem>
-              {typeOptions.map((t) => (
-                <MenuItem key={t.value} value={t.value}>
-                  {t.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <SearchSelect
+            label="요청 유형"
+            emptyLabel="전체"
+            options={typeOptions}
+            value={query.requestType ?? ""}
+            onChange={(value) => update({ requestType: value || undefined })}
+            sx={{ minWidth: 220 }}
+          />
           <FormControl sx={{ minWidth: 150 }}>
             <InputLabel id="review-sort">순서</InputLabel>
             <Select

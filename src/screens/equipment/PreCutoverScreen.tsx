@@ -3,13 +3,8 @@ import {
   Alert,
   Box,
   Button,
-  FormControl,
-  FormHelperText,
   IconButton,
-  InputLabel,
   LinearProgress,
-  MenuItem,
-  Select,
   Stack,
   TextField,
   Typography,
@@ -19,6 +14,7 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm, type Path, type UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
+import { SearchSelect } from "../common/SearchSelect";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterPreCutoverDelivery } from "../../api/invalidation";
@@ -357,7 +353,6 @@ function ItemFields({
           name={`items.${index}.salesDocumentId`}
           render={({ field, fieldState }) => (
             <SalesDocumentSelect
-              index={index}
               projectId={project?.id}
               value={field.value}
               onChange={field.onChange}
@@ -384,13 +379,11 @@ function ItemFields({
 
 /** 그 프로젝트의 매출서 고르기(선택). 프로젝트를 고르기 전에는 비어 있다. */
 function SalesDocumentSelect({
-  index,
   projectId,
   value,
   onChange,
   error,
 }: {
-  index: number;
   projectId?: string;
   value: string;
   onChange: (value: string) => void;
@@ -398,22 +391,18 @@ function SalesDocumentSelect({
 }) {
   const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
-    <FormControl disabled={!projectId} error={!!error}>
-      <InputLabel id={`sales-${index}`}>매출서 (선택)</InputLabel>
-      <Select
-        labelId={`sales-${index}`}
-        label="매출서 (선택)"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <MenuItem value="">없음</MenuItem>
-        {list.data?.items?.map((d) => (
-          <MenuItem key={d.id} value={d.id}>
-            {d.documentNo ?? "(번호 없음)"} · {d.documentDate}
-          </MenuItem>
-        ))}
-      </Select>
-      {error && <FormHelperText>{error}</FormHelperText>}
-    </FormControl>
+    <SearchSelect
+      label="매출서 (선택)"
+      emptyLabel="없음"
+      disabled={!projectId}
+      error={!!error}
+      helperText={error}
+      options={(list.data?.items ?? []).map((d) => ({
+        value: d.id!,
+        label: `${d.documentNo ?? "(번호 없음)"} · ${d.documentDate}`,
+      }))}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
