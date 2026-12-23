@@ -1,25 +1,19 @@
-import {
-  Box,
-  Chip,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemText,
-  Paper,
-  Typography,
-} from "@mui/material";
+import { Box, List, ListItemText, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
-import { Link } from "react-router";
+import { useEffect, useId } from "react";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { partnerKeys, periodClosingKeys, productKeys, warehouseKeys } from "../../api/invalidation";
 import { useCan } from "../../auth/can";
+import { useMe } from "../../auth/me";
 import { PRE_CUTOVER_PATH } from "../equipment/equipment";
+import { StatusChip } from "../common/DetailList";
 import { OPENING_PATH, useCutover } from "../inventory/inventory";
 import { PARTNERS_PATH } from "../partner/partners";
 import { PRODUCTS_PATH } from "../product/products";
 import { WAREHOUSES_PATH } from "../warehouse/warehouses";
+import { readFirstStepsShown, saveFirstStepsShown } from "./home";
+import { LinkRow, TOP_RULE } from "./parts";
 
 // 수만 보는 조회.
 const ONE = { page: 1, size: 1 };
@@ -27,6 +21,9 @@ const INTERNAL = { ...ONE, locationType: ["INTERNAL" as const] };
 const EXTERNAL = { ...ONE, locationType: ["REPAIR" as const, "LOAN_OUT" as const] };
 // 마감한 달이 하나라도 있는지 보려고 기준일부터 이번 달까지 받는다.
 const MONTHS = { page: 1, size: 200 };
+
+/** 이 칸의 높이(제목부터 마지막 줄까지). */
+const PLACE = { height: 357, "@media (pointer: coarse)": { height: 393 } };
 
 interface Step {
   label: string;
@@ -45,6 +42,7 @@ export function FirstSteps() {
   const adjusts = useCan("STOCK_ADJUST");
   const shown = masters || adjusts;
   const headingId = useId();
+  const userId = useMe().data?.id ?? "";
 
   const count = <T,>(key: readonly unknown[], fetch: () => Promise<T>) => ({
     queryKey: key,
@@ -83,8 +81,17 @@ export function FirstSteps() {
   );
   const cutover = useCutover();
 
-  // 마감한 달이 있으면 처음 설정은 끝났다. 읽는 동안에는 그리지 않는다(나타났다 사라지지 않게).
-  if (!shown || !months.data || months.data.items?.some((m) => m.status === "CLOSED")) return null;
+  // 마감한 달이 있으면 처음 설정은 끝났다.
+  const open = months.data && !months.data.items?.some((m) => m.status === "CLOSED");
+  useEffect(() => {
+    if (shown && open !== undefined) saveFirstStepsShown(userId, open);
+  }, [shown, open, userId]);
+
+  // 읽는 동안에는 그리지 않는다(나타났다 사라지지 않게). 지난번에 보였으면 자리만 비워 둬 아래가 밀리지 않게 한다.
+  if (shown && months.isPending && readFirstStepsShown(userId)) {
+    return <Box aria-hidden sx={{ ...PLACE, mb: 4 }} />;
+  }
+  if (!shown || !open) return null;
 
   const has = (data: { totalCount?: number } | undefined) =>
     data?.totalCount === undefined ? undefined : data.totalCount > 0;
@@ -118,38 +125,38 @@ export function FirstSteps() {
       <Typography id={headingId} component="h2" variant="h6" sx={{ mb: 1 }}>
         처음 시작
       </Typography>
-      <Paper variant="outlined">
-        <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1.5 }}>
+      <Box sx={TOP_RULE}>
+        <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
           {left > 0
             ? `위에서부터 차례로 설정합니다. 남은 일 ${left}개`
             : "처음 설정을 마쳤습니다. 첫 달을 마감하면 이 칸은 사라집니다."}
         </Typography>
-        <List dense aria-label="처음 시작 순서">
+        <List
+          dense
+          disablePadding
+          aria-label="처음 시작 순서"
+          sx={{ borderTop: 1, borderColor: "divider" }}
+        >
           {steps.map((step, i) => (
-            <ListItem key={step.label} disablePadding>
-              <ListItemButton component={Link} to={step.to}>
-                <ListItemText primary={`${i + 1}. ${step.label}`} />
-                {step.done !== undefined && (
-                  <Chip
-                    size="small"
-                    label={step.done ? "완료" : "남음"}
-                    color={step.done ? "success" : "default"}
-                    variant={step.done ? "filled" : "outlined"}
-                  />
-                )}
-              </ListItemButton>
-            </ListItem>
+            <LinkRow key={step.label} to={step.to} minHeight={38}>
+              <ListItemText primary={`${i + 1}. ${step.label}`} sx={{ my: 0 }} />
+              {step.done !== undefined && (
+                <StatusChip
+                  label={step.done ? "완료" : "남음"}
+                  tone={step.done ? "positive" : "neutral"}
+                />
+              )}
+            </LinkRow>
           ))}
-          <ListItem disablePadding>
-            <ListItemButton component={Link} to={PRE_CUTOVER_PATH}>
-              <ListItemText
-                primary="기준일 전에 납품한 장비 등록"
-                secondary="보증을 관리할 납품 장비가 있을 때만"
-              />
-            </ListItemButton>
-          </ListItem>
+          <LinkRow to={PRE_CUTOVER_PATH} minHeight={51}>
+            <ListItemText
+              primary="기준일 전에 납품한 장비 등록"
+              secondary="보증을 관리할 납품 장비가 있을 때만"
+              sx={{ my: 0 }}
+            />
+          </LinkRow>
         </List>
-      </Paper>
+      </Box>
     </Box>
   );
 }

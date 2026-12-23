@@ -1,14 +1,4 @@
-import {
-  Box,
-  Button,
-  LinearProgress,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemText,
-  Paper,
-  Typography,
-} from "@mui/material";
+import { Box, Button, LinearProgress, List, ListItemText, Typography } from "@mui/material";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Can, useCan } from "../../auth/can";
@@ -30,10 +20,14 @@ import {
   useTradeDocumentList,
   type TradeDocument,
 } from "../project/projects";
+import { DOT } from "../../theme";
 import { lateDays } from "./home";
+import { BigNumber, LinkRow, RowsPlaceholder, TOP_RULE } from "./parts";
 
 /** 칸마다 보여 주는 줄 수. 더 있으면 "모두 보기"로 간다. */
 const ROWS = 5;
+/** 두 글줄짜리 한 줄의 높이. 읽는 동안에도 이만큼 자리를 잡는다. */
+const ROW_HEIGHT = 52;
 
 interface Row {
   key: string;
@@ -55,8 +49,10 @@ export function WorkCards() {
     <Box
       sx={{
         display: "grid",
-        gap: 2,
-        gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 360px), 1fr))",
+        columnGap: 3.5,
+        rowGap: 3.75,
+        // 1280 폭에서 세 칸, 태블릿 폭에서 두 칸.
+        gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))",
         alignItems: "start",
       }}
     >
@@ -305,65 +301,84 @@ function TaskCard({
   allTo: string;
 }) {
   const headingId = useId();
+  const loading = count === undefined && !query.isError;
   return (
-    <Paper
-      component="section"
-      variant="outlined"
-      aria-labelledby={headingId}
-      sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
-    >
-      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, px: 2, pt: 1.5, pb: 1 }}>
-        <Typography id={headingId} component="h3" variant="subtitle1" sx={{ fontWeight: 600 }}>
+    <Box component="section" aria-labelledby={headingId} sx={{ minWidth: 0, ...TOP_RULE }}>
+      <Box
+        sx={{
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1,
+          height: 63,
+          borderBottom: 1,
+          borderColor: "divider",
+        }}
+      >
+        <Typography id={headingId} component="h3" variant="subtitle1">
           {title}
         </Typography>
-        <Typography
-          component="span"
-          variant="h6"
-          aria-label={count === undefined ? undefined : `${formatQuantity(count)}건`}
-          sx={{ ml: "auto", fontVariantNumeric: "tabular-nums" }}
-        >
-          {formatQuantity(count)}
-        </Typography>
-      </Box>
-      <Box sx={{ height: 4 }}>
-        {query.isFetching && <LinearProgress aria-label={`${title} 불러오는 중`} />}
+        <BigNumber value={count} label={`${formatQuantity(count)}건`} />
+        {query.isFetching && (
+          <LinearProgress
+            aria-label={`${title} 불러오는 중`}
+            sx={{
+              position: "absolute",
+              insetInline: 0,
+              bottom: -1,
+              height: 2,
+              // 여러 칸이 함께 움직이므로 분홍 대신 조용한 색을 쓴다.
+              "& .MuiLinearProgress-bar": { bgcolor: DOT.active },
+            }}
+          />
+        )}
       </Box>
       {query.isError && (
-        <Box sx={{ m: 2 }}>
+        <Box sx={{ mt: 1.5 }}>
           <QueryNotice query={query} />
         </Box>
       )}
+      {loading && <RowsPlaceholder rows={ROWS} height={ROW_HEIGHT} />}
       {rows.length === 0 ? (
         count !== undefined && (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ pt: 1.25, pb: 0.5 }}>
             {empty}
           </Typography>
         )
       ) : (
         <List dense disablePadding>
           {rows.map((row) => (
-            <ListItem key={row.key} disablePadding>
-              <ListItemButton component={Link} to={row.to}>
-                <ListItemText
-                  primary={row.primary}
-                  secondary={row.secondary}
-                  slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
-                />
-                {row.late !== undefined && (
-                  <Typography variant="body2" sx={{ color: "error.main", ml: 1, flexShrink: 0 }}>
-                    {formatQuantity(row.late)}일 지남
-                  </Typography>
-                )}
-              </ListItemButton>
-            </ListItem>
+            <LinkRow key={row.key} to={row.to} minHeight={ROW_HEIGHT - 1}>
+              <ListItemText
+                primary={row.primary}
+                secondary={row.secondary}
+                sx={{ my: 0 }}
+                slotProps={{
+                  primary: { noWrap: true, sx: { fontWeight: 500, lineHeight: "20px" } },
+                  secondary: { noWrap: true, variant: "caption", sx: { lineHeight: "18px" } },
+                }}
+              />
+              {row.late !== undefined && (
+                <Typography
+                  variant="body2"
+                  sx={{ color: "error.main", fontWeight: 700, flexShrink: 0 }}
+                >
+                  {formatQuantity(row.late)}일 지남
+                </Typography>
+              )}
+            </LinkRow>
           ))}
         </List>
       )}
-      <Box sx={{ px: 1, pb: 1, mt: "auto" }}>
-        <Button size="small" component={Link} to={allTo} aria-label={`${title} 모두 보기`}>
-          모두 보기
-        </Button>
-      </Box>
-    </Paper>
+      <Button
+        component={Link}
+        to={allTo}
+        aria-label={`${title} 모두 보기`}
+        sx={{ mt: 0.25, ml: -1, fontWeight: 700 }}
+      >
+        모두 보기
+      </Button>
+    </Box>
   );
 }
