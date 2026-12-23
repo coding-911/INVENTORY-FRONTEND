@@ -1,7 +1,6 @@
 import {
   Alert,
   Checkbox,
-  Paper,
   Table,
   TableBody,
   TableCell,
@@ -9,6 +8,7 @@ import {
   TableHead,
   TableRow,
   Typography,
+  Box,
 } from "@mui/material";
 import { formatQuantity } from "../common/lists";
 import { useEquipmentList, type Equipment } from "../equipment/equipment";
@@ -92,12 +92,12 @@ export function RepairOutstanding({
   const productText = (p?: { itemCode?: string; productName?: string }) =>
     [p?.itemCode, p?.productName].filter(Boolean).join(" ");
   return (
-    <Paper variant="outlined">
-      <Typography variant="subtitle2" sx={{ px: 2, pt: 1.5 }} id="repair-outstanding">
+    <Box>
+      <Typography variant="subtitle2" sx={{ mb: 0.5 }} id="repair-outstanding">
         수리처에 나가 있는 것 · 체크하면 받을 줄에 넣습니다
       </Typography>
       {missed.length > 0 && (
-        <Alert severity="info" sx={{ mx: 2, my: 1 }}>
+        <Alert severity="info" sx={{ my: 1 }}>
           {`많아서 ${missed.join(", ")}만 보입니다. 표에 없는 것은 받을 품목 줄에 직접 넣어 주세요.`}
         </Alert>
       )}
@@ -146,6 +146,6 @@ export function RepairOutstanding({
           </TableBody>
         </Table>
       </TableContainer>
-    </Paper>
+    </Box>
   );
 }

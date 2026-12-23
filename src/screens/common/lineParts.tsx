@@ -1,4 +1,4 @@
-import { Button, IconButton, Stack, Typography } from "@mui/material";
+import { Box, Button, IconButton, Stack, Typography } from "@mui/material";
 import type { useConfirm } from "./ConfirmDialog";
 import type { LineColumn } from "./LineEntryTable";
 import { formatQuantity } from "./lists";
@@ -44,9 +44,23 @@ export function askBeforeClear(
 export const clearsEquipment = (count: number) =>
   count > 0 ? `고른 장비 ${formatQuantity(count)}대를 비웁니다` : undefined;
 
-/** 시리얼 줄의 수량 칸: 고른 대수. */
-export function PickedCount({ count }: { count: number }) {
-  return <Typography>{formatQuantity(count)}대</Typography>;
+/** 이번에 넣는 수량 열(LineColumn.main)의 폭과, 그 안의 수량 칸 폭. */
+export const QUANTITY_WIDTH = { xs: 132, lg: 150 };
+export const QUANTITY_FIELD = { width: "100%", minWidth: 112, maxWidth: 150 } as const;
+
+/** 시리얼 줄의 수량 칸: 고른 대수. 아직 고르지 않은 0대는 흐리게. 글자 크기는 그 열을 따른다. */
+export function PickedCount({ count, error }: { count: number; error?: boolean }) {
+  return (
+    <Box
+      component="span"
+      sx={{
+        ...(count === 0 && { fontWeight: 400, color: "text.secondary" }),
+        ...(error && { color: "error.main" }),
+      }}
+    >
+      {formatQuantity(count)}대
+    </Box>
+  );
 }
 
 /** 줄 빼기 열. 줄이 둘 이상일 때만 둔다. */

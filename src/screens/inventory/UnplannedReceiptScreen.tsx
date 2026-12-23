@@ -50,7 +50,12 @@ import type { Location } from "../warehouse/warehouses";
 import { TRANSACTIONS_PATH, UNPLANNED_REASONS, type UnplannedReason } from "./inventory";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { RECEIPT_TABS } from "../inventory/inventory";
-import { removeColumn, RemoveLineButton } from "../common/lineParts";
+import {
+  removeColumn,
+  RemoveLineButton,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
+} from "../common/lineParts";
 
 const SEARCH_DELAY_MS = 300;
 
@@ -175,12 +180,12 @@ export function UnplannedReceiptScreen() {
   });
 
   return (
-    <Box sx={{ maxWidth: 1100 }}>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title="입고"
+        views={<PageTabs label="입고" tabs={RECEIPT_TABS} />}
         meta="발주 없이 들어온 물건(발주보다 더 온 것·다른 물건·무상 교체품·샘플 등)을 검수 대기로 넣습니다. 고른 승인자에게 사후 확인 요청 알림이 가고, 관련 발주를 골라도 발주 잔량은 바뀌지 않습니다."
       />
-      <PageTabs label="입고" tabs={RECEIPT_TABS} />
 
       <Stack
         component="form"
@@ -300,6 +305,7 @@ export function UnplannedReceiptScreen() {
           label="메모"
           multiline
           minRows={2}
+          sx={{ maxWidth: 640 }}
           {...form.register("note")}
           error={!!errors.note}
           helperText={errors.note?.message}
@@ -317,7 +323,9 @@ export function UnplannedReceiptScreen() {
           )}
         />
         <Box>
-          <SubmitButton busy={receive.isPending}>입고</SubmitButton>
+          <SubmitButton page busy={receive.isPending}>
+            입고
+          </SubmitButton>
         </Box>
       </Stack>
     </Box>
@@ -374,8 +382,8 @@ type FormApi = UseFormReturn<Form>;
 
 const COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
-  { key: "location", header: "위치", minWidth: 200 },
-  { key: "quantity", header: "수량", align: "right" },
+  { key: "location", header: "위치", width: { xs: 220, lg: 320 } },
+  { key: "quantity", header: "수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 
 /** 받을 줄. 시리얼 제품은 시리얼 칸을 줄 아래에 펼친다. */
@@ -428,7 +436,7 @@ function receiptLine(
           label="수량"
           unit={line?.product?.unit}
           required
-          sx={{ width: 110 }}
+          sx={QUANTITY_FIELD}
           {...form.register(`lines.${index}.quantity`)}
           error={!!errors?.quantity}
           helperText={errors?.quantity?.message}

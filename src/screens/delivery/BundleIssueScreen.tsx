@@ -6,7 +6,6 @@ import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import {
-  IssueDocumentBar,
   IssueDone,
   IssueForDocument,
   useDoneResult,
@@ -17,6 +16,7 @@ import { BundlePicker } from "../product/BundlePicker";
 import { componentsLabel, type Bundle } from "../product/bundles";
 import { useTradeDocument } from "../project/projects";
 import { ISSUE_TABS } from "./deliveries";
+import { DocumentBar } from "../inventory/DocumentBar";
 
 /**
  * S-63 구성 묶음 납품(세트 출고). 확정된 매출서를 고르고(주소 ?documentId=), 구성 묶음과 세트 수를 고르면 문서의 구성품 품목에
@@ -38,7 +38,7 @@ export function BundleIssueScreen() {
         <IssueDone result={done.result} again={done.again} />
       ) : documentId ? (
         <>
-          <IssueDocumentBar documentId={documentId} />
+          <DocumentBar documentId={documentId} sales />
           <BundleChoice key={documentId} documentId={documentId} onDone={done.set} />
         </>
       ) : (

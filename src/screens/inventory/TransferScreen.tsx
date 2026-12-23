@@ -55,6 +55,8 @@ import {
   PickedCount,
   removeColumn,
   RemoveLineButton,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
 } from "../common/lineParts";
 import { sameStockTotal, useOverStock } from "./overStock";
 import { OWN_STOCK, StockLocationPicker, type StockOwner } from "./StockLocationPicker";
@@ -279,9 +281,15 @@ export function TransferScreen({
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={transfer.isPending || lookingUp}>
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          sx={{ maxWidth: 640 }}
+          {...form.register("note")}
+        />
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={transfer.isPending || lookingUp}>
             {correcting ? "정정" : "옮기기"}
           </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
@@ -297,12 +305,12 @@ type Form = UseFormReturn<TransferForm>;
 type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const COLUMNS: LineColumn[] = [
-  { key: "product", header: "제품", minWidth: 200 },
-  { key: "owner", header: "소유", minWidth: 120 },
-  { key: "condition", header: "상태", minWidth: 120 },
-  { key: "from", header: "출발 위치", minWidth: 200 },
-  { key: "to", header: "도착 위치", minWidth: 200 },
-  { key: "quantity", header: "수량", align: "right" },
+  { key: "product", header: "제품", minWidth: 190 },
+  { key: "owner", header: "소유", width: 120 },
+  { key: "condition", header: "상태", width: 125 },
+  { key: "from", header: "출발 위치", minWidth: 180 },
+  { key: "to", header: "도착 위치", minWidth: 180 },
+  { key: "quantity", header: "수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 
 /** 줄 하나. 소유·상태를 출발 위치보다 앞에 둔다: 위치마다 보이는 재고 수가 소유·상태에 따라 다르다. */
@@ -395,7 +403,7 @@ function OwnerCell({ form, index, confirm }: { form: Form; index: number; confir
         const labelOf = (owner: Owner | null) =>
           ownerLabel(owner ? "THIRD_PARTY" : "OWN", owner?.partnerName);
         return (
-          <FormControl sx={{ minWidth: 120 }}>
+          <FormControl fullWidth sx={{ minWidth: 100 }}>
             <InputLabel id={`owner-${index}`}>소유</InputLabel>
             <Select
               labelId={`owner-${index}`}
@@ -430,7 +438,7 @@ function ConditionCell({ form, index, confirm }: { form: Form; index: number; co
       control={form.control}
       name={`lines.${index}.stockCondition`}
       render={({ field }) => (
-        <FormControl sx={{ minWidth: 120 }}>
+        <FormControl fullWidth sx={{ minWidth: 100 }}>
           <InputLabel id={`condition-${index}`}>상태</InputLabel>
           <Select
             labelId={`condition-${index}`}
@@ -554,7 +562,7 @@ function QuantityCell({
       label="수량"
       unit={product?.unit}
       required
-      sx={{ width: 110 }}
+      sx={QUANTITY_FIELD}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}
       helperText={error?.message ?? over}

@@ -108,6 +108,18 @@ const MAIN_CELL = {
   },
 } as const;
 
+/** 카드 안: 제품과 줄 아래 내용은 한 줄 전체, 나머지 칸은 둘씩(좁으면 하나씩). */
+const CARD = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(max(240px, calc(50% - 8px)), 1fr))",
+  columnGap: 2,
+  rowGap: 1.5,
+  "& > :first-of-type": { gridColumn: "1 / -1" },
+  "& .MuiAutocomplete-root": { minWidth: 0 },
+} as const;
+/** 이름 없는 칸(줄 빼기)은 카드 오른쪽 위 구석. */
+const CARD_CORNER = { position: "absolute", top: 0, right: 0 } as const;
+
 /**
  * 표 안의 칸 높이(PC 36px, 손가락으로 누르는 기기는 테마의 44px)와, 옆 글자 칸을 그 칸의 가운데에 맞추는 위 여백.
  * 글자 줄 높이는 보통 20px, 넣는 수량(main)은 27px이다.
@@ -115,7 +127,10 @@ const MAIN_CELL = {
 const cellRow = (main?: boolean) => ({
   pt: 1,
   "&:not(:has(input, button, textarea))": { pt: main ? "12.5px" : 2 },
-  "@media (pointer: fine)": { "& .MuiInputBase-root": { minHeight: 36 } },
+  "@media (pointer: fine)": {
+    "& .MuiInputBase-root": { minHeight: 36 },
+    "& .MuiFormControlLabel-root": { height: 36 },
+  },
   "@media (pointer: coarse)": {
     "&:not(:has(input, button, textarea))": { pt: main ? "16.5px" : 2.5 },
   },
@@ -155,23 +170,28 @@ export function LineEntryTable({
           <Paper
             key={line.key}
             variant="outlined"
-            sx={{ p: 2, bgcolor: line.active ? COLOR.openSub : undefined }}
+            sx={{
+              position: "relative",
+              p: 2,
+              pt: columns.some((c) => !c.header) ? 3 : 2,
+              bgcolor: line.active ? COLOR.openSub : undefined,
+            }}
             role="group"
             aria-label={line.name}
           >
-            <Stack spacing={1.5}>
+            <Box sx={CARD}>
               {columns.map((column) => (
-                <Box key={column.key}>
+                <Box key={column.key} sx={column.header ? undefined : CARD_CORNER}>
                   <Typography variant="caption" color="text.secondary" component="div">
                     {column.header}
                   </Typography>
                   <Box sx={{ ...HEADED_CELL, ...(column.main && MAIN_CELL) }}>
-                    {line.cells[column.key] ?? "—"}
+                    {line.cells[column.key] ?? (column.header && "—")}
                   </Box>
                 </Box>
               ))}
-              {line.detail}
-            </Stack>
+              {line.detail && <Box sx={{ gridColumn: "1 / -1" }}>{line.detail}</Box>}
+            </Box>
           </Paper>
         ))}
       </Stack>

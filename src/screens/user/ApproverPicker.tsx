@@ -47,7 +47,7 @@ export function ApproverPicker({
       getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       {...pickerList(approvers, "승인 권한이 있는 계정이 없습니다")}
-      sx={{ minWidth: 240 }}
+      sx={{ minWidth: 240, maxWidth: 640 }}
       renderInput={(params) => (
         <TextField
           {...params}

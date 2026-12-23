@@ -6,7 +6,6 @@ import {
   FormControlLabel,
   FormHelperText,
   IconButton,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -46,6 +45,7 @@ import { WithPrefillEquipment } from "../inventory/RepairScreens";
 import { LocationPicker } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { RETURN_TABS } from "./returns";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 
 // S-67 교체해 주기 (재고 원장 처리 규칙 5.5, INV-07). 장비 상세(S-46)에서 ?equipment=로 회수 장비를 채워 연다.
 
@@ -173,9 +173,9 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title="반품·교체"
+        views={<PageTabs label="반품·교체" tabs={RETURN_TABS} />}
         meta="고객사에 납품한 장비를 회수하고 같은 제품의 다른 장비를 보내 주는 것을 한 번에 기록합니다. 회수한 장비는 검수 대기로 들어오고, 매출 문서와 납품 회차는 바뀌지 않습니다."
       />
-      <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       <Stack
         component="form"
         onKeyDown={preventEnterSubmit}
@@ -218,14 +218,16 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
             helperText={form.formState.errors.reason?.message}
           />
         </Stack>
-        {items.fields.map((item, index) => (
-          <ExchangeItemFields
-            key={item.id}
-            form={form}
-            index={index}
-            onRemove={items.fields.length > 1 ? () => items.remove(index) : undefined}
-          />
-        ))}
+        <Box sx={RULED}>
+          {items.fields.map((item, index) => (
+            <ExchangeItemFields
+              key={item.id}
+              form={form}
+              index={index}
+              onRemove={items.fields.length > 1 ? () => items.remove(index) : undefined}
+            />
+          ))}
+        </Box>
         <Box>
           <Button onClick={() => items.append(emptyItem())}>교체 추가</Button>
         </Box>
@@ -236,12 +238,15 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
           label="메모"
           multiline
           minRows={2}
+          sx={{ maxWidth: 640 }}
           {...form.register("note")}
           error={!!form.formState.errors.note}
           helperText={form.formState.errors.note?.message}
         />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={exchange.isPending || lookingUp}>교체하기</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={exchange.isPending || lookingUp}>
+            교체하기
+          </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
@@ -305,7 +310,7 @@ function ExchangeItemFields({
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 교체`}>
+    <Box sx={RULED_ITEM} role="group" aria-label={`${n}번 교체`}>
       <Stack spacing={2}>
         <Stack
           direction="row"
@@ -316,7 +321,7 @@ function ExchangeItemFields({
             control={form.control}
             name={`items.${index}.returned`}
             render={({ field, fieldState }) => (
-              <Box>
+              <Box sx={{ width: 300, maxWidth: "100%" }}>
                 <EquipmentSearchPicker
                   label="회수 장비 (시리얼)"
                   required
@@ -370,7 +375,7 @@ function ExchangeItemFields({
             control={form.control}
             name={`items.${index}.replacement`}
             render={({ field, fieldState }) => (
-              <Box>
+              <Box sx={{ width: 300, maxWidth: "100%" }}>
                 <EquipmentSearchPicker
                   label="대체 장비 (시리얼)"
                   required
@@ -395,7 +400,7 @@ function ExchangeItemFields({
             )}
           />
           {onRemove && (
-            <IconButton aria-label={`${n}번 교체 빼기`} onClick={onRemove}>
+            <IconButton sx={{ mt: 2 }} aria-label={`${n}번 교체 빼기`} onClick={onRemove}>
               ✕
             </IconButton>
           )}
@@ -449,6 +454,6 @@ function ExchangeItemFields({
         )}
       </Stack>
       {dialog}
-    </Paper>
+    </Box>
   );
 }

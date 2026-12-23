@@ -278,7 +278,7 @@ export function SaveButton({
   error,
   onReload,
   ...props
-}: ButtonProps & { busy: boolean; error: unknown; onReload: () => void }) {
+}: ButtonProps & { busy: boolean; page?: boolean; error: unknown; onReload: () => void }) {
   if (isVersionConflict(error)) {
     return (
       <Button variant="contained" onClick={onReload} disabled={props.busy}>

@@ -67,6 +67,7 @@ import { FilterBar, ListTable, LongCell, PickCell, stickyActionCell } from "../c
 import { PageHeader } from "../common/PageHeader";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { dialogClose } from "../common/dialog";
+import { QUANTITY_FIELD, QUANTITY_WIDTH } from "../common/lineParts";
 
 /** 판정할 수 있는 방향 (재고 원장 처리 규칙 5.2): 검수 대기 → 정상·불량, 정상 → 불량(사유 필수). */
 const TARGETS: Record<"INSPECTION" | "AVAILABLE", StockCondition[]> = {
@@ -756,7 +757,13 @@ function BatchInspectionDialog({
               { key: "location", header: "위치" },
               { key: "owner", header: "소유" },
               { key: "stock", header: conditionLabel(from), align: "right" },
-              { key: "quantity", header: "판정 수량", align: "right" },
+              {
+                key: "quantity",
+                header: "판정 수량",
+                align: "right",
+                width: QUANTITY_WIDTH,
+                main: true,
+              },
             ]}
             lines={rows.map((row, i) => ({
               key: stockKey(row),
@@ -771,7 +778,7 @@ function BatchInspectionDialog({
                     label="판정 수량"
                     unit={row.product?.unit}
                     required
-                    sx={{ width: 120 }}
+                    sx={QUANTITY_FIELD}
                     value={quantities[i]}
                     onChange={(e) =>
                       setQuantities((now) => now.map((q, j) => (j === i ? e.target.value : q)))

@@ -34,6 +34,8 @@ import {
   PickedCount,
   removeColumn,
   RemoveLineButton,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
 } from "../common/lineParts";
 import { sameStockTotal, useOverStock } from "./overStock";
 import { locationOfEquipment, productOfEquipment, WithPrefillEquipment } from "./RepairScreens";
@@ -186,11 +188,18 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
         <TextField
           label="사유"
           required
+          sx={{ maxWidth: 640 }}
           {...form.register("reason")}
           error={!!errors.reason}
           helperText={errors.reason?.message}
         />
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+        <TextField
+          label="메모"
+          multiline
+          minRows={2}
+          sx={{ maxWidth: 640 }}
+          {...form.register("note")}
+        />
         <Controller
           control={form.control}
           name="reviewer"
@@ -203,8 +212,10 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
             />
           )}
         />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={request.isPending || lookingUp}>폐기 요청</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={request.isPending || lookingUp}>
+            폐기 요청
+          </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
@@ -219,8 +230,8 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
-  { key: "location", header: "위치", minWidth: 200 },
-  { key: "quantity", header: "불량 수량", align: "right" },
+  { key: "location", header: "위치", width: { xs: 220, lg: 320 } },
+  { key: "quantity", header: "불량 수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 /** 폐기는 자사 소유 불량 재고만이라 위치마다 그 수를 보인다. */
 const OWN = { ownerType: "OWN" } as const;
@@ -356,7 +367,7 @@ function QuantityCell({ form, index }: { form: FormApi; index: number }) {
       label="불량 수량"
       unit={product?.unit}
       required
-      sx={{ width: 120 }}
+      sx={QUANTITY_FIELD}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}
       helperText={error?.message ?? over}

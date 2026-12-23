@@ -7,7 +7,6 @@ import {
   FormControlLabel,
   FormHelperText,
   IconButton,
-  Paper,
   Stack,
   TextField,
 } from "@mui/material";
@@ -24,7 +23,7 @@ import { GOING_BACK, useCancelTo } from "../common/trail";
 import { useLeaveGuard } from "../common/leave";
 import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
-import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
+import { FillAllButton, fillLineQuantities, overText, QUANTITY_FIELD } from "../common/lineParts";
 import { doneState } from "../common/NextSteps";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -56,6 +55,8 @@ import {
 import { DeliveryChooser } from "./DeliveryChooser";
 import { returnableOf, RETURN_TABS } from "./returns";
 import type { components } from "../../api/schema";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
+import { TOUCH_LINKS } from "../../theme";
 
 type ReturnLine = components["schemas"]["CustomerReturnLine"];
 
@@ -246,11 +247,11 @@ function CustomerReturnForm({
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title="반품·교체"
+        views={<PageTabs label="반품·교체" tabs={RETURN_TABS} />}
         meta="고객사에 납품한 물건을 돌려받아 검수 대기로 넣습니다. 납품 회차의 반품 수량이 늘고 매출 처리 수량이 줄어듭니다. 대신할 장비를 바로 보내 줄 때는 교체해 주기에서 합니다."
       />
-      <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       {delivery && (
-        <Alert severity={left ? "info" : "warning"} sx={{ mb: 2 }}>
+        <Alert severity={left ? "info" : "warning"} sx={{ mb: 2, ...TOUCH_LINKS }}>
           납품 <Link to={deliveryPath(delivery.id!)}>{delivery.deliveryNo}</Link> (
           {projectLabel(delivery.project)} · {delivery.customer?.partnerName})
           {left
@@ -342,12 +343,14 @@ function CustomerReturnForm({
           label="메모"
           multiline
           minRows={2}
+          sx={{ maxWidth: 640 }}
           {...form.register("note")}
           error={!!form.formState.errors.note}
           helperText={form.formState.errors.note?.message}
         />
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <SubmitButton
+            page
             busy={receive.isPending || lookingUp}
             disabled={!!delivery && lines.length === 0}
           >
@@ -399,7 +402,7 @@ function DeliveryLines({
         { key: "itemCode", header: "Item Code" },
         { key: "productName", header: "제품명", minWidth: 160 },
         { key: "returnable", header: "받을 수 있음", align: "right" },
-        { key: "quantity", header: "반품 수량", minWidth: 120 },
+        { key: "quantity", header: "반품 수량", width: { xs: 210, lg: 220 }, main: true },
       ]}
       actions={
         quantityLines.length > 0 && (
@@ -412,6 +415,7 @@ function DeliveryLines({
         return {
           key: l.id!,
           name: `${l.lineNo}번 품목`,
+          active: value !== "",
           cells: {
             line: `${l.lineNo}번`,
             itemCode: l.product?.itemCode,
@@ -436,7 +440,7 @@ function DeliveryLines({
               <NumberField
                 size="small"
                 unit={l.product?.unit}
-                sx={{ width: 120 }}
+                sx={QUANTITY_FIELD}
                 value={value}
                 onChange={(e) => set(l.id!, e.target.value)}
                 error={!!problem}
@@ -461,46 +465,46 @@ function EquipmentRows({ form }: { form: UseFormReturn<Form> }) {
     values.find((r, i) => i !== index && r.value)?.value?.project?.id;
   return (
     <Stack spacing={2}>
-      {rows.fields.map((item, index) => (
-        <Paper
-          key={item.id}
-          variant="outlined"
-          sx={{ p: 2 }}
-          role="group"
-          aria-label={`${index + 1}번 줄`}
-        >
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-          >
-            <Controller
-              control={form.control}
-              name={`equipment.${index}.value`}
-              render={({ field, fieldState }) => (
-                <Box>
-                  <EquipmentSearchPicker
-                    label="반품 장비 (시리얼)"
-                    required
-                    query={{ status: ["DELIVERED"], projectId: projectOf(index) }}
-                    value={field.value}
-                    onChange={field.onChange}
-                    exclude={chosen.filter((id) => id !== field.value?.id)}
-                    error={!!fieldState.error}
-                    helperText={fieldState.error?.message}
-                  />
-                  <FormHelperText>{equipmentSummary(field.value)}</FormHelperText>
-                </Box>
+      <Box sx={RULED}>
+        {rows.fields.map((item, index) => (
+          <Box key={item.id} sx={RULED_ITEM} role="group" aria-label={`${index + 1}번 줄`}>
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+            >
+              <Controller
+                control={form.control}
+                name={`equipment.${index}.value`}
+                render={({ field, fieldState }) => (
+                  <Box sx={{ width: 480, maxWidth: "100%" }}>
+                    <EquipmentSearchPicker
+                      label="반품 장비 (시리얼)"
+                      required
+                      query={{ status: ["DELIVERED"], projectId: projectOf(index) }}
+                      value={field.value}
+                      onChange={field.onChange}
+                      exclude={chosen.filter((id) => id !== field.value?.id)}
+                      error={!!fieldState.error}
+                      helperText={fieldState.error?.message}
+                    />
+                    <FormHelperText>{equipmentSummary(field.value)}</FormHelperText>
+                  </Box>
+                )}
+              />
+              {rows.fields.length > 1 && (
+                <IconButton
+                  sx={{ mt: 2 }}
+                  aria-label={`${index + 1}번 줄 빼기`}
+                  onClick={() => rows.remove(index)}
+                >
+                  ✕
+                </IconButton>
               )}
-            />
-            {rows.fields.length > 1 && (
-              <IconButton aria-label={`${index + 1}번 줄 빼기`} onClick={() => rows.remove(index)}>
-                ✕
-              </IconButton>
-            )}
-          </Stack>
-        </Paper>
-      ))}
+            </Stack>
+          </Box>
+        ))}
+      </Box>
       <Box>
         <Button onClick={() => rows.append({ value: null })}>장비 추가</Button>
       </Box>
