@@ -28,7 +28,10 @@ const OFFLINE = /^인터넷이 끊겨 목록을 새로 불러오지 못했습니
 /** 목록 전체의 줄 수. undefined면 읽기가 실패한다. */
 let total: number | undefined;
 let reads: { page: number; size: number }[];
+/** 정해 두면 읽기가 이것이 끝날 때까지 기다린다. */
+let hold: Promise<void> | undefined;
 beforeEach(() => {
+  hold = undefined;
   total = 120;
   reads = [];
 });
@@ -42,8 +45,9 @@ function List() {
     queryKey: ["목록", page, size, sort.field, sort.dir],
     retry: false,
     placeholderData: keepPreviousData,
-    queryFn: () => {
+    queryFn: async () => {
       reads.push({ page, size });
+      await hold;
       if (total === undefined) return Promise.reject(new Error("연결 실패"));
       const first = (page - 1) * size;
       const length = Math.max(0, Math.min(size, total - first));
@@ -127,6 +131,34 @@ describe("목록 표의 조회 상태", () => {
     expect(screen.getByText("품목 1")).toBeInTheDocument();
     expect(screen.getByText("총 120건")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("불러오는 중은 처음 읽을 때와 쪽을 바꿀 때만 보이고, 창을 다시 봐서 다시 읽는 동안에는 보이지 않는다", async () => {
+    const bar = () => screen.queryByRole("progressbar", { name: "목록 불러오는 중" });
+    const wait = () => {
+      let release = () => {};
+      hold = new Promise((resolve) => (release = resolve));
+      return () => act(async () => release());
+    };
+    let release = wait();
+    const { ui } = open();
+    expect(bar()).toBeInTheDocument();
+    await release();
+    expect(await screen.findByText("품목 1")).toBeInTheDocument();
+    expect(bar()).not.toBeInTheDocument();
+
+    release = wait();
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(bar()).not.toBeInTheDocument();
+    await release();
+
+    release = wait();
+    await ui.click(screen.getByRole("button", { name: /2쪽|2 ?페이지|page 2/i }));
+    await waitFor(() => expect(reads).toHaveLength(3));
+    expect(bar()).toBeInTheDocument();
+    await release();
+    await waitFor(() => expect(bar()).not.toBeInTheDocument());
   });
 
   it("읽었는데 줄이 없으면 빈 목록 문구와 0건을 보인다", async () => {
