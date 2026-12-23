@@ -86,14 +86,6 @@ export function EquipmentListScreen() {
       <FilterBar
         onSubmit={() => serialNo.check() && update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-        actions={
-          <ExportButton
-            path="/api/v1/equipment/export"
-            query={query}
-            fileName="장비.csv"
-            disabled={list.isPending}
-          />
-        }
       >
         <TextField
           label="시리얼"
@@ -169,6 +161,14 @@ export function EquipmentListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 장비가 없습니다."
+        actions={
+          <ExportButton
+            path="/api/v1/equipment/export"
+            query={query}
+            fileName="장비.csv"
+            disabled={list.isPending}
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

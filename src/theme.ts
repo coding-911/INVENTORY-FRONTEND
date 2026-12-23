@@ -307,7 +307,23 @@ export const theme = createTheme(
       MuiTableCell: {
         styleOverrides: {
           root: { fontVariantNumeric: "tabular-nums", borderBottomColor: COLOR.line },
-          sizeSmall: { padding: "6px 10px" },
+          sizeSmall: {
+            padding: "6px 10px",
+            // 태블릿 폭에서 열이 많은 표가 되도록 옆으로 밀리지 않게 한다.
+            "@media (max-width: 899.95px)": { paddingInline: 6 },
+          },
+          // 손가락으로는 줄과 줄 안의 링크를 44px로 누른다. 링크는 보이는 자리는 그대로 두고 누르는 자리만 넓힌다.
+          body: {
+            fontSize: "0.84375rem",
+            "@media (pointer: coarse)": {
+              height: 44,
+              "& a:only-child:not(.MuiButtonBase-root)": {
+                display: "inline-block",
+                paddingBlock: 13,
+                marginBlock: -13,
+              },
+            },
+          },
           head: {
             whiteSpace: "nowrap",
             fontSize: "0.78125rem",

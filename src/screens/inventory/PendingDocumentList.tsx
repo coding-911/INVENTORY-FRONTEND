@@ -122,6 +122,7 @@ export function PendingDocumentList({
         ]}
         query={list}
         rowCount={rows.length}
+        emptyMark={false}
         empty={filtered ? `조건에 맞는 ${empty}` : empty}
         pagination={{
           count: list.data?.totalCount ?? 0,

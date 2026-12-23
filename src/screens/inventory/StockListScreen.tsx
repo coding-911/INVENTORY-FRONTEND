@@ -14,6 +14,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  type Theme,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
@@ -43,6 +44,7 @@ import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { StockProductRow } from "./StockExpandRows";
+import { StockQuantity } from "./StockQuantity";
 import { narrowsQuantities } from "./stockRows";
 
 /** 화면이 보이는 두 보기. 주소에 묶는 방식이 없거나 옛 "재고 줄"(NONE)이면 제품별이다. */
@@ -54,6 +56,7 @@ type Column = {
   hint?: string;
   sort?: string;
   numeric?: boolean;
+  minWidth?: number;
 } & (
   | { long?: undefined; cell: (row: StockBalance) => React.ReactNode }
   /** 길어질 수 있는 이름. 이 폭(px)까지 보이고 줄인다. 노트북 폭에서도 수량이 보이게 정한다. */
@@ -70,8 +73,19 @@ const conditionCells: Column[] = STOCK_CONDITIONS.map((c) => ({
   label: c.label,
   hint: CONDITION_HINTS[c.value],
   numeric: true,
-  cell: (row) => formatQuantity(row.conditionQuantities?.[c.value] ?? 0),
+  cell: (row) => (
+    <StockQuantity value={row.conditionQuantities?.[c.value] ?? 0} condition={c.value} />
+  ),
 }));
+
+const TOTAL_COLUMN: Column = {
+  label: "합계",
+  sort: "quantity",
+  numeric: true,
+  // 펼친 줄의 "장비 보기"가 이 열에 들어간다.
+  minWidth: 88,
+  cell: (r) => <StockQuantity value={r.quantity} strong />,
+};
 
 /**
  * 보기마다 보이는 열과 정렬할 수 있는 항목 (API "재고 목록"). 제품별은 결론인 배정·배정 가능을 제품 바로 뒤에 두고 제품명을
@@ -91,17 +105,17 @@ const COLUMNS: Record<View, Column[]> = {
             {formatQuantity(r.allocatedQuantity)}
           </Link>
         ) : (
-          formatQuantity(r.allocatedQuantity)
+          <StockQuantity value={r.allocatedQuantity} />
         ),
     },
     {
       label: "배정 가능",
       hint: "자사 창고의 정상 재고에서 보유 배정을 뺀 수량으로, 배정하기 화면과 같습니다. 위치·상태 필터와 상관없이 제품 전체를 셉니다.",
       numeric: true,
-      cell: (r) => formatQuantity(r.allocatableQuantity),
+      cell: (r) => <StockQuantity value={r.allocatableQuantity} strong />,
     },
     ...conditionCells,
-    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
+    TOTAL_COLUMN,
   ],
   LOCATION: [
     { label: "위치", sort: "locationCode", cell: (r) => r.location?.locationCode },
@@ -113,21 +127,47 @@ const COLUMNS: Record<View, Column[]> = {
     },
     { label: "창고", long: 160, cell: (r) => r.warehouse?.warehouseName },
     ...conditionCells,
-    { label: "합계", sort: "quantity", numeric: true, cell: (r) => formatQuantity(r.quantity) },
+    TOTAL_COLUMN,
   ],
 };
+
+/**
+ * 검색 조건 칸의 폭. PC에서는 1280 폭에서 조건이 모두 한 줄에 들도록 좁아지고 max까지만 넓어진다. 태블릿에서는 네 칸이 한 줄을
+ * 나눠 채운다.
+ */
+const filterWidth = (max: number) => ({
+  minWidth: 0,
+  flex: { xs: "1 1 130px", sm: "1 1 22%", md: "1 1 108px" },
+  maxWidth: { md: max },
+});
 
 /** 표 한 줄의 key. 제품별은 제품, 위치별은 위치가 한 줄이다. */
 function rowKey(row: StockBalance): string {
   return [row.product?.id, row.location?.id].join("|");
 }
 
+/** 태블릿 폭에서는 이름이 남는 자리만 쓰고 줄어, 수량 열이 모두 보이게 한다. */
+const shrinkOnTablet = (columns: Column[]) => (theme: Theme) => ({
+  [theme.breakpoints.down("md")]: {
+    width: `${100 / columns.filter((c) => c.long).length}%`,
+    minWidth: 80,
+    maxWidth: 80,
+  },
+});
+
 function cellsOf(columns: Column[], row: StockBalance) {
   return columns.map((col) =>
     col.long ? (
-      <LongCell key={col.label} text={col.cell(row)} maxWidth={col.long} />
+      <LongCell
+        key={col.label}
+        text={col.cell(row)}
+        maxWidth={col.long}
+        sx={shrinkOnTablet(columns)}
+      />
     ) : (
-      <TableCell key={col.label}>{col.cell(row)}</TableCell>
+      <TableCell key={col.label} sx={{ minWidth: col.minWidth }}>
+        {col.cell(row)}
+      </TableCell>
     ),
   );
 }
@@ -172,21 +212,23 @@ export function StockListScreen() {
 
   return (
     <Box>
-      <PageHeader title="재고" />
-
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        aria-label="보기"
-        value={view}
-        onChange={(_, value: View | null) =>
-          value && update({ groupBy: value === "PRODUCT" ? undefined : value, sort: undefined })
+      <PageHeader
+        title="재고"
+        views={
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="보기"
+            value={view}
+            onChange={(_, value: View | null) =>
+              value && update({ groupBy: value === "PRODUCT" ? undefined : value, sort: undefined })
+            }
+          >
+            <ToggleButton value="PRODUCT">제품별</ToggleButton>
+            <ToggleButton value="LOCATION">위치별</ToggleButton>
+          </ToggleButtonGroup>
         }
-        sx={{ mb: 2 }}
-      >
-        <ToggleButton value="PRODUCT">제품별</ToggleButton>
-        <ToggleButton value="LOCATION">위치별</ToggleButton>
-      </ToggleButtonGroup>
+      />
 
       {query.productId && (
         <Alert
@@ -205,30 +247,24 @@ export function StockListScreen() {
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
-        actions={
-          <ExportButton
-            path="/api/v1/inventory/stock/export"
-            query={stockQuery}
-            fileName="재고.csv"
-            disabled={list.isPending}
-          />
-        }
       >
         <TextField
           label="Item Code·제품명"
           value={keyword.text}
           onChange={(e) => keyword.setText(e.target.value)}
+          sx={filterWidth(168)}
         />
         <CategoryPicker
           value={query.categoryId}
           onChange={(categoryId) => update({ categoryId })}
-          sx={{ minWidth: 200 }}
+          sx={filterWidth(148)}
         />
         <WarehousePicker
           value={query.warehouseId}
           onChange={(warehouseId) => update({ warehouseId })}
+          sx={filterWidth(160)}
         />
-        <FormControl sx={{ minWidth: 160 }}>
+        <FormControl sx={filterWidth(140)}>
           <InputLabel id="condition-filter">상태</InputLabel>
           <Select<string[]>
             multiple
@@ -283,6 +319,14 @@ export function StockListScreen() {
         query={list}
         rowCount={list.data?.items?.length ?? 0}
         empty="조건에 맞는 재고가 없습니다."
+        actions={
+          <ExportButton
+            path="/api/v1/inventory/stock/export"
+            query={stockQuery}
+            fileName="재고.csv"
+            disabled={list.isPending}
+          />
+        }
         sort={sort}
         pagination={{
           count: list.data?.totalCount ?? 0,

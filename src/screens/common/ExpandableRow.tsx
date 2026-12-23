@@ -14,6 +14,7 @@ export function ExpandableRow({
   cells,
   colSpan,
   defaultOpen = false,
+  flush = false,
   children,
 }: {
   /** 펼침 단추의 읽는 이름. 예: "UPS-100 위치별 수량". 펼쳤는지는 aria-expanded가 알린다. */
@@ -23,6 +24,8 @@ export function ExpandableRow({
   /** 표의 열 수(펼침 단추 열 포함). 펼친 줄이 이만큼 걸친다. */
   colSpan: number;
   defaultOpen?: boolean;
+  /** 안쪽을 표의 양 끝까지 채운다. 안쪽 표를 바깥 표의 열에 맞출 때 쓴다(`useOuterColumnWidths`). */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -46,7 +49,7 @@ export function ExpandableRow({
             : undefined,
         }}
       >
-        <TableCell padding="checkbox">
+        <TableCell padding="checkbox" sx={{ "&&": { width: 34, p: 0, pl: 0.25 } }}>
           <IconButton
             size="small"
             aria-label={label}
@@ -63,6 +66,8 @@ export function ExpandableRow({
         <TableCell
           colSpan={colSpan}
           sx={{
+            // 접힌 동안에는 자리를 차지하지 않는다. 태블릿의 줄 높이(테마의 44px)보다 세게 둔다.
+            "&&": { height: 0, ...(flush && { px: 0 }) },
             py: 0,
             ...(open
               ? { bgcolor: COLOR.openSub, borderBottomColor: COLOR.openEnd }

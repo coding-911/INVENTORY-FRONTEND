@@ -10,6 +10,7 @@ function Panels({
   height,
   drop,
   letters,
+  dark = false,
 }: {
   count: number;
   width: number;
@@ -17,6 +18,8 @@ function Panels({
   /** 접힌 자리의 위아래 높이 차이 */
   drop: number;
   letters?: { text: string; size: number; baseline: number };
+  /** 흰 바탕에 놓을 때 흰 면 대신 초록 면을 쓴다. */
+  dark?: boolean;
 }) {
   return Array.from({ length: count }, (_, i) => {
     const down = i % 2 === 0;
@@ -26,7 +29,11 @@ function Panels({
         transform={`matrix(1 ${(down ? drop : -drop) / width} 0 1 ${i * width} ${down ? 0 : drop})`}
       >
         {/* 폭 사이로 바탕이 비치지 않게 조금 겹친다. */}
-        <rect width={width + 0.6} height={height} fill={down ? COLOR.paper : COLOR.pink} />
+        <rect
+          width={width + 0.6}
+          height={height}
+          fill={!down ? COLOR.pink : dark ? COLOR.green : COLOR.paper}
+        />
         {letters && (
           <text
             x={width / 2}
@@ -58,6 +65,20 @@ export function Logo() {
       >
         {NAME}
       </Box>
+    </Box>
+  );
+}
+
+/** 빈 목록의 표시: 흰 바탕에 놓는 접힌 종이 세 폭. */
+export function FoldedMark() {
+  return (
+    <Box
+      component="svg"
+      viewBox="0 0 300 334"
+      aria-hidden
+      sx={{ display: "block", height: 44, mx: "auto", mb: 1.75 }}
+    >
+      <Panels count={3} width={100} height={300} drop={34} dark />
     </Box>
   );
 }
