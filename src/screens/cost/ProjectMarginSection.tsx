@@ -14,7 +14,7 @@ import {
 } from "@mui/material";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { COLOR, TOUCH_LINKS } from "../../theme";
+import { COLOR, DOT, TOUCH_LINKS } from "../../theme";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
 import { LongCell } from "../common/ListTable";
@@ -53,6 +53,63 @@ export function ProjectMarginSection({ project }: { project: Project }) {
   );
 }
 
+/** 넓은 PC 화면. 태블릿은 가로로 돌려도 여기에 들지 않는다. */
+const PC = "@media (min-width: 1200px) and (pointer: fine)";
+
+/** PC에서는 합계 표와 설명 오른쪽에 확인할 제품을 나란히 둔다. 그 밖에는 차례로 쌓는다. */
+const BESIDE = {
+  display: "grid",
+  gap: 1.5,
+  [PC]: {
+    gridTemplateColumns: "minmax(0, 5fr) minmax(0, 6fr)",
+    gridTemplateRows: "auto 1fr",
+    columnGap: 5,
+    mb: 2,
+  },
+};
+
+/** 확인할 제품. PC에서는 상자 없이 까닭을 한 줄에 하나씩 두고, 태블릿에서는 알림 상자에 이어 쓴다. */
+const CHECK_LIST = {
+  "& li i": { fontStyle: "normal" },
+  [PC]: {
+    gridColumn: 2,
+    gridRow: "1 / span 2",
+    alignSelf: "start",
+    p: 0,
+    border: 0,
+    bgcolor: "transparent",
+    "& .MuiAlert-icon, & li i": { display: "none" },
+    "& .MuiAlert-message": { flexGrow: 1, minWidth: 0, p: 0 },
+    // 옆 합계 표의 머리 줄과 높이·아래 선을 맞춘다.
+    "& .MuiAlertTitle-root": {
+      display: "flex",
+      alignItems: "center",
+      gap: 1,
+      m: 0,
+      height: 36.5,
+      fontSize: "0.78125rem",
+      fontWeight: 700,
+      borderBottom: `1.5px solid ${COLOR.green}`,
+      "&::before": {
+        content: '""',
+        width: 8,
+        height: 8,
+        borderRadius: "50%",
+        bgcolor: DOT.warning,
+      },
+    },
+    "& ul": { p: 0, listStyle: "none" },
+    "& li": { py: 1, borderBottom: `1px solid ${COLOR.line}`, fontSize: "0.84375rem" },
+    "& li strong > span": { fontWeight: 400 },
+    "& li > span": {
+      display: "block",
+      mt: 0.25,
+      fontSize: "0.78125rem",
+      color: "text.secondary",
+    },
+  },
+};
+
 function MarginBody({ margin }: { margin: ProjectMargin }) {
   const products = margin.products ?? [];
   const groups = groupWarnings(margin.warnings ?? [], products);
@@ -62,37 +119,40 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
   const actualMissing = sum(missing.map((m) => m.delivered));
   return (
     <>
-      <SummaryTable
-        planned={margin.planned}
-        actual={margin.actual}
-        plannedMissing={plannedMissing}
-        actualMissing={actualMissing}
-      />
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "76ch" }}>
-        부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을 더한
-        것입니다. 단가·원가를 모르는 수량은 금액에 넣지 않았습니다(마진은 아는 금액만으로 계산).
-      </Typography>
-      {groups.length > 0 && (
-        <Alert severity="warning">
-          <AlertTitle>확인할 제품 {formatQuantity(groups.length)}개</AlertTitle>
-          <Box component="ul" sx={{ m: 0, pl: 2, ...TOUCH_LINKS }}>
-            {groups.map(({ product, details }) => (
-              <li key={product?.id}>
-                <strong>
-                  {product?.itemCode} {product?.productName}
-                </strong>
-                :{" "}
-                {details.map((detail, i) => (
-                  <Fragment key={i}>
-                    {i > 0 && " · "}
-                    {detail}
-                  </Fragment>
-                ))}
-              </li>
-            ))}
-          </Box>
-        </Alert>
-      )}
+      <Box sx={groups.length > 0 ? BESIDE : { display: "grid", gap: 1.5 }}>
+        <SummaryTable
+          planned={margin.planned}
+          actual={margin.actual}
+          plannedMissing={plannedMissing}
+          actualMissing={actualMissing}
+        />
+        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "76ch" }}>
+          부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을
+          더한 것입니다. 단가·원가를 모르는 수량은 금액에 넣지 않았습니다(마진은 아는 금액만으로
+          계산).
+        </Typography>
+        {groups.length > 0 && (
+          <Alert severity="warning" sx={CHECK_LIST}>
+            <AlertTitle>확인할 제품 {formatQuantity(groups.length)}개</AlertTitle>
+            <Box component="ul" sx={{ m: 0, pl: 2, ...TOUCH_LINKS }}>
+              {groups.map(({ product, details }) => (
+                <li key={product?.id}>
+                  <strong>
+                    {product?.itemCode} <span>{product?.productName}</span>
+                  </strong>
+                  <i>: </i>
+                  {details.map((detail, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && <i> · </i>}
+                      <span>{detail}</span>
+                    </Fragment>
+                  ))}
+                </li>
+              ))}
+            </Box>
+          </Alert>
+        )}
+      </Box>
       {products.length > 0 ? (
         <ProductTable products={products} />
       ) : (
