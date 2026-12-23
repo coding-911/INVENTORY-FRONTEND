@@ -68,11 +68,11 @@ export function FilterBar({
       aria-label={label}
       onSubmit={submit}
       direction="row"
-      sx={{ mb: 2, gap: 2, flexWrap: "wrap", alignItems: "center" }}
+      sx={{ mb: 1.5, columnGap: 1.5, rowGap: 1, flexWrap: "wrap", alignItems: "flex-end" }}
     >
       {children}
       {onSubmit && (
-        <Button type="submit" variant="outlined">
+        <Button type="submit" variant="contained">
           검색
         </Button>
       )}

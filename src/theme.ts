@@ -1,87 +1,325 @@
 import { koKR } from "@mui/material/locale";
-import { createTheme } from "@mui/material/styles";
+import { alpha, createTheme } from "@mui/material/styles";
 
 /** 손가락으로 누르는 기기 중 폭이 sm(600px) 이상인 것(태블릿). 그보다 좁으면 MUI 기본이 이미 48px이다. */
 const COARSE_SM_UP = "@media (pointer: coarse) and (min-width: 600px)";
 
 /**
- * 테마 기본값 (docs/screens/components.md 1절). 지금은 구조만 정한다: 한국어 문구·시스템 글꼴·작은
- * 밀도·표 숫자 자릿수·읽을 수 있는 대비·초점 표시. 색·글자 크기 단계·움직임은 3단계 기능이 모인 뒤 여기서 한 번에
- * 정한다.
+ * 색의 역할 (docs/screens/components.md 1절). 바탕은 짙은 초록·흰 종이·산호 분홍 셋이고, 분홍은 화면에서 하나만 가리킬 때
+ * 쓴다(지금 메뉴, 불러오는 중 막대). 상태색(DOT)은 상태 글자 앞의 점에만 쓴다.
+ */
+export const COLOR = {
+  green: "#17382f",
+  paper: "#fefdfb",
+  pink: "#f3a097",
+  link: "#1d5a49",
+  muted: "#5b6a63",
+  /** 입력 칸·보조 단추의 테두리 */
+  edge: "#87948d",
+  /** 표의 줄 사이 선 */
+  line: "#e4e7e0",
+  /** 펼친 줄의 제목 줄 */
+  open: "#e4eae5",
+  /** 함께 열린 줄, 지금 처리할 줄 */
+  openSub: "#f9fbf8",
+  /** 펼친 묶음이 끝나는 선 */
+  openEnd: "#c3cdc6",
+  hover: "#f3f5ef",
+} as const;
+
+/** 상태 글자 앞 점의 다섯 가지 색. neutral은 빈 동그라미로 그린다. */
+export const DOT = {
+  positive: COLOR.link,
+  active: "#7fa392",
+  warning: "#d3a441",
+  negative: "#a8352a",
+  neutral: COLOR.edge,
+} as const;
+
+/** 로고와 홈의 큰 숫자에만 쓰는 글꼴(굵기 500). 본문에는 쓰지 않는다. */
+export const DISPLAY_FONT = '"Imbue Variable", "Noto Sans KR Variable", serif';
+
+const FOCUS = `2px solid ${COLOR.green}`;
+
+/**
+ * 테마 (docs/screens/components.md 1절): 색·글꼴·글자 크기·간격과 MUI 부품의 모양을 여기 한 곳에서 정한다. 화면에서는
+ * 색 값을 직접 쓰지 않는다.
  */
 export const theme = createTheme(
   {
-    // MUI 기본 주황·하늘색은 흰 바탕·흰 글자와의 대비가 3.1·3.9라 4.5를 넘게 어둡게 한다.
     palette: {
-      warning: { main: "#b45309", contrastText: "#fff" },
-      info: { main: "#026aa2" },
+      primary: { main: COLOR.green, light: COLOR.link, dark: "#0f2821", contrastText: COLOR.paper },
+      secondary: { main: COLOR.pink, contrastText: COLOR.green },
+      success: { main: COLOR.link, contrastText: COLOR.paper },
+      info: { main: "#46695b", contrastText: COLOR.paper },
+      warning: { main: "#7c5a10", contrastText: COLOR.paper },
+      error: { main: DOT.negative, contrastText: COLOR.paper },
+      text: { primary: COLOR.green, secondary: COLOR.muted },
+      background: { default: COLOR.paper, paper: COLOR.paper },
+      divider: COLOR.line,
+      action: { hover: COLOR.hover },
     },
+    shape: { borderRadius: 2 },
     typography: {
       fontFamily: [
-        "system-ui",
-        "-apple-system",
-        '"Segoe UI"',
-        '"Malgun Gothic"',
-        '"Apple SD Gothic Neo"',
+        '"Noto Sans KR Variable"',
         '"Noto Sans KR"',
+        '"Apple SD Gothic Neo"',
+        '"Malgun Gothic"',
         "sans-serif",
       ].join(","),
-      button: { textTransform: "none" },
+      h5: { fontSize: "1.5625rem", fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.3 },
+      h6: { fontSize: "1.0625rem", fontWeight: 700, letterSpacing: "-0.01em", lineHeight: 1.5 },
+      subtitle1: { fontSize: "0.9375rem", fontWeight: 700 },
+      subtitle2: { fontSize: "0.875rem", fontWeight: 700 },
+      body1: { fontSize: "0.875rem", letterSpacing: 0 },
+      body2: { fontSize: "0.84375rem", letterSpacing: 0 },
+      caption: { fontSize: "0.78125rem", letterSpacing: 0 },
+      button: { textTransform: "none", letterSpacing: 0 },
     },
     components: {
       // 키보드로 옮긴 초점이 어디 있는지 보이게 한다. MUI 기본은 옅은 바탕색뿐이라 표의 링크·채운 버튼에서 안 보인다.
       MuiButtonBase: {
         styleOverrides: {
-          root: ({ theme: t }) => ({
-            "&.Mui-focusVisible": {
-              outline: `2px solid ${t.palette.text.primary}`,
-              outlineOffset: 1,
-            },
-          }),
+          root: { "&.Mui-focusVisible": { outline: FOCUS, outlineOffset: 1 } },
         },
       },
       MuiLink: {
+        defaultProps: { color: "primary.light" },
         styleOverrides: {
-          root: ({ theme: t }) => ({
-            "&:focus-visible": { outline: `2px solid ${t.palette.text.primary}`, outlineOffset: 2 },
-          }),
+          root: {
+            textUnderlineOffset: 3,
+            textDecorationColor: alpha(COLOR.link, 0.35),
+            "&:hover": { textDecorationColor: "currentColor" },
+            "&:focus-visible": { outline: FOCUS, outlineOffset: 2 },
+          },
         },
       },
       MuiCircularProgress: { defaultProps: { "aria-label": "불러오는 중" } },
+      MuiLinearProgress: {
+        styleOverrides: {
+          root: { backgroundColor: "transparent" },
+          bar: { backgroundColor: COLOR.pink },
+        },
+      },
       // 키보드로 올라간 줄·칸이 고정된 위 막대(48px)와 표 머리에 가리지 않게 한다.
       // 손가락으로 누르는 기기(태블릿·폰)에서만 누르는 곳을 44px 이상으로 키운다. PC 밀도는 그대로다.
       MuiCssBaseline: {
         styleOverrides: {
           html: { scrollPaddingTop: 96 },
+          body: { wordBreak: "keep-all", overflowWrap: "break-word" },
+          // 라우터의 Link를 그대로 쓴 링크도 MUI 링크와 같은 모양으로 둔다. 단추·메뉴로 쓴 링크는 부품 스타일이 이긴다.
+          a: {
+            color: COLOR.link,
+            textUnderlineOffset: 3,
+            textDecorationColor: alpha(COLOR.link, 0.35),
+          },
+          "a:focus-visible": { outline: FOCUS, outlineOffset: 2 },
           "@media (pointer: coarse)": {
             ".MuiButtonBase-root, .MuiInputBase-root, .MuiPaginationItem-root": {
               minHeight: 44,
             },
             ".MuiIconButton-root": { minWidth: 44 },
+            // 16px보다 작은 칸을 누르면 아이패드가 화면을 확대한다.
+            ".MuiInputBase-input": { fontSize: 16 },
           },
         },
       },
-      MuiButton: { defaultProps: { size: "small", disableElevation: true } },
+      MuiAppBar: { defaultProps: { elevation: 0 } },
+      MuiButton: {
+        defaultProps: { size: "small", disableElevation: true },
+        styleOverrides: {
+          root: { fontSize: "0.84375rem", fontWeight: 500, lineHeight: 1.5, minWidth: 0 },
+          contained: { padding: "5px 18px", fontWeight: 700 },
+          outlined: { padding: "4px 14px" },
+          text: { padding: "5px 8px" },
+        },
+        variants: [
+          {
+            props: { variant: "contained", color: "primary" },
+            style: { "&:hover": { backgroundColor: "#24503f" } },
+          },
+          {
+            props: { variant: "outlined", color: "primary" },
+            style: { borderColor: COLOR.edge, "&:hover": { borderColor: COLOR.green } },
+          },
+          { props: { variant: "text", color: "primary" }, style: { color: COLOR.link } },
+        ],
+      },
       MuiIconButton: { defaultProps: { size: "small" } },
       MuiTextField: { defaultProps: { size: "small" } },
       MuiFormControl: { defaultProps: { size: "small" } },
+      // 칸 이름은 테두리에 걸치지 않고 늘 칸 위에 둔다. 비었을 때와 채웠을 때 자리가 같아 폼을 훑기 쉽다.
+      MuiInputLabel: {
+        defaultProps: { shrink: true },
+        styleOverrides: {
+          root: {
+            position: "static",
+            transform: "none",
+            maxWidth: "100%",
+            marginBottom: 3,
+            fontSize: "0.78125rem",
+            lineHeight: "18px",
+            pointerEvents: "auto",
+          },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            backgroundColor: "#fff",
+            "&.Mui-disabled": { backgroundColor: "transparent" },
+            "&.MuiInputBase-sizeSmall:not(.MuiInputBase-multiline) > .MuiInputBase-input": {
+              paddingBlock: 6,
+              paddingLeft: 10,
+            },
+          },
+          notchedOutline: { top: 0, borderColor: COLOR.edge, "& legend": { display: "none" } },
+        },
+      },
+      MuiFormHelperText: { styleOverrides: { root: { marginInline: 0, lineHeight: 1.4 } } },
+      MuiFormControlLabel: { styleOverrides: { label: { fontSize: "0.84375rem" } } },
       // 고르기 목록 항목·메뉴 항목(선택 칸 목록 포함)은 MUI가 sm 이상에서 높이를 auto로 되돌려 전역 규칙이 닿지 않는다.
       // 그 규칙 뒤에 오도록 부품 스타일에 둔다.
       MuiAutocomplete: {
         defaultProps: { size: "small" },
         styleOverrides: {
+          inputRoot: {
+            "&.MuiOutlinedInput-root.MuiInputBase-sizeSmall": {
+              paddingBlock: 2,
+              paddingLeft: 4,
+              "& > .MuiAutocomplete-input": { padding: "4px 4px 4px 6px" },
+            },
+          },
           listbox: { [COARSE_SM_UP]: { "& .MuiAutocomplete-option": { minHeight: 44 } } },
         },
       },
-      MuiMenuItem: { styleOverrides: { root: { [COARSE_SM_UP]: { minHeight: 44 } } } },
+      MuiMenuItem: {
+        styleOverrides: {
+          root: { fontSize: "0.875rem", [COARSE_SM_UP]: { minHeight: 44 } },
+        },
+      },
+      MuiPopover: {
+        defaultProps: { elevation: 3 },
+        styleOverrides: { paper: { border: `1px solid ${COLOR.line}` } },
+      },
+      MuiMenu: { defaultProps: { elevation: 3 } },
+      MuiDialogTitle: { styleOverrides: { root: { fontSize: "1.0625rem", fontWeight: 700 } } },
+      MuiDialogActions: { styleOverrides: { root: { padding: "8px 24px 20px" } } },
+      MuiTooltip: {
+        styleOverrides: {
+          tooltip: { backgroundColor: COLOR.green, fontSize: "0.78125rem", fontWeight: 400 },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: { root: { border: "1px solid", paddingBlock: 2, alignItems: "center" } },
+        variants: [
+          {
+            props: { variant: "standard", severity: "error" },
+            style: {
+              color: DOT.negative,
+              backgroundColor: "#f8f0ec",
+              borderColor: DOT.negative,
+              "& .MuiAlert-icon": { color: DOT.negative },
+            },
+          },
+          {
+            props: { variant: "standard", severity: "warning" },
+            style: {
+              color: COLOR.green,
+              backgroundColor: "#fbf6e8",
+              borderColor: DOT.warning,
+              "& .MuiAlert-icon": { color: "#7c5a10" },
+            },
+          },
+          ...(["info", "success"] as const).map((severity) => ({
+            props: { variant: "standard" as const, severity },
+            style: {
+              color: COLOR.green,
+              backgroundColor: COLOR.openSub,
+              borderColor: COLOR.openEnd,
+              "& .MuiAlert-icon": { color: COLOR.link },
+            },
+          })),
+        ],
+      },
+      // 탭과 "보기" 고르기는 같은 모양이다: 상자 없이 지금 것만 굵은 글자와 밑줄.
+      MuiTabs: {
+        styleOverrides: {
+          root: { minHeight: 36 },
+          list: { gap: 18 },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            minHeight: 36,
+            minWidth: 0,
+            padding: "6px 0",
+            fontSize: "0.875rem",
+            fontWeight: 400,
+            "&.Mui-selected": { fontWeight: 700 },
+            "@media (pointer: coarse)": { minHeight: 44 },
+          },
+        },
+      },
+      MuiToggleButtonGroup: { styleOverrides: { root: { gap: 18 } } },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            // 묶음(ToggleButtonGroup)이 이웃 단추의 테두리를 겹치는 규칙보다 세게 둔다.
+            "&.MuiToggleButton-root": {
+              margin: 0,
+              padding: "5px 0",
+              border: 0,
+              borderBottom: "2px solid transparent",
+              borderRadius: 0,
+              fontSize: "0.875rem",
+              fontWeight: 400,
+              lineHeight: 1.5,
+              color: COLOR.muted,
+              "&:hover": { backgroundColor: "transparent", color: COLOR.green },
+              "&.Mui-selected, &.Mui-selected:hover": {
+                backgroundColor: "transparent",
+                borderColor: COLOR.green,
+                color: COLOR.green,
+                fontWeight: 700,
+              },
+            },
+          },
+        },
+      },
+      MuiPaginationItem: {
+        styleOverrides: {
+          root: {
+            fontVariantNumeric: "tabular-nums",
+            "&.Mui-selected, &.Mui-selected:hover": {
+              backgroundColor: COLOR.green,
+              color: COLOR.paper,
+              fontWeight: 700,
+            },
+          },
+        },
+      },
       MuiTable: { defaultProps: { size: "small" } },
       // 숨긴 글자(HiddenText)의 자리를 표 상자 안에 묶는다. 묶지 않으면 좁은 폭에서 화면 전체가 옆으로 밀린다.
       MuiTableContainer: { styleOverrides: { root: { position: "relative" } } },
       MuiTableCell: {
         styleOverrides: {
-          root: { fontVariantNumeric: "tabular-nums" },
-          head: { whiteSpace: "nowrap", fontWeight: 600 },
+          root: { fontVariantNumeric: "tabular-nums", borderBottomColor: COLOR.line },
+          sizeSmall: { padding: "6px 10px" },
+          head: {
+            whiteSpace: "nowrap",
+            fontSize: "0.78125rem",
+            fontWeight: 500,
+            color: COLOR.muted,
+            borderBottom: `1.5px solid ${COLOR.green}`,
+          },
+          stickyHeader: { backgroundColor: COLOR.paper },
         },
+      },
+      MuiTableSortLabel: {
+        styleOverrides: { root: { "&.Mui-active": { color: COLOR.green, fontWeight: 700 } } },
       },
       MuiChip: { defaultProps: { size: "small" } },
       // 간격을 margin 대신 gap으로 둔다. margin이면 가로로 접힌 둘째 줄 첫 항목이 들여 써진다.

@@ -76,6 +76,20 @@ function useNarrow(box: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * 열 머리가 이미 이름을 보이므로 칸 안 입력의 이름은 눈에만 안 보이게 한다. 이름은 그대로 있어 화면 읽기 프로그램이 읽는다.
+ */
+const HEADED_CELL = {
+  "& .MuiInputLabel-root": {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    m: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  },
+} as const;
+
+/**
  * 처리 화면의 줄 입력 표 (공통 부품 "줄 입력 표"). 주문·잔량·이번 수량을 한 줄에서 비교하게 품목마다 한 줄로 그린다.
  * 줄 하나는 이름이 붙은 묶음(rowgroup)이라 칸을 줄 안에서 찾는다. 태블릿처럼 좁은 자리에서
  * 표가 넘치면 같은 칸을 줄마다 카드(group)로 그린다.
@@ -96,7 +110,7 @@ export function LineEntryTable({
   const box = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(box);
   const top = actions && (
-    <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "center", rowGap: 1 }}>
+    <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-end", rowGap: 1 }}>
       {actions}
     </Stack>
   );
@@ -119,10 +133,7 @@ export function LineEntryTable({
                   <Typography variant="caption" color="text.secondary" component="div">
                     {column.header}
                   </Typography>
-                  {/* 값이 든 칸의 이름은 칸 위로 떠올라, 띄우지 않으면 칸 제목과 겹친다. */}
-                  <Box sx={{ "&:has(.MuiInputLabel-root)": { pt: 1.5 } }}>
-                    {line.cells[column.key] ?? "—"}
-                  </Box>
+                  <Box sx={HEADED_CELL}>{line.cells[column.key] ?? "—"}</Box>
                 </Box>
               ))}
               {line.detail}
@@ -136,7 +147,7 @@ export function LineEntryTable({
   return (
     <Stack ref={box} spacing={1}>
       {top}
-      <TableContainer component={Paper} variant="outlined">
+      <TableContainer>
         <Table aria-label={label}>
           <TableHead>
             <TableRow>
@@ -160,6 +171,7 @@ export function LineEntryTable({
                       pt: 1.5,
                       borderBottom: line.detail ? "none" : undefined,
                       "& .MuiAutocomplete-root": { minWidth: 0 },
+                      ...HEADED_CELL,
                     }}
                   >
                     {line.cells[column.key] ?? "—"}

@@ -1,6 +1,6 @@
 # INVENTORY-FRONTEND
 
-재고관리 시스템 프론트엔드 (React + TypeScript + Vite). 기술 스택: [`docs/dev/tech-stack.md`](docs/dev/tech-stack.md)
+INVENFOLD(재고관리 시스템) 프론트엔드 (React + TypeScript + Vite). 기술 스택: [`docs/dev/tech-stack.md`](docs/dev/tech-stack.md)
 
 - 백엔드: [coding-911/INVENTORY-BACKEND](https://github.com/coding-911/INVENTORY-BACKEND)
 - 설계 문서: [`docs/`](docs/README.md) (노션 사본. `api/`·`rules/`는 백엔드 `docs/`와 같은 내용)
