@@ -26,6 +26,7 @@ import {
   hasFilters,
   nextSearch,
   useListSort,
+  type ListColumn,
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
@@ -58,15 +59,15 @@ import {
   type DeliverySummaryLine,
 } from "./deliveries";
 
-const COLUMNS = [
-  { label: "납품 번호", sort: "deliveryNo" },
+const COLUMNS: ListColumn[] = [
+  { label: "납품 번호", sort: "deliveryNo", kind: "code" },
   { label: "상태" },
-  { label: "납품일", sort: "deliveryDate" },
+  { label: "납품일", sort: "deliveryDate", kind: "date" },
   { label: "경로" },
   { label: "품목" },
   { label: "수량", numeric: true },
   { label: "프로젝트" },
-  { label: "매출서" },
+  { label: "매출서", kind: "code" },
   { label: "고객사" },
   { label: "장소" },
 ];
@@ -241,7 +242,11 @@ export function DeliveryListScreen() {
               <LongCell text={deliveryItemsLabel(lines)} maxWidth={200} />
               <TableCell>
                 {formatQuantity(deliveryQuantity(lines))}
-                {returned > 0 && ` (반품 ${formatQuantity(returned)})`}
+                {returned > 0 && (
+                  <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                    {` (반품 ${formatQuantity(returned)})`}
+                  </Box>
+                )}
               </TableCell>
               <LongCell text={projectLabel(d.project)} maxWidth={200}>
                 <Link to={`${PROJECTS_PATH}/${d.project?.id}`}>{projectLabel(d.project)}</Link>

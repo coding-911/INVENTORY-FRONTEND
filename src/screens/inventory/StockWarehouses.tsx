@@ -10,14 +10,15 @@ import {
   nextSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { STOCK_CONDITIONS, toWarehouseStockQuery, useWarehouseStockList } from "./inventory";
 import { StockQuantity } from "./StockQuantity";
 import { CONDITION_HINTS, warehouseStockPath } from "./stockRows";
 
 /** 정렬할 수 있는 항목은 API "창고별 재고". 수량 열은 다른 보기와 같은 순서다. */
-const COLUMNS: { label: string; hint?: string; sort?: string; numeric?: boolean }[] = [
-  { label: "창고 코드", sort: "warehouseCode" },
+const COLUMNS: ListColumn[] = [
+  { label: "창고 코드", sort: "warehouseCode", kind: "code" },
   { label: "창고 이름", sort: "warehouseName" },
   { label: "상태" },
   { label: "주소" },

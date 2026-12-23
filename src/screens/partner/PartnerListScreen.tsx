@@ -20,6 +20,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import {
   formatBizNo,
@@ -36,14 +37,14 @@ import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { ListEmpty } from "../common/ListEmpty";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: SortField }[] = [
+const COLUMNS: (ListColumn & { sort?: SortField })[] = [
   { label: "거래처명", sort: "partnerName" },
   { label: "상태" },
   { label: "구분" },
-  { label: "사업자등록번호", sort: "businessRegNo" },
-  { label: "대표 번호" },
+  { label: "사업자등록번호", sort: "businessRegNo", kind: "code" },
+  { label: "대표 번호", kind: "code" },
   { label: "주 담당자" },
-  { label: "등록한 때", sort: "createdAt" },
+  { label: "등록한 때", sort: "createdAt", kind: "date" },
 ];
 
 /** S-26 거래처 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 거래처는 나오지 않는다. */

@@ -283,6 +283,25 @@ describe("목록 표의 스크롤", () => {
     expect(box()).toHaveStyle({ overflowX: "auto" });
     expect(box()).toHaveStyle({ maxHeight: "none" });
   });
+
+  it.each([
+    ["한 줄로 들어가면 접지 않는다", [900, 800, 700], "0", "visible"],
+    ["안 들어가면 이름과 시각을 접는다", [1600, 900, 800], "1", "visible"],
+    ["그래도 안 들어가면 긴 번호까지 접는다", [1600, 1200, 900], "2", "visible"],
+    ["끝내 안 들어가면 번호는 한 줄로 두고 옆으로 민다", [1600, 1200, 1100], "1", "auto"],
+  ])("%s", async (_, widths, fold, overflowX) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return widths[Number(this.dataset.fold ?? 0)]!;
+    });
+    open();
+    await screen.findByText("품목 1");
+    const table = screen.getByRole("table", { name: "품목 목록" });
+    expect(table).toHaveAttribute("data-fold", fold);
+    expect(table.parentElement).toHaveStyle({ overflowX });
+  });
 });
 
 describe("목록 표의 머리와 줄", () => {

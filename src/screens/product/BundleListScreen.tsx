@@ -20,6 +20,7 @@ import {
   nextSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { PageHeader } from "../common/PageHeader";
 import {
@@ -33,8 +34,8 @@ import {
 import { ProductPicker } from "./ProductPicker";
 import { useProduct } from "./products";
 
-const COLUMNS: { label: string; sort?: BundleSortField }[] = [
-  { label: "묶음 코드", sort: "bundleCode" },
+const COLUMNS: (ListColumn & { sort?: BundleSortField })[] = [
+  { label: "묶음 코드", sort: "bundleCode", kind: "code" },
   { label: "묶음명", sort: "bundleName" },
   { label: "상태" },
   { label: "구성품(세트당)" },

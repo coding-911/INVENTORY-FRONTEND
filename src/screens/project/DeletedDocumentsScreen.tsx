@@ -9,6 +9,7 @@ import {
   hasFilters,
   clearedSearch,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import {
   PROJECTS_PATH,
@@ -22,14 +23,14 @@ import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { DELETED_TABS } from "../common/menu";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 
-const COLUMNS = [
-  { label: "문서번호" },
+const COLUMNS: ListColumn[] = [
+  { label: "문서번호", kind: "code" },
   { label: "구분" },
   { label: "거래처" },
   { label: "프로젝트" },
-  { label: "문서일" },
+  { label: "문서일", kind: "date" },
   { label: "삭제한 사람" },
-  { label: "삭제한 때" },
+  { label: "삭제한 때", kind: "date" },
 ];
 
 /**

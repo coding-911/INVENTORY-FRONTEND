@@ -28,13 +28,13 @@ import { UserCreateDialog } from "./UserCreateDialog";
 import { toListQuery, USERS_PATH, useRoles, useUserList } from "./users";
 
 const COLUMNS: ListColumn[] = [
-  { label: "로그인 ID", sort: "loginId" },
+  { label: "로그인 ID", sort: "loginId", kind: "code" },
   { label: "이름", sort: "name" },
   { label: "상태" },
   { label: "역할" },
-  { label: "이메일" },
-  { label: "마지막 로그인", sort: "lastLoginAt" },
-  { label: "등록한 때", sort: "createdAt" },
+  { label: "이메일", kind: "date" },
+  { label: "마지막 로그인", sort: "lastLoginAt", kind: "date" },
+  { label: "등록한 때", sort: "createdAt", kind: "date" },
 ];
 
 /** S-91 사용자 관리 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). */

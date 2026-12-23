@@ -37,7 +37,7 @@ import { toValuationQuery, useStockValuation, type ValuationItem } from "./valua
 import { Tag } from "../common/Tag";
 
 const COLUMNS: ListColumn[] = [
-  { label: "Item Code", sort: "itemCode" },
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명", sort: "productName" },
   { label: "품목군" },
   { label: "수량", numeric: true, sort: "quantity" },

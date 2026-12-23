@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Box,
   Button,
   Checkbox,
   Dialog,
@@ -171,7 +172,23 @@ export function RoleFormDialog({
                   {permissions.data?.map((p) => (
                     <FormControlLabel
                       key={p.code}
-                      label={`${p.name} — ${p.description ?? ""}`}
+                      label={
+                        <>
+                          <Box component="span" sx={{ fontWeight: 700 }}>
+                            {p.name}
+                          </Box>
+                          {` — ${p.description ?? ""}`}
+                        </>
+                      }
+                      // 설명이 두 줄이어도 체크박스는 첫 줄에, 줄 사이는 고르게.
+                      sx={{
+                        alignItems: "flex-start",
+                        "& .MuiFormControlLabel-label": {
+                          py: 1,
+                          lineHeight: "22px",
+                          "@media (pointer: coarse)": { py: 1.375 },
+                        },
+                      }}
                       control={
                         <Checkbox
                           size="small"

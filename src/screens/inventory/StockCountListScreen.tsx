@@ -20,6 +20,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
 import { MoreFilters } from "../common/MoreFilters";
@@ -44,10 +45,10 @@ import { PageHeader } from "../common/PageHeader";
 import { StatusChip } from "../common/DetailList";
 import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 
-const COLUMNS = [
-  { label: "실사 번호", sort: "countNo" },
+const COLUMNS: ListColumn[] = [
+  { label: "실사 번호", sort: "countNo", kind: "code" },
   { label: "상태", sort: "status" },
-  { label: "기준일", sort: "baseDate" },
+  { label: "기준일", sort: "baseDate", kind: "date" },
   { label: "범위" },
   { label: "담당자" },
   { label: "메모" },

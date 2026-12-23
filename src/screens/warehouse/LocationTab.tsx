@@ -22,6 +22,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { LocationConfirmDialog, LocationFormDialog } from "./LocationDialogs";
 import type { ConfirmAction } from "./WarehouseDialogs";
@@ -42,8 +43,8 @@ import { ListEmpty } from "../common/ListEmpty";
 import { MoreActions } from "../common/MoreActions";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: LocationSortField }[] = [
-  { label: "코드", sort: "locationCode" },
+const COLUMNS: (ListColumn & { sort?: LocationSortField })[] = [
+  { label: "코드", sort: "locationCode", kind: "code" },
   { label: "이름", sort: "locationName" },
   { label: "상태" },
   { label: "유형", sort: "locationType" },

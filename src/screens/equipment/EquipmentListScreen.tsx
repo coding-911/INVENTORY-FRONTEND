@@ -45,14 +45,14 @@ import { PageHeader } from "../common/PageHeader";
 import { TOUCH_LINKS } from "../../theme";
 
 const COLUMNS: ListColumn[] = [
-  { label: "시리얼", sort: "serialNo" },
+  { label: "시리얼", sort: "serialNo", kind: "code" },
   { label: "상태", sort: "status" },
-  { label: "Item Code", sort: "itemCode" },
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명", sort: "productName" },
   { label: "현재 위치" },
   { label: "소유" },
   { label: "납품처" },
-  { label: "마지막 처리일", sort: "lastEventDate" },
+  { label: "마지막 처리일", sort: "lastEventDate", kind: "date" },
 ];
 
 /**

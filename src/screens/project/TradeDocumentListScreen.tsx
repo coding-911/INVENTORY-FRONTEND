@@ -21,6 +21,7 @@ import {
   useListSort,
   useSearchText,
   formatQuantity,
+  type ListColumn,
 } from "../common/lists";
 import { DateFilter } from "../common/DateFilter";
 import { MoreFilters } from "../common/MoreFilters";
@@ -54,11 +55,11 @@ import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: DocumentSortField; numeric?: boolean }[] = [
-  { label: "문서번호", sort: "documentNo" },
+const COLUMNS: (ListColumn & { sort?: DocumentSortField })[] = [
+  { label: "문서번호", sort: "documentNo", kind: "code" },
   { label: "상태" },
   { label: "구분" },
-  { label: "문서일", sort: "documentDate" },
+  { label: "문서일", sort: "documentDate", kind: "date" },
   { label: "처리", numeric: true },
   { label: "거래처" },
   { label: "프로젝트" },

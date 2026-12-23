@@ -31,14 +31,15 @@ import {
   nextSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { StatusChip } from "../common/DetailList";
 
 type Action = "form" | CategoryAction;
 
-const COLUMNS: { label: string; sort?: CategorySortField }[] = [
+const COLUMNS: (ListColumn & { sort?: CategorySortField })[] = [
   { label: "순서", sort: "sortOrder" },
-  { label: "코드", sort: "code" },
+  { label: "코드", sort: "code", kind: "code" },
   { label: "이름", sort: "name" },
   { label: "상태" },
   { label: "" },

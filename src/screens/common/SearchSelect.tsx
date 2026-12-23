@@ -143,7 +143,8 @@ export function SearchMultiSelect({
             checked={selected}
             tabIndex={-1}
             disableRipple
-            sx={{ p: 0, mr: 1 }}
+            // 손가락으로 누르는 체크박스는 44px라, 항목의 위아래 여백만큼 겹쳐 항목도 44px로 둔다.
+            sx={{ p: 0, mr: 1, "@media (pointer: coarse)": { my: -0.75 } }}
           />
           {option.label}
         </li>

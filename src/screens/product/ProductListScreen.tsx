@@ -18,6 +18,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { CategoryMultiPicker } from "./CategoryPicker";
 import {
@@ -32,8 +33,8 @@ import { FilterBar, ListTable, ListRow, LongCell } from "../common/ListTable";
 import { ListEmpty } from "../common/ListEmpty";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: SortField }[] = [
-  { label: "Item Code", sort: "itemCode" },
+const COLUMNS: (ListColumn & { sort?: SortField })[] = [
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명", sort: "productName" },
   { label: "상태" },
   { label: "모델명", sort: "modelName" },
@@ -41,7 +42,7 @@ const COLUMNS: { label: string; sort?: SortField }[] = [
   { label: "품목군" },
   { label: "단위" },
   { label: "시리얼 관리" },
-  { label: "등록한 때", sort: "createdAt" },
+  { label: "등록한 때", sort: "createdAt", kind: "date" },
 ];
 
 /** S-20 제품 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 제품은 나오지 않는다. */

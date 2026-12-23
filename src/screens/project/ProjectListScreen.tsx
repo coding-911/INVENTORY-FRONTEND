@@ -24,6 +24,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import { MoreFilters } from "../common/MoreFilters";
 import { PartnerPicker } from "../partner/PartnerPicker";
@@ -45,12 +46,12 @@ import { PageHeader } from "../common/PageHeader";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: ProjectSortField }[] = [
-  { label: "코드", sort: "projectCode" },
+const COLUMNS: (ListColumn & { sort?: ProjectSortField })[] = [
+  { label: "코드", sort: "projectCode", kind: "code" },
   { label: "프로젝트명", sort: "projectName" },
   { label: "상태" },
   { label: "고객사" },
-  { label: "만든 때", sort: "createdAt" },
+  { label: "만든 때", sort: "createdAt", kind: "date" },
 ];
 
 /** S-30 프로젝트 목록. 검색 조건·페이지·정렬은 주소에 담는다 (컨벤션 2절). 삭제된 프로젝트는 나오지 않는다. */

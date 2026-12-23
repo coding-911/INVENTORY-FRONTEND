@@ -54,7 +54,7 @@ import {
 } from "./loans";
 
 const COLUMNS: (ListColumn & { sort?: LoanSortField })[] = [
-  { label: "대차 번호", sort: "loanNo" },
+  { label: "대차 번호", sort: "loanNo", kind: "code" },
   { label: "상태" },
   { label: "승인" },
   { label: "구분" },
@@ -62,8 +62,8 @@ const COLUMNS: (ListColumn & { sort?: LoanSortField })[] = [
   { label: "프로젝트" },
   { label: "정산 방식" },
   { label: "진행" },
-  { label: "기한", sort: "dueDate" },
-  { label: "만든 때", sort: "createdAt" },
+  { label: "기한", sort: "dueDate", kind: "date" },
+  { label: "만든 때", sort: "createdAt", kind: "date" },
 ];
 
 /**
