@@ -196,7 +196,9 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
       <BeforeOpeningNotice />
       {documentId ? (
         <>
-          <OtherDocumentButton />
+          <Box sx={{ mb: 2 }}>
+            <OtherDocumentButton />
+          </Box>
           <ReceiptForDocument key={documentId} documentId={documentId} />
         </>
       ) : (

@@ -157,7 +157,6 @@ export function OtherDocumentButton() {
       component={Link}
       to={rest.size > 0 ? `${pathname}?${rest}` : pathname}
       state={FRESH_START}
-      sx={{ mb: 2 }}
     >
       다른 문서 고르기
     </Button>

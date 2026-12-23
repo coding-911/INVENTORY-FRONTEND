@@ -654,7 +654,7 @@ function outEntry({
         />
       ),
       count: line.serial ? (
-        <Typography color={quantityError ? "error" : undefined} sx={{ pt: 1 }}>
+        <Typography color={quantityError ? "error" : undefined}>
           {value.equipment.length}대
         </Typography>
       ) : (

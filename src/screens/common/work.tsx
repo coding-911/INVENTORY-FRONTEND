@@ -237,11 +237,21 @@ export function sentLineLabel(
  * 처리 폼의 보내기 버튼. busy(보내는 중, 시리얼을 찾는 중)이면 눌러도 보내지 않지만 포커스는 남는다. disabled로 막으면 Tab이
  * 건너뛰어 옆의 취소로 가고, 누른 뒤에는 포커스가 버튼을 떠나 같은 버튼을 다시 누를 수 없다.
  */
-export function SubmitButton({ busy, onClick, ...props }: ButtonProps & { busy: boolean }) {
+export function SubmitButton({
+  busy,
+  page,
+  onClick,
+  ...props
+}: ButtonProps & {
+  busy: boolean;
+  /** 처리 화면 맨 아래에 홀로 두는 버튼. 대화상자의 버튼보다 크다. */
+  page?: boolean;
+}) {
   return (
     <Button
       type="submit"
       variant="contained"
+      sx={page ? { minWidth: 120, height: 40, fontSize: "0.9375rem" } : undefined}
       {...props}
       // 응답이 늦으면 회색만으로는 눌렸는지 모른다. 이름은 그대로 둔다(같은 버튼을 찾을 수 있게).
       startIcon={

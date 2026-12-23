@@ -12,7 +12,7 @@ import {
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
@@ -36,10 +36,10 @@ import {
   preventEnterSubmit,
 } from "../common/work";
 import { quantityMissing, serialProblem, SerialListField, serialsOf } from "../common/serials";
-import { OtherDocumentButton, PendingDocumentList } from "../inventory/PendingDocumentList";
+import { IssueDocumentBar } from "../inventory/IssueScreen";
+import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
-  projectLabel,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useTradeDocument,
@@ -148,13 +148,13 @@ export function DirectDeliveryScreen() {
       <PageHeader
         title="출고"
         meta="공급사가 고객사로 바로 보낸 물건을 확정된 매출서의 직납 품목에 기록합니다. 창고 재고는 바뀌지 않습니다. 창고에서 내보낸 것은 창고 출고에서 기록합니다."
+        views={<PageTabs label="출고" tabs={ISSUE_TABS} />}
       />
-      <PageTabs label="출고" tabs={ISSUE_TABS} />
       {done ? (
         <DirectDone delivery={done} />
       ) : documentId ? (
         <>
-          <OtherDocumentButton />
+          <IssueDocumentBar documentId={documentId} />
           <DirectForDocument
             key={documentId}
             documentId={documentId}
@@ -275,7 +275,6 @@ function DirectForDocument({
               >
                 <DirectEntry
                   document={now}
-                  title={title}
                   lines={entry.lines}
                   serialManaged={(id) => entry.serialManaged.get(id) ?? false}
                   onDone={onDone}
@@ -291,13 +290,11 @@ function DirectForDocument({
 
 function DirectEntry({
   document,
-  title,
   lines,
   serialManaged,
   onDone,
 }: {
   document: TradeDocument;
-  title: string;
   lines: TradeLine[];
   serialManaged: (productId: string | undefined) => boolean;
   onDone: (delivery: Delivery) => void;
@@ -397,10 +394,6 @@ function DirectEntry({
       aria-label="현장 직납"
       onSubmit={form.handleSubmit((values) => direct.mutate(values), onInvalid)}
     >
-      <Typography>
-        <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> · 납품처{" "}
-        {document.partner?.partnerName} · {projectLabel(document.project)}
-      </Typography>
       {direct.isError && <DirectError error={direct.error} sent={direct.variables} />}
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <Controller
@@ -447,12 +440,15 @@ function DirectEntry({
         label="메모"
         multiline
         minRows={2}
+        sx={{ maxWidth: 640 }}
         {...form.register("note")}
         error={!!form.formState.errors.note}
         helperText={form.formState.errors.note?.message}
       />
       <Box>
-        <SubmitButton busy={direct.isPending}>직납 기록</SubmitButton>
+        <SubmitButton page busy={direct.isPending}>
+          직납 기록
+        </SubmitButton>
       </Box>
     </Stack>
   );
@@ -464,7 +460,7 @@ const DIRECT_COLUMNS = [
   { key: "remaining", header: "잔량", align: "right" as const },
   { key: "source", header: "받은 곳", minWidth: 200 },
   { key: "sourceLine", header: "발주·대차 품목", minWidth: 240 },
-  { key: "quantity", header: "받은 수량", align: "right" as const, minWidth: 130 },
+  { key: "quantity", header: "받은 수량", align: "right" as const, minWidth: 130, main: true },
 ];
 
 /** 받은 수량이 넘지 말아야 할 수: 매출 잔량과 고른 발주 잔량(또는 대차 남은 수량). */
@@ -499,12 +495,15 @@ function directLine(
   return {
     key,
     name,
+    active: isDelivered(values),
     cells: {
       product: (
         <>
-          {values.product}
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {values.product}
+          </Typography>
           {values.serialManaged && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="caption" component="div" color="text.secondary">
               시리얼 관리
             </Typography>
           )}
