@@ -281,13 +281,7 @@ export function TransferScreen({
         <Box>
           <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
         </Box>
-        <TextField
-          label="메모"
-          multiline
-          minRows={2}
-          sx={{ maxWidth: 640 }}
-          {...form.register("note")}
-        />
+        <TextField label="메모" multiline {...form.register("note")} />
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <SubmitButton page busy={transfer.isPending || lookingUp}>
             {correcting ? "정정" : "옮기기"}

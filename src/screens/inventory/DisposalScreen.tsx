@@ -188,23 +188,18 @@ function DisposalForm({ equipment }: { equipment: Equipment | undefined }) {
         <TextField
           label="사유"
           required
-          sx={{ maxWidth: 640 }}
+
           {...form.register("reason")}
           error={!!errors.reason}
           helperText={errors.reason?.message}
         />
-        <TextField
-          label="메모"
-          multiline
-          minRows={2}
-          sx={{ maxWidth: 640 }}
-          {...form.register("note")}
-        />
+        <TextField label="메모" multiline {...form.register("note")} />
         <Controller
           control={form.control}
           name="reviewer"
           render={({ field, fieldState }) => (
             <ApproverPicker
+              maxWidth={320}
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}

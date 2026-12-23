@@ -783,13 +783,7 @@ function IssueEntry({
           </>
         }
       />
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        {...form.register("note")}
-      />
+      <TextField label="메모" multiline {...form.register("note")} />
       <Box>
         <SubmitButton page busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
           {correcting ? "정정" : "출고"}

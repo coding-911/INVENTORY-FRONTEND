@@ -86,7 +86,7 @@ export function SerialListField({
         (serials.length ? counted : (helperText ?? "모르는 시리얼은 비워 두면 미확인으로 넣습니다"))
       }
       slotProps={{ htmlInput: { spellCheck: false, autoCapitalize: "off", autoComplete: "off" } }}
-      sx={sx ?? { width: "100%", minWidth: 240, maxWidth: 640 }}
+      sx={sx ?? { width: "100%", minWidth: 240 }}
     />
   );
 }

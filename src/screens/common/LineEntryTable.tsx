@@ -147,15 +147,24 @@ export function LineEntryTable({
   columns,
   lines,
   actions,
+  detailFrom,
 }: {
   label: string;
   columns: LineColumn[];
   lines: EntryLine[];
   actions?: ReactNode;
+  /** 줄 아래 칸이 시작하는 열. 표일 때 이 열부터 마지막 입력 열까지에 맞춘다. 없으면 줄 전체. */
+  detailFrom?: string;
 }) {
   // 표와 카드를 바꾸면 이 상자도 바뀌어, useNarrow가 바꾼 뒤에 다시 잡는다.
   const box = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(box);
+  const detailStart = Math.max(
+    columns.findIndex((c) => c.key === detailFrom),
+    0,
+  );
+  // 이름 없는 열(줄 빼기) 아래는 비워, 줄 아래 칸의 끝이 위 입력 칸의 끝과 맞게 한다.
+  const detailEnd = detailFrom ? columns.filter((c) => c.header).length : columns.length;
   const top = actions && (
     <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "flex-end", rowGap: 1 }}>
       {actions}
@@ -248,9 +257,11 @@ export function LineEntryTable({
               </TableRow>
               {line.detail && (
                 <TableRow>
-                  <TableCell colSpan={columns.length} sx={{ pt: 0, pb: 1.5 }}>
+                  {detailStart > 0 && <TableCell colSpan={detailStart} />}
+                  <TableCell colSpan={detailEnd - detailStart} sx={{ pt: 0, pb: 1.5 }}>
                     {line.detail}
                   </TableCell>
+                  {detailEnd < columns.length && <TableCell colSpan={columns.length - detailEnd} />}
                 </TableRow>
               )}
             </TableBody>

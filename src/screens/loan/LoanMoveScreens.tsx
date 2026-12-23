@@ -438,6 +438,7 @@ function ReceiveForm({
       <LineEntryTable
         label="받을 품목"
         columns={toSite ? RECEIVE_COLUMNS.filter((c) => c.key !== "condition") : RECEIVE_COLUMNS}
+        detailFrom={toSite ? undefined : "received"}
         actions={
           fillable.length > 0 && (
             <FillAllButton label="남은 수량 모두 채우기" onClick={fillRemaining} />
@@ -472,7 +473,7 @@ function ReceiveForm({
                 />
               ),
               condition: (
-                <FormControl size="small" sx={{ minWidth: 120 }}>
+                <FormControl size="small" fullWidth sx={{ minWidth: 120 }}>
                   <InputLabel id={`condition-${line.id}`}>상태</InputLabel>
                   <Select
                     labelId={`condition-${line.id}`}
@@ -501,14 +502,7 @@ function ReceiveForm({
           };
         })}
       />
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={receive.isPending} label="받기" loanId={loan.id!} />
     </Stack>
   );
@@ -869,14 +863,7 @@ function IssueForm({
         )}
       />
       {out.dialog}
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={issue.isPending} label="내보내기" loanId={loan.id!} />
     </Stack>
   );
@@ -1031,14 +1018,7 @@ function TempInstallForm({
         )}
       />
       {out.dialog}
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={install.isPending} label="임시 설치" loanId={loan.id!} />
     </Stack>
   );

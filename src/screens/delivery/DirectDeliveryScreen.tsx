@@ -427,6 +427,7 @@ function DirectEntry({
       <LineEntryTable
         label="직납할 품목"
         columns={DIRECT_COLUMNS}
+        detailFrom="sourceLine"
         lines={fields.fields.map((item, index) =>
           directLine(form, index, item.id, watched[index] ?? item, document.project?.id ?? ""),
         )}
@@ -439,8 +440,6 @@ function DirectEntry({
       <TextField
         label="메모"
         multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
         {...form.register("note")}
         error={!!form.formState.errors.note}
         helperText={form.formState.errors.note?.message}

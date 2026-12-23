@@ -288,6 +288,7 @@ export function UnplannedReceiptScreen() {
         <LineEntryTable
           label="받을 품목"
           columns={[...COLUMNS, ...removeColumn(lines.fields.length)]}
+          detailFrom="location"
           lines={lines.fields.map((item, index) => ({
             ...receiptLine(
               form,
@@ -304,8 +305,6 @@ export function UnplannedReceiptScreen() {
         <TextField
           label="메모"
           multiline
-          minRows={2}
-          sx={{ maxWidth: 640 }}
           {...form.register("note")}
           error={!!errors.note}
           helperText={errors.note?.message}
@@ -315,6 +314,7 @@ export function UnplannedReceiptScreen() {
           name="reviewer"
           render={({ field, fieldState }) => (
             <ApproverPicker
+              maxWidth={320}
               value={field.value}
               onChange={field.onChange}
               error={!!fieldState.error}
@@ -366,7 +366,7 @@ function PurchasePicker({
       }
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       {...pickerList(documents, "발주서·선발주가 없습니다")}
-      sx={{ maxWidth: 640 }}
+
       renderInput={(params) => (
         <TextField
           {...params}

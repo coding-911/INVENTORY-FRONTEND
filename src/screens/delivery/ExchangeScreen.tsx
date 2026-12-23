@@ -237,8 +237,6 @@ function ExchangeForm({ equipment }: { equipment: Equipment | undefined }) {
         <TextField
           label="메모"
           multiline
-          minRows={2}
-          sx={{ maxWidth: 640 }}
           {...form.register("note")}
           error={!!form.formState.errors.note}
           helperText={form.formState.errors.note?.message}

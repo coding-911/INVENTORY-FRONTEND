@@ -673,6 +673,7 @@ function LineFields({
         {kind === "SETTLE_LENT" && receivedSerial && (
           <SerialListField
             label="받은 시리얼 (한 줄에 하나)"
+            sx={{ width: "100%", minWidth: 240, maxWidth: 640 }}
             value={value.serials}
             onChange={(serials) => onChange({ serials })}
             quantity={settledQuantity}

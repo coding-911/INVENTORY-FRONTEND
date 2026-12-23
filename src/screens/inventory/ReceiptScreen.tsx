@@ -498,7 +498,7 @@ function ReceiptEntry({
             control={form.control}
             name={`lines.${index}.stockCondition`}
             render={({ field }) => (
-              <FormControl sx={{ minWidth: 130 }}>
+              <FormControl fullWidth sx={{ minWidth: 130 }}>
                 <InputLabel id={`condition-${index}`}>상태</InputLabel>
                 <Select
                   labelId={`condition-${index}`}
@@ -662,6 +662,7 @@ function ReceiptEntry({
       <LineEntryTable
         label="입고할 품목"
         columns={COLUMNS}
+        detailFrom="quantity"
         lines={entryLines}
         actions={
           <>
@@ -683,13 +684,7 @@ function ReceiptEntry({
           </>
         }
       />
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        {...form.register("note")}
-      />
+      <TextField label="메모" multiline {...form.register("note")} />
       <Box>
         <SubmitButton page busy={receive.isPending}>
           {correcting ? "정정" : "입고"}
