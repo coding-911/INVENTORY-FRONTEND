@@ -2,6 +2,7 @@ import { Box, Link as MuiLink, Stack, Tab, Tabs, Typography } from "@mui/materia
 import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { useMe } from "../../auth/me";
+import { TOUCH_LINKS } from "../../theme";
 import { bestMatch, visibleTabs, type PageTab } from "./menu";
 import { GOING_BACK, useBack, useRecentVisit, type Back } from "./trail";
 
@@ -77,7 +78,7 @@ export function PageHeader({
         )}
       </Stack>
       {meta && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, ...TOUCH_LINKS }}>
           {meta}
         </Typography>
       )}

@@ -509,6 +509,13 @@ export function LongCell({
 /** 줄을 바꾸는 칸이 좁은 화면에서 줄어드는 한도. 한글 여덟 자쯤은 한 줄에 든다. */
 const WRAP_MIN_WIDTH = 120;
 
+/** 표(Table)에 주는 sx. 오른쪽에 맞춘 숫자 바로 다음의 글자 칸을 띄워 둘이 붙어 읽히지 않게 한다. */
+export const gapAfterNumber = {
+  "& .MuiTableCell-alignRight + .MuiTableCell-root:not(.MuiTableCell-alignRight)": {
+    pl: 3.25,
+  },
+};
+
 /**
  * 동작 칸(마지막 칸)을 오른쪽에 붙여 두는 sx. 태블릿 폭(왼쪽 메뉴를 뺀 본문이 표보다 좁다)에서 표가 가로로 스크롤돼도
  * 버튼이 보인다. 터치 기기는 스크롤 막대가 안 보여 옆으로 밀어야 버튼이 나온다는 것을 알 수 없다. 표가 다 들어가는 넓은

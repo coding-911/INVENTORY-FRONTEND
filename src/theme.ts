@@ -39,6 +39,17 @@ export const DOT = {
 /** 로고와 홈의 큰 숫자에만 쓰는 글꼴(굵기 500). 본문에는 쓰지 않는다. */
 export const DISPLAY_FONT = '"Imbue Variable", "Noto Sans KR Variable", serif';
 
+/** 손가락으로 누르는 기기에서 글 속 링크를 44px로 누르게 한다. 보이는 자리는 그대로다. 링크를 품은 상자의 sx에 준다. */
+export const TOUCH_LINKS = {
+  "@media (pointer: coarse)": {
+    "& a:not(.MuiButtonBase-root)": {
+      display: "inline-block",
+      paddingBlock: "13px",
+      marginBlock: "-13px",
+    },
+  },
+} as const;
+
 const FOCUS = `2px solid ${COLOR.green}`;
 
 /**

@@ -31,9 +31,11 @@ import { onInvalid } from "../common/focus";
 import { setFieldErrors } from "../common/forms";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
+import { gapAfterNumber } from "../common/ListTable";
 import { useNotice } from "../common/notice";
 import { NumberField } from "../common/numbers";
 import { QueryNotice } from "../common/QueryState";
+import { Section } from "../common/Section";
 import {
   MIN_DATE,
   preventEnterSubmit,
@@ -94,40 +96,42 @@ export function ExtraCostSection({ project }: { project: Project }) {
   const name = project.projectName ?? "";
 
   return (
-    <section aria-label="부대비용">
-      <Stack direction="row" sx={{ alignItems: "baseline", mb: 1, gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          부대비용
-        </Typography>
-        {costs.data && (
-          <Typography color="text.secondary" sx={{ flexGrow: 1 }}>
+    <Section
+      label="부대비용"
+      beside={
+        costs.data && (
+          <Typography variant="body2" color="text.secondary">
             합계 {formatAmount(costs.data.totalKrw)}원 · {formatQuantity(costs.data.totalCount)}건
           </Typography>
-        )}
-        <Button
-          component={Link}
-          to={costChangesOf("projectId", project.id!)}
-          aria-label={`${name} 금액 변경 이력`}
-        >
-          금액 변경 이력
-        </Button>
-        {canEdit && (
+        )
+      }
+      actions={
+        <>
           <Button
-            variant="outlined"
-            onClick={() => {
-              setTarget(undefined);
-              setEditing(true);
-            }}
-            aria-label={`${name} 부대비용 넣기`}
+            component={Link}
+            to={costChangesOf("projectId", project.id!)}
+            aria-label={`${name} 금액 변경 이력`}
           >
-            부대비용 넣기
+            금액 변경 이력
           </Button>
-        )}
-      </Stack>
+          {canEdit && (
+            <Button
+              onClick={() => {
+                setTarget(undefined);
+                setEditing(true);
+              }}
+              aria-label={`${name} 부대비용 넣기`}
+            >
+              부대비용 넣기
+            </Button>
+          )}
+        </>
+      }
+    >
       <QueryNotice query={costs} />
       {costs.data && (
         <TableContainer>
-          <Table size="small" aria-label="부대비용" sx={{ whiteSpace: "nowrap" }}>
+          <Table size="small" aria-label="부대비용" sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}>
             <TableHead>
               <TableRow>
                 <TableCell>비용 발생일</TableCell>
@@ -171,7 +175,7 @@ export function ExtraCostSection({ project }: { project: Project }) {
                       {cost.note ?? ""}
                     </TableCell>
                     {canEdit && (
-                      <TableCell>
+                      <TableCell align="right" sx={{ py: 0.25 }}>
                         {cost.locked ? (
                           <LockedChip period={cost.attributionPeriod} />
                         ) : (
@@ -230,7 +234,7 @@ export function ExtraCostSection({ project }: { project: Project }) {
         onClose={() => setEditing(false)}
       />
       <DeleteExtraCostDialog open={deleting} cost={target} onClose={() => setDeleting(false)} />
-    </section>
+    </Section>
   );
 }
 
