@@ -3,7 +3,7 @@
 > 원본(노션): https://app.notion.com/p/421b82ca31e581898e3fe58ea8d40ecb (API 목록 데이터베이스)  
 > 내보낸 날짜: 2026-11-26. **노션이 원본이다.** 각 API의 요청·응답·오류·바뀌는 것은 "노션" 열의 행 페이지에 있다.
 
-API 183개. 내보내기(CSV) 5개는 노션 행 없이 API 명세서 1.16에 규칙을 둔다. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
+API 184개. 내보내기(CSV) 5개는 노션 행 없이 API 명세서 1.16에 규칙을 둔다. 권한 열은 [권한 매트릭스](../rules/permissions.md) 1.8절의 조건 표기다(2026-11-26 권한 코드로 바꿈). 노션 행의 "권한" 칸에 여러 개가 있으면 모두 있어야 한다(그리고). 금액 = 응답·요청에 금액 필드가 있음(권한 없으면 필드를 뺌). 키 = `Idempotency-Key` 필수(API 명세서 1.5).
 
 
 ## 1단계 (50개)
@@ -61,7 +61,7 @@ API 183개. 내보내기(CSV) 5개는 노션 행 없이 API 명세서 1.16에 �
 | warehouse | 창고 수정 | PATCH | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811ba5f6daab90fe27c8) |
 | warehouse | 창고 삭제 | DELETE | `/api/v1/warehouse/{id}` | `MASTER_MANAGE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581c494f0cdc060de62d0) |
 
-## 2단계 (60개)
+## 2단계 (61개)
 
 | 모듈 | API | 메서드 | 경로 | 권한 | 금액 | 키 | 관련 INV | 노션 |
 |---|---|---|---|---|---|---|---|---|
@@ -97,6 +97,7 @@ API 183개. 내보내기(CSV) 5개는 노션 행 없이 API 명세서 1.16에 �
 | inventory | 월 마감 해제 | POST | `/api/v1/inventory/period-closing/{period}/reopen` | `CLOSING` |  | ✓ |  | [열기](https://app.notion.com/p/421b82ca31e58188bea5cb6acbc03fb3) |
 | inventory | 재고 목록 | GET | `/api/v1/inventory/stock` | 모두 |  |  | INV-01, INV-02 | [열기](https://app.notion.com/p/421b82ca31e581139e11d95d3ff22c03) |
 | inventory | 재고 목록 내보내기 (CSV) | GET | `/api/v1/inventory/stock/export` | 모두 |  |  |  | [열기](https://app.notion.com/p/43eb82ca31e5811d964cc925ffed0c92) |
+| inventory | 창고별 재고 | GET | `/api/v1/inventory/stock/warehouse` | 모두 |  |  | INV-01 | [열기](https://app.notion.com/p/43fb82ca31e581e0ab38f628a59af0d2) |
 | inventory | 실사 목록 | GET | `/api/v1/inventory/stock-count` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e581f586e9e44a7609cc93) |
 | inventory | 실사 준비 (만들기) | POST | `/api/v1/inventory/stock-count` | `STOCK_OPERATE` |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5814b9b87c12554bd950b) |
 | inventory | 실사 상세 (줄·시리얼 포함) | GET | `/api/v1/inventory/stock-count/{id}` | 모두 |  |  |  | [열기](https://app.notion.com/p/421b82ca31e5811493d7feb02bbd04c8) |

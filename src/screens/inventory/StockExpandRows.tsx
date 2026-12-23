@@ -33,12 +33,15 @@ export function StockProductRow({
   query,
   cells,
   colSpan,
+  leadColumns,
 }: {
   row: StockBalance;
   /** 목록에 걸린 조건. 펼친 행도 같은 조건으로 읽는다. */
   query: StockQuery;
   cells: ReactNode;
   colSpan: number;
+  /** 바깥 표에서 상태 열 앞에 있는 열의 수(펼침 열 포함). 합쳐서 위치 칸으로 쓴다. */
+  leadColumns: number;
 }) {
   const product = row.product;
   return (
@@ -49,7 +52,12 @@ export function StockProductRow({
       flush
     >
       {product?.id && (
-        <StockLocations productId={product.id} itemCode={product.itemCode} query={query} />
+        <StockLocations
+          productId={product.id}
+          itemCode={product.itemCode}
+          query={query}
+          leadColumns={leadColumns}
+        />
       )}
     </ExpandableRow>
   );
@@ -59,10 +67,12 @@ function StockLocations({
   productId,
   itemCode,
   query,
+  leadColumns,
 }: {
   productId: string;
   itemCode?: string;
   query: StockQuery;
+  leadColumns: number;
 }) {
   const [search] = useSearchParams();
   const lines = useStockList(expandQuery(query, productId));
@@ -71,11 +81,14 @@ function StockLocations({
   const rows = foldByLocation(lines.data?.items ?? []);
   const more = (lines.data?.totalCount ?? 0) > (lines.data?.items?.length ?? 0);
 
-  // 바깥 표의 열: 펼침, Item Code, 제품명, 배정, 배정 가능, 상태 넷, 합계. 앞의 다섯을 합쳐 위치 칸으로 쓴다.
+  // 바깥 표의 열: 펼침, Item Code, 제품명, (제품별 보기면 배정, 배정 가능), 상태 넷, 합계.
   const { ref, widths } = useOuterColumnWidths();
   const measured = widths.length > 0;
   const inner = measured
-    ? [widths.slice(0, 5).reduce((sum, w) => sum + w, 0), ...widths.slice(5, serial ? 10 : 9)]
+    ? [
+        widths.slice(0, leadColumns).reduce((sum, w) => sum + w, 0),
+        ...widths.slice(leadColumns, leadColumns + STOCK_CONDITIONS.length + (serial ? 1 : 0)),
+      ]
     : [];
   // 위치 코드는 Item Code 열, 위치 이름은 제품명 열에서 시작한다.
   const codeStart = measured ? `${widths[0]! + CELL_PADDING}px` : 0;

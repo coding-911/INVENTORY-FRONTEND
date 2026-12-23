@@ -31,6 +31,11 @@ const WH = {
   warehouseCode: "HQ",
   warehouseName: "본사 창고",
 };
+const WH2 = {
+  id: "0195f0b2-0000-7000-8000-0000000000f2",
+  warehouseCode: "BUSAN",
+  warehouseName: "부산 창고",
+};
 const A01 = {
   id: "0195f0b2-0000-7000-8000-0000000000c1",
   locationCode: "A-01",
@@ -58,6 +63,21 @@ const BY_PRODUCT = {
   allocatedQuantity: 4,
   allocatableQuantity: 2,
 };
+const BY_WAREHOUSE = [
+  {
+    warehouse: WH,
+    address: "서울",
+    isActive: true,
+    quantity: 1250,
+    conditionQuantities: { AVAILABLE: 1240, INSPECTION: 3, DEFECTIVE: 7, IN_REPAIR: 0 },
+  },
+  {
+    warehouse: WH2,
+    isActive: false,
+    quantity: 0,
+    conditionQuantities: { AVAILABLE: 0, INSPECTION: 0, DEFECTIVE: 0, IN_REPAIR: 0 },
+  },
+];
 const line = (
   location: typeof A01,
   stockCondition: string,
@@ -84,6 +104,7 @@ const page = (items: unknown[], totalCount = items.length) =>
   ok({ items, page: 1, size: 50, totalCount });
 
 let urls: URL[] = [];
+let warehouseUrls: URL[] = [];
 let serialManaged = true;
 let expandTotal: number | undefined;
 
@@ -91,8 +112,13 @@ const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(ME)),
   http.get("*/api/v1/product/category", () => page([])),
-  http.get("*/api/v1/warehouse", () => page([WH])),
+  http.get("*/api/v1/warehouse", () => page([WH, WH2])),
+  http.get("*/api/v1/warehouse/:id", () => ok(WH)),
   http.get("*/api/v1/product/:id", () => ok({ ...UPS, serialManaged, isActive: true, version: 1 })),
+  http.get("*/api/v1/inventory/stock/warehouse", ({ request }) => {
+    warehouseUrls.push(new URL(request.url));
+    return page(BY_WAREHOUSE);
+  }),
   http.get("*/api/v1/inventory/stock", ({ request }) => {
     const url = new URL(request.url);
     urls.push(url);
@@ -106,6 +132,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   urls = [];
+  warehouseUrls = [];
   serialManaged = true;
   expandTotal = undefined;
 });
@@ -125,7 +152,7 @@ const stockUrls = (groupBy: string) =>
   urls.filter((u) => u.searchParams.get("groupBy") === groupBy);
 
 describe("S-40 재고 제품별 보기 (U5-9)", () => {
-  it("보기는 제품별·위치별 둘이고, 옛 재고 줄 주소도 제품별로 연다", async () => {
+  it("보기는 제품별·창고별·위치별 셋이고, 옛 재고 줄 주소도 제품별로 연다", async () => {
     open("/stock?groupBy=NONE");
     await screen.findByRole("table", { name: "재고 목록" });
     const views = screen.getByRole("group", { name: "보기" });
@@ -133,7 +160,7 @@ describe("S-40 재고 제품별 보기 (U5-9)", () => {
       within(views)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["제품별", "위치별"]);
+    ).toEqual(["제품별", "창고별", "위치별"]);
     expect(screen.getByRole("button", { name: "제품별" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(stockUrls("PRODUCT")).toHaveLength(1));
     expect(stockUrls("NONE")).toHaveLength(0);
@@ -248,6 +275,79 @@ describe("S-40 재고 제품별 보기 (U5-9)", () => {
     // 줄의 값도 머리와 같은 차례다: 배정 4, 배정 가능 2, 정상 6, 검수 대기 0, 불량 2, 수리 중 1, 합계 9.
     const cells = within(name.closest("tr")!).getAllByRole("cell");
     expect(cells.slice(3).map((c) => c.textContent)).toEqual(["4", "2", "6", "0", "2", "1", "9"]);
+  });
+});
+
+describe("S-40 재고 창고별 보기", () => {
+  it("창고 목록을 보이고, 창고를 누르면 그 창고의 재고를 보인다", async () => {
+    const router = open("/stock?keyword=UPS");
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "창고별" }));
+
+    const warehouses = await screen.findByRole("table", { name: "창고 목록" });
+    expect(await within(warehouses).findByText("부산 창고")).toBeInTheDocument();
+    // 제품을 찾던 검색어를 창고 필터로 쓰지 않고, 재고는 창고를 고른 뒤에 읽는다.
+    expect(warehouseUrls.at(-1)!.searchParams.get("keyword")).toBeNull();
+    expect(screen.queryByRole("table", { name: "재고 목록" })).not.toBeInTheDocument();
+
+    urls = [];
+    await ui.click(within(warehouses).getByText("본사 창고"));
+    expect(await screen.findByRole("heading", { name: "HQ 본사 창고" })).toBeInTheDocument();
+    const stock = await screen.findByRole("table", { name: "재고 목록" });
+    expect(await within(stock).findByRole("link", { name: "01230850" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?groupBy=WAREHOUSE&warehouseId=${WH.id}`);
+    expect(stockUrls("PRODUCT").at(-1)!.searchParams.get("warehouseId")).toBe(WH.id);
+
+    // 배정은 제품 전체 값이라 창고 안에서는 보이지 않는다. 창고는 이미 골랐으므로 창고 필터도 없다.
+    expect(within(stock).queryByRole("columnheader", { name: /배정/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("창고")).not.toBeInTheDocument();
+  });
+
+  it("창고마다 상태별 수량과 합계를 보이고, 재고가 없는 창고도 0으로 보인다", async () => {
+    open("/stock?groupBy=WAREHOUSE");
+    const table = await screen.findByRole("table", { name: "창고 목록" });
+    await within(table).findByText("부산 창고");
+    const cells = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) =>
+        within(r)
+          .getAllByRole("cell")
+          .map((c) => c.textContent),
+      );
+    expect(cells).toEqual([
+      ["HQ", "본사 창고", "사용", "서울", "1,240", "3", "7", "0", "1,250"],
+      ["BUSAN", "부산 창고", "사용 중지", "—", "0", "0", "0", "0", "0"],
+    ]);
+
+    await userEvent.setup().click(within(table).getByRole("button", { name: "합계" }));
+    await waitFor(() =>
+      expect(warehouseUrls.at(-1)!.searchParams.get("sort")).toMatch(/^quantity,/),
+    );
+  });
+
+  it("창고 안에서 조건을 지워도 그 창고에 남고, 창고별을 다시 누르면 창고 목록으로 간다", async () => {
+    const router = open(`/stock?groupBy=WAREHOUSE&warehouseId=${WH.id}&includeZero=true`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "조건 지우기" }));
+    expect(router.state.location.search).toBe(`?groupBy=WAREHOUSE&warehouseId=${WH.id}`);
+    expect(screen.queryByRole("button", { name: "조건 지우기" })).not.toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: "← 창고 목록" })).toHaveAttribute(
+      "href",
+      "/stock?groupBy=WAREHOUSE",
+    );
+    await ui.click(screen.getByRole("button", { name: "창고별" }));
+    expect(await screen.findByRole("table", { name: "창고 목록" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?groupBy=WAREHOUSE");
+  });
+
+  it("창고 안에서 위치별로 바꾸면 그 창고의 위치를 보인다", async () => {
+    open(`/stock?groupBy=WAREHOUSE&warehouseId=${WH.id}`);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("button", { name: "위치별" }));
+    await waitFor(() => expect(stockUrls("LOCATION")).toHaveLength(1));
+    expect(stockUrls("LOCATION")[0]!.searchParams.get("warehouseId")).toBe(WH.id);
   });
 });
 
