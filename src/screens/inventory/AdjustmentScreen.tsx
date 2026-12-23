@@ -5,7 +5,6 @@ import {
   Checkbox,
   FormControlLabel,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   Typography,
@@ -52,6 +51,8 @@ import {
 } from "./inventory";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState, useOpened } from "../common/QueryState";
+import { RULED, ruledItem } from "../common/SubjectBar";
+import { MAIN_INPUT } from "../common/lineParts";
 
 type AdjustmentLine = components["schemas"]["AdjustmentLine"];
 type Place = Pick<Location, "id" | "locationCode" | "locationName">;
@@ -201,7 +202,7 @@ export function AdjustmentScreen() {
       back={{ to: TRANSACTIONS_PATH, label: "처리 이력" }}
     >
       {(now) => (
-        <>
+        <Box sx={{ maxWidth: 1200 }}>
           <PageHeader
             back={{ to: `${TRANSACTIONS_PATH}/${id}`, label: "처리 상세" }}
             title={`재고 조정 · ${now.transactionNo}`}
@@ -220,7 +221,7 @@ export function AdjustmentScreen() {
             </Box>
           )}
           {source && <AdjustmentForm key={id} source={source} />}
-        </>
+        </Box>
       )}
     </QueryState>
   );
@@ -338,19 +339,23 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
           })}
         />
       )}
-      {rows.map((row, index) => (
-        <AdjustmentRow
-          key={row.key}
-          index={index}
-          row={row}
-          errors={checked ? errors[index]! : {}}
-          thirdParties={thirdParties}
-          onChange={(change) => update(row.key, change)}
-          onRemove={
-            row.fromSource ? undefined : () => setRows((rs) => rs.filter((r) => r.key !== row.key))
-          }
-        />
-      ))}
+      <Box sx={RULED}>
+        {rows.map((row, index) => (
+          <AdjustmentRow
+            key={row.key}
+            index={index}
+            row={row}
+            errors={checked ? errors[index]! : {}}
+            thirdParties={thirdParties}
+            onChange={(change) => update(row.key, change)}
+            onRemove={
+              row.fromSource
+                ? undefined
+                : () => setRows((rs) => rs.filter((r) => r.key !== row.key))
+            }
+          />
+        ))}
+      </Box>
       <Box>
         <Button onClick={addRow}>줄 추가</Button>
       </Box>
@@ -371,20 +376,25 @@ function AdjustmentForm({ source }: { source: StockTransaction }) {
         onChange={(e) => setReason(e.target.value)}
         error={checked && reasonError}
         helperText={checked && reasonError ? "조정 사유를 넣어 주세요" : undefined}
-        sx={{ maxWidth: 640 }}
       />
-      <TextField
-        label="메모"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        sx={{ maxWidth: 640 }}
-      />
+      <TextField label="메모" value={note} onChange={(e) => setNote(e.target.value)} />
       <Box>
-        <SubmitButton busy={adjust.isPending || lookingUp}>조정하기</SubmitButton>
+        <SubmitButton page busy={adjust.isPending || lookingUp}>
+          조정하기
+        </SubmitButton>
       </Box>
     </Stack>
   );
 }
+
+/** 줄의 나머지(발주 처리 수량, 줄 빼기). 태블릿에서는 제품 아래에 온다. */
+const EXTRA = { gridColumn: { sm: "2 / -1", lg: "auto" }, justifySelf: "start" } as const;
+/** 줄 아래에 펼치는 장비·시리얼. PC에서는 수량 칸에서 시작한다. */
+const UNDER = {
+  gridColumn: { sm: "2 / -1", lg: "4 / -1" },
+  width: "100%",
+  minWidth: 0,
+} as const;
 
 function AdjustmentRow({
   index,
@@ -405,114 +415,150 @@ function AdjustmentRow({
   const serial = !!row.product?.serialManaged;
   const name = `${index + 1}번 줄`;
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={name}>
-      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", alignItems: "center", rowGap: 2 }}>
-        <Typography sx={{ minWidth: 48 }}>{name}</Typography>
-        {row.fromSource ? (
-          <>
-            <Typography>{productLabel(row.product)}</Typography>
-            <Typography>
-              {row.location?.locationCode} {row.location?.locationName}
-            </Typography>
-            <Typography>{conditionLabel(row.stockCondition)}</Typography>
-            <Typography>
-              {ownerLabel(row.owner === OWN ? "OWN" : "THIRD_PARTY", thirdParties.get(row.owner))}
-            </Typography>
-            <Typography color="text.secondary">원래 {signed(row.sourceQuantity)}</Typography>
-          </>
-        ) : (
-          <>
-            <ProductPicker
-              required
-              error={!!errors.product}
-              helperText={errors.product}
-              value={row.product}
-              onChange={(product) => {
-                if (product?.id === row.product?.id) return;
-                onChange({ product, equipment: [], serials: "" });
-              }}
-            />
-            <LocationPicker
-              label="위치"
-              required
-              error={!!errors.location}
-              helperText={errors.location}
-              value={row.location as Location | null}
-              onChange={(location) => {
-                if (location?.id === row.location?.id) return;
-                onChange({ location, equipment: [] });
-              }}
-            />
+    <Box
+      role="group"
+      aria-label={name}
+      sx={{
+        ...ruledItem(changed(row)),
+        display: "grid",
+        columnGap: 2,
+        rowGap: 2,
+        alignItems: "start",
+        // 이름 | 무엇 | 원래 수량 | 늘리기·줄이기 | 나머지. 태블릿에서는 나머지가 제품 아래로 내려간다.
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          sm: "48px minmax(0, 1fr) 72px 170px",
+          lg: "48px minmax(0, 1fr) 88px 170px 200px",
+        },
+        "&& .MuiFormControl-root": { minWidth: 0 },
+      }}
+    >
+      <Typography variant="body2" color="text.secondary" sx={{ pt: { sm: 0.25 } }}>
+        {name}
+      </Typography>
+      {row.fromSource ? (
+        <>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 500 }}>{productLabel(row.product)}</Typography>
+            <Stack
+              direction="row"
+              sx={{ mt: 0.25, flexWrap: "wrap", columnGap: 1.5, color: "text.secondary" }}
+            >
+              <Typography variant="body2">
+                {row.location?.locationCode} {row.location?.locationName}
+              </Typography>
+              <Typography variant="body2">{conditionLabel(row.stockCondition)}</Typography>
+              <Typography variant="body2">
+                {ownerLabel(row.owner === OWN ? "OWN" : "THIRD_PARTY", thirdParties.get(row.owner))}
+              </Typography>
+            </Stack>
+          </Box>
+          <Typography
+            color="text.secondary"
+            sx={{ pt: { sm: 1 }, textAlign: { sm: "right" }, whiteSpace: "nowrap" }}
+          >
+            원래 {signed(row.sourceQuantity)}
+          </Typography>
+        </>
+      ) : (
+        <Box
+          sx={{
+            gridColumn: { sm: "span 2" },
+            display: "grid",
+            gap: 2,
+            gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+            "&& > *": { minWidth: 0 },
+          }}
+        >
+          <ProductPicker
+            required
+            error={!!errors.product}
+            helperText={errors.product}
+            value={row.product}
+            onChange={(product) => {
+              if (product?.id === row.product?.id) return;
+              onChange({ product, equipment: [], serials: "" });
+            }}
+          />
+          <LocationPicker
+            label="위치"
+            required
+            error={!!errors.location}
+            helperText={errors.location}
+            value={row.location as Location | null}
+            onChange={(location) => {
+              if (location?.id === row.location?.id) return;
+              onChange({ location, equipment: [] });
+            }}
+          />
+          <TextField
+            select
+            label="상태"
+            value={row.stockCondition}
+            onChange={(e) =>
+              onChange({ stockCondition: e.target.value as StockCondition, equipment: [] })
+            }
+          >
+            {STOCK_CONDITIONS.map((c) => (
+              <MenuItem key={c.value} value={c.value}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          {thirdParties.size > 0 && (
             <TextField
               select
-              label="상태"
-              value={row.stockCondition}
-              onChange={(e) =>
-                onChange({ stockCondition: e.target.value as StockCondition, equipment: [] })
-              }
-              sx={{ minWidth: 120 }}
+              label="소유"
+              value={row.owner}
+              onChange={(e) => onChange({ owner: e.target.value })}
             >
-              {STOCK_CONDITIONS.map((c) => (
-                <MenuItem key={c.value} value={c.value}>
-                  {c.label}
+              <MenuItem value={OWN}>자사</MenuItem>
+              {[...thirdParties].map(([partnerId, partnerName]) => (
+                <MenuItem key={partnerId} value={partnerId}>
+                  타사({partnerName})
                 </MenuItem>
               ))}
             </TextField>
-            {thirdParties.size > 0 && (
-              <TextField
-                select
-                label="소유"
-                value={row.owner}
-                onChange={(e) => onChange({ owner: e.target.value })}
-                sx={{ minWidth: 140 }}
-              >
-                <MenuItem value={OWN}>자사</MenuItem>
-                {[...thirdParties].map(([partnerId, partnerName]) => (
-                  <MenuItem key={partnerId} value={partnerId}>
-                    타사({partnerName})
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-          </>
-        )}
-        <NumberField
-          label="늘리기·줄이기"
-          unit={row.product?.unit}
-          required={!row.fromSource}
-          error={!!errors.delta}
-          helperText={errors.delta}
-          value={row.delta}
-          onChange={(e) => onChange({ delta: e.target.value })}
-          placeholder="+2, -1"
-          slotProps={{
-            htmlInput: {
-              "aria-label": `${name} 늘리기·줄이기 수량`,
-              // 숫자 자판에는 +, -가 없다.
-              inputMode: "text",
-            },
-          }}
-          sx={{ width: 180 }}
+          )}
+        </Box>
+      )}
+      <NumberField
+        label="늘리기·줄이기"
+        unit={row.product?.unit}
+        required={!row.fromSource}
+        error={!!errors.delta}
+        helperText={errors.delta}
+        value={row.delta}
+        onChange={(e) => onChange({ delta: e.target.value })}
+        sx={MAIN_INPUT}
+        placeholder="+2, -1"
+        slotProps={{
+          htmlInput: {
+            "aria-label": `${name} 늘리기·줄이기 수량`,
+            // 숫자 자판에는 +, -가 없다.
+            inputMode: "text",
+          },
+        }}
+      />
+      {row.tradeLineId && row.owner === OWN && (
+        <FormControlLabel
+          sx={EXTRA}
+          label="발주 처리 수량도 고치기"
+          control={
+            <Checkbox
+              checked={row.linkTrade}
+              onChange={(e) => onChange({ linkTrade: e.target.checked })}
+            />
+          }
         />
-        {row.tradeLineId && row.owner === OWN && (
-          <FormControlLabel
-            label="발주 처리 수량도 고치기"
-            control={
-              <Checkbox
-                checked={row.linkTrade}
-                onChange={(e) => onChange({ linkTrade: e.target.checked })}
-              />
-            }
-          />
-        )}
-        {onRemove && (
-          <Button color="error" onClick={onRemove} aria-label={`${name} 빼기`}>
-            줄 빼기
-          </Button>
-        )}
-      </Stack>
+      )}
+      {onRemove && (
+        <Button color="error" sx={EXTRA} onClick={onRemove} aria-label={`${name} 빼기`}>
+          줄 빼기
+        </Button>
+      )}
       {serial && delta < 0 && (
-        <Box sx={{ mt: 2 }}>
+        <Box sx={UNDER}>
           <EquipmentPicker
             label="뺄 장비"
             required
@@ -532,9 +578,9 @@ function AdjustmentRow({
           quantity={delta}
           value={row.serials}
           onChange={(serials) => onChange({ serials })}
-          sx={{ mt: 2, width: 360 }}
+          sx={UNDER}
         />
       )}
-    </Paper>
+    </Box>
   );
 }

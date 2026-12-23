@@ -179,10 +179,7 @@ function EntryCostScreen({ kind }: { kind: EntryCostKind }) {
   return (
     <Box>
       {kind === "OPENING" ? (
-        <>
-          <PageHeader title={title} />
-          <PageTabs label="처음 시작" tabs={START_TABS} />
-        </>
+        <PageHeader title={title} views={<PageTabs label="처음 시작" tabs={START_TABS} />} />
       ) : (
         <PageHeader title={title} back={{ to: VALUATION_PATH, label: "재고 평가액" }} />
       )}

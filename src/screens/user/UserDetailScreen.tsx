@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Divider, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Divider, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useParams } from "react-router";
 import { z } from "zod";
+import { SearchSelect } from "../common/SearchSelect";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUserChange, afterUserDelete, userKeys } from "../../api/invalidation";
@@ -191,11 +192,14 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
         control={form.control}
         name="roleId"
         render={({ field }) => (
-          <TextField
-            select
+          <SearchSelect
             label="역할"
             required
-            {...field}
+            options={roleOptions.map((role) => ({ value: role.id!, label: role.name ?? "" }))}
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            inputRef={field.ref}
             disabled={isMe}
             error={!!errors.roleId}
             helperText={
@@ -204,13 +208,7 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
                 ? "자기 역할은 바꿀 수 없습니다"
                 : "바꾸면 그 사람은 바로 로그아웃되고, 다시 로그인하면 새 권한이 적용됩니다")
             }
-          >
-            {roleOptions.map((role) => (
-              <MenuItem key={role.id} value={role.id}>
-                {role.name}
-              </MenuItem>
-            ))}
-          </TextField>
+          />
         )}
       />
       <SaveButton

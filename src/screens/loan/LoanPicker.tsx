@@ -1,14 +1,6 @@
-import {
-  Autocomplete,
-  FormControl,
-  FormHelperText,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { Autocomplete, Stack, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { SearchSelect } from "../common/SearchSelect";
 import { pickerList } from "../common/picker";
 import { formatQuantity } from "../common/lists";
 import { productLabel } from "../product/ProductPicker";
@@ -189,27 +181,23 @@ export function LoanLinePicker({
         helperText={!loan ? (helperText ?? "원물 반환 차입은 납품할 수 없습니다") : undefined}
       />
       {loan && (
-        <FormControl sx={{ minWidth: 200 }} required={required} error={error}>
-          <InputLabel id={`loan-line-${productId}`}>대차 품목</InputLabel>
-          <Select
-            labelId={`loan-line-${productId}`}
-            label="대차 품목"
-            value={value?.lineId ?? ""}
-            onChange={(e) => onChange(choiceOf(e.target.value))}
-          >
-            {lines.map((line) => (
-              <MenuItem key={line.id} value={line.id}>
-                {line.lineNo}. {productLabel(line.product)} · 남은{" "}
-                {formatQuantity(movableQuantity(line))}
-              </MenuItem>
-            ))}
-          </Select>
-          <FormHelperText>
-            {detail.isSuccess && lines.length === 0
+        <SearchSelect
+          label="대차 품목"
+          sx={{ minWidth: 200, flex: "1 1 200px" }}
+          required={required}
+          error={error}
+          helperText={
+            detail.isSuccess && lines.length === 0
               ? "이 문서에 남은 수량이 있는 같은 제품이 없습니다"
-              : helperText}
-          </FormHelperText>
-        </FormControl>
+              : helperText
+          }
+          options={lines.map((line) => ({
+            value: line.id!,
+            label: `${line.lineNo}. ${productLabel(line.product)} · 남은 ${formatQuantity(movableQuantity(line))}`,
+          }))}
+          value={value?.lineId ?? ""}
+          onChange={(id) => onChange(choiceOf(id))}
+        />
       )}
     </Stack>
   );

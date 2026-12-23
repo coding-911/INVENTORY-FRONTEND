@@ -416,7 +416,7 @@ describe("S-72-settle 대차 정산", () => {
     const ups = within(form).getByRole("group", { name: "1번 품목" });
     await ui.type(within(ups).getByLabelText("정산 수량"), "2");
     await pick(ui, form, "발주서", /PO-0001/);
-    expect(await within(ups).findByText("1번 · 잔량 5")).toBeVisible();
+    expect(await within(ups).findByDisplayValue("1번 · 잔량 5")).toBeVisible();
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     expect(
       await within(form).findByText(/처리됐는지 알 수 없습니다\. 대차 상세에서 반영됐는지/),
@@ -487,7 +487,7 @@ describe("S-72-settle 대차 정산", () => {
     expect(query?.searchParams.get("partnerId")).toBe(PARTNER.id);
     expect(query?.searchParams.getAll("status")).toEqual(["CONFIRMED"]);
     // 같은 제품 품목이 하나뿐이면 그 품목으로 정한다.
-    expect(await within(ups).findByText("1번 · 잔량 5")).toBeVisible();
+    expect(await within(ups).findByDisplayValue("1번 · 잔량 5")).toBeVisible();
     await ui.click(within(form).getByRole("button", { name: "정산" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({

@@ -3,16 +3,13 @@ import {
   Box,
   Button,
   Checkbox,
-  FormControl,
   FormControlLabel,
-  InputLabel,
-  MenuItem,
-  Select,
   TableCell,
   TableRow,
   Typography,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
+import { SearchSelect } from "../common/SearchSelect";
 import {
   DEFAULT_PAGE_SIZE,
   formatDateTime,
@@ -110,22 +107,14 @@ export function IntegrityScreen() {
         없습니다.
       </Alert>
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
-        <FormControl sx={{ minWidth: 160, maxWidth: 360 }}>
-          <InputLabel id="integrity-check-filter">점검</InputLabel>
-          <Select
-            labelId="integrity-check-filter"
-            label="점검"
-            value={query.checkCode ?? ""}
-            onChange={(e) => update({ checkCode: e.target.value || undefined })}
-          >
-            <MenuItem value="">전체</MenuItem>
-            {CHECK_CODES.map((c) => (
-              <MenuItem key={c} value={c}>
-                {checkLabel(c)}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchSelect
+          label="점검"
+          emptyLabel="전체"
+          options={CHECK_CODES.map((c) => ({ value: c, label: checkLabel(c) }))}
+          value={query.checkCode ?? ""}
+          onChange={(value) => update({ checkCode: value || undefined })}
+          sx={{ minWidth: 320 }}
+        />
         <FormControlLabel
           label="해결 안 된 것만"
           control={

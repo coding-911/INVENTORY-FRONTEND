@@ -2,10 +2,8 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   FormControl,
   InputLabel,
-  ListItemText,
   MenuItem,
   Select,
   TableCell,
@@ -13,6 +11,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
+import { SearchMultiSelect } from "../common/SearchSelect";
 import { useCan } from "../../auth/can";
 import { StatusChip } from "../common/DetailList";
 import { DateFilter } from "../common/DateFilter";
@@ -226,27 +225,13 @@ export function WarrantyListScreen() {
           value={query.endDateTo}
           onChange={(date) => update({ endDateTo: date || undefined })}
         />
-        <FormControl sx={{ minWidth: 160, maxWidth: 320 }}>
-          <InputLabel id="equipment-status-filter">장비 상태</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="equipment-status-filter"
-            label="장비 상태"
-            value={statuses}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ equipmentStatus: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(values) => values.map(equipmentStatusLabel).join(", ")}
-          >
-            {EQUIPMENT_STATUSES.filter((s) => s.value !== "RECEIPT_CANCELLED").map((s) => (
-              <MenuItem key={s.value} value={s.value}>
-                <Checkbox size="small" checked={statuses.includes(s.value)} />
-                <ListItemText primary={s.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchMultiSelect
+          label="장비 상태"
+          options={EQUIPMENT_STATUSES.filter((s) => s.value !== "RECEIPT_CANCELLED")}
+          value={statuses}
+          onChange={(value) => update({ equipmentStatus: value })}
+          sx={{ minWidth: 240, maxWidth: 360 }}
+        />
         <PartnerPicker
           label="납품처"
           preferRole="CUSTOMER"

@@ -454,7 +454,7 @@ describe("S-61 현장 직납", () => {
     expect(loanSearch.get("productId")).toBe(CABLE.id);
     expect(loanSearch.getAll("status")).toEqual(["OPEN"]);
     // 그 제품 품목이 하나면 바로 고른다.
-    expect(await within(cable).findByText(/1\. .* · 남은 4/)).toBeInTheDocument();
+    expect(await within(cable).findByDisplayValue(/1\. .* · 남은 4/)).toBeInTheDocument();
     await ui.type(within(cable).getByLabelText("받은 수량"), "5");
     await ui.click(screen.getByRole("button", { name: "직납 기록" }));
     expect(await within(cable).findByText("대차 남은 수량(4)보다 많습니다")).toBeInTheDocument();

@@ -31,3 +31,6 @@ export function SubjectBar({ children, actions }: { children?: ReactNode; action
 /** 상자 없이 선으로 나누는 묶음들의 바깥(표 머리와 같은 초록 윗선). 안의 묶음마다 `RULED_ITEM`을 준다. */
 export const RULED = { borderTop: `1.5px solid ${COLOR.green}` } as const;
 export const RULED_ITEM = { py: 2, borderBottom: `1px solid ${COLOR.line}` } as const;
+/** 이번에 처리할 묶음의 바탕. 비워 둔 묶음과 구분한다. 줄 입력 표의 줄과 같은 색이다. */
+export const ruledItem = (active: boolean) =>
+  ({ ...RULED_ITEM, px: 1.25, bgcolor: active ? COLOR.openSub : undefined }) as const;

@@ -1,14 +1,6 @@
-import {
-  Autocomplete,
-  FormControl,
-  FormHelperText,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { Autocomplete, FormHelperText, Stack, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { SearchSelect } from "../common/SearchSelect";
 import { pickerList } from "../common/picker";
 import { formatQuantity } from "../common/lists";
 import {
@@ -160,23 +152,18 @@ export function PurchaseLinePicker({
           )}
         />
         {candidates.length > 1 && (
-          <FormControl sx={{ minWidth: 160 }} required={required} error={error && !value}>
-            <InputLabel id={`purchase-line-${productId}`}>발주 품목</InputLabel>
-            <Select
-              labelId={`purchase-line-${productId}`}
-              label="발주 품목"
-              value={value?.lineId ?? ""}
-              onChange={(e) =>
-                onChange(candidates.find((c) => c.lineId === e.target.value) ?? null)
-              }
-            >
-              {candidates.map((c) => (
-                <MenuItem key={c.lineId} value={c.lineId}>
-                  {c.lineNo}번 · 잔량 {formatQuantity(c.remaining)}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <SearchSelect
+            label="발주 품목"
+            sx={{ minWidth: 190 }}
+            required={required}
+            error={error && !value}
+            options={candidates.map((c) => ({
+              value: c.lineId,
+              label: `${c.lineNo}번 · 잔량 ${formatQuantity(c.remaining)}`,
+            }))}
+            value={value?.lineId ?? ""}
+            onChange={(id) => onChange(candidates.find((c) => c.lineId === id) ?? null)}
+          />
         )}
       </Stack>
       <FormHelperText error={error || empty}>

@@ -48,6 +48,17 @@ export const clearsEquipment = (count: number) =>
 export const QUANTITY_WIDTH = { xs: 132, lg: 150 };
 export const QUANTITY_FIELD = { width: "100%", minWidth: 112, maxWidth: 150 } as const;
 
+/** 이번에 넣는 수량의 입력 글자: 그 줄에서 가장 크게, 오른쪽에. */
+export const MAIN_INPUT = {
+  "& .MuiInputBase-input": {
+    height: "1.5rem",
+    fontSize: "1.125rem",
+    fontWeight: 700,
+    textAlign: "right",
+    "&::placeholder": { fontSize: "1rem", fontWeight: 400 },
+  },
+} as const;
+
 /** 시리얼 줄의 수량 칸: 고른 대수. 아직 고르지 않은 0대는 흐리게. 글자 크기는 그 열을 따른다. */
 export function PickedCount({ count, error }: { count: number; error?: boolean }) {
   return (

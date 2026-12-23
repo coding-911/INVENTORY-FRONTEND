@@ -12,7 +12,7 @@ rechoose(
       option: /D-1/,
       fill: (ui) => choose(ui, "발주 품목", /^2번/),
       expectKept: () =>
-        expect(screen.getByRole("combobox", { name: "발주 품목" })).toHaveTextContent("2번"),
+        expect(screen.getByRole("combobox", { name: "발주 품목" })).toHaveDisplayValue(/^2번/),
     },
     {
       name: "S-61 차입 직납의 차입 문서 → 대차 품목",
@@ -23,7 +23,7 @@ rechoose(
       before: async (ui) => ui.click(await screen.findByRole("radio", { name: "차입" })),
       fill: (ui) => choose(ui, "대차 품목", /^2\./),
       expectKept: () =>
-        expect(screen.getByRole("combobox", { name: "대차 품목" })).toHaveTextContent("2."),
+        expect(screen.getByRole("combobox", { name: "대차 품목" })).toHaveDisplayValue(/^2\./),
     },
   ],
   {

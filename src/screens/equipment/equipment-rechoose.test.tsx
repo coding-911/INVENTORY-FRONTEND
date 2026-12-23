@@ -13,7 +13,7 @@ rechoose(
       option: /^P-1/,
       fill: (ui) => choose(ui, "매출서 (선택)", /D-1/),
       expectKept: () =>
-        expect(screen.getByRole("combobox", { name: "매출서 (선택)" })).toHaveTextContent("D-1"),
+        expect(screen.getByRole("combobox", { name: "매출서 (선택)" })).toHaveDisplayValue(/^D-1 /),
     },
   ],
   { "/inventory/cutover": { cutoverDate: daysBefore(today(), 1), locked: false, version: 1 } },

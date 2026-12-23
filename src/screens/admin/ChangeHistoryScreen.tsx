@@ -1,18 +1,6 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  FormControl,
-  InputLabel,
-  ListItemText,
-  MenuItem,
-  Select,
-  TableCell,
-  TableRow,
-  TextField,
-} from "@mui/material";
+import { Alert, Box, Button, TableCell, TableRow, TextField } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
+import { SearchMultiSelect } from "../common/SearchSelect";
 import { CHANGE_TABS } from "../common/menu";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -90,29 +78,13 @@ export function ChangeHistoryScreen() {
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
       >
-        <FormControl sx={{ minWidth: 160, maxWidth: 360 }}>
-          <InputLabel id="change-target-filter">대상</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="change-target-filter"
-            label="대상"
-            value={types}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ targetType: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(values) =>
-              values.map((v) => targetTypeLabel(v as ChangeHistory["targetType"])).join(", ")
-            }
-          >
-            {TARGET_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>
-                <Checkbox size="small" checked={types.includes(t.value)} />
-                <ListItemText primary={t.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchMultiSelect
+          label="대상"
+          options={TARGET_TYPES}
+          value={types}
+          onChange={(value) => update({ targetType: value })}
+          sx={{ minWidth: 240, maxWidth: 360 }}
+        />
         <TextField
           label="문서·대차 번호, 제품, 시리얼, 달"
           value={keyword.text}

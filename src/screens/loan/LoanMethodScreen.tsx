@@ -6,18 +6,16 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
-  InputLabel,
-  MenuItem,
   Paper,
   Radio,
   RadioGroup,
-  Select,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { SearchSelect } from "../common/SearchSelect";
 import { pickerList } from "../common/picker";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
@@ -434,7 +432,6 @@ function InstalledSection({
           </Typography>
           {tradeLinesOf && (
             <TradeLineSelect
-              id={row.key}
               options={tradeLinesOf(row.productId)}
               value={tradeLineOf(row.key, row.productId)}
               onChange={(id) => onTradeLine(row.key, id)}
@@ -481,7 +478,6 @@ function InstalledSection({
               />
               {tradeLinesOf && value.quantity.trim() !== "" && (
                 <TradeLineSelect
-                  id={line.id!}
                   options={tradeLinesOf(line.product?.id)}
                   value={tradeLineOf(line.id!, line.product?.id)}
                   onChange={(id) => onTradeLine(line.id!, id)}
@@ -497,37 +493,32 @@ function InstalledSection({
 }
 
 function TradeLineSelect({
-  id,
   options,
   value,
   onChange,
   error,
 }: {
-  id: string;
   options: TradeLine[];
   value: string;
   onChange: (id: string) => void;
   error?: string;
 }) {
   return (
-    <FormControl sx={{ minWidth: 220 }} required error={!!error && !value}>
-      <InputLabel id={`trade-line-${id}`}>매출 품목</InputLabel>
-      <Select
-        labelId={`trade-line-${id}`}
-        label="매출 품목"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map((t) => (
-          <MenuItem key={t.id} value={t.id}>
-            {t.lineNo}번 · 잔량 {formatQuantityUnit(t.remainingQuantity, t.product?.unit)}
-          </MenuItem>
-        ))}
-      </Select>
-      <FormHelperText>
-        {options.length ? "같은 제품의 창고 경로 품목" : "문서에 같은 제품 품목이 없습니다"}
-      </FormHelperText>
-    </FormControl>
+    <SearchSelect
+      label="매출 품목"
+      sx={{ minWidth: 220 }}
+      required
+      error={!!error && !value}
+      helperText={
+        options.length ? "같은 제품의 창고 경로 품목" : "문서에 같은 제품 품목이 없습니다"
+      }
+      options={options.map((t) => ({
+        value: t.id!,
+        label: `${t.lineNo}번 · 잔량 ${formatQuantityUnit(t.remainingQuantity, t.product?.unit)}`,
+      }))}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 

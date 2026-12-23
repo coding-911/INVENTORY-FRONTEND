@@ -32,6 +32,8 @@ import { NumberField } from "../common/numbers";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
 import { today, WorkError } from "../common/work";
+import { ExpandArrow } from "../common/icons";
+import { COLOR, DOT } from "../../theme";
 import { EQUIPMENT_PATH } from "../equipment/equipment";
 import {
   AddLineDialog,
@@ -356,6 +358,74 @@ function Summary({ count: c }: { count: StockCount }) {
   );
 }
 
+/** 표가 옆으로 넘치는 자리 폭(태블릿). 품목마다 두 줄로 접고 머리도 같은 자리에 접는다. 휴대폰 폭은 옆으로 민다. */
+const NARROW = "@container (min-width: 600px) and (max-width: 899.98px)";
+
+/** 좁을 때 칸이 놓일 자리. */
+const at = (area: string, twoLines = false) => ({
+  [NARROW]: { gridArea: area, alignSelf: "center", ...(twoLines && { gridRow: "1 / 3" }) },
+});
+
+/** 머리에 자리가 없는 메모의 이름. */
+const NOTE_LABEL = { content: '"메모"', mr: 1, color: "text.secondary" };
+
+/** 좁을 때: 윗줄은 제품명과 수량, 아랫줄은 어디의 무엇인지와 시리얼. 메모는 있을 때만 그 아래에 둔다. */
+function narrowTable(hidden: boolean, editable: boolean) {
+  const book = hidden ? "" : "book";
+  const difference = hidden ? "" : "difference";
+  const action = editable ? "action" : "";
+  const row = (left: string, ...right: string[]) =>
+    `"${[left, ...right].filter(Boolean).join(" ")}"`;
+  return {
+    [NARROW]: {
+      display: "block",
+      whiteSpace: "normal",
+      "& > thead, & > tbody": { display: "block" },
+      "& > * > tr > *": {
+        height: "auto",
+        py: 0.5,
+        minWidth: 0,
+        maxWidth: "none",
+        borderBottom: 0,
+        overflowWrap: "anywhere",
+      },
+      "& > thead > tr": { borderBottom: `1.5px solid ${COLOR.green}` },
+      "& > tbody > tr": { py: 0.5, borderBottom: `1px solid ${COLOR.line}` },
+      "&& > tbody > tr.below": { display: "block", py: 0, borderBottom: 0 },
+      "& > thead > tr, & > tbody > tr": {
+        display: "grid",
+        columnGap: 1.5,
+        gridTemplateColumns: [
+          "minmax(0, 1.4fr) minmax(0, 1.2fr) 48px minmax(0, 1fr)",
+          book && "72px",
+          "132px",
+          difference && "84px",
+          action && "60px",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        gridTemplateAreas: [
+          row("name name name name", book, "counted", difference, action),
+          row(
+            "code place condition owner",
+            book && "serial",
+            "serial",
+            difference && "serial",
+            action,
+          ),
+          row(
+            "note note note note",
+            book && "note",
+            "note",
+            difference && "note",
+            action && "note",
+          ),
+        ].join(" "),
+      },
+    },
+  };
+}
+
 /**
  * 실사 품목 표. 진행 중이면 시리얼이 아닌 품목은 표에서 바로 수량을 넣고 한 번에 저장하고, 시리얼 품목·메모·다시
  * 셈은 "입력"으로 연다. 시리얼 품목은 펼쳐서 대조 결과를 본다. 넣은 뒤 다른 사람이 저장했거나 예외 처리로 비워진
@@ -430,26 +500,22 @@ function Lines({
 
   return (
     <Box ref={box}>
-      <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap" }}>
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          aria-label="보기"
-          value={view}
-          onChange={(_, next: LineView | null) => {
-            if (!next) return;
-            setView(next);
-            setKept([]);
-          }}
-          sx={{ flexGrow: 1, my: 1 }}
-        >
-          <ToggleButton value="all">전체 {formatQuantity(lines.length)}</ToggleButton>
-          <ToggleButton value="uncounted">미입력 {formatQuantity(uncounted)}</ToggleButton>
-          {!hidden && (
-            <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>
-          )}
-        </ToggleButtonGroup>
-      </Stack>
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="보기"
+        value={view}
+        onChange={(_, next: LineView | null) => {
+          if (!next) return;
+          setView(next);
+          setKept([]);
+        }}
+        sx={{ mt: 1, mb: 1 }}
+      >
+        <ToggleButton value="all">전체 {formatQuantity(lines.length)}</ToggleButton>
+        <ToggleButton value="uncounted">미입력 {formatQuantity(uncounted)}</ToggleButton>
+        {!hidden && <ToggleButton value="different">차이 {formatQuantity(different)}</ToggleButton>}
+      </ToggleButtonGroup>
       {hidden && (
         <Alert severity="info" sx={{ mb: 1 }}>
           세는 동안에는 장부 수량과 차이를 보이지 않습니다. 제출하면 승인하는 사람이 차이를 봅니다.
@@ -462,25 +528,44 @@ function Lines({
           if (e.target instanceof HTMLInputElement) showAboveSaveBar(e.currentTarget, e.target);
         }}
         sx={{
+          containerType: "inline-size",
           // 화면 아래에 붙은 저장 막대 뒤로 숨지 않게, 포커스로 스크롤할 때 막대 높이만큼 띄운다.
           "& td, & input, & button": { scrollMarginBottom: "calc(var(--save-bar, 0px) + 8px)" },
         }}
       >
-        <Table size="small" aria-label="실사 품목" sx={{ whiteSpace: "nowrap" }}>
+        <Table
+          size="small"
+          aria-label="실사 품목"
+          sx={{ whiteSpace: "nowrap", ...narrowTable(hidden, editable) }}
+        >
           <TableHead>
             <TableRow>
-              <TableCell>Item Code</TableCell>
-              <TableCell>제품명</TableCell>
-              <TableCell>위치</TableCell>
-              <TableCell>상태</TableCell>
-              <TableCell>소유</TableCell>
-              {!hidden && <TableCell align="right">장부</TableCell>}
-              <TableCell align="right">실물</TableCell>
-              {!hidden && <TableCell align="right">차이</TableCell>}
-              <TableCell>시리얼</TableCell>
-              <TableCell>메모</TableCell>
+              <TableCell sx={at("code")}>Item Code</TableCell>
+              <TableCell sx={at("name")}>제품명</TableCell>
+              <TableCell sx={at("place")}>위치</TableCell>
+              <TableCell sx={at("condition")}>상태</TableCell>
+              <TableCell sx={at("owner")}>소유</TableCell>
+              {!hidden && (
+                <TableCell align="right" sx={at("book")}>
+                  장부
+                </TableCell>
+              )}
+              <TableCell align="right" sx={at("counted")}>
+                실물
+              </TableCell>
+              {!hidden && (
+                <TableCell align="right" sx={at("difference")}>
+                  차이
+                </TableCell>
+              )}
+              <TableCell sx={at("serial")}>시리얼</TableCell>
+              <TableCell
+                sx={{ [NARROW]: { position: "absolute", clipPath: "inset(50%)", width: "1px" } }}
+              >
+                메모
+              </TableCell>
               {editable && (
-                <TableCell>
+                <TableCell sx={at("action")}>
                   <HiddenText>동작</HiddenText>
                 </TableCell>
               )}
@@ -499,21 +584,42 @@ function Lines({
                 <Fragment key={l.id}>
                   <TableRow
                     hover
-                    selected={hasDifference(l)}
                     onFocus={() => setKept((ids) => (ids.includes(l.id!) ? ids : [...ids, l.id!]))}
                     onClick={() => setKept([l.id!])}
+                    sx={
+                      expanded === l.id
+                        ? {
+                            "&&, &&:hover": { bgcolor: COLOR.open },
+                            "& > td": { borderColor: "transparent" },
+                          }
+                        : undefined
+                    }
                   >
-                    <TableCell>{l.product?.itemCode}</TableCell>
-                    <LongCell text={l.product?.productName} maxWidth={240} />
-                    <TableCell>{l.location?.locationCode}</TableCell>
-                    <TableCell>{conditionLabel(l.stockCondition)}</TableCell>
-                    <TableCell>{ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}</TableCell>
+                    <TableCell sx={at("code")}>{l.product?.itemCode}</TableCell>
+                    <LongCell
+                      text={l.product?.productName}
+                      wrap
+                      maxWidth={240}
+                      sx={{ minWidth: 128, ...at("name") }}
+                    />
+                    <TableCell sx={at("place")}>{l.location?.locationCode}</TableCell>
+                    <TableCell sx={at("condition")}>{conditionLabel(l.stockCondition)}</TableCell>
+                    <TableCell sx={{ whiteSpace: "normal", wordBreak: "keep-all", ...at("owner") }}>
+                      {ownerLabel(l.ownerType, l.ownerPartner?.partnerName)}
+                    </TableCell>
                     {!hidden && (
-                      <TableCell align="right">
+                      <TableCell align="right" sx={at("book", !l.serialManaged)}>
                         {formatQuantityUnit(l.bookQuantity, l.product?.unit)}
                       </TableCell>
                     )}
-                    <TableCell align="right">
+                    <TableCell
+                      align="right"
+                      sx={{
+                        fontWeight: 700,
+                        "& input": { fontWeight: 700 },
+                        ...at("counted", !l.serialManaged),
+                      }}
+                    >
                       {editable && !l.serialManaged ? (
                         <NumberField
                           size="small"
@@ -554,15 +660,40 @@ function Lines({
                       )}
                     </TableCell>
                     {!hidden && (
-                      <TableCell align="right">
-                        {/* 차이는 저장된 값으로 센다. 저장하지 않은 칸 옆에서는 비운다. */}
-                        {l.difference == null || changedIds.has(l.id!)
-                          ? ""
-                          : signed(l.difference, l.product?.unit)}
-                        {l.recounted && " (다시 셈)"}
+                      <TableCell
+                        align="right"
+                        sx={{ whiteSpace: "normal", ...at("difference", !l.serialManaged) }}
+                      >
+                        <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                          {hasDifference(l) && !changedIds.has(l.id!) && (
+                            <Box
+                              component="span"
+                              aria-hidden
+                              sx={{
+                                display: "inline-block",
+                                width: 8,
+                                height: 8,
+                                mr: 0.75,
+                                borderRadius: "50%",
+                                bgcolor: DOT.warning,
+                              }}
+                            />
+                          )}
+                          {/* 차이는 저장된 값으로 센다. 저장하지 않은 칸 옆에서는 비운다. */}
+                          {l.difference == null || changedIds.has(l.id!)
+                            ? ""
+                            : signed(l.difference, l.product?.unit)}
+                        </Box>{" "}
+                        {l.recounted && (
+                          <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                            (다시 셈)
+                          </Box>
+                        )}
                       </TableCell>
                     )}
-                    <TableCell>
+                    <TableCell
+                      sx={l.serialManaged ? at("serial") : { [NARROW]: { display: "none" } }}
+                    >
                       {/* 세기 전에는 실물이 없어 장부의 장비가 모두 어긋나 보인다. 센 품목만 대조 결과를 보인다(U5-10). */}
                       {l.serialManaged && l.countedQuantity == null && (
                         <Typography component="span" variant="body2" color="text.secondary">
@@ -572,6 +703,8 @@ function Lines({
                       {l.serialManaged && l.countedQuantity != null && (
                         <Button
                           size="small"
+                          sx={{ ml: "-5px" }}
+                          startIcon={<ExpandArrow open={expanded === l.id} />}
                           aria-expanded={expanded === l.id}
                           aria-label={`${name} 시리얼 대조`}
                           onClick={() => setExpanded((e) => (e === l.id ? null : l.id!))}
@@ -584,9 +717,18 @@ function Lines({
                         </Button>
                       )}
                     </TableCell>
-                    <LongCell text={l.note} maxWidth={200} />
+                    <LongCell
+                      text={l.note}
+                      wrap
+                      maxWidth={200}
+                      sx={{
+                        [NARROW]: l.note
+                          ? { gridArea: "note", "&::before": NOTE_LABEL }
+                          : { display: "none" },
+                      }}
+                    />
                     {editable && (
-                      <TableCell>
+                      <TableCell sx={at("action")}>
                         <Button size="small" aria-label={`${name} 입력`} onClick={() => onOpen(l)}>
                           입력
                         </Button>
@@ -594,8 +736,20 @@ function Lines({
                     )}
                   </TableRow>
                   {l.serialManaged && (
-                    <TableRow>
-                      <TableCell colSpan={columns} sx={{ py: 0, borderBottom: 0 }}>
+                    <TableRow className="below">
+                      <TableCell
+                        colSpan={columns}
+                        sx={{
+                          "&&": {
+                            height: 0,
+                            py: 0,
+                            [NARROW]: { display: "block", height: "auto" },
+                          },
+                          ...(expanded === l.id
+                            ? { bgcolor: COLOR.openSub, borderBottomColor: COLOR.openEnd }
+                            : { borderBottom: 0 }),
+                        }}
+                      >
                         <Collapse in={expanded === l.id} unmountOnExit>
                           <SerialResults line={l} hidden={hidden} />
                         </Collapse>
@@ -694,7 +848,7 @@ function SerialResults({ line, hidden }: { line: StockCountLine; hidden: boolean
     <Table
       size="small"
       aria-label={`${lineName(line)} 시리얼 대조 결과`}
-      sx={{ my: 1, maxWidth: 480 }}
+      sx={{ my: 1, maxWidth: 480, "& tr:last-child > td": { borderBottom: 0 } }}
     >
       <TableBody>
         {serials.map((s, i) => (

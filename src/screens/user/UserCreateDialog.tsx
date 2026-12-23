@@ -5,13 +5,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  MenuItem,
   Stack,
   TextField,
 } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { SearchSelect } from "../common/SearchSelect";
 import { api } from "../../api/client";
 import { unwrap } from "../../api/errors";
 import { afterUserCreate } from "../../api/invalidation";
@@ -156,20 +156,20 @@ export function UserCreateDialog({
             control={form.control}
             name="roleId"
             render={({ field }) => (
-              <TextField
-                select
+              <SearchSelect
                 label="역할"
                 required
-                {...field}
+                options={(roles.data ?? []).map((role) => ({
+                  value: role.id!,
+                  label: role.name ?? "",
+                }))}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                inputRef={field.ref}
                 error={!!errors.roleId}
                 helperText={errors.roleId?.message}
-              >
-                {roles.data?.map((role) => (
-                  <MenuItem key={role.id} value={role.id}>
-                    {role.name}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             )}
           />
         </Stack>

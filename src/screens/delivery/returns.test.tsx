@@ -754,7 +754,7 @@ describe("S-65 공급사 반품", () => {
     // 검색은 입력이 0.3초 멈춘 뒤에 나간다.
     await new Promise((r) => setTimeout(r, 400));
     await pick(ui, form, /발주 문서/, /PO-1 · 버티브/);
-    expect(within(line).getByRole("combobox", { name: "품목" })).toHaveTextContent(/C-100/);
+    expect(within(line).getByRole("combobox", { name: "품목" })).toHaveDisplayValue(/C-100/);
   });
 
   it("주소의 발주 없이 입고한 처리로 입고 위치·검수 대기를 채워 돌려보낸다", async () => {
@@ -804,7 +804,7 @@ describe("S-65 공급사 반품", () => {
     await ui.click(within(dialog).getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(within(form).getByRole("radio", { name: "발주 문서로 받은 것" })).toBeChecked();
-    expect(within(line).getByRole("combobox", { name: "품목" })).toHaveTextContent(/C-100/);
+    expect(within(line).getByRole("combobox", { name: "품목" })).toHaveDisplayValue(/C-100/);
 
     await ui.click(within(form).getByRole("radio", { name: "발주 없이 입고한 것" }));
     await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: "출처 바꾸기" }));

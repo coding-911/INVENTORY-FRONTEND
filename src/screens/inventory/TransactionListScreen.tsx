@@ -1,13 +1,7 @@
 import {
   Box,
   Button,
-  Checkbox,
   Chip,
-  FormControl,
-  InputLabel,
-  ListItemText,
-  MenuItem,
-  Select,
   Stack,
   ToggleButton,
   TableCell,
@@ -15,6 +9,7 @@ import {
   TextField,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
+import { SearchMultiSelect } from "../common/SearchSelect";
 import { StatusChip } from "../common/DetailList";
 import { DateFilter } from "../common/DateFilter";
 import {
@@ -154,27 +149,13 @@ export function TransactionListScreen() {
           value={transactionNo.text}
           onChange={(e) => transactionNo.setText(e.target.value)}
         />
-        <FormControl sx={{ minWidth: 180, maxWidth: 360 }}>
-          <InputLabel id="type-filter">유형</InputLabel>
-          <Select<string[]>
-            multiple
-            labelId="type-filter"
-            label="유형"
-            value={types}
-            onChange={(e) => {
-              const value = e.target.value;
-              update({ transactionType: typeof value === "string" ? value.split(",") : value });
-            }}
-            renderValue={(values) => values.map(transactionTypeLabel).join(", ")}
-          >
-            {TRANSACTION_TYPES.map((t) => (
-              <MenuItem key={t.value} value={t.value}>
-                <Checkbox size="small" checked={types.includes(t.value)} />
-                <ListItemText primary={t.label} />
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        <SearchMultiSelect
+          label="유형"
+          options={TRANSACTION_TYPES}
+          value={types}
+          onChange={(value) => update({ transactionType: value })}
+          sx={{ minWidth: 240, maxWidth: 360 }}
+        />
         <ProductPicker
           includeInactive
           value={query.productId ? (product.data ?? { id: query.productId }) : null}

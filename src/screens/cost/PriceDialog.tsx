@@ -17,6 +17,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type Path } from "react-hook-form";
 import { z } from "zod";
+import { SearchSelect } from "../common/SearchSelect";
 import { ApiError } from "../../api/errors";
 import { KRW, useCurrencies } from "./currencies";
 import { TAX_TYPES } from "./prices";
@@ -302,20 +303,17 @@ export function PriceDialog({
               control={form.control}
               name="currency"
               render={({ field }) => (
-                <TextField
-                  select
+                <SearchSelect
                   label="통화"
-                  {...field}
+                  options={codes.map((code) => ({ value: code, label: code }))}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  inputRef={field.ref}
                   error={!!errors.currency}
                   helperText={errors.currency?.message}
                   sx={{ flex: 1 }}
-                >
-                  {codes.map((code) => (
-                    <MenuItem key={code} value={code}>
-                      {code}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                />
               )}
             />
           </Stack>
