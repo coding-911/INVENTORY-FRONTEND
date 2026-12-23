@@ -30,7 +30,7 @@ export const COLOR = {
 /** 상태 글자 앞 점의 다섯 가지 색. neutral은 빈 동그라미로 그린다. */
 export const DOT = {
   positive: COLOR.link,
-  active: "#7fa392",
+  active: "#76ad93",
   warning: "#d3a441",
   negative: "#a8352a",
   neutral: COLOR.edge,
