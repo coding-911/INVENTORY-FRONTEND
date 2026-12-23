@@ -2,12 +2,22 @@ import { Box, Chip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { DOT, TOUCH_LINKS } from "../../theme";
 import { HintLabel, HintTooltip, HINT_UNDERLINE } from "./HintLabel";
+import { RULED, RULED_ITEM } from "./SubjectBar";
 
 /**
  * 상세 정보 격자 (docs/screens/components.md). 칸마다 작은 이름 아래 값. 화면 폭에 따라 열 수가 바뀐다.
  * 금액 권한이 없으면 그 칸을 넣지 않는다(값이 비어 "—"인 것과 다르다).
  */
-export function DetailList({ children, label }: { children: ReactNode; label?: string }) {
+export function DetailList({
+  children,
+  label,
+  ruled = false,
+}: {
+  children: ReactNode;
+  label?: string;
+  /** 상세 화면 머리 바로 아래의 문서 정보. 표 머리와 같은 초록 윗선과 옅은 아랫선을 둔다. */
+  ruled?: boolean;
+}) {
   return (
     <Box
       component="dl"
@@ -18,7 +28,8 @@ export function DetailList({ children, label }: { children: ReactNode; label?: s
         columnGap: 3,
         rowGap: 2,
         m: 0,
-        mb: 3,
+        mb: ruled ? 0 : 3,
+        ...(ruled && { ...RULED, ...RULED_ITEM, py: 1.75 }),
       }}
     >
       {children}

@@ -6,7 +6,6 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -27,6 +26,7 @@ import { formatQuantityUnit } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
 import { QueryNotice } from "../common/QueryState";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 import {
   BusinessDateField,
   preventEnterSubmit,
@@ -288,7 +288,6 @@ function MethodForm({
         label="사유"
         required
         multiline
-        minRows={2}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         error={checked && !!reasonError}
@@ -418,76 +417,71 @@ function InstalledSection({
           <TextField label="납품 장소" value={place} onChange={(e) => onPlace(e.target.value)} />
         </Stack>
       )}
-      {equipmentRows.map((row) => (
-        <Paper
-          key={row.key}
-          variant="outlined"
-          sx={{ p: 2 }}
-          role="group"
-          aria-label={`${row.productText} 임시 설치 장비`}
-        >
-          <Typography sx={{ mb: 1 }}>
-            {row.productText} · {row.location.locationName} · {row.serials.join(", ")} (
-            {row.equipmentIds.length}대)
-          </Typography>
-          {tradeLinesOf && (
-            <TradeLineSelect
-              options={tradeLinesOf(row.productId)}
-              value={tradeLineOf(row.key, row.productId)}
-              onChange={(id) => onTradeLine(row.key, id)}
-              error={rowError(row)}
-            />
-          )}
-        </Paper>
-      ))}
-      {quantityLines.map((line) => {
-        const value = quantityOf(line);
-        const error = quantityError(line);
-        return (
-          <Paper
-            key={line.id}
-            variant="outlined"
-            sx={{ p: 2 }}
+      <Box sx={equipmentRows.length + quantityLines.length > 0 ? RULED : undefined}>
+        {equipmentRows.map((row) => (
+          <Box
+            key={row.key}
+            sx={RULED_ITEM}
             role="group"
-            aria-label={`${line.lineNo}번 품목`}
+            aria-label={`${row.productText} 임시 설치 장비`}
           >
-            <Typography sx={{ mb: 1 }}>
-              {line.lineNo}. {productLabel(line.product)} · 받은 수량{" "}
-              {formatQuantityUnit(line.movedQuantity, line.product?.unit)}
+            <Typography sx={{ mb: 1, fontWeight: 500 }}>
+              {row.productText} · {row.location.locationName} · {row.serials.join(", ")} (
+              {row.equipmentIds.length}대)
             </Typography>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-            >
-              <LocationPicker
-                label="고객사 현장"
-                required={value.quantity.trim() !== ""}
-                types={["CUSTOMER_SITE"]}
-                value={value.site}
-                onChange={(site) => onQuantity(line, { site })}
-                error={!!error && !value.site}
+            {tradeLinesOf && (
+              <TradeLineSelect
+                options={tradeLinesOf(row.productId)}
+                value={tradeLineOf(row.key, row.productId)}
+                onChange={(id) => onTradeLine(row.key, id)}
+                error={rowError(row)}
               />
-              <NumberField
-                label="임시 설치 수량"
-                unit={line.product?.unit}
-                value={value.quantity}
-                onChange={(e) => onQuantity(line, { quantity: e.target.value })}
-                error={!!error}
-                helperText={error ?? "임시 설치한 것이 없으면 비웁니다"}
-              />
-              {tradeLinesOf && value.quantity.trim() !== "" && (
-                <TradeLineSelect
-                  options={tradeLinesOf(line.product?.id)}
-                  value={tradeLineOf(line.id!, line.product?.id)}
-                  onChange={(id) => onTradeLine(line.id!, id)}
-                  error={error}
+            )}
+          </Box>
+        ))}
+        {quantityLines.map((line) => {
+          const value = quantityOf(line);
+          const error = quantityError(line);
+          return (
+            <Box key={line.id} sx={RULED_ITEM} role="group" aria-label={`${line.lineNo}번 품목`}>
+              <Typography sx={{ mb: 1, fontWeight: 500 }}>
+                {line.lineNo}. {productLabel(line.product)} · 받은 수량{" "}
+                {formatQuantityUnit(line.movedQuantity, line.product?.unit)}
+              </Typography>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+              >
+                <LocationPicker
+                  label="고객사 현장"
+                  required={value.quantity.trim() !== ""}
+                  types={["CUSTOMER_SITE"]}
+                  value={value.site}
+                  onChange={(site) => onQuantity(line, { site })}
+                  error={!!error && !value.site}
                 />
-              )}
-            </Stack>
-          </Paper>
-        );
-      })}
+                <NumberField
+                  label="임시 설치 수량"
+                  unit={line.product?.unit}
+                  value={value.quantity}
+                  onChange={(e) => onQuantity(line, { quantity: e.target.value })}
+                  error={!!error}
+                  helperText={error ?? "임시 설치한 것이 없으면 비웁니다"}
+                />
+                {tradeLinesOf && value.quantity.trim() !== "" && (
+                  <TradeLineSelect
+                    options={tradeLinesOf(line.product?.id)}
+                    value={tradeLineOf(line.id!, line.product?.id)}
+                    onChange={(id) => onTradeLine(line.id!, id)}
+                    error={error}
+                  />
+                )}
+              </Stack>
+            </Box>
+          );
+        })}
+      </Box>
     </Stack>
   );
 }

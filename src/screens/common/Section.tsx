@@ -1,5 +1,6 @@
 import { Box, Stack, Typography } from "@mui/material";
 import type { ReactNode } from "react";
+import { TOUCH_LINKS } from "../../theme";
 
 /**
  * 상세 화면의 구역 (docs/screens/components.md). 제목(h2) 옆에 보기 전환이나 합계, 오른쪽 끝에 동작을 두고 아래에 내용을 둔다.
@@ -24,7 +25,14 @@ export function Section({
     <Box component="section" aria-label={label} sx={{ minWidth: 0 }}>
       <Stack
         direction="row"
-        sx={{ minHeight: 36, mb: 0.5, alignItems: "center", flexWrap: "wrap", columnGap: 2.25 }}
+        sx={{
+          minHeight: 36,
+          mb: 0.5,
+          alignItems: "center",
+          flexWrap: "wrap",
+          columnGap: 2.25,
+          ...TOUCH_LINKS,
+        }}
       >
         <Typography variant="h6" component="h2">
           {title}

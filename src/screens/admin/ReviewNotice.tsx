@@ -3,6 +3,7 @@ import { Link as RouterLink } from "react-router";
 import { useCan } from "../../auth/can";
 import { useMe } from "../../auth/me";
 import { formatDateTime } from "../common/lists";
+import { TOUCH_LINKS } from "../../theme";
 import { REVIEWS_PATH, requestTypeLabel, type ReviewSummary } from "./reviews";
 
 const SEVERITY: Record<NonNullable<ReviewSummary["status"]>, AlertColor> = {
@@ -71,7 +72,7 @@ export function ReviewNotice({
         const next = follow?.(r);
         const severity = r.status ? SEVERITY[r.status] : "info";
         return (
-          <Alert key={r.id ?? index} severity={severity}>
+          <Alert key={r.id ?? index} severity={severity} sx={TOUCH_LINKS}>
             {reviewNoticeText(r)}
             {linkable && (
               <>

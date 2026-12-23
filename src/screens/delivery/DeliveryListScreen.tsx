@@ -7,7 +7,6 @@ import {
   InputLabel,
   ListItemText,
   MenuItem,
-  Paper,
   Select,
   Table,
   TableBody,
@@ -15,7 +14,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
   Stack,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
@@ -31,6 +29,8 @@ import {
 } from "../common/lists";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
 import { PageHeader } from "../common/PageHeader";
+import { Quantity } from "../common/Quantity";
+import { SubjectBar } from "../common/SubjectBar";
 import { ProjectPicker } from "../project/ProjectPicker";
 import {
   projectLabel,
@@ -276,13 +276,16 @@ function SalesDocumentSummary({
   const document = useTradeDocument(documentId);
   const title = document.data?.documentNo ?? "(번호 없음)";
   return (
-    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-      <Typography sx={{ mb: 1 }}>
-        매출서 <Link to={`${TRADE_DOCUMENTS_PATH}/${documentId}`}>{title}</Link>의 납품 진행{" "}
-        <Button size="small" onClick={onClear}>
-          모든 문서 보기
-        </Button>
-      </Typography>
+    <Box sx={{ mb: 4 }}>
+      <SubjectBar
+        actions={
+          <Button size="small" onClick={onClear}>
+            모든 문서 보기
+          </Button>
+        }
+      >
+        매출서 <Link to={`${TRADE_DOCUMENTS_PATH}/${documentId}`}>{title}</Link>의 납품 진행
+      </SubjectBar>
       {lines?.length === 0 && <Alert severity="info">품목이 없습니다.</Alert>}
       {/* 아직 못 읽었으면 그리지 않는다. 오류는 아래 목록이 알린다. */}
       {!!lines?.length && (
@@ -306,10 +309,16 @@ function SalesDocumentSummary({
                   <TableCell>{l.product?.itemCode}</TableCell>
                   <TableCell>{l.product?.productName}</TableCell>
                   <TableCell align="right">{formatQuantity(l.quantity)}</TableCell>
-                  <TableCell align="right">{formatQuantity(l.deliveredQuantity)}</TableCell>
-                  <TableCell align="right">{formatQuantity(l.closedQuantity)}</TableCell>
                   <TableCell align="right">
-                    <b>{formatQuantity(l.remainingQuantity)}</b>
+                    <Quantity value={l.deliveredQuantity} />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Quantity value={l.closedQuantity} />
+                  </TableCell>
+                  <TableCell align="right">
+                    <b>
+                      <Quantity value={l.remainingQuantity} />
+                    </b>
                   </TableCell>
                 </TableRow>
               ))}
@@ -317,6 +326,6 @@ function SalesDocumentSummary({
           </Table>
         </TableContainer>
       )}
-    </Paper>
+    </Box>
   );
 }

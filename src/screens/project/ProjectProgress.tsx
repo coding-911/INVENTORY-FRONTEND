@@ -21,6 +21,7 @@ import { GLOSSARY } from "../common/glossary";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { gapAfterNumber, LongCell } from "../common/ListTable";
+import { Quantity } from "../common/Quantity";
 import { formatQuantity } from "../common/lists";
 import { QueryNotice } from "../common/QueryState";
 import { Section } from "../common/Section";
@@ -257,14 +258,8 @@ const PRODUCT_LINK = {
 /** 제품명·직납처럼 앞의 값에 딸린 둘째 줄. */
 const SUB = { fontSize: "0.78125rem", fontWeight: 400, color: "text.secondary" };
 
-/** 0이면 흐리게 둬서 수량이 있는 칸이 먼저 보인다. */
 function Zero({ value }: { value?: number }) {
-  if (value) return formatQuantity(value);
-  return (
-    <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
-      {formatQuantity(value ?? 0)}
-    </Box>
-  );
+  return <Quantity value={value ?? 0} />;
 }
 
 /** 숫자 아래에 작게 적는 직납 수량. */

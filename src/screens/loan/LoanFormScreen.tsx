@@ -10,7 +10,6 @@ import {
   FormHelperText,
   FormLabel,
   MenuItem,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -33,7 +32,9 @@ import { useLeaveGuard } from "../common/leave";
 import { formatQuantity } from "../common/lists";
 import { useNotice } from "../common/notice";
 import { NumberField, quantityProblem } from "../common/numbers";
+import { FormLine } from "../common/FormLine";
 import { PageHeader } from "../common/PageHeader";
+import { RULED } from "../common/SubjectBar";
 import { QueryState, useOpened } from "../common/QueryState";
 import { readLatest } from "../common/useEditForm";
 import { MIN_DATE, preventEnterSubmit, SaveButton, sentLineLabel, WorkError } from "../common/work";
@@ -318,86 +319,88 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
             fieldLabel={sentLineLabel(save.variables.lines.map(lineLabel), { lines: "품목" })}
           />
         )}
-        {!editing && (
-          <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-            <Controller
-              control={form.control}
-              name="direction"
-              render={({ field, fieldState }) => (
-                <TextField
-                  select
-                  label="구분"
-                  value={field.value}
-                  onChange={(e) => field.onChange(e.target.value as LoanDirection)}
-                  error={!!fieldState.error}
-                  helperText={
-                    fieldState.error?.message ??
-                    (field.value === "IN" ? "다른 업체에서 빌려 온다" : "다른 업체에 빌려준다")
-                  }
-                  sx={{ minWidth: 140 }}
-                >
-                  {DIRECTIONS.map((d) => (
-                    <MenuItem key={d.value} value={d.value}>
-                      {d.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="settlementMethod"
-              // 셋을 견주어 고르게 이름과 뜻을 모두 보인다(정산 방식 바꾸기 화면과 같게, NE10).
-              render={({ field, fieldState }) => (
-                <FormControl error={!!fieldState.error}>
-                  <FormLabel id="settlement-method">정산 방식</FormLabel>
-                  <RadioGroup
-                    aria-labelledby="settlement-method"
-                    value={field.value}
-                    onChange={(e) => field.onChange(e.target.value as SettlementMethod)}
-                  >
-                    {SETTLEMENT_METHODS.map((m) => (
-                      <FormControlLabel
-                        key={m.value}
-                        value={m.value}
-                        control={<Radio size="small" />}
-                        label={`${m.label} — ${m.help}`}
-                      />
-                    ))}
-                  </RadioGroup>
-                  {fieldState.error && <FormHelperText>{fieldState.error.message}</FormHelperText>}
-                </FormControl>
-              )}
-            />
-            <TextField
-              type="date"
-              label="기한"
-              {...form.register("dueDate")}
-              error={!!errors.dueDate}
-              helperText={errors.dueDate?.message ?? "없으면 비워 둡니다"}
-              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
-            />
-            {canAdjust && (
+        <Box sx={HEAD}>
+          {!editing && (
+            <>
               <Controller
                 control={form.control}
-                name="preCutover"
-                render={({ field }) => (
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={field.value}
-                        onChange={(e) => field.onChange(e.target.checked)}
-                      />
+                name="direction"
+                render={({ field, fieldState }) => (
+                  <TextField
+                    select
+                    label="구분"
+                    value={field.value}
+                    onChange={(e) => field.onChange(e.target.value as LoanDirection)}
+                    error={!!fieldState.error}
+                    helperText={
+                      fieldState.error?.message ??
+                      (field.value === "IN" ? "다른 업체에서 빌려 온다" : "다른 업체에 빌려준다")
                     }
-                    label="기준일 전 대차 (이미 받았거나 내보낸 것, 승인 없음)"
-                  />
+                  >
+                    {DIRECTIONS.map((d) => (
+                      <MenuItem key={d.value} value={d.value}>
+                        {d.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                 )}
               />
-            )}
-          </Stack>
-        )}
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
-          <Box sx={{ minWidth: 260 }}>
+              <Controller
+                control={form.control}
+                name="settlementMethod"
+                // 셋을 견주어 고르게 이름과 뜻을 모두 보인다(정산 방식 바꾸기 화면과 같게, NE10).
+                render={({ field, fieldState }) => (
+                  <FormControl error={!!fieldState.error} sx={HALF}>
+                    <FormLabel id="settlement-method">정산 방식</FormLabel>
+                    <RadioGroup
+                      aria-labelledby="settlement-method"
+                      value={field.value}
+                      onChange={(e) => field.onChange(e.target.value as SettlementMethod)}
+                    >
+                      {SETTLEMENT_METHODS.map((m) => (
+                        <FormControlLabel
+                          key={m.value}
+                          value={m.value}
+                          control={<Radio size="small" />}
+                          label={`${m.label} — ${m.help}`}
+                        />
+                      ))}
+                    </RadioGroup>
+                    {fieldState.error && (
+                      <FormHelperText>{fieldState.error.message}</FormHelperText>
+                    )}
+                  </FormControl>
+                )}
+              />
+              <TextField
+                type="date"
+                label="기한"
+                {...form.register("dueDate")}
+                error={!!errors.dueDate}
+                helperText={errors.dueDate?.message ?? "없으면 비워 둡니다"}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
+              />
+              {canAdjust && (
+                <Controller
+                  control={form.control}
+                  name="preCutover"
+                  render={({ field }) => (
+                    <FormControlLabel
+                      sx={{ gridColumn: "1 / -1" }}
+                      control={
+                        <Checkbox
+                          checked={field.value}
+                          onChange={(e) => field.onChange(e.target.checked)}
+                        />
+                      }
+                      label="기준일 전 대차 (이미 받았거나 내보낸 것, 승인 없음)"
+                    />
+                  )}
+                />
+              )}
+            </>
+          )}
+          <Box sx={HALF}>
             <Controller
               control={form.control}
               name="partner"
@@ -414,33 +417,37 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
               )}
             />
           </Box>
-          <Controller
-            control={form.control}
-            name="project"
-            render={({ field, fieldState }) => (
-              <ProjectPicker
-                label="프로젝트 (선택)"
-                value={field.value}
-                onChange={field.onChange}
-                error={!!fieldState.error}
-                helperText={fieldState.error?.message ?? "현장에 쓰려고 빌리거나 빌려줄 때"}
-              />
-            )}
-          />
-        </Stack>
+          <Box sx={HALF}>
+            <Controller
+              control={form.control}
+              name="project"
+              render={({ field, fieldState }) => (
+                <ProjectPicker
+                  label="프로젝트 (선택)"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message ?? "현장에 쓰려고 빌리거나 빌려줄 때"}
+                />
+              )}
+            />
+          </Box>
+        </Box>
 
-        <Typography variant="h6" component="h2">
+        <Typography variant="h6" component="h2" sx={{ pt: 2 }}>
           품목
         </Typography>
-        {lines.fields.map((item, index) => (
-          <LineFields
-            key={item.key}
-            form={form}
-            index={index}
-            direction={values.direction}
-            onRemove={() => lines.remove(index)}
-          />
-        ))}
+        <Box sx={RULED}>
+          {lines.fields.map((item, index) => (
+            <LineFields
+              key={item.key}
+              form={form}
+              index={index}
+              direction={values.direction}
+              onRemove={() => lines.remove(index)}
+            />
+          ))}
+        </Box>
         {errors.lines?.root?.message || errors.lines?.message ? (
           <Alert severity="error">{errors.lines?.root?.message ?? errors.lines?.message}</Alert>
         ) : null}
@@ -450,7 +457,6 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
         <TextField
           label="메모"
           multiline
-          minRows={2}
           {...form.register("note")}
           error={!!errors.note}
           helperText={errors.note?.message}
@@ -462,6 +468,7 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
             render={({ field, fieldState }) => (
               <Box>
                 <ApproverPicker
+                  maxWidth={320}
                   value={field.value}
                   onChange={field.onChange}
                   error={!!fieldState.error}
@@ -475,7 +482,7 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
           />
         )}
         <Box>
-          <SaveButton busy={save.isPending} error={save.error} onReload={() => void reload()}>
+          <SaveButton page busy={save.isPending} error={save.error} onReload={() => void reload()}>
             {editing ? "저장" : "만들기"}
           </SaveButton>
         </Box>
@@ -483,6 +490,15 @@ function LoanFormBody(props: { initial: LoanForm; loan?: Loan }) {
     </Box>
   );
 }
+
+/** 머리의 칸들. 네 칸 격자에 맞춰 양 끝이 품목 줄과 같다. */
+const HEAD = {
+  display: "grid",
+  gap: 2,
+  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(4, minmax(0, 1fr))" },
+  "&& > *": { minWidth: 0 },
+} as const;
+const HALF = { gridColumn: { sm: "span 2" } } as const;
 
 function LineFields({
   form,
@@ -501,60 +517,47 @@ function LineFields({
   const moved = line.minimum > 0;
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
-      >
-        <Typography sx={{ pt: 2, minWidth: 64 }}>{label}</Typography>
-        <Controller
-          control={form.control}
-          name={`lines.${index}.product`}
-          render={({ field, fieldState }) => (
-            <ProductPicker
-              required
-              value={field.value}
-              onChange={field.onChange}
-              disabled={moved}
-              error={!!fieldState.error}
-              helperText={
-                fieldState.error?.message ??
-                (moved ? "처리된 품목은 제품을 바꿀 수 없습니다" : undefined)
-              }
-            />
-          )}
-        />
-        <NumberField
-          label="수량"
-          unit={line.product?.unit}
-          required
-          {...form.register(`lines.${index}.quantity`)}
-          error={!!errors?.quantity}
-          helperText={
-            errors?.quantity?.message ??
-            (moved ? `${movedLabel(direction)}·정산 ${formatQuantity(line.minimum)}` : undefined)
-          }
-          sx={{ width: 120 }}
-        />
-        <TextField
-          label="품목 메모"
-          {...form.register(`lines.${index}.note`)}
-          error={!!errors?.note}
-          helperText={errors?.note?.message}
-          sx={{ flexGrow: 1, minWidth: 160 }}
-        />
-        <Button
-          color="error"
-          onClick={onRemove}
-          disabled={moved}
-          aria-label={`${label} 빼기`}
-          sx={{ mt: 1 }}
-        >
-          빼기
-        </Button>
-      </Stack>
-    </Paper>
+    <FormLine
+      label={label}
+      columns={{ sm: "minmax(0, 1.2fr) 120px minmax(0, 1fr)" }}
+      onRemove={onRemove}
+      removeDisabled={moved}
+    >
+      <Controller
+        control={form.control}
+        name={`lines.${index}.product`}
+        render={({ field, fieldState }) => (
+          <ProductPicker
+            required
+            value={field.value}
+            onChange={field.onChange}
+            disabled={moved}
+            error={!!fieldState.error}
+            helperText={
+              fieldState.error?.message ??
+              (moved ? "처리된 품목은 제품을 바꿀 수 없습니다" : undefined)
+            }
+          />
+        )}
+      />
+      <NumberField
+        label="수량"
+        unit={line.product?.unit}
+        required
+        {...form.register(`lines.${index}.quantity`)}
+        error={!!errors?.quantity}
+        helperText={
+          errors?.quantity?.message ??
+          (moved ? `${movedLabel(direction)}·정산 ${formatQuantity(line.minimum)}` : undefined)
+        }
+      />
+      <TextField
+        label="품목 메모"
+        {...form.register(`lines.${index}.note`)}
+        error={!!errors?.note}
+        helperText={errors?.note?.message}
+      />
+    </FormLine>
   );
 }
 
