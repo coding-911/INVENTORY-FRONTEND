@@ -42,6 +42,7 @@ import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../com
 import { StatusChip } from "../common/DetailList";
 import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
+import { TOUCH_LINKS } from "../../theme";
 
 const COLUMNS: ListColumn[] = [
   { label: "시리얼", sort: "serialNo" },
@@ -168,7 +169,7 @@ export function EquipmentListScreen() {
               {e.serialNo ? (
                 <Link to={`${EQUIPMENT_PATH}/${e.id}`}>{e.serialNo}</Link>
               ) : (
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center", ...TOUCH_LINKS }}>
                   <StatusChip label="미확인" tone="warning" />
                   <Link to={`${EQUIPMENT_PATH}/${e.id}`}>장비 보기</Link>
                 </Stack>

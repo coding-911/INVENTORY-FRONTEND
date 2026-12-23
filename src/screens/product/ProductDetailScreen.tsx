@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Chip, Divider, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useWatch } from "react-hook-form";
@@ -36,6 +36,8 @@ import {
   type ProductUsage,
 } from "./ProductSummary";
 import { PRODUCTS_PATH, useProduct, type Product } from "./products";
+import { Tag } from "../common/Tag";
+import { Sections } from "../common/Section";
 
 type UpdateBody = components["schemas"]["ProductUpdateRequest"];
 
@@ -71,7 +73,7 @@ function ProductDetail({ product }: { product: Product }) {
   }
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         back={{ to: PRODUCTS_PATH, label: "제품 목록" }}
         title={product.itemCode}
@@ -81,7 +83,7 @@ function ProductDetail({ product }: { product: Product }) {
               label={product.isActive ? "사용" : "사용 중지"}
               tone={product.isActive ? "positive" : "neutral"}
             />
-            {product.hasHistory && <Chip label="처리 기록 있음" />}
+            {product.hasHistory && <Tag label="처리 기록 있음" />}
           </>
         }
         meta={
@@ -121,17 +123,18 @@ function ProductDetail({ product }: { product: Product }) {
         }
       />
       <ProductSummary productId={product.id!} usage={usage} unit={product.unit} />
-      <Box sx={{ maxWidth: canManage ? 560 : undefined }}>
+      <Box sx={{ mt: 3 }}>
         {canManage ? (
           <EditForm key={product.id} product={product} />
         ) : (
           <ProductInfo product={product} />
         )}
-        <Can need="AUDIT_VIEW">
-          <Divider sx={{ my: 4 }} />
-          <ProductChanges productId={product.id!} />
-        </Can>
       </Box>
+      <Can need="AUDIT_VIEW">
+        <Sections>
+          <ProductChanges productId={product.id!} />
+        </Sections>
+      </Can>
       <ActivationDialog
         key={`activation-${dialogKey}`}
         product={product}
@@ -252,20 +255,22 @@ function EditForm({ product }: { product: Product }) {
           label={`${corrected.join("·")} 변경 사유`}
           required
           multiline
-          minRows={2}
           {...form.register("reason")}
           error={!!errors.reason}
           helperText={errors.reason?.message ?? "변경 이력에 남습니다"}
         />
       )}
-      <SaveButton
-        busy={update.isPending}
-        disabled={!isDirty}
-        error={update.error}
-        onReload={() => void reload()}
-      >
-        저장
-      </SaveButton>
+      <Box>
+        <SaveButton
+          page
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
+          저장
+        </SaveButton>
+      </Box>
     </Stack>
   );
 }

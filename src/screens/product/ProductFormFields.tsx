@@ -6,14 +6,15 @@ import {
   FormLabel,
   Radio,
   RadioGroup,
-  Stack,
   TextField,
+  type TextFieldProps,
 } from "@mui/material";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { DetailItem, DetailList } from "../common/DetailList";
 import { CategoryPicker } from "./CategoryPicker";
 import type { Product } from "./products";
+import { FormGrid, SPAN_2, SPAN_ALL } from "../common/FormGrid";
 
 const max = (n: number) => z.string().trim().max(n, `${n}자까지 넣을 수 있습니다`);
 
@@ -95,6 +96,7 @@ export function ProductFormFields({
       multiline?: boolean;
       helper?: string;
       disabled?: boolean;
+      sx?: TextFieldProps["sx"];
     } = {},
   ) => (
     <TextField
@@ -102,7 +104,7 @@ export function ProductFormFields({
       required={extra.required}
       autoComplete="off"
       multiline={extra.multiline}
-      minRows={extra.multiline ? 2 : undefined}
+      sx={extra.sx}
       disabled={extra.disabled}
       {...f.register(name)}
       error={!!errors[name]}
@@ -111,7 +113,7 @@ export function ProductFormFields({
   );
 
   return (
-    <Stack spacing={2}>
+    <FormGrid>
       {text("itemCode", "Item Code", {
         required: true,
         disabled: !!locks.itemCode,
@@ -138,9 +140,16 @@ export function ProductFormFields({
         control={f.control}
         name="serialManaged"
         render={({ field }) => (
-          <FormControl required disabled={!!locks.serialManaged} error={!!errors.serialManaged}>
+          <FormControl
+            required
+            disabled={!!locks.serialManaged}
+            error={!!errors.serialManaged}
+            sx={SPAN_ALL}
+          >
             <FormLabel id="serial-managed">관리 방식</FormLabel>
             <RadioGroup
+              row
+              sx={{ columnGap: 3 }}
               aria-labelledby="serial-managed"
               ref={field.ref}
               value={field.value === null ? "" : String(field.value)}
@@ -156,7 +165,11 @@ export function ProductFormFields({
                       {choice.label}
                       <Box
                         component="span"
-                        sx={{ color: "text.secondary", ml: 1, typography: "body2" }}
+                        sx={{
+                          color: locks.serialManaged ? "inherit" : "text.secondary",
+                          ml: 1,
+                          typography: "body2",
+                        }}
                       >
                         {choice.example}
                       </Box>
@@ -177,14 +190,14 @@ export function ProductFormFields({
       {text("modelName", "모델명")}
       {text("manufacturer", "제조사")}
       {text("componentRole", "구성 역할")}
-      {text("specification", "사양", { multiline: true })}
+      {text("specification", "사양", { multiline: true, sx: SPAN_2 })}
       {text("unit", "단위", {
         required: unitRequired,
         disabled: !!locks.unit,
         helper: locks.unit ?? helpers.unit,
       })}
-      {text("note", "비고", { multiline: true })}
-    </Stack>
+      {text("note", "비고", { multiline: true, sx: SPAN_ALL })}
+    </FormGrid>
   );
 }
 

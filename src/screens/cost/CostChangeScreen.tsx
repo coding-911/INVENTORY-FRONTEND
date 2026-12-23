@@ -67,8 +67,10 @@ export function CostChangeScreen() {
   const items = list.data?.items ?? [];
   return (
     <Box>
-      <PageHeader title="금액 변경 이력" />
-      <PageTabs label="변경 이력" tabs={CHANGE_TABS} />
+      <PageHeader
+        title="금액 변경 이력"
+        views={<PageTabs label="변경 이력" tabs={CHANGE_TABS} />}
+      />
       <FilterBar onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}>
         <TextField
           select

@@ -62,7 +62,7 @@ export function ProductCreateScreen() {
   });
 
   return (
-    <Box sx={{ maxWidth: 560 }}>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader back={{ to: PRODUCTS_PATH, label: "제품 목록" }} title="제품 등록" />
       <Stack
         component="form"
@@ -81,8 +81,10 @@ export function ProductCreateScreen() {
           }}
         />
         <SimilarProducts control={form.control} />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={create.isPending}>등록</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={create.isPending}>
+            등록
+          </SubmitButton>
           <Button component={Link} to={PRODUCTS_PATH}>
             취소
           </Button>

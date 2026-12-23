@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Divider, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Stack, TextField, Typography } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -49,10 +49,9 @@ export function PasswordScreen() {
       )}
       <ChangePasswordForm mustChange={mustChange} />
       {!mustChange && (
-        <>
-          <Divider sx={{ my: 4 }} />
+        <Box sx={{ mt: 6 }}>
           <WithdrawForm />
-        </>
+        </Box>
       )}
     </Box>
   );
@@ -134,7 +133,11 @@ function ChangePasswordForm({ mustChange }: { mustChange: boolean }) {
         error={!!errors.confirmPassword}
         helperText={errors.confirmPassword?.message}
       />
-      <SubmitButton busy={change.isPending}>비밀번호 바꾸기</SubmitButton>
+      <Box>
+        <SubmitButton page busy={change.isPending}>
+          비밀번호 바꾸기
+        </SubmitButton>
+      </Box>
     </Stack>
   );
 }
@@ -176,9 +179,11 @@ function WithdrawForm() {
         error={!!errors.password}
         helperText={errors.password?.message}
       />
-      <SubmitButton busy={withdraw.isPending} color="error" variant="outlined">
-        탈퇴하기
-      </SubmitButton>
+      <Box>
+        <SubmitButton busy={withdraw.isPending} color="error" variant="outlined">
+          탈퇴하기
+        </SubmitButton>
+      </Box>
       <ConfirmDialog
         open={confirming}
         title="회원 탈퇴"

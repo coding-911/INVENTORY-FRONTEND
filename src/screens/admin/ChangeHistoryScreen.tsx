@@ -72,8 +72,7 @@ export function ChangeHistoryScreen() {
   const items = list.data?.items ?? [];
   return (
     <Box>
-      <PageHeader title="변경 이력" />
-      <PageTabs label="변경 이력" tabs={CHANGE_TABS} />
+      <PageHeader title="변경 이력" views={<PageTabs label="변경 이력" tabs={CHANGE_TABS} />} />
       <FilterBar
         onSubmit={() => update({})}
         onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}

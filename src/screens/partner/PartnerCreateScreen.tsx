@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Box, Button, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm, useWatch, type Control } from "react-hook-form";
@@ -27,6 +27,7 @@ import {
 } from "./PartnerFormFields";
 import { PARTNERS_PATH } from "./partners";
 import { PageHeader } from "../common/PageHeader";
+import { Section } from "../common/Section";
 
 type DraftContact = ContactForm & { key: string };
 
@@ -91,7 +92,7 @@ export function PartnerCreateScreen() {
   }
 
   return (
-    <Box sx={{ maxWidth: 720 }}>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader back={{ to: PARTNERS_PATH, label: "거래처 목록" }} title="거래처 등록" />
       <Stack
         component="form"
@@ -107,33 +108,37 @@ export function PartnerCreateScreen() {
         <PartnerFormFields form={form} />
         <SimilarPartners control={form.control} />
 
-        <Stack direction="row" sx={{ alignItems: "center", pt: 2 }}>
-          <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-            담당자
-          </Typography>
-          <Button onClick={() => edit(null)}>담당자 추가</Button>
-        </Stack>
-        <ContactTable
-          contacts={contacts}
-          actions={(contact, index) => (
-            <>
-              <Button size="small" onClick={() => edit(index)} aria-label={`${contact.name} 수정`}>
-                수정
-              </Button>
-              <Button
-                size="small"
-                color="error"
-                onClick={() => setContacts((list) => list.filter((_, i) => i !== index))}
-                aria-label={`${contact.name} 빼기`}
-              >
-                빼기
-              </Button>
-            </>
-          )}
-        />
+        <Box sx={{ pt: 2 }}>
+          <Section label="담당자" actions={<Button onClick={() => edit(null)}>담당자 추가</Button>}>
+            <ContactTable
+              contacts={contacts}
+              actions={(contact, index) => (
+                <>
+                  <Button
+                    size="small"
+                    onClick={() => edit(index)}
+                    aria-label={`${contact.name} 수정`}
+                  >
+                    수정
+                  </Button>
+                  <Button
+                    size="small"
+                    color="error"
+                    onClick={() => setContacts((list) => list.filter((_, i) => i !== index))}
+                    aria-label={`${contact.name} 빼기`}
+                  >
+                    빼기
+                  </Button>
+                </>
+              )}
+            />
+          </Section>
+        </Box>
 
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={create.isPending}>등록</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={create.isPending}>
+            등록
+          </SubmitButton>
           <Button component={Link} to={PARTNERS_PATH}>
             취소
           </Button>

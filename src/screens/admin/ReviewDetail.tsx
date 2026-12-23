@@ -103,7 +103,13 @@ export function ReviewDetail({
       state={{ shown: id }}
       variant="body2"
       underline="hover"
-      sx={{ display: "inline-block", mb: 1, [TWO_COLUMNS]: { display: "none" } }}
+      sx={{
+        display: "inline-flex",
+        alignItems: "center",
+        mb: 0.5,
+        "@media (pointer: coarse)": { minHeight: 44 },
+        [TWO_COLUMNS]: { display: "none" },
+      }}
     >
       ← 목록
     </MuiLink>
@@ -137,7 +143,10 @@ export function ReviewDetail({
             </Stack>
             <ReviewTargetSummary review={r} />
             {r.status === "PENDING" && (
-              <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", alignItems: "center", mb: 1 }}>
+              <Stack
+                direction="row"
+                sx={{ gap: 1, flexWrap: "wrap", alignItems: "center", mb: 2.5 }}
+              >
                 {canApprove &&
                   (r.kind === "APPROVAL" ? (
                     <>

@@ -1,7 +1,6 @@
 import {
   Box,
   Checkbox,
-  Chip,
   FormControl,
   FormControlLabel,
   InputLabel,
@@ -52,6 +51,7 @@ import {
   type ReviewRequest,
   type ReviewStatus,
 } from "./reviews";
+import { Tag } from "../common/Tag";
 
 /** 대기함 위 보기 전환(APPROVE만): 승인 요청 | 사후 확인 | 내 요청. 주소의 view. */
 type View = "approval" | "confirm" | "mine";
@@ -228,37 +228,42 @@ export function ReviewListScreen() {
 
   return (
     <Box sx={{ containerType: "inline-size" }}>
-      <PageHeader title={reviewsTitle(canApprove)} />
+      <PageHeader
+        title={reviewsTitle(canApprove)}
+        views={
+          canApprove && (
+            <Box sx={listOnly}>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={view}
+                aria-label="보기"
+                onChange={(_, next: View | null) => {
+                  if (!next) return;
+                  // 다른 대기열로 가면 보던 요청은 그 목록에 없으므로 고른 것을 푼다. 새 구분에 들지 않는 요청 유형 필터도 푼다.
+                  const type = search.get("requestType");
+                  void navigate({
+                    pathname: REVIEWS_PATH,
+                    search: nextSearch(search, {
+                      view: next,
+                      kind: undefined,
+                      mine: undefined,
+                      requestType: type && fitsKind(type, kindOfView(next)) ? type : undefined,
+                    }).toString(),
+                  });
+                }}
+              >
+                {VIEWS.map((v) => (
+                  <ToggleButton key={v.value} value={v.value}>
+                    {counted(v.value)}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Box>
+          )
+        }
+      />
       <Box sx={listOnly}>
-        {canApprove && (
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={view}
-            aria-label="보기"
-            onChange={(_, next: View | null) => {
-              if (!next) return;
-              // 다른 대기열로 가면 보던 요청은 그 목록에 없으므로 고른 것을 푼다. 새 구분에 들지 않는 요청 유형 필터도 푼다.
-              const type = search.get("requestType");
-              void navigate({
-                pathname: REVIEWS_PATH,
-                search: nextSearch(search, {
-                  view: next,
-                  kind: undefined,
-                  mine: undefined,
-                  requestType: type && fitsKind(type, kindOfView(next)) ? type : undefined,
-                }).toString(),
-              });
-            }}
-            sx={{ mb: 2 }}
-          >
-            {VIEWS.map((v) => (
-              <ToggleButton key={v.value} value={v.value}>
-                {counted(v.value)}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-        )}
         <FilterBar
           onClear={hasFilters(search) ? () => setSearch(clearedSearch(search)) : undefined}
         >
@@ -391,8 +396,8 @@ export function ReviewListScreen() {
 }
 
 /**
- * 대기열 한 줄: 유형·요약, "요청한 사람 → 승인자"(요청자 보기는 승인자만)·요청한 때, 그 아래 칩(끝난 것도 보는 목록의 상태,
- * 요청자 보기의 구분, 나를 고른 요청의 "나에게"). 줄 전체가 링크라 안에 링크·버튼을 넣지 않는다.
+ * 대기열 한 줄: 유형·요약, "요청한 사람 → 승인자"(요청자 보기는 승인자만)·요청한 때와 나를 고른 요청의 "나에게", 그 아래
+ * 끝난 것도 보는 목록의 상태와 요청자 보기의 구분. 줄 전체가 링크라 안에 링크·버튼을 넣지 않는다.
  */
 function ReviewRow({
   review: r,
@@ -413,14 +418,22 @@ function ReviewRow({
       <Typography variant="body2" noWrap title={line} sx={{ fontWeight: 500 }}>
         {line}
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="div" noWrap>
-        {who} · {formatDateTime(r.requestedAt)}
-      </Typography>
-      {(showStatus || requester || toMe) && (
-        <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          component="div"
+          noWrap
+          sx={{ flexGrow: 1, minWidth: 0 }}
+        >
+          {who} · {formatDateTime(r.requestedAt)}
+        </Typography>
+        {toMe && <Tag strong label="나에게" />}
+      </Stack>
+      {(showStatus || requester) && (
+        <Stack direction="row" spacing={1.5} sx={{ mt: 0.25, alignItems: "center" }}>
           {showStatus && <StatusChip label={reviewStateLabel(r)} tone={reviewStateTone(r)} />}
-          {requester && <Chip size="small" variant="outlined" label={reviewKindLabel(r.kind)} />}
-          {toMe && <Chip size="small" variant="outlined" color="primary" label="나에게" />}
+          {requester && <Tag label={reviewKindLabel(r.kind)} />}
         </Stack>
       )}
     </>

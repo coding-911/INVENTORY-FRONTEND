@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Box, Button, Divider, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -42,6 +42,7 @@ import {
   type Contact,
   type Partner,
 } from "./partners";
+import { Section, Sections } from "../common/Section";
 
 type UpdateBody = components["schemas"]["PartnerUpdateRequest"];
 type ContactUpdateBody = components["schemas"]["ContactUpdateRequest"];
@@ -77,7 +78,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
   }
 
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         back={{ to: PARTNERS_PATH, label: "거래처 목록" }}
         title={partner.partnerName ?? ""}
@@ -121,21 +122,17 @@ function PartnerDetail({ partner }: { partner: Partner }) {
           </Can>
         }
       />
-      {/* 폼만 720 칸에 둔다. 아래 표(담당자·프로젝트·거래 문서·장비)는 본문 폭을 써서 뒤 열이 옆으로 밀리지 않게 한다. */}
-      <Box sx={{ maxWidth: 720 }}>
-        <Can need="PARTNER_MANAGE" otherwise={<PartnerInfo partner={partner} />}>
-          <EditForm partner={partner} />
-        </Can>
-      </Box>
-      <Divider sx={{ my: 4 }} />
-      <ContactsSection partner={partner} />
-      <Divider sx={{ my: 4 }} />
-      <PartnerLinks partnerId={partner.id!} />
-      <Divider sx={{ my: 4 }} />
-      <PartnerEquipment
-        partnerId={partner.id!}
-        customer={(partner.roles ?? []).includes("CUSTOMER")}
-      />
+      <Can need="PARTNER_MANAGE" otherwise={<PartnerInfo partner={partner} />}>
+        <EditForm partner={partner} />
+      </Can>
+      <Sections>
+        <ContactsSection partner={partner} />
+        <PartnerLinks partnerId={partner.id!} />
+        <PartnerEquipment
+          partnerId={partner.id!}
+          customer={(partner.roles ?? []).includes("CUSTOMER")}
+        />
+      </Sections>
 
       <ActivationDialog
         key={`activation-${dialogKey}`}
@@ -156,7 +153,7 @@ function PartnerDetail({ partner }: { partner: Partner }) {
 /** 거래처 정보 보기(PARTNER_MANAGE 없는 사람). 고칠 수 없는 값을 흐린 입력 칸으로 두지 않는다. */
 function PartnerInfo({ partner }: { partner: Partner }) {
   return (
-    <DetailList label="거래처 정보">
+    <DetailList label="거래처 정보" ruled>
       <DetailItem label="거래처명">{partner.partnerName}</DetailItem>
       <DetailItem label="사업자등록번호">{formatBizNo(partner.businessRegNo)}</DetailItem>
       <DetailItem label="구분">{roleLabels(partner.roles)}</DetailItem>
@@ -221,14 +218,17 @@ function EditForm({ partner }: { partner: Partner }) {
     >
       {update.isError && <PartnerErrorAlert error={update.error} />}
       <PartnerFormFields form={form} />
-      <SaveButton
-        busy={update.isPending}
-        disabled={!isDirty}
-        error={update.error}
-        onReload={() => void reload()}
-      >
-        저장
-      </SaveButton>
+      <Box>
+        <SaveButton
+          page
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
+          저장
+        </SaveButton>
+      </Box>
     </Stack>
   );
 }
@@ -313,13 +313,10 @@ function ContactsSection({ partner }: { partner: Partner }) {
   }
 
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" sx={{ alignItems: "center" }}>
-        <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-          담당자
-        </Typography>
-        {canManage && <Button onClick={() => edit(null)}>담당자 추가</Button>}
-      </Stack>
+    <Section
+      label="담당자"
+      actions={canManage && <Button onClick={() => edit(null)}>담당자 추가</Button>}
+    >
       <ContactTable
         contacts={contacts.map((c) => ({ ...toContactForm(c), key: c.id! }))}
         actions={
@@ -374,7 +371,7 @@ function ContactsSection({ partner }: { partner: Partner }) {
       >
         <Typography>담당자를 지웁니다. 되돌릴 수 없습니다.</Typography>
       </ConfirmDialog>
-    </Stack>
+    </Section>
   );
 }
 

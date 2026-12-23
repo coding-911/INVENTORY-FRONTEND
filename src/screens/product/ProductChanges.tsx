@@ -1,8 +1,9 @@
-import { Stack, TableCell, TableRow, Typography } from "@mui/material";
+import { TableCell, TableRow } from "@mui/material";
 import { useState } from "react";
 import { formatDateTime } from "../common/lists";
 import { useProductChanges, type ProductChange } from "./products";
 import { ListTable } from "../common/ListTable";
+import { Section } from "../common/Section";
 
 const PAGE_SIZE = 20;
 
@@ -32,10 +33,7 @@ export function ProductChanges({ productId }: { productId: string }) {
   const changes = useProductChanges(productId, page, PAGE_SIZE);
 
   return (
-    <Stack spacing={1}>
-      <Typography variant="h6" component="h2">
-        변경 이력
-      </Typography>
+    <Section label="변경 이력">
       <ListTable
         label="제품 변경 이력"
         columns={[
@@ -68,6 +66,6 @@ export function ProductChanges({ productId }: { productId: string }) {
           </TableRow>
         ))}
       </ListTable>
-    </Stack>
+    </Section>
   );
 }

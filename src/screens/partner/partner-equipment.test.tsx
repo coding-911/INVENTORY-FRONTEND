@@ -155,18 +155,20 @@ describe("S-27 거래처 상세의 납품한 장비", () => {
     expect(within(table).queryByText("고객에게 없음")).not.toBeInTheDocument();
   });
 
-  it("납품한 장비 표는 720 칸 밖에서 본문 폭을 쓰고, 수정 폼은 720 칸에 둔다", async () => {
+  it("납품한 장비 표와 수정 폼은 같은 폭을 쓴다", async () => {
     equipment = { items: [EQUIPMENT], totalCount: 1 };
     open(`/partners/${CUSTOMER.id}`);
     const table = await screen.findByRole("table", { name: "납품한 장비" });
-    const capped = (el: HTMLElement) => {
+    const caps = (el: HTMLElement) => {
+      const found: string[] = [];
       for (let node: HTMLElement | null = el; node; node = node.parentElement) {
-        if (getComputedStyle(node).maxWidth === "720px") return true;
+        const { maxWidth } = getComputedStyle(node);
+        if (maxWidth.endsWith("px")) found.push(maxWidth);
       }
-      return false;
+      return found;
     };
-    expect(capped(screen.getByLabelText("거래처 정보"))).toBe(true);
-    expect(capped(table)).toBe(false);
+    expect(caps(screen.getByLabelText("거래처 정보"))).toEqual(["1200px"]);
+    expect(caps(table)).toEqual(["1200px"]);
   });
 
   it("고객사는 납품한 장비가 없다고 알린다", async () => {

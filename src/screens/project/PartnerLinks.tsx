@@ -1,14 +1,12 @@
 import {
   Button,
   LinearProgress,
-  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { Link } from "react-router";
 import { LongCell } from "../common/ListTable";
@@ -24,6 +22,7 @@ import {
   useProjectList,
   useTradeDocumentList,
 } from "./projects";
+import { Section } from "../common/Section";
 
 const PREVIEW_SIZE = 10;
 
@@ -38,18 +37,17 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
   const documentCount = documents.data?.totalCount ?? 0;
 
   return (
-    <Stack spacing={3}>
-      <Stack spacing={1}>
-        <Stack direction="row" sx={{ alignItems: "center" }}>
-          <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-            연결된 프로젝트
-          </Typography>
-          {projectCount > PREVIEW_SIZE && (
+    <>
+      <Section
+        label="연결된 프로젝트"
+        actions={
+          projectCount > PREVIEW_SIZE && (
             <Button component={Link} to={`${PROJECTS_PATH}?partnerId=${partnerId}`}>
               모두 보기 ({formatQuantity(projectCount)})
             </Button>
-          )}
-        </Stack>
+          )
+        }
+      >
         <QueryNotice query={projects} />
         {projects.isPending && <LinearProgress aria-label="연결된 프로젝트 불러오는 중" />}
         {projects.data && (
@@ -79,19 +77,18 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
             </Table>
           </TableContainer>
         )}
-      </Stack>
+      </Section>
 
-      <Stack spacing={1}>
-        <Stack direction="row" sx={{ alignItems: "center" }}>
-          <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-            거래 문서
-          </Typography>
-          {documentCount > PREVIEW_SIZE && (
+      <Section
+        label="거래 문서"
+        actions={
+          documentCount > PREVIEW_SIZE && (
             <Button component={Link} to={`${TRADE_DOCUMENTS_PATH}?partnerId=${partnerId}`}>
               모두 보기 ({formatQuantity(documentCount)})
             </Button>
-          )}
-        </Stack>
+          )
+        }
+      >
         <QueryNotice query={documents} />
         {documents.isPending && <LinearProgress aria-label="거래 문서 불러오는 중" />}
         {documents.data && (
@@ -129,7 +126,7 @@ export function PartnerLinks({ partnerId }: { partnerId: string }) {
             </Table>
           </TableContainer>
         )}
-      </Stack>
-    </Stack>
+      </Section>
+    </>
   );
 }

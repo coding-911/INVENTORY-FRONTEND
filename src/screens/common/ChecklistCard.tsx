@@ -1,7 +1,9 @@
-import { Box, Link, Paper, Stack, Typography } from "@mui/material";
+import { Box, Link, Stack, Typography } from "@mui/material";
 import { useId, type ReactNode } from "react";
 import { Link as RouterLink, type To } from "react-router";
 import { CheckCircleIcon, ErrorIcon, InfoIcon } from "./icons";
+import { RULED } from "./SubjectBar";
+import { TOUCH_LINKS } from "../../theme";
 
 export type ChecklistStatus = "ok" | "blocked" | "info";
 
@@ -26,8 +28,8 @@ const STATUS: Record<
 };
 
 /**
- * 무엇이 막고 있는지 줄마다 보이는 카드(공통 부품 "체크리스트 카드"). 월 마감의 "다음 마감"처럼 왜 못 하는지와 어디서
- * 풀지를 한곳에 모은다. 줄은 통과·막힘·안내 셋이고, 동작 버튼은 actions, 카드 아래 덧붙일 줄은 footer에 둔다.
+ * 무엇이 막고 있는지 줄마다 보이는 구역(공통 부품 "체크리스트 카드"). 위를 선으로 나눈다. 월 마감의 "다음 마감"처럼 왜 못
+ * 하는지와 어디서 풀지를 한곳에 모은다. 줄은 통과·막힘·안내 셋이고, 동작 버튼은 actions, 카드 아래 덧붙일 줄은 footer에 둔다.
  */
 export function ChecklistCard({
   title,
@@ -43,7 +45,7 @@ export function ChecklistCard({
   const titleId = useId();
   return (
     // 제목이 카드의 이름이라 화면 읽기 프로그램·테스트가 영역으로 찾는다.
-    <Paper variant="outlined" component="section" aria-labelledby={titleId} sx={{ p: 2 }}>
+    <Box component="section" aria-labelledby={titleId} sx={{ ...RULED, pt: 2 }}>
       <Typography id={titleId} variant="h6" component="h2" sx={{ mb: 1 }}>
         {title}
       </Typography>
@@ -57,7 +59,7 @@ export function ChecklistCard({
               sx={{ display: "flex", gap: 1, alignItems: "flex-start", py: 0.5 }}
             >
               <Icon fontSize="small" color={color} titleAccess={name} sx={{ mt: "2px" }} />
-              <Typography variant="body2" component="span">
+              <Typography variant="body2" component="span" sx={TOUCH_LINKS}>
                 {row.text}
                 {row.link && (
                   <>
@@ -80,6 +82,6 @@ export function ChecklistCard({
       {footer && (
         <Box sx={{ mt: 1.5, pt: 1.5, borderTop: 1, borderColor: "divider" }}>{footer}</Box>
       )}
-    </Paper>
+    </Box>
   );
 }

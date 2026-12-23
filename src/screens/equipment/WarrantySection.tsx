@@ -1,14 +1,12 @@
 import {
   Box,
   Button,
-  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
 } from "@mui/material";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -26,6 +24,7 @@ import {
   type WarrantyChange,
   type WarrantyHolder,
 } from "./warranties";
+import { Section } from "../common/Section";
 
 /**
  * S-46 장비 상세의 보증. 시작일·만료일·시작 기준·이어받은 장비와 날짜 변경 이력(최근 것부터)을 보이고,
@@ -45,14 +44,11 @@ export function WarrantySection({
   const state = w ? warrantyState(w, today(), holder) : undefined;
 
   return (
-    <Box component="section" aria-label="보증" sx={{ mb: 3 }}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: "center", mb: 1 }}>
-        <Typography variant="h6" component="h2">
-          보증
-        </Typography>
-        {state && <StatusChip label={state.label} tone={state.tone} />}
-        <Box sx={{ flexGrow: 1 }} />
-        {w && (
+    <Section
+      label="보증"
+      beside={state && <StatusChip label={state.label} tone={state.tone} />}
+      actions={
+        w && (
           <Can need="STOCK_OPERATE">
             <Button
               variant="outlined"
@@ -61,8 +57,9 @@ export function WarrantySection({
               {w.version == null ? "보증 넣기" : "보증 고치기"}
             </Button>
           </Can>
-        )}
-      </Stack>
+        )
+      }
+    >
       <QueryNotice query={warranty} />
       {w && (
         <>
@@ -97,7 +94,7 @@ export function WarrantySection({
           )}
         </>
       )}
-    </Box>
+    </Section>
   );
 }
 

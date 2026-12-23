@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Alert, Box, Button, Divider, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -23,6 +23,8 @@ import { QueryState } from "../common/QueryState";
 import { useEditForm, useKeepFocus } from "../common/useEditForm";
 import { preventEnterSubmit, SaveButton, SubmitButton, WorkError } from "../common/work";
 import { USERS_PATH, useRoles, useUser, type User } from "./users";
+import { Section, Sections } from "../common/Section";
+import { FormGrid } from "../common/FormGrid";
 
 /**
  * S-91 계정 상세. 이름·이메일·역할을 고치고, 화면 머리에서 사용 중지·다시 사용하고(MS8), 비밀번호를 초기화하고, 계정을
@@ -49,7 +51,7 @@ function UserDetail({ user }: { user: User }) {
   const [deleting, setDeleting] = useState({ open: false, key: 0 });
   const [activating, setActivating] = useState({ open: false, key: 0 });
   return (
-    <Box>
+    <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         back={{ to: USERS_PATH, label: "사용자 목록" }}
         title={user.loginId}
@@ -83,11 +85,12 @@ function UserDetail({ user }: { user: User }) {
           )
         }
       />
-      <Box sx={{ maxWidth: 480 }}>
-        <EditForm key={user.id} user={user} isMe={isMe} />
-        <Divider sx={{ my: 4 }} />
-        <ResetPasswordForm user={user} />
-      </Box>
+      <EditForm key={user.id} user={user} isMe={isMe} />
+      <Sections>
+        <Section label="비밀번호 초기화">
+          <ResetPasswordForm user={user} />
+        </Section>
+      </Sections>
       {!isMe && (
         <ActivationDialog
           key={`a${activating.key}`}
@@ -173,52 +176,57 @@ function EditForm({ user, isMe }: { user: User; isMe: boolean }) {
       onSubmit={form.handleSubmit((values) => update.mutate(values), onInvalid)}
     >
       {update.isError && <WorkError error={update.error} />}
-      <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
-      <TextField
-        label="이름"
-        required
-        {...form.register("name")}
-        error={!!errors.name}
-        helperText={errors.name?.message}
-      />
-      <TextField
-        label="이메일"
-        type="email"
-        {...form.register("email")}
-        error={!!errors.email}
-        helperText={errors.email?.message}
-      />
-      <Controller
-        control={form.control}
-        name="roleId"
-        render={({ field }) => (
-          <SearchSelect
-            label="역할"
-            required
-            options={roleOptions.map((role) => ({ value: role.id!, label: role.name ?? "" }))}
-            value={field.value}
-            onChange={field.onChange}
-            onBlur={field.onBlur}
-            inputRef={field.ref}
-            disabled={isMe}
-            error={!!errors.roleId}
-            helperText={
-              errors.roleId?.message ??
-              (isMe
-                ? "자기 역할은 바꿀 수 없습니다"
-                : "바꾸면 그 사람은 바로 로그아웃되고, 다시 로그인하면 새 권한이 적용됩니다")
-            }
-          />
-        )}
-      />
-      <SaveButton
-        busy={update.isPending}
-        disabled={!isDirty}
-        error={update.error}
-        onReload={() => void reload()}
-      >
-        저장
-      </SaveButton>
+      <FormGrid>
+        <TextField label="로그인 ID" value={user.loginId ?? ""} disabled />
+        <TextField
+          label="이름"
+          required
+          {...form.register("name")}
+          error={!!errors.name}
+          helperText={errors.name?.message}
+        />
+        <TextField
+          label="이메일"
+          type="email"
+          {...form.register("email")}
+          error={!!errors.email}
+          helperText={errors.email?.message}
+        />
+        <Controller
+          control={form.control}
+          name="roleId"
+          render={({ field }) => (
+            <SearchSelect
+              label="역할"
+              required
+              options={roleOptions.map((role) => ({ value: role.id!, label: role.name ?? "" }))}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              inputRef={field.ref}
+              disabled={isMe}
+              error={!!errors.roleId}
+              helperText={
+                errors.roleId?.message ??
+                (isMe
+                  ? "자기 역할은 바꿀 수 없습니다"
+                  : "바꾸면 그 사람은 바로 로그아웃되고, 다시 로그인하면 새 권한이 적용됩니다")
+              }
+            />
+          )}
+        />
+      </FormGrid>
+      <Box>
+        <SaveButton
+          page
+          busy={update.isPending}
+          disabled={!isDirty}
+          error={update.error}
+          onReload={() => void reload()}
+        >
+          저장
+        </SaveButton>
+      </Box>
     </Stack>
   );
 }
@@ -265,9 +273,6 @@ function ResetPasswordForm({ user }: { user: User }) {
       onKeyDown={preventEnterSubmit}
       onSubmit={form.handleSubmit((values) => reset.mutate(values), onInvalid)}
     >
-      <Typography variant="h6" component="h2">
-        비밀번호 초기화
-      </Typography>
       {reset.isSuccess && (
         <Alert severity="success">
           비밀번호를 초기화했습니다. 본인에게 전달해 주세요. 다음 로그인 때 새 비밀번호로 바꿔야
@@ -275,27 +280,31 @@ function ResetPasswordForm({ user }: { user: User }) {
         </Alert>
       )}
       {reset.isError && <WorkError error={reset.error} />}
-      <TextField
-        label="새 비밀번호"
-        required
-        type="password"
-        autoComplete="new-password"
-        {...form.register("newPassword")}
-        error={!!errors.newPassword}
-        helperText={errors.newPassword?.message}
-      />
-      <TextField
-        label="새 비밀번호 확인"
-        required
-        type="password"
-        autoComplete="new-password"
-        {...form.register("confirmPassword")}
-        error={!!errors.confirmPassword}
-        helperText={errors.confirmPassword?.message}
-      />
-      <SubmitButton variant="outlined" busy={reset.isPending}>
-        비밀번호 초기화
-      </SubmitButton>
+      <FormGrid>
+        <TextField
+          label="새 비밀번호"
+          required
+          type="password"
+          autoComplete="new-password"
+          {...form.register("newPassword")}
+          error={!!errors.newPassword}
+          helperText={errors.newPassword?.message}
+        />
+        <TextField
+          label="새 비밀번호 확인"
+          required
+          type="password"
+          autoComplete="new-password"
+          {...form.register("confirmPassword")}
+          error={!!errors.confirmPassword}
+          helperText={errors.confirmPassword?.message}
+        />
+      </FormGrid>
+      <Box>
+        <SubmitButton variant="outlined" busy={reset.isPending}>
+          비밀번호 초기화
+        </SubmitButton>
+      </Box>
     </Stack>
   );
 }

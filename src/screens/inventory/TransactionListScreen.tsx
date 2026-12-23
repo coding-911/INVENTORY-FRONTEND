@@ -49,6 +49,7 @@ import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { sourcePath, sourceText, transactionQuantityText } from "./transactionSource";
 import { FilterBar, ListRow, ListTable, LongCell } from "../common/ListTable";
+import { TOUCH_LINKS } from "../../theme";
 
 type View = "transaction" | "line";
 
@@ -119,26 +120,26 @@ export function TransactionListScreen() {
     <Box>
       <PageHeader
         title="처리 이력"
+        views={
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="보기"
+            value={view}
+            onChange={(_, next: View | null) => {
+              if (next) update({ view: next === "line" ? "line" : undefined, sort: undefined });
+            }}
+          >
+            <ToggleButton value="transaction">처리 묶음</ToggleButton>
+            <ToggleButton value="line">품목별</ToggleButton>
+          </ToggleButtonGroup>
+        }
         actions={
           <Button component={Link} to={STOCK_PATH}>
             재고
           </Button>
         }
       />
-
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        aria-label="보기"
-        value={view}
-        onChange={(_, next: View | null) => {
-          if (next) update({ view: next === "line" ? "line" : undefined, sort: undefined });
-        }}
-        sx={{ mb: 2 }}
-      >
-        <ToggleButton value="transaction">처리 묶음</ToggleButton>
-        <ToggleButton value="line">품목별</ToggleButton>
-      </ToggleButtonGroup>
 
       <FilterBar
         onSubmit={() => update({})}
@@ -223,7 +224,7 @@ export function TransactionListScreen() {
                 <Link to={`${TRANSACTIONS_PATH}/${t.id}`}>{t.transactionNo}</Link>
               </TableCell>
               <TableCell>
-                <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+                <Stack direction="row" sx={{ gap: 1, alignItems: "center", ...TOUCH_LINKS }}>
                   <StatusChip
                     label={transactionStatusLabel(t.status)}
                     tone={transactionStatusTone(t.status)}

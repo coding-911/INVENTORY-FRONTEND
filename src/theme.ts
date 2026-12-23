@@ -182,6 +182,10 @@ export const theme = createTheme(
           },
         },
       },
+      // 고르기 묶음(라디오·체크)의 이름. 입력 칸의 이름과 크기·높이를 맞춘다.
+      MuiFormLabel: {
+        styleOverrides: { root: { fontSize: "0.78125rem", lineHeight: "18px", marginBottom: 3 } },
+      },
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
@@ -190,6 +194,12 @@ export const theme = createTheme(
             "&.MuiInputBase-sizeSmall:not(.MuiInputBase-multiline) > .MuiInputBase-input": {
               paddingBlock: 6,
               paddingLeft: 10,
+            },
+            // 한 줄로 시작하는 메모 칸도 옆의 한 줄 칸과 높이가 같다. 길게 쓰면 아래로 늘어난다.
+            "&.MuiInputBase-sizeSmall.MuiInputBase-multiline": {
+              padding: "6px 10px",
+              "& textarea": { lineHeight: "20px" },
+              "@media (pointer: coarse)": { paddingBlock: 12 },
             },
           },
           notchedOutline: { top: 0, borderColor: COLOR.edge, "& legend": { display: "none" } },

@@ -211,7 +211,7 @@ export function ClosingChecklist({
   );
 
   return (
-    <Stack spacing={1} sx={{ mb: 2 }}>
+    <Stack spacing={1} sx={{ mb: 3 }}>
       <ChecklistCard title={title} rows={rows} actions={actions} footer={footer || undefined} />
       {run.isSuccess && <Alert severity="info">{runSummary(run.data)}</Alert>}
       {run.isError && <WorkError error={run.error} />}
@@ -248,7 +248,7 @@ export function ClosingCostCheck({ period }: { period: string }) {
           link: { to: `${VALUATION_PATH}?asOfDate=${asOfDate}`, label: "재고 평가액 보기" },
         };
   return (
-    <Stack sx={{ mb: 2 }}>
+    <Stack sx={{ mb: 3 }}>
       <ChecklistCard title="금액 확인(마감을 막지 않음)" rows={[row]} />
     </Stack>
   );

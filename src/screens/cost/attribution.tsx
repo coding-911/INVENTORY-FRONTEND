@@ -1,7 +1,9 @@
-import { Alert, Button, Chip, Tooltip, Typography } from "@mui/material";
+import { Alert, Button, Tooltip, Typography } from "@mui/material";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage } from "../../api/errors";
 import { useClosedMonth, usePeriodClosing } from "../inventory/closing";
+import { Tag } from "../common/Tag";
+import { HINT_UNDERLINE } from "../common/HintLabel";
 
 /**
  * 금액의 귀속일(yyyy-MM-dd)이 든 달이 마감됐는지 (단가·초기 단가·대여료·부대비용 대화상자). 귀속일이 없으면(마지막 처리일·
@@ -155,7 +157,7 @@ export function OriginMonthNotice({ origin, chosen }: { origin: OriginMonth; cho
 export function LockedChip({ period }: { period: string | undefined }) {
   return (
     <Tooltip describeChild title={closedMonthMessage(period ?? "", "edit")}>
-      <Chip size="small" label="잠김" tabIndex={0} />
+      <Tag label="잠김" tabIndex={0} sx={HINT_UNDERLINE} />
     </Tooltip>
   );
 }

@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from "react";
 import { Link as RouterLink, useLocation, type To } from "react-router";
+import { RULED } from "./SubjectBar";
+import { COLOR } from "../../theme";
 
 /**
  * 두 단으로 그릴 최소 자리 폭. 왼쪽 목록(360–420px)과 오른쪽 상세(500px쯤)가 함께 들어가야 한다. 창 폭(md)이 아니라
@@ -117,7 +119,7 @@ export function QueuePane<T>({
           ? {
               display: "grid",
               gridTemplateColumns: "clamp(360px, 35%, 420px) minmax(0, 1fr)",
-              gap: 2,
+              gap: 4,
               alignItems: "start",
             }
           : undefined
@@ -130,23 +132,28 @@ export function QueuePane<T>({
               {empty}
             </Typography>
           ) : (
-            <List
-              aria-label={label}
-              disablePadding
-              sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}
-            >
-              {items.map((item, index) => {
+            <List aria-label={label} disablePadding sx={RULED}>
+              {items.map((item) => {
                 const id = getId(item);
                 const selected = id === selectedId;
                 return (
-                  <ListItem key={id} disablePadding divider={index < items.length - 1}>
+                  <ListItem
+                    key={id}
+                    disablePadding
+                    sx={{ borderBottom: `1px solid ${COLOR.line}` }}
+                  >
                     <ListItemButton
                       component={RouterLink}
                       to={rowTo(item)}
                       selected={selected}
                       aria-current={selected ? "page" : undefined}
                       data-queue-id={id}
-                      sx={{ display: "block", py: 1 }}
+                      sx={{
+                        display: "block",
+                        px: 1.25,
+                        py: 1.25,
+                        "&.Mui-selected, &.Mui-selected:hover": { bgcolor: COLOR.open },
+                      }}
                     >
                       {renderRow(item, selected)}
                     </ListItemButton>

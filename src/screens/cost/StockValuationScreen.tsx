@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   FormControlLabel,
   Menu,
   MenuItem,
@@ -35,6 +34,7 @@ import { TRADE_DOCUMENTS_PATH } from "../project/projects";
 import { WarehousePicker } from "../warehouse/WarehousePicker";
 import { formatAmount, OPENING_COSTS_PATH, UNPLANNED_COSTS_PATH } from "./prices";
 import { toValuationQuery, useStockValuation, type ValuationItem } from "./valuation";
+import { Tag } from "../common/Tag";
 
 const COLUMNS: ListColumn[] = [
   { label: "Item Code", sort: "itemCode" },
@@ -233,10 +233,8 @@ function MonthChip({ date }: { date: string }) {
   if (!closing.data) return null;
   const closed = closing.data.status === "CLOSED";
   return (
-    <Chip
-      size="small"
-      color={closed ? "default" : "info"}
-      variant="outlined"
+    <Tag
+      sx={{ whiteSpace: "nowrap" }}
       label={`${period} ${periodStatusLabel(closing.data.status)}`}
       aria-label={`기준일의 달 ${period} ${closed ? "마감됨" : "열림"}`}
     />
