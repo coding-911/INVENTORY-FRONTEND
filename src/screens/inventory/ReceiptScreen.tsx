@@ -17,7 +17,7 @@ import {
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
@@ -25,7 +25,13 @@ import { afterReceipt, afterReversal, productKeys } from "../../api/invalidation
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
-import { FillAllButton, fillLineQuantities, overText } from "../common/lineParts";
+import {
+  FillAllButton,
+  fillLineQuantities,
+  overText,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
+} from "../common/lineParts";
 import { formatQuantity, formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
 import { PermissionHint } from "../common/PermissionHint";
@@ -42,7 +48,6 @@ import {
 } from "../common/work";
 import { productLabel } from "../product/ProductPicker";
 import {
-  projectLabel,
   PURCHASE_SIDE,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
@@ -71,7 +76,9 @@ import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
 import { ExchangeReplacesField } from "./ExchangeReplacesField";
 import { productSwapped, QueryState, ReopenGuard, useOpened } from "../common/QueryState";
 import { RECEIPT_TABS } from "../inventory/inventory";
-import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
+import { PendingDocumentList } from "./PendingDocumentList";
+import { DocumentBar, DocumentSummary } from "./DocumentBar";
+import { TOUCH_LINKS } from "../../theme";
 
 // 입고는 자사 창고 위치로 하므로 수리 중 상태는 없다. 기본은 검수 대기(API "발주 입고").
 const CONDITIONS = STOCK_CONDITIONS.filter((c) => c.value !== "IN_REPAIR");
@@ -88,8 +95,14 @@ const COLUMNS = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "ordered", header: "주문", align: "right" as const },
   { key: "remaining", header: "잔량", align: "right" as const },
-  { key: "quantity", header: "받은 수량", align: "right" as const },
-  { key: "location", header: "위치", minWidth: 200 },
+  {
+    key: "quantity",
+    header: "받은 수량",
+    align: "right" as const,
+    width: QUANTITY_WIDTH,
+    main: true,
+  },
+  { key: "location", header: "위치", width: { xs: 200, lg: 250 } },
   { key: "condition", header: "상태" },
 ];
 
@@ -190,15 +203,13 @@ export function ReceiptScreen({ correcting }: { correcting?: StockTransaction })
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title="입고"
+        views={<PageTabs label="입고" tabs={RECEIPT_TABS} />}
         meta="확정된 발주서·선발주에서 받은 물건을 창고에 넣습니다. 발주에 없는 물건이나 발주보다 더 온 것은 발주 없이 입고에서 넣습니다."
       />
-      <PageTabs label="입고" tabs={RECEIPT_TABS} />
       <BeforeOpeningNotice />
       {documentId ? (
         <>
-          <Box sx={{ mb: 2 }}>
-            <OtherDocumentButton />
-          </Box>
+          <DocumentBar documentId={documentId} sales={false} />
           <ReceiptForDocument key={documentId} documentId={documentId} />
         </>
       ) : (
@@ -285,7 +296,6 @@ function ReceiptForDocument({
               >
                 <ReceiptEntry
                   document={now}
-                  title={title}
                   lines={entry.lines}
                   serialManaged={(id) => entry.serialManaged.get(id) ?? false}
                   correcting={correcting}
@@ -302,14 +312,12 @@ function ReceiptForDocument({
 
 function ReceiptEntry({
   document,
-  title,
   lines,
   serialManaged,
   correcting,
   prefill,
 }: {
   document: TradeDocument;
-  title: string;
   lines: TradeLine[];
   serialManaged: (productId: string | undefined) => boolean;
   correcting?: StockTransaction;
@@ -442,6 +450,7 @@ function ReceiptEntry({
     return {
       key: item.id,
       name: `${values.lineNo}번 품목`,
+      active: values.quantity.trim() !== "",
       cells: {
         product: (
           <Box>
@@ -461,7 +470,7 @@ function ReceiptEntry({
           <NumberField
             label="받은 수량"
             unit={unit}
-            sx={{ width: 120 }}
+            sx={QUANTITY_FIELD}
             {...form.register(`lines.${index}.quantity`)}
             error={!!errors?.quantity || !!over}
             helperText={errors?.quantity?.message ?? over}
@@ -489,7 +498,7 @@ function ReceiptEntry({
             control={form.control}
             name={`lines.${index}.stockCondition`}
             render={({ field }) => (
-              <FormControl sx={{ minWidth: 130 }}>
+              <FormControl fullWidth sx={{ minWidth: 130 }}>
                 <InputLabel id={`condition-${index}`}>상태</InputLabel>
                 <Select
                   labelId={`condition-${index}`}
@@ -615,10 +624,11 @@ function ReceiptEntry({
         }, onInvalid)(e);
       }}
     >
-      <Typography>
-        <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>{title}</Link> ·{" "}
-        {document.partner?.partnerName} · {projectLabel(document.project)}
-      </Typography>
+      {correcting && (
+        <Typography sx={{ fontWeight: 500, ...TOUCH_LINKS }}>
+          <DocumentSummary document={document} />
+        </Typography>
+      )}
       {receive.isError && (
         <ReceiptError error={receive.error} sent={receive.variables} correcting={!!correcting} />
       )}
@@ -652,6 +662,7 @@ function ReceiptEntry({
       <LineEntryTable
         label="입고할 품목"
         columns={COLUMNS}
+        detailFrom="quantity"
         lines={entryLines}
         actions={
           <>
@@ -673,9 +684,11 @@ function ReceiptEntry({
           </>
         }
       />
-      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <TextField label="메모" multiline {...form.register("note")} />
       <Box>
-        <SubmitButton busy={receive.isPending}>{correcting ? "정정" : "입고"}</SubmitButton>
+        <SubmitButton page busy={receive.isPending}>
+          {correcting ? "정정" : "입고"}
+        </SubmitButton>
       </Box>
     </Stack>
   );

@@ -1,7 +1,8 @@
-import { Autocomplete, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { pickerList } from "../common/picker";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 import { PartnerPicker, type PartnerChoice } from "../partner/PartnerPicker";
 import { projectLabel } from "../project/projects";
 import { ProjectPicker, type ProjectChoice } from "../project/ProjectPicker";
@@ -32,7 +33,7 @@ export function DeliveryChooser() {
     sort: ["deliveryDate,desc"],
   });
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
+    <Box sx={{ ...RULED, ...RULED_ITEM }}>
       <Stack spacing={1.5}>
         <Typography variant="subtitle2">
           수량 제품은 납품 회차에서 반품 받습니다. 납품 회차를 고르면 그 회차의 품목이 열립니다.
@@ -61,6 +62,6 @@ export function DeliveryChooser() {
           />
         </Stack>
       </Stack>
-    </Paper>
+    </Box>
   );
 }

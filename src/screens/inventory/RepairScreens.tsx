@@ -67,6 +67,8 @@ import {
   RemoveLineButton,
   FillAllButton,
   fillLineQuantities,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
 } from "../common/lineParts";
 import { sameStockTotal, useOverStock } from "./overStock";
 import { RepairOutstanding, type OutstandingStock } from "./RepairOutstanding";
@@ -250,8 +252,11 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="수리" meta={REPAIR_OUT_PURPOSE} />
-      <PageTabs label="수리" tabs={REPAIR_TABS} />
+      <PageHeader
+        title="수리"
+        views={<PageTabs label="수리" tabs={REPAIR_TABS} />}
+        meta={REPAIR_OUT_PURPOSE}
+      />
       <Stack
         component="form"
         onKeyDown={preventEnterSubmit}
@@ -321,9 +326,11 @@ function RepairOutForm({ equipment }: { equipment: Equipment | undefined }) {
         <Box>
           <Button onClick={() => lines.append(EMPTY_OUT_LINE)}>줄 추가</Button>
         </Box>
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={send.isPending || lookingUp}>수리 보내기</SubmitButton>
+        <TextField label="메모" multiline {...form.register("note")} />
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={send.isPending || lookingUp}>
+            수리 보내기
+          </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
@@ -338,9 +345,9 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"];
 
 const OUT_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
-  { key: "condition", header: "상태", minWidth: 110 },
-  { key: "from", header: "보낼 위치", minWidth: 200 },
-  { key: "quantity", header: "수량", align: "right" },
+  { key: "condition", header: "상태", width: 130 },
+  { key: "from", header: "보낼 위치", width: { xs: 220, lg: 320 } },
+  { key: "quantity", header: "수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 
 /** 수리 보낼 줄. 위치마다 보이는 재고 수가 상태에 따라 달라 상태를 보낼 위치보다 앞에 둔다. */
@@ -519,7 +526,7 @@ function OutQuantityCell({ form, index }: { form: OutApi; index: number }) {
       label="수량"
       unit={product?.unit}
       required
-      sx={{ width: 110 }}
+      sx={QUANTITY_FIELD}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}
       helperText={error?.message ?? over}
@@ -792,8 +799,11 @@ function RepairInFromRemaining({
           />
         ) : (
           <Box sx={{ maxWidth: 1200 }}>
-            <PageHeader title="수리" meta={REPAIR_IN_PURPOSE} />
-            <PageTabs label="수리" tabs={REPAIR_TABS} />
+            <PageHeader
+              title="수리"
+              views={<PageTabs label="수리" tabs={REPAIR_TABS} />}
+              meta={REPAIR_IN_PURPOSE}
+            />
             {notice}
           </Box>
         )
@@ -920,8 +930,11 @@ function RepairInForm({
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="수리" meta={REPAIR_IN_PURPOSE} />
-      <PageTabs label="수리" tabs={REPAIR_TABS} />
+      <PageHeader
+        title="수리"
+        views={<PageTabs label="수리" tabs={REPAIR_TABS} />}
+        meta={REPAIR_IN_PURPOSE}
+      />
       {notice}
       <Stack
         component="form"
@@ -1025,7 +1038,13 @@ function RepairInForm({
           columns={[
             { key: "product", header: "제품", minWidth: 200 },
             ...(left ? [{ key: "remaining", header: "남은 수", align: "right" as const }] : []),
-            { key: "quantity", header: "받을 수량", align: "right" },
+            {
+              key: "quantity",
+              header: "받을 수량",
+              align: "right",
+              width: QUANTITY_WIDTH,
+              main: true,
+            },
             ...removeColumn(lines.fields.length),
           ]}
           actions={
@@ -1051,9 +1070,11 @@ function RepairInForm({
         <Box>
           <Button onClick={() => lines.append(EMPTY_IN_LINE)}>줄 추가</Button>
         </Box>
-        <TextField label="메모" multiline minRows={2} {...form.register("note")} />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={receive.isPending || lookingUp}>수리 받기</SubmitButton>
+        <TextField label="메모" multiline {...form.register("note")} />
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={receive.isPending || lookingUp}>
+            수리 받기
+          </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
@@ -1171,7 +1192,7 @@ function InQuantityCell({
       label="수량"
       unit={product?.unit}
       required
-      sx={{ width: 110 }}
+      sx={QUANTITY_FIELD}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}
       helperText={error?.message ?? over}

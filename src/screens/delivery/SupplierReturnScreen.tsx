@@ -29,7 +29,7 @@ import { unwrap } from "../../api/errors";
 import { afterReturn } from "../../api/invalidation";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
-import { formatQuantity, formatQuantityUnit } from "../common/lists";
+import { formatQuantityUnit } from "../common/lists";
 import { useConfirm } from "../common/ConfirmDialog";
 import { LineEntryTable, type EntryLine } from "../common/LineEntryTable";
 import { doneState } from "../common/NextSteps";
@@ -71,6 +71,8 @@ import { StockLocationPicker } from "../inventory/StockLocationPicker";
 import { locationLabel } from "../warehouse/LocationPicker";
 import type { Location } from "../warehouse/warehouses";
 import { RETURN_TABS, SUPPLIER_RETURN_REASONS, type SupplierReturnReason } from "./returns";
+import { PickedCount, QUANTITY_FIELD, QUANTITY_WIDTH } from "../common/lineParts";
+import { TOUCH_LINKS } from "../../theme";
 
 // S-65 공급사 반품 (재고 원장 처리 규칙 5.3). 거래 문서 상세(S-33)에서 ?purchase=로, 발주 없이 입고한
 // 처리(S-49)에서 ?unplanned=로 출처를 채워 연다. 한 번에 출처 하나에서 돌려보낸다.
@@ -318,9 +320,9 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
     <Box sx={{ maxWidth: 1200 }}>
       <PageHeader
         title="반품·교체"
+        views={<PageTabs label="반품·교체" tabs={RETURN_TABS} />}
         meta="발주로 받은 물건이나 발주 없이 입고한 물건을 교환 요청 또는 반품 환불로 공급사에 돌려보냅니다. 고객사가 돌려준 물건은 고객 반품에서 받습니다."
       />
-      <PageTabs label="반품·교체" tabs={RETURN_TABS} />
       <Stack
         component="form"
         onKeyDown={preventEnterSubmit}
@@ -382,7 +384,7 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
         </Stack>
         <QueryNotice query={current === "PURCHASE" ? document : receipt} />
         {supplier && (
-          <Alert severity="info">
+          <Alert severity="info" sx={TOUCH_LINKS}>
             공급사 {supplier}에 돌려보냅니다.
             {current === "PURCHASE" && document.data && (
               <>
@@ -462,13 +464,14 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
         <TextField
           label="메모"
           multiline
-          minRows={2}
           {...form.register("note")}
           error={!!form.formState.errors.note}
           helperText={form.formState.errors.note?.message}
         />
-        <Stack direction="row" spacing={1}>
-          <SubmitButton busy={send.isPending || lookingUp}>공급사에 반품</SubmitButton>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <SubmitButton page busy={send.isPending || lookingUp}>
+            공급사에 반품
+          </SubmitButton>
           <Button component={Link} to={cancelTo} state={GOING_BACK}>
             취소
           </Button>
@@ -480,9 +483,9 @@ function SupplierReturnForm({ kind, sourceId }: { kind: SourceKind; sourceId: st
 
 const LINE_COLUMNS = [
   { key: "candidate", header: "품목", minWidth: 200 },
-  { key: "condition", header: "상태", minWidth: 130 },
-  { key: "location", header: "보낼 위치", minWidth: 200 },
-  { key: "quantity", header: "수량", align: "right" as const, minWidth: 110 },
+  { key: "condition", header: "상태", width: 140 },
+  { key: "location", header: "보낼 위치", width: { xs: 220, lg: 290 } },
+  { key: "quantity", header: "수량", align: "right" as const, width: QUANTITY_WIDTH, main: true },
   { key: "remove", header: "" },
 ];
 
@@ -558,7 +561,7 @@ function supplierReturnLine({
           control={form.control}
           name={`lines.${index}.candidate`}
           render={({ field, fieldState }) => (
-            <FormControl sx={{ minWidth: 260 }} required error={!!fieldState.error}>
+            <FormControl fullWidth sx={{ minWidth: 200 }} required error={!!fieldState.error}>
               <InputLabel id={`supplier-return-line-${index}`}>품목</InputLabel>
               <Select
                 labelId={`supplier-return-line-${index}`}
@@ -655,7 +658,7 @@ function supplierReturnLine({
         />
       ),
       quantity: line.serial ? (
-        `${formatQuantity(picked)}대`
+        <PickedCount count={picked} />
       ) : (
         <ReturnQuantityField
           form={form}
@@ -733,7 +736,7 @@ function ReturnQuantityField({
       label="수량"
       required
       unit={candidates.find((c) => c.key === line.candidate)?.unit}
-      sx={{ width: 110 }}
+      sx={QUANTITY_FIELD}
       {...form.register(`lines.${index}.quantity`)}
       error={!!error || !!over}
       helperText={error ?? over}

@@ -36,7 +36,6 @@ import {
   preventEnterSubmit,
 } from "../common/work";
 import { quantityMissing, serialProblem, SerialListField, serialsOf } from "../common/serials";
-import { IssueDocumentBar } from "../inventory/IssueScreen";
 import { PendingDocumentList } from "../inventory/PendingDocumentList";
 import { productLabel } from "../product/ProductPicker";
 import {
@@ -49,6 +48,7 @@ import {
 import { deliveryPath, DIRECT_DELIVERY_PATH, ISSUE_TABS, type Delivery } from "./deliveries";
 import { PurchaseLinePicker, type PurchaseChoice } from "./PurchaseLinePicker";
 import { LoanLinePicker, type LoanLineChoice } from "../loan/LoanPicker";
+import { DocumentBar } from "../inventory/DocumentBar";
 
 const lineSchema = z
   .object({
@@ -154,7 +154,7 @@ export function DirectDeliveryScreen() {
         <DirectDone delivery={done} />
       ) : documentId ? (
         <>
-          <IssueDocumentBar documentId={documentId} />
+          <DocumentBar documentId={documentId} sales />
           <DirectForDocument
             key={documentId}
             documentId={documentId}
@@ -427,6 +427,7 @@ function DirectEntry({
       <LineEntryTable
         label="직납할 품목"
         columns={DIRECT_COLUMNS}
+        detailFrom="sourceLine"
         lines={fields.fields.map((item, index) =>
           directLine(form, index, item.id, watched[index] ?? item, document.project?.id ?? ""),
         )}
@@ -439,8 +440,6 @@ function DirectEntry({
       <TextField
         label="메모"
         multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
         {...form.register("note")}
         error={!!form.formState.errors.note}
         helperText={form.formState.errors.note?.message}

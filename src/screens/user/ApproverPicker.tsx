@@ -27,6 +27,7 @@ export function ApproverPicker({
   onChange,
   error,
   helperText,
+  maxWidth = 640,
 }: {
   /** 사후 확인 요청이면 "확인자". */
   label?: string;
@@ -34,6 +35,7 @@ export function ApproverPicker({
   onChange: (value: Approver | null) => void;
   error?: boolean;
   helperText?: string;
+  maxWidth?: number;
 }) {
   const approvers = useApprovers();
   const me = useMe();
@@ -47,7 +49,7 @@ export function ApproverPicker({
       getOptionLabel={optionLabel}
       isOptionEqualToValue={(option, selected) => option.id === selected.id}
       {...pickerList(approvers, "승인 권한이 있는 계정이 없습니다")}
-      sx={{ minWidth: 240 }}
+      sx={{ minWidth: 240, maxWidth }}
       renderInput={(params) => (
         <TextField
           {...params}

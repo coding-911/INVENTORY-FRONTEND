@@ -1,15 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/client";
 import { ApiError, unwrap } from "../../api/errors";
 import { afterIssue, afterReversal, allocationKeys, productKeys } from "../../api/invalidation";
 import type { components } from "../../api/schema";
-import { COLOR, TOUCH_LINKS } from "../../theme";
 import { useConfirm } from "../common/ConfirmDialog";
 import { onInvalid } from "../common/focus";
 import { useLeaveGuard } from "../common/leave";
@@ -33,7 +32,6 @@ import type { Equipment } from "../equipment/equipment";
 import { productLabel } from "../product/ProductPicker";
 import { bundleLabel, type Bundle } from "../product/bundles";
 import {
-  projectLabel,
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
   useTradeDocument,
@@ -50,13 +48,14 @@ import {
 } from "./correction";
 import { TRANSACTIONS_PATH, type StockTransaction } from "./inventory";
 import { sameStockTotal, useOverStock } from "./overStock";
-import { OtherDocumentButton, PendingDocumentList } from "./PendingDocumentList";
+import { PendingDocumentList } from "./PendingDocumentList";
 import { StockLocationPicker } from "./StockLocationPicker";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { pickingOfDocument } from "../print/paths";
 import { PrintLink } from "../print/PrintPage";
 import { BeforeOpeningNotice } from "./BeforeOpeningNotice";
 import { deliveryPath, ISSUE_TABS, useDeliveryList, type Delivery } from "../delivery/deliveries";
+import { DocumentBar, DocumentSummary } from "./DocumentBar";
 
 export type IssueResult = components["schemas"]["IssueResponse"];
 
@@ -200,9 +199,9 @@ export function IssueScreen({ correcting }: { correcting?: StockTransaction }) {
         <>
           {documentId ? (
             <>
-              <IssueDocumentBar documentId={documentId}>
+              <DocumentBar documentId={documentId} sales>
                 <PrintLink to={pickingOfDocument(documentId)} label="피킹 리스트 인쇄" />
-              </IssueDocumentBar>
+              </DocumentBar>
               <IssueForDocument key={documentId} documentId={documentId} onDone={done.set} />
             </>
           ) : (
@@ -408,50 +407,6 @@ export function IssueForDocument({
         );
       }}
     </QueryState>
-  );
-}
-
-/** 출고할 문서 한 줄: 문서 번호(문서 상세 링크) · 납품처 · 프로젝트. */
-function DocumentSummary({ document }: { document: TradeDocument }) {
-  return (
-    <Typography sx={{ fontWeight: 500, ...TOUCH_LINKS }}>
-      <Link to={`${TRADE_DOCUMENTS_PATH}/${document.id}`}>
-        {tradeTypeLabel(document.tradeType)} {document.documentNo ?? "(번호 없음)"}
-      </Link>{" "}
-      · 납품처 {document.partner?.partnerName} · {projectLabel(document.project)}
-    </Typography>
-  );
-}
-
-/** 출고 화면 셋의 문서 줄: 왼쪽에 지금 문서, 오른쪽에 "다른 문서 고르기"와 그 화면의 동작(children). */
-export function IssueDocumentBar({
-  documentId,
-  children,
-}: {
-  documentId: string;
-  children?: ReactNode;
-}) {
-  const document = useTradeDocument(documentId).data;
-  return (
-    <Stack
-      direction="row"
-      sx={{
-        minHeight: 40,
-        mb: 2,
-        py: 0.5,
-        alignItems: "center",
-        flexWrap: "wrap",
-        columnGap: 2,
-        borderTop: `1.5px solid ${COLOR.green}`,
-        borderBottom: `1px solid ${COLOR.line}`,
-      }}
-    >
-      {document?.tradeType === "SALES" && <DocumentSummary document={document} />}
-      <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
-        <OtherDocumentButton />
-        {children}
-      </Stack>
-    </Stack>
   );
 }
 
@@ -828,13 +783,7 @@ function IssueEntry({
           </>
         }
       />
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        sx={{ maxWidth: 640 }}
-        {...form.register("note")}
-      />
+      <TextField label="메모" multiline {...form.register("note")} />
       <Box>
         <SubmitButton page busy={issue.isPending || lookingUp} disabled={!!bundle?.invalid}>
           {correcting ? "정정" : "출고"}

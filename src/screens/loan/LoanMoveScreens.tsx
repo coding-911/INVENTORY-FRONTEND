@@ -26,6 +26,9 @@ import {
   FillAllButton,
   fillLineQuantities,
   overText,
+  PickedCount,
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
 } from "../common/lineParts";
 import { formatQuantityUnit } from "../common/lists";
 import { doneState } from "../common/NextSteps";
@@ -59,6 +62,7 @@ import type { Location } from "../warehouse/warehouses";
 import { pickingOfLoan } from "../print/paths";
 import { PrintLink } from "../print/PrintPage";
 import { loanTitle, LOANS_PATH, movableQuantity, useLoan, type Loan, type LoanLine } from "./loans";
+import { SubjectBar } from "../common/SubjectBar";
 
 /** 넣은 값이 폼을 연 때와 다른지. 처음부터 채워진 값(오늘 날짜, 문서의 프로젝트)은 넣던 값으로 보지 않는다. */
 export function useEdited(values: unknown): boolean {
@@ -88,10 +92,13 @@ export const dateProblem = (date: string, name = "처리 날짜를") =>
 export function LoanMoveFrame({
   title,
   blocked,
+  actions,
   children,
 }: {
   title: string;
   blocked?: (loan: Loan) => string | undefined;
+  /** 문서 줄 오른쪽의 동작. 처리할 수 있어 폼을 열었을 때만 보인다. */
+  actions?: (loan: Loan) => ReactNode;
   children: (loan: Loan, serialManaged: (productId?: string) => boolean) => ReactNode;
 }) {
   const { id = "" } = useParams();
@@ -128,10 +135,10 @@ export function LoanMoveFrame({
       {(data) => (
         <Box key={id} sx={{ maxWidth: 1200 }}>
           <PageHeader back={back} title={`${loanTitle(data)} ${title}`} />
-          <Typography sx={{ mb: 2 }}>
+          <SubjectBar actions={opened && actions?.(data)}>
             상대 업체 {data.partner?.partnerName}
             {data.project && ` · 프로젝트 ${data.project.projectCode} ${data.project.projectName}`}
-          </Typography>
+          </SubjectBar>
           {reason && (
             <Alert severity="info" sx={{ mb: 2 }}>
               {reason}
@@ -223,13 +230,15 @@ export function Actions({
 }) {
   const busy = useSerialLookupBusy() || pending;
   return (
-    <Stack direction="row" spacing={1}>
+    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
       {save ? (
-        <SaveButton busy={busy} {...save}>
+        <SaveButton page busy={busy} {...save}>
           {label}
         </SaveButton>
       ) : (
-        <SubmitButton busy={busy}>{label}</SubmitButton>
+        <SubmitButton page busy={busy}>
+          {label}
+        </SubmitButton>
       )}
       <Button component={Link} to={`${LOANS_PATH}/${loanId}`}>
         취소
@@ -252,8 +261,8 @@ const RECEIVE_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
   { key: "left", header: "남은", align: "right" },
-  { key: "received", header: "받은 수량", align: "right", minWidth: 140 },
-  { key: "condition", header: "상태", minWidth: 140 },
+  { key: "received", header: "받은 수량", align: "right", width: QUANTITY_WIDTH, main: true },
+  { key: "condition", header: "상태", width: 160 },
 ];
 
 /**
@@ -429,6 +438,7 @@ function ReceiveForm({
       <LineEntryTable
         label="받을 품목"
         columns={toSite ? RECEIVE_COLUMNS.filter((c) => c.key !== "condition") : RECEIVE_COLUMNS}
+        detailFrom={toSite ? undefined : "received"}
         actions={
           fillable.length > 0 && (
             <FillAllButton label="남은 수량 모두 채우기" onClick={fillRemaining} />
@@ -445,6 +455,7 @@ function ReceiveForm({
           return {
             key: line.id!,
             name: `${line.lineNo}번 품목`,
+            active: v.quantity.trim() !== "",
             cells: {
               product: productLabel(line.product),
               quantity: formatQuantityUnit(line.quantity, line.product?.unit),
@@ -454,7 +465,7 @@ function ReceiveForm({
                   label="받은 수량"
                   unit={line.product?.unit}
                   size="small"
-                  sx={{ width: 120 }}
+                  sx={QUANTITY_FIELD}
                   value={v.quantity}
                   onChange={(e) => update(line, { quantity: e.target.value })}
                   error={!!error}
@@ -462,7 +473,7 @@ function ReceiveForm({
                 />
               ),
               condition: (
-                <FormControl size="small" sx={{ minWidth: 120 }}>
+                <FormControl size="small" fullWidth sx={{ minWidth: 120 }}>
                   <InputLabel id={`condition-${line.id}`}>상태</InputLabel>
                   <Select
                     labelId={`condition-${line.id}`}
@@ -491,13 +502,7 @@ function ReceiveForm({
           };
         })}
       />
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={receive.isPending} label="받기" loanId={loan.id!} />
     </Stack>
   );
@@ -612,8 +617,8 @@ const OUT_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "quantity", header: "수량", align: "right" },
   { key: "left", header: "남은", align: "right" },
-  { key: "from", header: "출발 위치", minWidth: 200 },
-  { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
+  { key: "from", header: "출발 위치", width: { xs: 220, lg: 320 } },
+  { key: "count", header: "이번 수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 
 /** 출고·임시 설치의 한 줄. 출발 위치는 그 제품이 있는 위치를 수량과 함께 보이고, 시리얼 제품은 줄 아래에서 장비를 고른다. */
@@ -639,6 +644,7 @@ function outEntry({
   return {
     key: line.key,
     name: line.name,
+    active: out.chosen.includes(line),
     cells: {
       ...line.cells,
       from: (
@@ -654,9 +660,7 @@ function outEntry({
         />
       ),
       count: line.serial ? (
-        <Typography color={quantityError ? "error" : undefined}>
-          {value.equipment.length}대
-        </Typography>
+        <PickedCount count={value.equipment.length} error={!!quantityError} />
       ) : (
         <OutQuantityField out={out} line={line} owner={owner} error={quantityError} />
       ),
@@ -716,7 +720,7 @@ function OutQuantityField({
       label="수량"
       unit={line.unit}
       size="small"
-      sx={{ width: 110 }}
+      sx={QUANTITY_FIELD}
       value={value.quantity}
       onChange={(e) => out.update(line, { quantity: e.target.value })}
       error={!!error || !!over}
@@ -740,7 +744,11 @@ function FillRemaining({ out }: { out: ReturnType<typeof useOutLines> }) {
  */
 export function LoanIssueScreen() {
   return (
-    <LoanMoveFrame title="내보내기" blocked={(loan) => blocked(loan, "issue")}>
+    <LoanMoveFrame
+      title="내보내기"
+      blocked={(loan) => blocked(loan, "issue")}
+      actions={(loan) => <PrintLink to={pickingOfLoan(loan.id!)} label="피킹 리스트 인쇄" />}
+    >
       {(loan, serialManaged) => <IssueForm loan={loan} serialManaged={serialManaged} />}
     </LoanMoveFrame>
   );
@@ -813,9 +821,6 @@ function IssueForm({
         <WorkError error={issue.error} fieldLabel={sentLineLabel(issue.variables, FIELD_LABELS)} />
       )}
       {checked && linesError && <Alert severity="error">{linesError}</Alert>}
-      <Box>
-        <PrintLink to={pickingOfLoan(loan.id!)} label="피킹 리스트 인쇄" />
-      </Box>
       <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
         <BusinessDateField
           required
@@ -858,13 +863,7 @@ function IssueForm({
         )}
       />
       {out.dialog}
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={issue.isPending} label="내보내기" loanId={loan.id!} />
     </Stack>
   );
@@ -874,8 +873,8 @@ function IssueForm({
 const TEMP_INSTALL_COLUMNS: LineColumn[] = [
   { key: "product", header: "제품", minWidth: 200 },
   { key: "received", header: "받은", align: "right" },
-  { key: "from", header: "출발 위치", minWidth: 200 },
-  { key: "count", header: "이번 수량", align: "right", minWidth: 120 },
+  { key: "from", header: "출발 위치", width: { xs: 220, lg: 320 } },
+  { key: "count", header: "이번 수량", align: "right", width: QUANTITY_WIDTH, main: true },
 ];
 
 /**
@@ -1019,13 +1018,7 @@ function TempInstallForm({
         )}
       />
       {out.dialog}
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions pending={install.isPending} label="임시 설치" loanId={loan.id!} />
     </Stack>
   );

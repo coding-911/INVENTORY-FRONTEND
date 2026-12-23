@@ -203,7 +203,6 @@ export function useCorrectionReason(correcting: StockTransaction | undefined) {
       onChange={(e) => setReason(e.target.value)}
       error={checked && error}
       helperText={checked && error ? "정정 사유를 넣어 주세요" : undefined}
-      sx={{ maxWidth: 640 }}
     />
   ) : null;
   return {
