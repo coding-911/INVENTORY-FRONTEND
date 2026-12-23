@@ -6,7 +6,6 @@ import {
   FormHelperText,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -34,6 +33,9 @@ import {
   useIdempotencyKey,
   WorkError,
 } from "../common/work";
+import { RULED, ruledItem } from "../common/SubjectBar";
+import { TOUCH_LINKS } from "../../theme";
+import { MAIN_INPUT } from "../common/lineParts";
 import { EquipmentPicker, type EquipmentOwner } from "../equipment/EquipmentPicker";
 import type { Equipment, EquipmentStatus } from "../equipment/equipment";
 import { STOCK_CONDITIONS, type StockCondition } from "../inventory/inventory";
@@ -455,7 +457,7 @@ function SettleForm({
           ))}
       </Stack>
       {convert && !linked && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" sx={TOUCH_LINKS}>
           {loan.partner?.partnerName}의 확정 문서 중 입고·납품한 것이 없는 문서로 전환합니다. 없으면{" "}
           {/* 거래 문서 만들기는 DOCUMENT_MANAGE의 일이다. 없으면 막힌 화면으로 보내지 않고 누구에게 부탁할지 적는다(U4-13). */}
           <PermissionHint
@@ -474,28 +476,30 @@ function SettleForm({
           승인 대기 중인 동급 모델 정산이 있어 승인·반려될 때까지 같은 모델만 정산합니다.
         </Alert>
       )}
-      {lines.map((line) => (
-        <LineFields
-          key={line.id}
-          loan={loan}
-          kind={kind}
-          line={line}
-          settlable={settlable(line)}
-          pending={pendingQuantity(loan, line)}
-          // 고른 뒤에 다른 정산이 승인 대기가 됐으면 비울 수 있게 칸을 남긴다.
-          canEquivalent={canEquivalent || !!valueOf(line).product}
-          equivalentProduct={equivalentOf(line)}
-          value={valueOf(line)}
-          chosen={chosen.includes(line)}
-          receivedSerial={receivedSerial(line)}
-          settledQuantity={settledQuantityOf(line)}
-          usesEquipment={usesEquipment(line)}
-          tradeLines={convert && documentId ? tradeLinesOf(line) : undefined}
-          tradeLineId={tradeLineOf(line)}
-          error={checked ? lineError(line) : undefined}
-          onChange={(change) => update(line, change)}
-        />
-      ))}
+      <Box sx={RULED}>
+        {lines.map((line) => (
+          <LineFields
+            key={line.id}
+            loan={loan}
+            kind={kind}
+            line={line}
+            settlable={settlable(line)}
+            pending={pendingQuantity(loan, line)}
+            // 고른 뒤에 다른 정산이 승인 대기가 됐으면 비울 수 있게 칸을 남긴다.
+            canEquivalent={canEquivalent || !!valueOf(line).product}
+            equivalentProduct={equivalentOf(line)}
+            value={valueOf(line)}
+            chosen={chosen.includes(line)}
+            receivedSerial={receivedSerial(line)}
+            settledQuantity={settledQuantityOf(line)}
+            usesEquipment={usesEquipment(line)}
+            tradeLines={convert && documentId ? tradeLinesOf(line) : undefined}
+            tradeLineId={tradeLineOf(line)}
+            error={checked ? lineError(line) : undefined}
+            onChange={(change) => update(line, change)}
+          />
+        ))}
+      </Box>
       {equivalent && (
         <Stack spacing={1}>
           <Alert severity="info">
@@ -512,13 +516,7 @@ function SettleForm({
           />
         </Stack>
       )}
-      <TextField
-        label="메모"
-        multiline
-        minRows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <TextField label="메모" multiline value={note} onChange={(e) => setNote(e.target.value)} />
       <Actions
         pending={settle.isPending}
         label={equivalent ? "승인 요청" : "정산"}
@@ -578,18 +576,37 @@ function LineFields({
       : undefined;
   const label = `${line.lineNo}번 품목`;
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={label}>
-      <Typography sx={{ mb: 1 }}>
-        {line.lineNo}. {productLabel(line.product)} · {movedLabel(loan.direction)}{" "}
-        {formatQuantityUnit(line.movedQuantity, line.product?.unit)} · 정산{" "}
-        {formatQuantityUnit(line.settledQuantity, line.product?.unit)}
-        {pending > 0 && ` · 승인 대기 ${formatQuantityUnit(pending, line.product?.unit)}`} · 정산할
-        수 있음 <b>{formatQuantityUnit(settlable, line.product?.unit)}</b>
+    <Box
+      role="group"
+      aria-label={label}
+      // 정산할 품목은 비워 둔 품목과 바탕으로 구분한다.
+      sx={ruledItem(chosen)}
+    >
+      <Typography sx={{ mb: 1.5, fontWeight: 500 }}>
+        {line.lineNo}. {productLabel(line.product)}
+        <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
+          {" "}
+          · {movedLabel(loan.direction)}{" "}
+          {formatQuantityUnit(line.movedQuantity, line.product?.unit)} · 정산{" "}
+          {formatQuantityUnit(line.settledQuantity, line.product?.unit)}
+          {pending > 0 && ` · 승인 대기 ${formatQuantityUnit(pending, line.product?.unit)}`} ·
+          정산할 수 있음{" "}
+        </Box>
+        <b>{formatQuantityUnit(settlable, line.product?.unit)}</b>
       </Typography>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          alignItems: "start",
+          // 품목마다 같은 칸이 같은 자리에 온다.
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            sm: "repeat(2, minmax(0, 1fr))",
+            lg: "repeat(4, minmax(0, 1fr))",
+          },
+          "&& > *, && .MuiAutocomplete-root": { minWidth: 0 },
+        }}
       >
         {config.equivalent && canEquivalent && (
           <ProductPicker
@@ -622,7 +639,7 @@ function LineFields({
           helperText={config.fromOptional ? "이미 납품해 재고에 없으면 비웁니다" : undefined}
         />
         {config.condition && value.from && !site && (
-          <FormControl sx={{ minWidth: 130 }}>
+          <FormControl>
             <InputLabel id={`condition-${line.id}`}>상태</InputLabel>
             <Select
               labelId={`condition-${line.id}`}
@@ -663,7 +680,7 @@ function LineFields({
           <NumberField
             label="정산 수량"
             unit={line.product?.unit}
-            sx={{ width: 130 }}
+            sx={MAIN_INPUT}
             value={value.quantity}
             onChange={(e) => onChange({ quantity: e.target.value })}
             error={!!error}
@@ -673,7 +690,7 @@ function LineFields({
         {kind === "SETTLE_LENT" && receivedSerial && (
           <SerialListField
             label="받은 시리얼 (한 줄에 하나)"
-            sx={{ width: "100%", minWidth: 240, maxWidth: 640 }}
+            sx={{ gridColumn: "1 / -1" }}
             value={value.serials}
             onChange={(serials) => onChange({ serials })}
             quantity={settledQuantity}
@@ -681,7 +698,7 @@ function LineFields({
           />
         )}
         {tradeLines && (
-          <FormControl sx={{ minWidth: 220 }} required={chosen} error={!!error && !tradeLineId}>
+          <FormControl required={chosen} error={!!error && !tradeLineId}>
             <InputLabel id={`trade-line-${line.id}`}>거래 품목</InputLabel>
             <Select
               labelId={`trade-line-${line.id}`}
@@ -700,8 +717,8 @@ function LineFields({
             </FormHelperText>
           </FormControl>
         )}
-      </Stack>
-    </Paper>
+      </Box>
+    </Box>
   );
 }
 

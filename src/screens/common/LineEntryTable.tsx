@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { COLOR } from "../../theme";
+import { MAIN_INPUT } from "./lineParts";
 
 export interface LineColumn {
   key: string;
@@ -97,16 +98,7 @@ const HEADED_CELL = {
 } as const;
 
 /** 이번에 넣는 수량(글자든 칸이든). */
-const MAIN_CELL = {
-  fontSize: "1.125rem",
-  fontWeight: 700,
-  "& .MuiInputBase-input": {
-    height: "1.5rem",
-    fontSize: "1.125rem",
-    fontWeight: 700,
-    textAlign: "right",
-  },
-} as const;
+const MAIN_CELL = { fontSize: "1.125rem", fontWeight: 700, ...MAIN_INPUT } as const;
 
 /** 카드 안: 제품과 줄 아래 내용은 한 줄 전체, 나머지 칸은 둘씩(좁으면 하나씩). */
 const CARD = {

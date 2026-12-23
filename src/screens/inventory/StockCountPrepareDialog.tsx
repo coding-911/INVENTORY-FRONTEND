@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -10,7 +11,6 @@ import {
   IconButton,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -36,6 +36,7 @@ import { WarehousePicker } from "../warehouse/WarehousePicker";
 import type { Location } from "../warehouse/warehouses";
 import { STOCK_COUNTS_PATH } from "./stockCounts";
 import { dialogClose } from "../common/dialog";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 
 type PlaceKind = "ALL" | "WAREHOUSE" | "LOCATION";
 type ItemKind = "ALL" | "CATEGORY" | "PRODUCT";
@@ -188,14 +189,16 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
         >
           {prepare.isError && <WorkError error={prepare.error} fieldLabel={fieldLabel} />}
           <Typography variant="subtitle2">범위 (줄마다 위치 쪽 × 제품 쪽, 비우면 전체)</Typography>
-          {scopes.fields.map((field, index) => (
-            <ScopeRow
-              key={field.id}
-              form={form}
-              index={index}
-              onRemove={scopes.fields.length > 1 ? () => scopes.remove(index) : undefined}
-            />
-          ))}
+          <Box sx={RULED}>
+            {scopes.fields.map((field, index) => (
+              <ScopeRow
+                key={field.id}
+                form={form}
+                index={index}
+                onRemove={scopes.fields.length > 1 ? () => scopes.remove(index) : undefined}
+              />
+            ))}
+          </Box>
           <Button sx={{ alignSelf: "flex-start" }} onClick={() => scopes.append(EMPTY_SCOPE)}>
             범위 줄 추가
           </Button>
@@ -227,7 +230,6 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
           <TextField
             label="메모"
             multiline
-            minRows={2}
             {...form.register("note")}
             error={!!errors.note}
             helperText={errors.note?.message}
@@ -246,6 +248,12 @@ export function StockCountPrepareDialog({ open, onClose }: { open: boolean; onCl
   );
 }
 
+const PLACE = [1, 2, 3, 4, 5].map((n) => ({
+  gridColumn: { sm: n },
+  // 좁아 한 칸씩 쌓을 때 고르지 않은 자리는 없앤다.
+  "&:empty": { display: { xs: "none", sm: "block" } },
+}));
+
 function ScopeRow({
   form,
   index,
@@ -261,9 +269,24 @@ function ScopeRow({
   const n = index + 1;
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} aria-label={`범위 ${n}번 줄`} role="group">
-      <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2, alignItems: "start" }}>
-        <FormControl sx={{ minWidth: 130 }} error={!!errors?.place}>
+    <Box
+      aria-label={`범위 ${n}번 줄`}
+      role="group"
+      sx={{
+        ...RULED_ITEM,
+        display: "grid",
+        gap: 2,
+        alignItems: "start",
+        // 위치 쪽 | 창고·위치 | 제품 쪽 | 품목군·제품 | 빼기. 고르지 않은 자리도 비워 두어 줄마다 자리가 같다.
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          sm: "minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr) 44px",
+        },
+        "&& .MuiFormControl-root, && .MuiAutocomplete-root": { minWidth: 0, width: "100%" },
+      }}
+    >
+      <Box sx={PLACE[0]}>
+        <FormControl error={!!errors?.place}>
           <InputLabel id={`scope-place-${index}`}>위치 쪽</InputLabel>
           <Controller
             control={form.control}
@@ -278,6 +301,8 @@ function ScopeRow({
           />
           {errors?.place && <FormHelperText>{errors.place.message}</FormHelperText>}
         </FormControl>
+      </Box>
+      <Box sx={PLACE[1]}>
         {place === "WAREHOUSE" && (
           <Controller
             control={form.control}
@@ -311,7 +336,9 @@ function ScopeRow({
             )}
           />
         )}
-        <FormControl sx={{ minWidth: 130 }}>
+      </Box>
+      <Box sx={PLACE[2]}>
+        <FormControl>
           <InputLabel id={`scope-item-${index}`}>제품 쪽</InputLabel>
           <Controller
             control={form.control}
@@ -325,6 +352,8 @@ function ScopeRow({
             )}
           />
         </FormControl>
+      </Box>
+      <Box sx={PLACE[3]}>
         {item === "CATEGORY" && (
           <Controller
             control={form.control}
@@ -337,7 +366,6 @@ function ScopeRow({
                 required
                 error={!!errors?.categoryId}
                 helperText={errors?.categoryId?.message}
-                sx={{ minWidth: 220 }}
               />
             )}
           />
@@ -357,12 +385,16 @@ function ScopeRow({
             )}
           />
         )}
-        {onRemove && (
-          <IconButton aria-label={`범위 ${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
+      </Box>
+      {onRemove && (
+        <IconButton
+          aria-label={`범위 ${n}번 줄 빼기`}
+          onClick={onRemove}
+          sx={{ ...PLACE[4], justifySelf: "start", mt: { sm: 2.25 } }}
+        >
+          ✕
+        </IconButton>
+      )}
+    </Box>
   );
 }

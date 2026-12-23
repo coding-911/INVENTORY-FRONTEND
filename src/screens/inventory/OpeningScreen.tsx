@@ -12,7 +12,6 @@ import {
   FormHelperText,
   InputLabel,
   MenuItem,
-  Paper,
   Select,
   Stack,
   Table,
@@ -29,7 +28,15 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { LineEntryTable, type EntryLine, type LineColumn } from "../common/LineEntryTable";
 import { doneState } from "../common/NextSteps";
-import { removeColumn, RemoveLineButton } from "../common/lineParts";
+import {
+  QUANTITY_FIELD,
+  QUANTITY_WIDTH,
+  removeColumn,
+  RemoveLineButton,
+} from "../common/lineParts";
+import { Section } from "../common/Section";
+import { SubjectBar } from "../common/SubjectBar";
+import { TOUCH_LINKS } from "../../theme";
 import { useClosedMonth } from "./closing";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -314,17 +321,18 @@ function RecentOpeningTable() {
   const failed = recent.isError && !recent.isFetching;
   const counted = known && recent.data.all;
   return (
-    <Paper component="section" variant="outlined" sx={{ p: 2 }} aria-labelledby="recent-opening">
-      <Stack direction="row" spacing={2} sx={{ mb: 1, alignItems: "baseline" }}>
-        <Typography id="recent-opening" variant="subtitle1" component="h2">
-          {counted ? `넣은 초기 재고 ${formatQuantity(groups.length)}줄` : "넣은 초기 재고"}
-        </Typography>
-        {groups.length > 0 && (
-          <Link to={ALL_OPENINGS} target="_blank" rel="noreferrer">
-            처리 이력에서 모두 보기
-          </Link>
-        )}
-      </Stack>
+    <Section
+      label={counted ? `넣은 초기 재고 ${formatQuantity(groups.length)}줄` : "넣은 초기 재고"}
+      beside={
+        groups.length > 0 && (
+          <Box sx={TOUCH_LINKS}>
+            <Link to={ALL_OPENINGS} target="_blank" rel="noreferrer">
+              처리 이력에서 모두 보기
+            </Link>
+          </Box>
+        )
+      }
+    >
       {failed && (
         <Alert severity="error" action={<RecheckButton onClick={() => void recent.refetch()} />}>
           {errorMessage(recent.error)}
@@ -383,11 +391,11 @@ function RecentOpeningTable() {
         </TableContainer>
       )}
       {recent.data && (groups.length > shown.length || !recent.data.all) && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography variant="body2" color="text.secondary">
           최근 {formatQuantity(shown.length)}줄을 보입니다.
         </Typography>
       )}
-    </Paper>
+    </Section>
   );
 }
 
@@ -425,32 +433,32 @@ export function OpeningScreen() {
   );
 
   return (
-    <Box sx={{ maxWidth: 1100 }}>
-      <PageHeader title="초기 재고" />
-      <PageTabs label="처음 시작" tabs={START_TABS} />
+    <Box sx={{ maxWidth: 1200 }}>
+      <PageHeader title="초기 재고" views={<PageTabs label="처음 시작" tabs={START_TABS} />} />
 
       {cutover.data && (
-        <Paper component="section" variant="outlined" sx={{ p: 2, mb: 3 }} aria-label="기준일">
-          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-            <Typography sx={{ flexGrow: 1 }}>
-              기준일: <b>{date ?? "정하지 않음"}</b>
-              {cutover.data.locked && " (잠김)"}
-              {cutover.data.setBy &&
-                ` · ${cutover.data.setBy.name}, ${formatDateTime(cutover.data.setAt)}`}
-            </Typography>
-            <Button
-              variant="outlined"
-              disabled={cutover.data.locked}
-              onClick={() => setEditing((e) => ({ open: true, key: e.key + 1 }))}
-            >
-              기준일 정하기
-            </Button>
-          </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Box component="section" aria-label="기준일" sx={{ mb: 3 }}>
+          <SubjectBar
+            actions={
+              <Button
+                variant="outlined"
+                disabled={cutover.data.locked}
+                onClick={() => setEditing((e) => ({ open: true, key: e.key + 1 }))}
+              >
+                기준일 정하기
+              </Button>
+            }
+          >
+            기준일: <b>{date ?? "정하지 않음"}</b>
+            {cutover.data.locked && " (잠김)"}
+            {cutover.data.setBy &&
+              ` · ${cutover.data.setBy.name}, ${formatDateTime(cutover.data.setAt)}`}
+          </SubjectBar>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: -1 }}>
             기준일은 보통 달의 마지막 날로 정합니다. 초기 재고는 모두 이 날짜로 들어가고, 초기
             재고를 넣거나 달을 마감하면 기준일을 바꿀 수 없습니다.
           </Typography>
-        </Paper>
+        </Box>
       )}
       {cutover.data && (
         <CutoverDialog
@@ -581,7 +589,7 @@ export function OpeningCorrection({
   product: (id: string) => ProductChoice | null;
 }) {
   return (
-    <Box sx={{ maxWidth: 1100 }}>
+    <Box sx={{ maxWidth: 1200 }}>
       <CorrectionHeader transaction={correcting} title="초기 재고" />
       <OpeningEntry
         businessDate={correcting.businessDate ?? ""}
@@ -822,9 +830,10 @@ function OpeningEntry({
         />
       )}
       {correction.field}
-      <Typography>처리 날짜: {businessDate} (기준일)</Typography>
+      <Typography sx={{ pt: correcting ? 0 : 2 }}>처리 날짜: {businessDate} (기준일)</Typography>
       <LineEntryTable
         label="넣을 초기 재고"
+        detailFrom="location"
         columns={openingColumns(loan, lines.fields.length)}
         lines={lines.fields.map((item, index) => ({
           ...openingLine(
@@ -863,9 +872,11 @@ function OpeningEntry({
       <Box>
         <Button onClick={() => lines.append(EMPTY_LINE)}>줄 추가</Button>
       </Box>
-      <TextField label="메모" multiline minRows={2} {...form.register("note")} />
+      <TextField label="메모" multiline {...form.register("note")} />
       <Box>
-        <SubmitButton busy={open.isPending}>{correcting ? "정정" : "초기 재고 넣기"}</SubmitButton>
+        <SubmitButton page busy={open.isPending}>
+          {correcting ? "정정" : "초기 재고 넣기"}
+        </SubmitButton>
       </Box>
     </Stack>
   );
@@ -957,8 +968,8 @@ function openingColumns(loan: Loan | undefined, lineCount: number): LineColumn[]
   return [
     { key: "product", header: loan ? "대차 품목" : "제품", minWidth: 200 },
     { key: "location", header: "위치", minWidth: 200 },
-    { key: "condition", header: "상태", minWidth: 120 },
-    { key: "quantity", header: "수량", align: "right" },
+    { key: "condition", header: "상태", width: 140 },
+    { key: "quantity", header: "수량", align: "right", width: QUANTITY_WIDTH, main: true },
     ...removeColumn(lineCount),
   ];
 }
@@ -1005,7 +1016,7 @@ function openingLine(
           label="수량"
           unit={line?.product?.unit}
           required
-          sx={{ width: 110 }}
+          sx={QUANTITY_FIELD}
           {...form.register(`lines.${index}.quantity`)}
           error={!!form.formState.errors.lines?.[index]?.quantity}
           helperText={form.formState.errors.lines?.[index]?.quantity?.message}

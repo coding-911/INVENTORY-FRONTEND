@@ -9,7 +9,6 @@ import {
   InputLabel,
   LinearProgress,
   MenuItem,
-  Paper,
   Select,
   Stack,
   TextField,
@@ -45,6 +44,7 @@ import { EQUIPMENT_PATH, serialLabel, type Equipment } from "./equipment";
 import { PageHeader, PageTabs } from "../common/PageHeader";
 import { QueryNotice } from "../common/QueryState";
 import { START_TABS } from "../common/menu";
+import { RULED, RULED_ITEM } from "../common/SubjectBar";
 
 function itemSchema(cutover: string) {
   return z
@@ -139,8 +139,10 @@ export function PreCutoverScreen() {
 
   return (
     <Box sx={{ maxWidth: 1200 }}>
-      <PageHeader title="기준일 전 납품 장비" />
-      <PageTabs label="처음 시작" tabs={START_TABS} />
+      <PageHeader
+        title="기준일 전 납품 장비"
+        views={<PageTabs label="처음 시작" tabs={START_TABS} />}
+      />
       <QueryNotice query={cutover} />
       {cutover.isPending && <LinearProgress aria-label="기준일 불러오는 중" />}
       {cutover.data && !date && (
@@ -230,19 +232,23 @@ function PreCutoverEntry({ cutover }: { cutover: string }) {
           fieldLabel={(field) => sentLineLabel()(field.replace(/^items/, "lines"))}
         />
       )}
-      {items.fields.map((item, index) => (
-        <ItemFields
-          key={item.id}
-          form={form}
-          index={index}
-          onRemove={items.fields.length > 1 ? () => items.remove(index) : undefined}
-        />
-      ))}
+      <Box sx={RULED}>
+        {items.fields.map((item, index) => (
+          <ItemFields
+            key={item.id}
+            form={form}
+            index={index}
+            onRemove={items.fields.length > 1 ? () => items.remove(index) : undefined}
+          />
+        ))}
+      </Box>
       <Box>
         <Button onClick={() => items.append(EMPTY_ITEM)}>줄 추가</Button>
       </Box>
       <Box>
-        <SubmitButton busy={register.isPending}>등록</SubmitButton>
+        <SubmitButton page busy={register.isPending}>
+          등록
+        </SubmitButton>
       </Box>
     </Stack>
   );
@@ -262,11 +268,27 @@ function ItemFields({
   const project = form.watch(`items.${index}.project`);
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} role="group" aria-label={`${n}번 줄`}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ flexWrap: "wrap", alignItems: "flex-start", rowGap: 2 }}
+    <Stack
+      direction="row"
+      spacing={1}
+      role="group"
+      aria-label={`${n}번 줄`}
+      sx={{ ...RULED_ITEM, alignItems: "flex-start" }}
+    >
+      <Box
+        sx={{
+          display: "grid",
+          flexGrow: 1,
+          minWidth: 0,
+          gap: 2,
+          // 줄마다 같은 칸이 같은 자리에 온다. PC는 네 칸씩 두 줄, 태블릿은 두 칸씩.
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            sm: "repeat(2, minmax(0, 1fr))",
+            lg: "repeat(4, minmax(0, 1fr))",
+          },
+          "&& > *": { minWidth: 0, width: "100%" },
+        }}
       >
         <Controller
           control={form.control}
@@ -325,7 +347,6 @@ function ItemFields({
           type="date"
           label="납품일"
           required
-          sx={{ width: 180 }}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: MIN_DATE } }}
           {...form.register(`items.${index}.deliveredDate`)}
           error={!!errors?.deliveredDate}
@@ -346,18 +367,18 @@ function ItemFields({
         />
         <TextField
           label="메모"
-          sx={{ minWidth: 240 }}
+          sx={{ gridColumn: { sm: "span 2" } }}
           {...form.register(`items.${index}.note`)}
           error={!!errors?.note}
           helperText={errors?.note?.message}
         />
-        {onRemove && (
-          <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove}>
-            ✕
-          </IconButton>
-        )}
-      </Stack>
-    </Paper>
+      </Box>
+      {onRemove && (
+        <IconButton aria-label={`${n}번 줄 빼기`} onClick={onRemove} sx={{ mt: 2.25 }}>
+          ✕
+        </IconButton>
+      )}
+    </Stack>
   );
 }
 
@@ -377,7 +398,7 @@ function SalesDocumentSelect({
 }) {
   const list = useTradeDocumentList({ projectId, tradeType: ["SALES"], size: 200 }, !!projectId);
   return (
-    <FormControl sx={{ minWidth: 200 }} disabled={!projectId} error={!!error}>
+    <FormControl disabled={!projectId} error={!!error}>
       <InputLabel id={`sales-${index}`}>매출서 (선택)</InputLabel>
       <Select
         labelId={`sales-${index}`}
