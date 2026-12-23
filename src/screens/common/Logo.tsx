@@ -61,6 +61,7 @@ export function Logo() {
       </svg>
       <Box
         component="span"
+        translate="no"
         sx={{ fontFamily: DISPLAY_FONT, fontSize: 28, fontWeight: 500, lineHeight: 1 }}
       >
         {NAME}

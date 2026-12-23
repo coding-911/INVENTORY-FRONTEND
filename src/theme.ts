@@ -25,6 +25,8 @@ export const COLOR = {
   /** 펼친 묶음이 끝나는 선 */
   openEnd: "#c3cdc6",
   hover: "#f3f5ef",
+  /** 짙은 초록 위의 흐린 글자(왼쪽 메뉴) */
+  onGreen: "#b4c4bc",
 } as const;
 
 /** 상태 글자 앞 점의 다섯 가지 색. neutral은 빈 동그라미로 그린다. */
@@ -92,7 +94,10 @@ export const theme = createTheme(
       // 키보드로 옮긴 초점이 어디 있는지 보이게 한다. MUI 기본은 옅은 바탕색뿐이라 표의 링크·채운 버튼에서 안 보인다.
       MuiButtonBase: {
         styleOverrides: {
-          root: { "&.Mui-focusVisible": { outline: FOCUS, outlineOffset: 1 } },
+          root: {
+            touchAction: "manipulation",
+            "&.Mui-focusVisible": { outline: FOCUS, outlineOffset: 1 },
+          },
         },
       },
       MuiLink: {
@@ -126,6 +131,12 @@ export const theme = createTheme(
             textDecorationColor: alpha(COLOR.link, 0.35),
           },
           "a:focus-visible": { outline: FOCUS, outlineOffset: 2 },
+          "h1, h2": { textWrap: "balance" },
+          // 움직임을 줄이라고 한 기기에서는 창·메뉴가 바로 뜬다. 불러오는 중 막대는 상태를 알리는 것이라 그대로 둔다.
+          "@media (prefers-reduced-motion: reduce)": {
+            "*, *::before, *::after": { transitionDuration: "0.01ms !important" },
+            ".MuiSkeleton-root": { animation: "none !important" },
+          },
           "@media (pointer: coarse)": {
             ".MuiButtonBase-root, .MuiInputBase-root, .MuiPaginationItem-root": {
               minHeight: 44,
@@ -144,6 +155,9 @@ export const theme = createTheme(
         ],
       },
       MuiAppBar: { defaultProps: { elevation: 0 } },
+      // 메뉴·창의 끝까지 스크롤해도 뒤의 화면이 따라 움직이지 않는다.
+      MuiDrawer: { styleOverrides: { paper: { overscrollBehavior: "contain" } } },
+      MuiDialogContent: { styleOverrides: { root: { overscrollBehavior: "contain" } } },
       MuiButton: {
         defaultProps: { size: "small", disableElevation: true },
         styleOverrides: {

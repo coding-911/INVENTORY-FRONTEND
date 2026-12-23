@@ -201,7 +201,9 @@ export function BundleFormFields({ form }: { form: UseFormReturn<BundleForm> }) 
 function ComponentsHeading() {
   return (
     <Box>
-      <Typography variant="subtitle1">구성품 (1세트당)</Typography>
+      <Typography variant="subtitle1" component="h2">
+        구성품 (1세트당)
+      </Typography>
       <Typography variant="body2" color="text.secondary">
         묶음 자체에는 재고가 없습니다. 세트로 납품하면 구성품이 세트당 수량 × 세트 수만큼 나갑니다.
       </Typography>

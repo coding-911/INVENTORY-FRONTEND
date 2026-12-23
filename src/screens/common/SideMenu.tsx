@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { permits } from "../../auth/can";
+import { COLOR } from "../../theme";
 import { reviewsTitle, usePendingReviews } from "../admin/reviews";
 import { dialogClose } from "./dialog";
 import {
@@ -78,7 +79,7 @@ const ON_GREEN = {
   "& .MuiListSubheader-root": {
     px: 2.5,
     bgcolor: "transparent",
-    color: "#b4c4bc",
+    color: COLOR.onGreen,
     fontWeight: 400,
   },
   "& .MuiListSubheader-root .MuiButton-root": {
@@ -304,7 +305,11 @@ export function SideMenu({
         >
           {shortcuts.map((s) => item(`s:${s.key}`, s.label, s.to))}
           {shortcuts.length === 0 && (
-            <Typography component="li" variant="body2" sx={{ px: 2.5, py: 0.5, color: "#b4c4bc" }}>
+            <Typography
+              component="li"
+              variant="body2"
+              sx={{ px: 2.5, py: 0.5, color: COLOR.onGreen }}
+            >
               자주 하는 일을 편집으로 넣어 두세요.
             </Typography>
           )}

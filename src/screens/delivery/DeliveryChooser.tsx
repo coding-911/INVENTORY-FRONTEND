@@ -35,7 +35,7 @@ export function DeliveryChooser() {
   return (
     <Box sx={{ ...RULED, ...RULED_ITEM }}>
       <Stack spacing={1.5}>
-        <Typography variant="subtitle2">
+        <Typography variant="subtitle2" component="p">
           수량 제품은 납품 회차에서 반품 받습니다. 납품 회차를 고르면 그 회차의 품목이 열립니다.
         </Typography>
         <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 2 }}>
