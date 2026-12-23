@@ -18,7 +18,6 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router";
 import { ALLOCATIONS_PATH } from "../allocation/allocations";
-import { GLOSSARY } from "../common/glossary";
 import {
   DEFAULT_PAGE_SIZE,
   nextSearch,
@@ -49,7 +48,12 @@ import { ExportButton } from "../common/ExportButton";
 import { PageHeader } from "../common/PageHeader";
 import { StockProductRow } from "./StockExpandRows";
 import { StockQuantity } from "./StockQuantity";
-import { BY_WAREHOUSE, narrowsQuantities, STOCK_WAREHOUSES_PATH } from "./stockRows";
+import {
+  CONDITION_HINTS,
+  BY_WAREHOUSE,
+  narrowsQuantities,
+  STOCK_WAREHOUSES_PATH,
+} from "./stockRows";
 import { StockWarehouses } from "./StockWarehouses";
 
 /**
@@ -70,9 +74,6 @@ type Column = {
   /** 길어질 수 있는 이름. 이 폭(px)까지 보이고 줄인다. 노트북 폭에서도 수량이 보이게 정한다. */
   | { long: number; cell: (row: StockBalance) => string | undefined }
 );
-
-/** 상태 열의 뜻. 검수 대기만 뜻이 필요하다. */
-const CONDITION_HINTS: Partial<Record<string, string>> = { INSPECTION: GLOSSARY.received };
 
 const productCell = (row: StockBalance) => (
   <Link to={`${PRODUCTS_PATH}/${row.product?.id}`}>{row.product?.itemCode}</Link>

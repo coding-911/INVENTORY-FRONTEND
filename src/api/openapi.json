@@ -4881,6 +4881,64 @@
         "tags" : [ "stock-controller" ]
       }
     },
+    "/api/v1/inventory/stock/warehouse" : {
+      "get" : {
+        "operationId" : "stockStockByWarehouse",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "One-based page index (1..N)",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 1,
+            "minimum" : 0
+          }
+        }, {
+          "description" : "The size of the page to be returned",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "default" : [ "warehouseCode,ASC" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageResponseWarehouseStockResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "stock-controller" ]
+      }
+    },
     "/api/v1/inventory/transfer" : {
       "post" : {
         "operationId" : "stockTransfer",
@@ -10375,6 +10433,30 @@
           }
         }
       },
+      "ApiResponsePageResponseWarehouseStockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/PageResponseWarehouseStockResponse"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Warning"
+            }
+          }
+        }
+      },
       "ApiResponsePageResponseWarrantyResponse" : {
         "type" : "object",
         "properties" : {
@@ -15221,6 +15303,29 @@
           }
         }
       },
+      "PageResponseWarehouseStockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WarehouseStockResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "PageResponseWarrantyResponse" : {
         "type" : "object",
         "properties" : {
@@ -18322,6 +18427,31 @@
           },
           "warehouseName" : {
             "type" : "string"
+          }
+        }
+      },
+      "WarehouseStockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "conditionQuantities" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "isActive" : {
+            "type" : "boolean"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "warehouse" : {
+            "$ref" : "#/components/schemas/WarehouseRef"
           }
         }
       },

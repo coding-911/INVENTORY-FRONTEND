@@ -63,6 +63,21 @@ const BY_PRODUCT = {
   allocatedQuantity: 4,
   allocatableQuantity: 2,
 };
+const BY_WAREHOUSE = [
+  {
+    warehouse: WH,
+    address: "서울",
+    isActive: true,
+    quantity: 1250,
+    conditionQuantities: { AVAILABLE: 1240, INSPECTION: 3, DEFECTIVE: 7, IN_REPAIR: 0 },
+  },
+  {
+    warehouse: WH2,
+    isActive: false,
+    quantity: 0,
+    conditionQuantities: { AVAILABLE: 0, INSPECTION: 0, DEFECTIVE: 0, IN_REPAIR: 0 },
+  },
+];
 const line = (
   location: typeof A01,
   stockCondition: string,
@@ -97,12 +112,13 @@ const server = setupServer(
   ...layoutHandlers,
   http.get("*/api/v1/user/me", () => ok(ME)),
   http.get("*/api/v1/product/category", () => page([])),
-  http.get("*/api/v1/warehouse", ({ request }) => {
-    warehouseUrls.push(new URL(request.url));
-    return page([WH, WH2]);
-  }),
+  http.get("*/api/v1/warehouse", () => page([WH, WH2])),
   http.get("*/api/v1/warehouse/:id", () => ok(WH)),
   http.get("*/api/v1/product/:id", () => ok({ ...UPS, serialManaged, isActive: true, version: 1 })),
+  http.get("*/api/v1/inventory/stock/warehouse", ({ request }) => {
+    warehouseUrls.push(new URL(request.url));
+    return page(BY_WAREHOUSE);
+  }),
   http.get("*/api/v1/inventory/stock", ({ request }) => {
     const url = new URL(request.url);
     urls.push(url);
@@ -285,6 +301,29 @@ describe("S-40 재고 창고별 보기", () => {
     // 배정은 제품 전체 값이라 창고 안에서는 보이지 않는다. 창고는 이미 골랐으므로 창고 필터도 없다.
     expect(within(stock).queryByRole("columnheader", { name: /배정/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("창고")).not.toBeInTheDocument();
+  });
+
+  it("창고마다 상태별 수량과 합계를 보이고, 재고가 없는 창고도 0으로 보인다", async () => {
+    open("/stock?groupBy=WAREHOUSE");
+    const table = await screen.findByRole("table", { name: "창고 목록" });
+    await within(table).findByText("부산 창고");
+    const cells = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) =>
+        within(r)
+          .getAllByRole("cell")
+          .map((c) => c.textContent),
+      );
+    expect(cells).toEqual([
+      ["HQ", "본사 창고", "사용", "서울", "1,240", "3", "7", "0", "1,250"],
+      ["BUSAN", "부산 창고", "사용 중지", "—", "0", "0", "0", "0", "0"],
+    ]);
+
+    await userEvent.setup().click(within(table).getByRole("button", { name: "합계" }));
+    await waitFor(() =>
+      expect(warehouseUrls.at(-1)!.searchParams.get("sort")).toMatch(/^quantity,/),
+    );
   });
 
   it("창고 안에서 조건을 지워도 그 창고에 남고, 창고별을 다시 누르면 창고 목록으로 간다", async () => {

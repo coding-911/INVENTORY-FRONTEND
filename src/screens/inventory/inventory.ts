@@ -14,6 +14,9 @@ export type StockTransactionLine = components["schemas"]["StockTransactionLineRe
 export type LedgerLine = components["schemas"]["LedgerLineResponse"];
 export type Cutover = components["schemas"]["CutoverResponse"];
 export type StockQuery = NonNullable<operations["stockStock"]["parameters"]["query"]>;
+export type WarehouseStockQuery = NonNullable<
+  operations["stockStockByWarehouse"]["parameters"]["query"]
+>;
 export type TransactionQuery = NonNullable<
   operations["stockTransactionList"]["parameters"]["query"]
 >;
@@ -185,6 +188,11 @@ export function toStockQuery(search: URLSearchParams): StockQuery {
   };
 }
 
+/** 주소의 검색 조건 → 창고별 재고 쿼리. */
+export function toWarehouseStockQuery(search: URLSearchParams): WarehouseStockQuery {
+  return { keyword: search.get("keyword") || undefined, ...pageOf(search), sort: sortOf(search) };
+}
+
 /** 주소의 검색 조건 → 처리 이력 쿼리. 묶음 목록과 줄 목록이 같은 조건을 쓴다. */
 export function toTransactionQuery(search: URLSearchParams): TransactionQuery {
   return {
@@ -209,6 +217,16 @@ export function useStockList(query: StockQuery, enabled = true) {
     queryFn: async () => unwrap(await api.GET("/api/v1/inventory/stock", { params: { query } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** 창고마다의 상태별 수량과 합계. 재고가 없는 창고도 0으로 온다. */
+export function useWarehouseStockList(query: WarehouseStockQuery) {
+  return useQuery({
+    queryKey: inventoryKeys.stockByWarehouse(query),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/v1/inventory/stock/warehouse", { params: { query } })),
+    placeholderData: keepPreviousData,
   });
 }
 

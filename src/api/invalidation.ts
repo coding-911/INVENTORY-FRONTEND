@@ -200,9 +200,12 @@ export const warehouseKeys = {
   locationList: (params: object) => ["warehouse", "location", params] as const,
 };
 
-/** 창고 등록·수정·삭제: 창고 목록·상세와 위치 목록(창고 이름이 보인다). 고르기용 창고 목록도 함께. */
+/** 창고 등록·수정·삭제: 창고 목록·상세와 위치 목록(창고 이름이 보인다), 재고의 창고별 보기. 고르기용 창고 목록도 함께. */
 export function afterWarehouseChange(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: warehouseKeys.all });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: warehouseKeys.all }),
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.stocks }),
+  ]);
 }
 
 /** 위치 등록·수정·삭제: 위치 목록. */
@@ -238,6 +241,7 @@ export function afterPartnerDelete(queryClient: QueryClient, id: string) {
 export const inventoryKeys = {
   stocks: ["inventory", "stock"] as const,
   stock: (params: object) => ["inventory", "stock", params] as const,
+  stockByWarehouse: (params: object) => ["inventory", "stock", "warehouse", params] as const,
   transactions: ["inventory", "transaction"] as const,
   transactionList: (params: object) => ["inventory", "transaction", "list", params] as const,
   transactionLines: (params: object) => ["inventory", "transaction", "line", params] as const,

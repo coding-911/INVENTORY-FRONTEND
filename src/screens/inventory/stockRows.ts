@@ -1,5 +1,11 @@
+import { GLOSSARY } from "../common/glossary";
 import type { StockBalance, StockCondition, StockQuery } from "./inventory";
 import { STOCK_PATH } from "./inventory";
+
+/** 상태 열의 뜻. 검수 대기만 뜻이 필요하다. */
+export const CONDITION_HINTS: Partial<Record<StockCondition, string>> = {
+  INSPECTION: GLOSSARY.received,
+};
 
 /** 제품 행을 펼쳐 읽는 재고 줄 수. 넘으면 위치별 보기로 보낸다. */
 export const EXPAND_SIZE = 200;

@@ -1268,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock/warehouse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stockStockByWarehouse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/transfer": {
         parameters: {
             query?: never;
@@ -2775,6 +2791,14 @@ export interface components {
         ApiResponsePageResponseWarehouseResponse: {
             code?: string;
             data?: components["schemas"]["PageResponseWarehouseResponse"];
+            message?: string;
+            /** Format: int32 */
+            status?: number;
+            warnings?: components["schemas"]["Warning"][];
+        };
+        ApiResponsePageResponseWarehouseStockResponse: {
+            code?: string;
+            data?: components["schemas"]["PageResponseWarehouseStockResponse"];
             message?: string;
             /** Format: int32 */
             status?: number;
@@ -4588,6 +4612,15 @@ export interface components {
             /** Format: int64 */
             totalCount?: number;
         };
+        PageResponseWarehouseStockResponse: {
+            items?: components["schemas"]["WarehouseStockResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalCount?: number;
+        };
         PageResponseWarrantyResponse: {
             items?: components["schemas"]["WarrantyResponse"][];
             /** Format: int32 */
@@ -5738,6 +5771,16 @@ export interface components {
             version?: number;
             warehouseCode?: string;
             warehouseName?: string;
+        };
+        WarehouseStockResponse: {
+            address?: string;
+            conditionQuantities?: {
+                [key: string]: number;
+            };
+            isActive?: boolean;
+            /** Format: int64 */
+            quantity?: number;
+            warehouse?: components["schemas"]["WarehouseRef"];
         };
         WarehouseUpdateRequest: {
             address?: string;
@@ -8382,6 +8425,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+        };
+    };
+    stockStockByWarehouse: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                /** @description One-based page index (1..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWarehouseStockResponse"];
                 };
             };
         };

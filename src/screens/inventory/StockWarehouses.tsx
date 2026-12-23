@@ -11,25 +11,29 @@ import {
   useListSort,
   useSearchText,
 } from "../common/lists";
-import {
-  toWarehouseQuery,
-  useWarehouseList,
-  type WarehouseSortField,
-} from "../warehouse/warehouses";
-import { warehouseStockPath } from "./stockRows";
+import { STOCK_CONDITIONS, toWarehouseStockQuery, useWarehouseStockList } from "./inventory";
+import { StockQuantity } from "./StockQuantity";
+import { CONDITION_HINTS, warehouseStockPath } from "./stockRows";
 
-const COLUMNS: { label: string; sort?: WarehouseSortField }[] = [
+/** 정렬할 수 있는 항목은 API "창고별 재고". 수량 열은 다른 보기와 같은 순서다. */
+const COLUMNS: { label: string; hint?: string; sort?: string; numeric?: boolean }[] = [
   { label: "창고 코드", sort: "warehouseCode" },
   { label: "창고 이름", sort: "warehouseName" },
   { label: "상태" },
   { label: "주소" },
+  ...STOCK_CONDITIONS.map((c) => ({
+    label: c.label,
+    hint: CONDITION_HINTS[c.value],
+    numeric: true,
+  })),
+  { label: "합계", sort: "quantity", numeric: true },
 ];
 
-/** S-40 재고의 창고별 보기에서 창고를 고르는 목록. 줄을 누르면 그 창고에 있는 재고를 보인다. */
+/** S-40 재고의 창고별 보기에서 창고를 고르는 목록. 창고마다 상태별 수량과 합계를 보이고, 줄을 누르면 그 창고에 있는 재고를 보인다. */
 export function StockWarehouses() {
   const [search, setSearch] = useSearchParams();
-  const query = toWarehouseQuery(search);
-  const list = useWarehouseList(query);
+  const query = toWarehouseStockQuery(search);
+  const list = useWarehouseStockList(query);
   const keyword = useSearchText("keyword");
   const sort = useListSort(COLUMNS, "warehouseCode,asc", keyword.changes);
 
@@ -65,21 +69,33 @@ export function StockWarehouses() {
           onChange: (changes) => update(changes, !!changes.page),
         }}
       >
-        {list.data?.items?.map((warehouse) => {
-          const to = warehouseStockPath(warehouse.id!);
+        {list.data?.items?.map((row) => {
+          const to = warehouseStockPath(row.warehouse!.id!);
           return (
-            <ListRow key={warehouse.id} to={to}>
+            <ListRow key={row.warehouse!.id} to={to}>
               <TableCell>
-                <Link to={to}>{warehouse.warehouseCode}</Link>
+                <Link to={to}>{row.warehouse?.warehouseCode}</Link>
               </TableCell>
-              <LongCell text={warehouse.warehouseName} />
+              <LongCell text={row.warehouse?.warehouseName} maxWidth={200} wrap />
               <TableCell>
                 <StatusChip
-                  label={warehouse.isActive ? "사용" : "사용 중지"}
-                  tone={warehouse.isActive ? "positive" : "neutral"}
+                  label={row.isActive ? "사용" : "사용 중지"}
+                  tone={row.isActive ? "positive" : "neutral"}
                 />
               </TableCell>
-              <LongCell text={warehouse.address} />
+              {/* 태블릿에서도 합계까지 옆으로 밀지 않고 보이게 주소를 더 줄인다. */}
+              <LongCell text={row.address} sx={{ maxWidth: { xs: 100, lg: 200 } }} />
+              {STOCK_CONDITIONS.map((c) => (
+                <TableCell key={c.value} align="right">
+                  <StockQuantity
+                    value={row.conditionQuantities?.[c.value] ?? 0}
+                    condition={c.value}
+                  />
+                </TableCell>
+              ))}
+              <TableCell align="right">
+                <StockQuantity value={row.quantity} strong />
+              </TableCell>
             </ListRow>
           );
         })}
