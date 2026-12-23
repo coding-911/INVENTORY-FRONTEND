@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Collapse,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -15,9 +14,12 @@ import {
 } from "@mui/material";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { COLOR, DOT, TOUCH_LINKS } from "../../theme";
 import { HiddenText } from "../common/HiddenText";
 import { formatQuantity } from "../common/lists";
+import { LongCell } from "../common/ListTable";
 import { QueryNotice } from "../common/QueryState";
+import { Section } from "../common/Section";
 import {
   TRADE_DOCUMENTS_PATH,
   tradeTypeLabel,
@@ -44,15 +46,69 @@ const won = (value: string | undefined) => (value ? `${formatAmount(value)}원` 
 export function ProjectMarginSection({ project }: { project: Project }) {
   const margin = useProjectMargin(project.id!);
   return (
-    <section aria-label="금액·마진">
-      <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-        금액·마진
-      </Typography>
+    <Section label="금액·마진">
       <QueryNotice query={margin} />
       {margin.data && <MarginBody margin={margin.data} />}
-    </section>
+    </Section>
   );
 }
+
+/** 넓은 PC 화면. 태블릿은 가로로 돌려도 여기에 들지 않는다. */
+const PC = "@media (min-width: 1200px) and (pointer: fine)";
+
+/** PC에서는 합계 표와 설명 오른쪽에 확인할 제품을 나란히 둔다. 그 밖에는 차례로 쌓는다. */
+const BESIDE = {
+  display: "grid",
+  gap: 1.5,
+  [PC]: {
+    gridTemplateColumns: "minmax(0, 5fr) minmax(0, 6fr)",
+    gridTemplateRows: "auto 1fr",
+    columnGap: 5,
+    mb: 2,
+  },
+};
+
+/** 확인할 제품. PC에서는 상자 없이 까닭을 한 줄에 하나씩 두고, 태블릿에서는 알림 상자에 이어 쓴다. */
+const CHECK_LIST = {
+  "& li i": { fontStyle: "normal" },
+  [PC]: {
+    gridColumn: 2,
+    gridRow: "1 / span 2",
+    alignSelf: "start",
+    p: 0,
+    border: 0,
+    bgcolor: "transparent",
+    "& .MuiAlert-icon, & li i": { display: "none" },
+    "& .MuiAlert-message": { flexGrow: 1, minWidth: 0, p: 0 },
+    // 옆 합계 표의 머리 줄과 높이·아래 선을 맞춘다.
+    "& .MuiAlertTitle-root": {
+      display: "flex",
+      alignItems: "center",
+      gap: 1,
+      m: 0,
+      height: 36.5,
+      fontSize: "0.78125rem",
+      fontWeight: 700,
+      borderBottom: `1.5px solid ${COLOR.green}`,
+      "&::before": {
+        content: '""',
+        width: 8,
+        height: 8,
+        borderRadius: "50%",
+        bgcolor: DOT.warning,
+      },
+    },
+    "& ul": { p: 0, listStyle: "none" },
+    "& li": { py: 1, borderBottom: `1px solid ${COLOR.line}`, fontSize: "0.84375rem" },
+    "& li strong > span": { fontWeight: 400 },
+    "& li > span": {
+      display: "block",
+      mt: 0.25,
+      fontSize: "0.78125rem",
+      color: "text.secondary",
+    },
+  },
+};
 
 function MarginBody({ margin }: { margin: ProjectMargin }) {
   const products = margin.products ?? [];
@@ -62,44 +118,47 @@ function MarginBody({ margin }: { margin: ProjectMargin }) {
   const plannedMissing = sum(missing.map((m) => m.sales));
   const actualMissing = sum(missing.map((m) => m.delivered));
   return (
-    <Stack spacing={2}>
-      <SummaryTable
-        planned={margin.planned}
-        actual={margin.actual}
-        plannedMissing={plannedMissing}
-        actualMissing={actualMissing}
-      />
-      <Typography variant="body2" color="text.secondary">
-        부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을 더한
-        것입니다. 단가·원가를 모르는 수량은 금액에 넣지 않았습니다(마진은 아는 금액만으로 계산).
-      </Typography>
-      {groups.length > 0 && (
-        <Alert severity="warning">
-          <AlertTitle>확인할 제품 {formatQuantity(groups.length)}개</AlertTitle>
-          <Box component="ul" sx={{ m: 0, pl: 2 }}>
-            {groups.map(({ product, details }) => (
-              <li key={product?.id}>
-                <strong>
-                  {product?.itemCode} {product?.productName}
-                </strong>
-                :{" "}
-                {details.map((detail, i) => (
-                  <Fragment key={i}>
-                    {i > 0 && " · "}
-                    {detail}
-                  </Fragment>
-                ))}
-              </li>
-            ))}
-          </Box>
-        </Alert>
-      )}
+    <>
+      <Box sx={groups.length > 0 ? BESIDE : { display: "grid", gap: 1.5 }}>
+        <SummaryTable
+          planned={margin.planned}
+          actual={margin.actual}
+          plannedMissing={plannedMissing}
+          actualMissing={actualMissing}
+        />
+        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "76ch" }}>
+          부가세 제외 원화. 원가는 매입·선발주·배정 재고(예정), 출고·직납·교체(실제)에 부대비용을
+          더한 것입니다. 단가·원가를 모르는 수량은 금액에 넣지 않았습니다(마진은 아는 금액만으로
+          계산).
+        </Typography>
+        {groups.length > 0 && (
+          <Alert severity="warning" sx={CHECK_LIST}>
+            <AlertTitle>확인할 제품 {formatQuantity(groups.length)}개</AlertTitle>
+            <Box component="ul" sx={{ m: 0, pl: 2, ...TOUCH_LINKS }}>
+              {groups.map(({ product, details }) => (
+                <li key={product?.id}>
+                  <strong>
+                    {product?.itemCode} <span>{product?.productName}</span>
+                  </strong>
+                  <i>: </i>
+                  {details.map((detail, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && <i> · </i>}
+                      <span>{detail}</span>
+                    </Fragment>
+                  ))}
+                </li>
+              ))}
+            </Box>
+          </Alert>
+        )}
+      </Box>
       {products.length > 0 ? (
         <ProductTable products={products} />
       ) : (
         <Typography color="text.secondary">매출서·발주서나 배정이 아직 없습니다.</Typography>
       )}
-    </Stack>
+    </>
   );
 }
 
@@ -185,7 +244,7 @@ function SummaryTable({
     rows.push(["매출 단가 없음", (_, missing) => (missing ? `${formatQuantity(missing)}개` : "")]);
   }
   return (
-    <TableContainer sx={{ maxWidth: 560 }}>
+    <TableContainer sx={{ maxWidth: 480 }}>
       <Table size="small" aria-label="마진 합계" sx={{ whiteSpace: "nowrap" }}>
         <TableHead>
           <TableRow>
@@ -198,7 +257,10 @@ function SummaryTable({
         </TableHead>
         <TableBody>
           {rows.map(([label, value]) => (
-            <TableRow key={label}>
+            <TableRow
+              key={label}
+              sx={label.startsWith("마진") ? { "& > *": { fontWeight: 700 } } : undefined}
+            >
               <TableCell component="th" scope="row">
                 {label}
               </TableCell>
@@ -231,12 +293,18 @@ function Amount({
   const all = missing >= quantity;
   return (
     <>
-      {all ? <Typography color="warning.main">{missingLabel}</Typography> : won(amount)}
-      <Typography variant="body2" color="text.secondary">
+      {all ? (
+        <Typography variant="body2" color="warning.main">
+          {missingLabel}
+        </Typography>
+      ) : (
+        won(amount)
+      )}
+      <Typography variant="caption" component="div" color="text.secondary">
         {formatQuantity(quantity)}개
       </Typography>
       {!!missing && !all && (
-        <Typography variant="body2" color="warning.main">
+        <Typography variant="caption" component="div" color="warning.main">
           {missingLabel} {formatQuantity(missing)}개
         </Typography>
       )}
@@ -248,9 +316,11 @@ function Amount({
 function Margin({ amount, partial }: { amount?: string; partial: boolean }) {
   return (
     <>
-      {won(amount)}
+      <Box component="span" sx={Number(amount) ? { fontWeight: 700 } : { color: "text.secondary" }}>
+        {won(amount)}
+      </Box>
       {partial && (
-        <Typography variant="body2" color="warning.main">
+        <Typography variant="caption" component="div" color="warning.main">
           아는 금액만
         </Typography>
       )}
@@ -290,13 +360,19 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
             const m = missingOf(p);
             return (
               <Fragment key={id}>
-                <TableRow>
-                  <TableCell>
+                <TableRow
+                  sx={
+                    expanded === id
+                      ? { "& > td": { bgcolor: COLOR.open, borderBottom: "none" } }
+                      : undefined
+                  }
+                >
+                  <LongCell wrap maxWidth={220} sx={{ minWidth: 100 }}>
                     {code}
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="caption" color="text.secondary" component="div">
                       {p.product?.productName}
                     </Typography>
-                  </TableCell>
+                  </LongCell>
                   <TableCell align="right">
                     <Amount
                       amount={p.sales?.amountKrw}
@@ -340,7 +416,7 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
                       missingLabel="원가 모름"
                     />
                     {!!cost?.bases?.length && (
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="caption" component="div" color="text.secondary">
                         {cost.bases.map(basisLabel).join(", ")}
                       </Typography>
                     )}
@@ -351,10 +427,11 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
                       partial={!!(m.delivered || cost?.unknownQuantity)}
                     />
                   </TableCell>
-                  <TableCell>
+                  <TableCell align="right">
                     {lines > 0 && (
                       <Button
                         size="small"
+                        sx={{ px: 0.5 }}
                         aria-expanded={expanded === id}
                         aria-label={`${code} 문서 품목`}
                         onClick={() => setExpanded((e) => (e === id ? null : id))}
@@ -366,7 +443,17 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
                 </TableRow>
                 {lines > 0 && (
                   <TableRow>
-                    <TableCell colSpan={PRODUCT_COLUMNS} sx={{ py: 0, borderBottom: 0 }}>
+                    <TableCell
+                      colSpan={PRODUCT_COLUMNS}
+                      sx={{
+                        // 접힌 동안에는 자리를 차지하지 않는다(태블릿의 줄 높이보다 세게).
+                        "&&": { height: 0 },
+                        py: 0,
+                        ...(expanded === id
+                          ? { bgcolor: COLOR.openSub, borderBottomColor: COLOR.openEnd }
+                          : { borderBottom: "none" }),
+                      }}
+                    >
                       <Collapse in={expanded === id} unmountOnExit>
                         <LineTable product={p} />
                       </Collapse>
@@ -386,8 +473,18 @@ function ProductTable({ products }: { products: ProductMargin[] }) {
 function LineTable({ product }: { product: ProductMargin }) {
   const code = product.product?.itemCode ?? "";
   return (
-    <Box sx={{ py: 1, pl: 2 }}>
-      <Table size="small" aria-label={`${code} 문서 품목`} sx={{ whiteSpace: "nowrap" }}>
+    <Box sx={{ pt: 0.5, pb: 1 }}>
+      <Table
+        size="small"
+        aria-label={`${code} 문서 품목`}
+        sx={{
+          width: "auto",
+          whiteSpace: "nowrap",
+          "& th, & td": { border: 0, py: 0.25, pr: 3 },
+          "& th": { fontSize: "0.75rem", fontWeight: 400 },
+          "& th:first-of-type, & td:first-of-type": { pl: 0 },
+        }}
+      >
         <TableHead>
           <TableRow>
             <TableCell>구분</TableCell>

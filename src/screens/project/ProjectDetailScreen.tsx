@@ -1,9 +1,7 @@
 import {
   Box,
   Button,
-  Divider,
   MenuItem,
-  Stack,
   Table,
   TableBody,
   TableCell,
@@ -37,6 +35,7 @@ import { MoreActions } from "../common/MoreActions";
 import { useNotice } from "../common/notice";
 import { PageHeader } from "../common/PageHeader";
 import { QueryState } from "../common/QueryState";
+import { Section, Sections } from "../common/Section";
 import { useLeaveDeleted } from "../common/trail";
 import { PARTNERS_PATH } from "../partner/partners";
 import { ProjectInfoDialog } from "./ProjectInfoDialog";
@@ -168,27 +167,16 @@ function ProjectDetail({ project }: { project: Project }) {
           </>
         }
       />
-      <ProjectProgress project={project} progress={progress} />
-      <Divider sx={{ my: 4 }} />
-      <DocumentsSection project={project} progress={progress.data} />
-      {!project.isStock && (
-        <>
-          <Divider sx={{ my: 4 }} />
-          <ProjectAllocations project={project} />
-        </>
-      )}
-      <Can need="COST_VIEW">
-        {!project.isStock && (
-          <>
-            <Divider sx={{ my: 4 }} />
-            <ProjectMarginSection project={project} />
-          </>
-        )}
-        <Divider sx={{ my: 4 }} />
-        <ExtraCostSection project={project} />
-      </Can>
-      <Divider sx={{ my: 4 }} />
-      <InfoSection project={project} onEdit={() => openDialog("info")} />
+      <Sections>
+        <ProjectProgress project={project} progress={progress} />
+        <DocumentsSection project={project} progress={progress.data} />
+        {!project.isStock && <ProjectAllocations project={project} />}
+        <Can need="COST_VIEW">
+          {!project.isStock && <ProjectMarginSection project={project} />}
+          <ExtraCostSection project={project} />
+        </Can>
+        <InfoSection project={project} onEdit={() => openDialog("info")} />
+      </Sections>
 
       {dialog.kind === "status" && (
         <StatusDialog key={dialog.key} open={dialog.open} project={project} onClose={closeDialog} />
@@ -211,11 +199,9 @@ function ProjectDetail({ project }: { project: Project }) {
 /** 이름·고객사·메모. 누구나 보고 DOCUMENT_MANAGE는 수정 대화상자로 고친다. */
 function InfoSection({ project, onEdit }: { project: Project; onEdit: () => void }) {
   return (
-    <Stack component="section" aria-label="정보" spacing={1}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 2 }}>
-        <Typography variant="h6" component="h2">
-          정보
-        </Typography>
+    <Section
+      label="정보"
+      beside={
         <Can need="DOCUMENT_MANAGE">
           <Button
             size="small"
@@ -226,28 +212,31 @@ function InfoSection({ project, onEdit }: { project: Project; onEdit: () => void
             수정
           </Button>
         </Can>
-      </Stack>
-      <DetailList label="프로젝트 정보">
-        <DetailItem label="프로젝트명">{project.projectName}</DetailItem>
-        <DetailItem label="프로젝트 코드">{project.projectCode}</DetailItem>
-        <DetailItem label="고객사">
-          {project.customer?.id && (
-            <Link to={`${PARTNERS_PATH}/${project.customer.id}`}>
-              {project.customer.partnerName}
-            </Link>
-          )}
-        </DetailItem>
-        <DetailItem label="만든 때">{formatDateTime(project.createdAt)}</DetailItem>
-        <DetailItem label="마지막 수정">{formatDateTime(project.updatedAt)}</DetailItem>
-        <DetailItem label="메모" wide>
-          {project.note && (
-            <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
-              {project.note}
-            </Box>
-          )}
-        </DetailItem>
-      </DetailList>
-    </Stack>
+      }
+    >
+      <Box sx={{ pt: 1.5, borderTop: 1.5, borderColor: "primary.main" }}>
+        <DetailList label="프로젝트 정보">
+          <DetailItem label="프로젝트명">{project.projectName}</DetailItem>
+          <DetailItem label="프로젝트 코드">{project.projectCode}</DetailItem>
+          <DetailItem label="고객사">
+            {project.customer?.id && (
+              <Link to={`${PARTNERS_PATH}/${project.customer.id}`}>
+                {project.customer.partnerName}
+              </Link>
+            )}
+          </DetailItem>
+          <DetailItem label="만든 때">{formatDateTime(project.createdAt)}</DetailItem>
+          <DetailItem label="마지막 수정">{formatDateTime(project.updatedAt)}</DetailItem>
+          <DetailItem label="메모" wide>
+            {project.note && (
+              <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>
+                {project.note}
+              </Box>
+            )}
+          </DetailItem>
+        </DetailList>
+      </Box>
+    </Section>
   );
 }
 
@@ -260,10 +249,7 @@ function DocumentsSection({ project, progress }: { project: Project; progress?: 
   const total = project.documentCount ?? documents.length;
   const processed = new Map((progress?.documents ?? []).map((d) => [d.id, d]));
   return (
-    <Stack component="section" aria-label="거래 문서" spacing={2}>
-      <Typography variant="h6" component="h2">
-        거래 문서
-      </Typography>
+    <Section label="거래 문서">
       <TableContainer>
         <Table size="small" aria-label="거래 문서" sx={{ whiteSpace: "nowrap" }}>
           <TableHead>
@@ -325,7 +311,7 @@ function DocumentsSection({ project, progress }: { project: Project; progress?: 
           </Link>
         </Typography>
       )}
-    </Stack>
+    </Section>
   );
 }
 

@@ -15,14 +15,18 @@ import {
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Can } from "../../auth/can";
+import { TOUCH_LINKS } from "../../theme";
 import { StatusChip } from "../common/DetailList";
+import { useOuterColumnWidths } from "../common/columnWidths";
 import { ExpandableRow } from "../common/ExpandableRow";
 import { GLOSSARY } from "../common/glossary";
 import { HiddenText } from "../common/HiddenText";
 import { HintLabel } from "../common/HintLabel";
 import { formatDateTime, formatQuantity, formatQuantityUnit } from "../common/lists";
+import { gapAfterNumber, LongCell } from "../common/ListTable";
 import { useNotice } from "../common/notice";
 import { QueryNotice } from "../common/QueryState";
+import { Section } from "../common/Section";
 import { serialLabel } from "../equipment/equipment";
 import { ownerLabel } from "../inventory/inventory";
 import { TRADE_DOCUMENTS_PATH } from "../project/projects";
@@ -126,11 +130,10 @@ export function ProjectAllocations({
   const columns = 5;
 
   return (
-    <Stack component="section" aria-label="배정" spacing={2}>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-        <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-          <HintLabel label="배정" hint={GLOSSARY.allocation} />
-        </Typography>
+    <Section
+      label="배정"
+      title={<HintLabel label="배정" hint={GLOSSARY.allocation} />}
+      beside={
         <ToggleButtonGroup
           size="small"
           exclusive
@@ -147,35 +150,45 @@ export function ProjectAllocations({
           <ToggleButton value="active">배정 중만</ToggleButton>
           <ToggleButton value="all">끝난 것 포함</ToggleButton>
         </ToggleButtonGroup>
-        <Button
-          component={Link}
-          to={`${ALLOCATIONS_PATH}?${listSearch}`}
-          aria-label={`${project.projectName} 배정 현황`}
-        >
-          배정 현황
-        </Button>
-        <Can need="STOCK_OPERATE">
-          {project.status === "ACTIVE" && (
-            <Button
-              component={Link}
-              to={`${ALLOCATION_NEW_PATH}?projectId=${project.id}`}
-              aria-label={`${project.projectName} 배정하기`}
-            >
-              배정하기
-            </Button>
-          )}
-        </Can>
-      </Stack>
+      }
+      actions={
+        <>
+          <Button
+            component={Link}
+            to={`${ALLOCATIONS_PATH}?${listSearch}`}
+            aria-label={`${project.projectName} 배정 현황`}
+          >
+            배정 현황
+          </Button>
+          <Can need="STOCK_OPERATE">
+            {project.status === "ACTIVE" && (
+              <Button
+                component={Link}
+                to={`${ALLOCATION_NEW_PATH}?projectId=${project.id}`}
+                aria-label={`${project.projectName} 배정하기`}
+              >
+                배정하기
+              </Button>
+            )}
+          </Can>
+        </>
+      }
+    >
       <QueryNotice query={list} />
       <TableContainer>
-        <Table size="small" aria-label="제품별 배정" sx={{ whiteSpace: "nowrap" }}>
+        <Table
+          size="small"
+          aria-label="제품별 배정"
+          sx={[{ whiteSpace: "nowrap" }, gapAfterNumber]}
+        >
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox">
                 <HiddenText>펼치기</HiddenText>
               </TableCell>
-              <TableCell>Item Code</TableCell>
-              <TableCell>제품명</TableCell>
+              {/* 펼친 줄의 출처가 Item Code 열에, 소유~배정한 때가 제품명 열에 들어간다. */}
+              <TableCell sx={{ width: "24%", minWidth: 180 }}>Item Code</TableCell>
+              <TableCell sx={{ width: "40%", minWidth: all ? 330 : 270 }}>제품명</TableCell>
               <TableCell align="right">남은 수량</TableCell>
               <TableCell>단계별 남은 수량</TableCell>
             </TableRow>
@@ -188,11 +201,16 @@ export function ProjectAllocations({
                   key={g.productId}
                   label={`${g.itemCode} 배정 ${formatQuantity(g.items.length)}건`}
                   colSpan={columns}
+                  flush
                   cells={
                     <>
-                      <TableCell>{g.itemCode}</TableCell>
-                      <TableCell>{g.productName}</TableCell>
-                      <TableCell align="right">
+                      <LongCell wrap maxWidth={240}>
+                        {g.itemCode}
+                      </LongCell>
+                      <LongCell wrap maxWidth={420}>
+                        {g.productName}
+                      </LongCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
                         {formatQuantityUnit(remainingOf(active), g.unit)}
                       </TableCell>
                       <TableCell>{stageText(active) || "—"}</TableCell>
@@ -257,7 +275,7 @@ export function ProjectAllocations({
           onClose={() => setDialog((d) => ({ ...d, open: false }))}
         />
       )}
-    </Stack>
+    </Section>
   );
 }
 
@@ -275,6 +293,10 @@ function stageText(active: Allocation[]): string {
 const label = (a: Allocation) =>
   `${a.product?.itemCode ?? ""} ${allocationSourceLabel(a.sourceType)} 배정 ${formatQuantity(a.remainingQuantity)}개`;
 
+/** 배정한 때(날짜와 시각)와 상태가 한 줄에 들어가는 칸 폭. */
+const DATE_WIDTH = 132;
+const STATUS_WIDTH = 88;
+
 /** 펼친 제품의 배정 하나하나. 출처를 누르면 배정 상세로 간다. 활성 배정만 해제·옮기기를 한다. */
 function AllocationRows({
   group,
@@ -287,9 +309,43 @@ function AllocationRows({
   onMove: (a: Allocation) => void;
   onRelease: (a: Allocation) => void;
 }) {
+  // 바깥 표의 열: 펼침, Item Code, 제품명, 남은 수량, 단계별. 앞의 둘을 출처 칸으로, 제품명 칸을 소유~배정한 때로 나눠 쓴다.
+  const { ref, widths } = useOuterColumnWidths();
+  const measured = widths.length > 0;
+  const [arrow = 0, code = 0, name = 0, quantity = 0, stage = 0] = widths;
+  const status = showStatus ? STATUS_WIDTH : 0;
+  const rest = Math.max(name - DATE_WIDTH - status, 0);
+  const middle = [...(showStatus ? [status] : []), rest * 0.45, rest * 0.55, DATE_WIDTH];
+  const inner = measured ? [arrow + code, ...middle, quantity, stage] : [];
   return (
-    <Box sx={{ py: 1, pl: 2 }}>
-      <Table size="small" aria-label={`${group.itemCode} 배정`} sx={{ whiteSpace: "nowrap" }}>
+    <Box ref={ref} sx={{ contain: "inline-size", pt: 0.5, pb: 1 }}>
+      <Table
+        size="small"
+        aria-label={`${group.itemCode} 배정`}
+        sx={[
+          {
+            ...(measured
+              ? { tableLayout: "fixed", width: inner.reduce((sum, w) => sum + w, 0) }
+              : { width: "auto" }),
+            "& th, & td": { border: 0, py: 0.25, whiteSpace: "normal" },
+            // 단추가 없는 끝난 배정의 줄도 높이가 같다.
+            "& td": { height: 35 },
+            "& th": { fontSize: "0.75rem", fontWeight: 400 },
+            ...TOUCH_LINKS,
+            "& th:first-of-type, & td:first-of-type": {
+              pl: measured ? { xs: `${arrow + 6}px`, md: `${arrow + 10}px` } : 2,
+            },
+          },
+          gapAfterNumber,
+        ]}
+      >
+        {measured && (
+          <colgroup>
+            {inner.map((width, i) => (
+              <col key={i} style={{ width }} />
+            ))}
+          </colgroup>
+        )}
         <TableHead>
           <TableRow>
             <TableCell>출처</TableCell>
@@ -310,11 +366,14 @@ function AllocationRows({
                 <Link to={allocationPath(a.id!)}>{allocationSourceLabel(a.sourceType)}</Link>
                 {a.sourceTradeLine?.documentId && (
                   <>
-                    {" ("}
-                    <Link to={`${TRADE_DOCUMENTS_PATH}/${a.sourceTradeLine.documentId}`}>
-                      {tradeLineLabel(a.sourceTradeLine)}
-                    </Link>
-                    {")"}
+                    {" "}
+                    <Box component="span" sx={{ display: "inline-block" }}>
+                      (
+                      <Link to={`${TRADE_DOCUMENTS_PATH}/${a.sourceTradeLine.documentId}`}>
+                        {tradeLineLabel(a.sourceTradeLine)}
+                      </Link>
+                      )
+                    </Box>
                   </>
                 )}
               </TableCell>
@@ -336,7 +395,7 @@ function AllocationRows({
               <TableCell>
                 {a.status === "ACTIVE" && (
                   <Can need="STOCK_OPERATE">
-                    <Stack direction="row" sx={{ gap: 1 }}>
+                    <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
                       <Button
                         size="small"
                         onClick={() => onMove(a)}

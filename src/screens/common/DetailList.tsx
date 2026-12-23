@@ -1,6 +1,6 @@
 import { Box, Chip, Typography } from "@mui/material";
 import type { ReactNode } from "react";
-import { DOT } from "../../theme";
+import { DOT, TOUCH_LINKS } from "../../theme";
 import { HintLabel, HintTooltip, HINT_UNDERLINE } from "./HintLabel";
 
 /**
@@ -47,7 +47,7 @@ export function DetailItem({
       <Typography component="dt" variant="body2" color="text.secondary">
         {hint ? <HintLabel label={label} hint={hint} /> : label}
       </Typography>
-      <Typography component="dd" sx={{ m: 0, overflowWrap: "anywhere" }}>
+      <Typography component="dd" sx={{ m: 0, overflowWrap: "anywhere", ...TOUCH_LINKS }}>
         {empty ? "—" : children}
       </Typography>
     </Box>
