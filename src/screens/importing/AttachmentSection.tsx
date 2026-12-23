@@ -163,7 +163,7 @@ export function AttachmentSection({
               { label: "파일 이름" },
               { label: "크기", numeric: true },
               { label: "올린 사람" },
-              { label: "올린 때" },
+              { label: "올린 때", kind: "date" },
               { label: "메모" },
               { label: "" },
             ]}

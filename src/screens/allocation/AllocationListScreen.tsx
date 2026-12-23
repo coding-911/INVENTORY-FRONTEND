@@ -48,17 +48,26 @@ import { FilterBar, ListTable, ListRow, LongCell, type ListColumn } from "../com
 import { AllocationSourceText, AllocationSummaryLine } from "./AllocationParts";
 
 const COLUMNS: ListColumn[] = [
-  { label: "배정한 때", sort: "createdAt" },
+  { label: "배정한 때", sort: "createdAt", kind: "date" },
   { label: "배정 대상", sort: "projectCode" },
   { label: "상태" },
-  { label: "Item Code", sort: "itemCode" },
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명" },
   { label: "배정", numeric: true },
-  { label: "소진·전환", numeric: true },
+  // 머리를 접을 때 가운뎃점에서 끊기지 않게 한다.
+  {
+    label: (
+      <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+        소진·전환
+      </Box>
+    ),
+    key: "consumed",
+    numeric: true,
+  },
   { label: "남은 수량", numeric: true },
   { label: "출처" },
   { label: "소유" },
-  { label: "장비" },
+  { label: "장비", kind: "code" },
 ];
 
 /**
@@ -201,7 +210,8 @@ export function AllocationListScreen() {
             <TableCell>{formatQuantity(a.quantity)}</TableCell>
             <TableCell>{formatQuantity(a.consumedQuantity)}</TableCell>
             <TableCell>{formatQuantity(a.remainingQuantity)}</TableCell>
-            <TableCell>
+            {/* 괄호 안의 링크가 글처럼 이어지게 한다. 태블릿에서 링크가 따로 한 덩어리가 되면 괄호만 남은 줄이 생긴다. */}
+            <TableCell sx={{ "&& a:only-child:not(.MuiButtonBase-root)": { display: "inline" } }}>
               <AllocationSourceText allocation={a} />
             </TableCell>
             <TableCell>{ownerLabel(a.ownerType, a.ownerPartner?.partnerName)}</TableCell>

@@ -61,18 +61,18 @@ import { WarrantyBulkDialog, type BulkResult } from "./WarrantyBulkDialog";
 
 // 보증 상태·만료일을 시리얼 바로 뒤에 둔다(좁은 화면에서도 먼저 보이게).
 const COLUMNS: ListColumn[] = [
-  { label: "시리얼", sort: "serialNo" },
+  { label: "시리얼", sort: "serialNo", kind: "code" },
   { label: "보증" },
   // 날짜지만 곧 끝나는 것부터 본다.
-  { label: "만료일", sort: "endDate", firstDir: "asc" },
-  { label: "시작일", sort: "startDate" },
-  { label: "Item Code", sort: "itemCode" },
+  { label: "만료일", sort: "endDate", firstDir: "asc", kind: "date" },
+  { label: "시작일", sort: "startDate", kind: "date" },
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명", sort: "productName" },
   { label: "장비 상태" },
   { label: "납품처" },
   { label: "프로젝트" },
   { label: "시작 기준" },
-  { label: "이어받은 장비" },
+  { label: "이어받은 장비", kind: "code" },
 ];
 
 /**

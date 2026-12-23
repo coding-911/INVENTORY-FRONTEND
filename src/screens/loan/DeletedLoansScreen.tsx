@@ -17,11 +17,11 @@ import { RestoreLoanButton } from "./LoanActions";
 import { directionLabel, loanTitle, LOANS_PATH, useLoanList } from "./loans";
 
 const COLUMNS: ListColumn[] = [
-  { label: "대차 번호" },
+  { label: "대차 번호", kind: "code" },
   { label: "구분" },
   { label: "상대 업체" },
   { label: "삭제한 사람" },
-  { label: "삭제한 때" },
+  { label: "삭제한 때", kind: "date" },
 ];
 
 /**

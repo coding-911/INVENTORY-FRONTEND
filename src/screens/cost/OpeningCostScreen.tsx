@@ -46,11 +46,11 @@ import {
 import { VALUATION_PATH } from "./valuation";
 
 const COLUMNS: ListColumn[] = [
-  { label: "처리 번호" },
+  { label: "처리 번호", kind: "code" },
   { label: "제품" },
   { label: "위치" },
   { label: "상태" },
-  { label: "시리얼" },
+  { label: "시리얼", kind: "code" },
   { label: "수량", numeric: true },
   { label: "단가", numeric: true },
   { label: "통화" },
@@ -266,7 +266,12 @@ function EntryCostScreen({ kind }: { kind: EntryCostKind }) {
                   단가 없음
                 </TableCell>
               )}
-              <TableCell>{cost.businessDate}</TableCell>
+              {/* 단가가 없는 줄은 칸이 합쳐져 열 번호로 날짜 칸을 찾을 수 없다. 여기서 한 줄로 둔다. */}
+              <TableCell>
+                <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                  {cost.businessDate}
+                </Box>
+              </TableCell>
               {canEdit && (
                 // 단가가 없는 줄은 칸이 합쳐져 이 칸이 숫자 열 자리에 온다. colSpan이 있는 칸은 오른쪽으로 맞추지 않는다.
                 <TableCell colSpan={1}>

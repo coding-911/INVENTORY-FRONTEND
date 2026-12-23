@@ -37,7 +37,7 @@ export function CurrencyScreen() {
       <ListTable
         label="통화 목록"
         columns={[
-          { label: "코드" },
+          { label: "코드", kind: "code" },
           { label: "이름" },
           { label: "상태" },
           { label: "소수 자리", numeric: true },

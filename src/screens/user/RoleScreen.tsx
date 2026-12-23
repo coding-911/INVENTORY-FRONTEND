@@ -51,7 +51,7 @@ export function RoleScreen() {
       <ListTable
         label="역할 목록"
         columns={[
-          { label: "코드" },
+          { label: "코드", kind: "code" },
           { label: "이름" },
           { label: "설명" },
           { label: "권한" },

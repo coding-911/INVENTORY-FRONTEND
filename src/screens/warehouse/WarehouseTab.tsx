@@ -21,6 +21,7 @@ import {
   clearedSearch,
   useListSort,
   useSearchText,
+  type ListColumn,
 } from "../common/lists";
 import {
   WarehouseConfirmDialog,
@@ -39,12 +40,12 @@ import { ListEmpty } from "../common/ListEmpty";
 import { MoreActions } from "../common/MoreActions";
 import { StatusChip } from "../common/DetailList";
 
-const COLUMNS: { label: string; sort?: WarehouseSortField }[] = [
-  { label: "코드", sort: "warehouseCode" },
+const COLUMNS: (ListColumn & { sort?: WarehouseSortField })[] = [
+  { label: "코드", sort: "warehouseCode", kind: "code" },
   { label: "이름", sort: "warehouseName" },
   { label: "상태" },
   { label: "주소" },
-  { label: "등록한 때", sort: "createdAt" },
+  { label: "등록한 때", sort: "createdAt", kind: "date" },
   { label: "" },
 ];
 

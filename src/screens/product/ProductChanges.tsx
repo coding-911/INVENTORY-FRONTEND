@@ -37,7 +37,7 @@ export function ProductChanges({ productId }: { productId: string }) {
       <ListTable
         label="제품 변경 이력"
         columns={[
-          { label: "바꾼 때" },
+          { label: "바꾼 때", kind: "date" },
           { label: "항목" },
           { label: "전" },
           { label: "후" },

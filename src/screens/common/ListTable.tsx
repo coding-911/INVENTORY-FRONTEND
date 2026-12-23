@@ -101,8 +101,12 @@ export function FilterBar({
 const APP_BAR_HEIGHT = 48;
 
 /**
- * 표가 자리 폭에 다 들어가는지. 가로로 스크롤하는 상자 안에서는 머리를 화면에 붙일 수 없어, 다 들어갈 때만 상자를 풀고
- * 머리를 고정한다.
+ * 표를 자리 폭에 맞춘다. 모두 한 줄로 들어가면 그대로 두고, 안 들어가면 글자를 접는다: 1은 이름과 시각만, 2는 긴 번호까지
+ * (foldedCells). 2로도 안 들어가면 1로 두고 가로로 스크롤한다. 표가 바뀔 때마다 한 줄부터 다시 재므로, 단계는 그리는 값이
+ * 아니라 표의 data-fold에 바로 적는다.
+ *
+ * 다 들어가는지를 돌려준다. 가로로 스크롤하는 상자 안에서는 머리를 화면에 붙일 수 없어, 다 들어갈 때만 상자를 풀고 머리를
+ * 고정한다.
  */
 function useFits(box: RefObject<HTMLElement | null>) {
   const [fits, setFits] = useState(false);
@@ -110,7 +114,15 @@ function useFits(box: RefObject<HTMLElement | null>) {
     const table = box.current?.querySelector("table");
     if (!box.current || !table) return;
     const outer = box.current;
-    const measure = () => setFits(table.offsetWidth <= outer.clientWidth);
+    const fitsAt = (fold: string) => {
+      table.dataset.fold = fold;
+      return table.offsetWidth <= outer.clientWidth;
+    };
+    const measure = () => {
+      const found = ["0", "1", "2"].some(fitsAt);
+      if (!found) table.dataset.fold = "1";
+      setFits(found);
+    };
     measure();
     // 화면 테스트(jsdom)에는 없다.
     if (typeof ResizeObserver === "undefined") return;
@@ -120,6 +132,35 @@ function useFits(box: RefObject<HTMLElement | null>) {
     return () => observer.disconnect();
   }, [box]);
   return fits;
+}
+
+const FOLDED = '&:is([data-fold="1"], [data-fold="2"])';
+/** 접힌 표에서 날짜가 줄표에서 끊기지 않는 폭(칸의 좌우 여백 포함, theme의 sizeSmall). */
+const DATE_WIDTH = { minWidth: 90, "@media (max-width: 899.95px)": { minWidth: 82 } };
+
+/** 접힌 표(useFits)의 칸. 펼친 안쪽 표처럼 여러 열에 걸친 칸은 빼 둔다. 상태 표시는 스스로 한 줄을 지킨다. */
+function foldedCells(columns: ListColumn[]) {
+  const cells = (kind: ListColumn["kind"]) =>
+    columns
+      .flatMap((col, i) =>
+        col.kind === kind ? [`& > tbody > tr > td:nth-of-type(${i + 1}):not([colspan])`] : [],
+      )
+      .join(", ");
+  const code = cells("code");
+  const date = cells("date");
+  return {
+    [FOLDED]: {
+      wordBreak: "keep-all",
+      "& > thead > tr > th": { whiteSpace: "normal", lineHeight: 1.35 },
+      "& > tbody > tr > td:not([colspan])": { whiteSpace: "normal", overflowWrap: "break-word" },
+      "& > tbody > tr > td > .MuiStack-root": { flexWrap: "wrap" },
+      ...(date && { [date]: DATE_WIDTH }),
+    },
+    '&[data-fold="1"]': {
+      "& > tbody > tr > td[data-long]": { minWidth: 130 },
+      ...(code && { [code]: { whiteSpace: "nowrap" } }),
+    },
+  };
 }
 
 /** 숫자 열의 본문 칸을 오른쪽으로 맞춘다. 펼친 안쪽 표와 여러 열에 걸친 칸은 빼 둔다. */
@@ -183,8 +224,8 @@ interface QueryLike {
 
 /**
  * 목록 표 (docs/screens/components.md). 정렬 머리, 불러오는 중 막대(처음 읽거나 조건을 바꿀 때만, 이전 줄은 남김), 오류, 빈 목록 문구,
- * 서버 페이지 넘기기(API 명세서 1.7)를 맡는다. 줄은 children으로 받는다(ListRow). 좁은 화면에서는
- * 가로로 스크롤한다. 세로로는 표 안이 아니라 화면 전체가 스크롤되고, 표가 폭에 다 들어가면 머리가 위에 남는다.
+ * 서버 페이지 넘기기(API 명세서 1.7)를 맡는다. 줄은 children으로 받는다(ListRow). 표가 폭에 안 들어가면
+ * 글자를 두 줄로 접고, 그래도 안 들어가면 가로로 스크롤한다. 세로로는 표 안이 아니라 화면 전체가 스크롤되고, 표가 폭에 다 들어가면 머리가 위에 남는다.
  *
  * 읽지 못했으면 건수와 빈 목록 문구를 보이지 않는다(자료가 없는 것으로 읽히지 않게). 앞서 읽은 줄이 있으면 그대로 두고
  * 최신이 아니라고 알린다. 보던 쪽의 마지막 줄을 처리해 쪽이 없어졌으면 마지막 쪽으로 옮긴다.
@@ -278,6 +319,7 @@ export function ListTable({
             whiteSpace: "nowrap",
             "& > thead > tr > th": { top: fits ? APP_BAR_HEIGHT : 0 },
             ...numericCells(columns),
+            ...foldedCells(columns),
           }}
         >
           <TableHead>
@@ -487,6 +529,7 @@ export function LongCell({
 }: { text?: string; maxWidth?: number; wrap?: boolean } & TableCellProps) {
   return (
     <TableCell
+      data-long=""
       title={wrap ? undefined : text}
       sx={[
         wrap

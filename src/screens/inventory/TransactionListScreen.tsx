@@ -54,26 +54,26 @@ import { TOUCH_LINKS } from "../../theme";
 type View = "transaction" | "line";
 
 const TRANSACTION_COLUMNS: ListColumn[] = [
-  { label: "처리 번호", sort: "transactionNo" },
+  { label: "처리 번호", sort: "transactionNo", kind: "code" },
   { label: "상태" },
   { label: "유형" },
-  { label: "처리 날짜", sort: "businessDate" },
+  { label: "처리 날짜", sort: "businessDate", kind: "date" },
   { label: "출처" },
   { label: "수량", numeric: true },
   { label: "메모" },
   { label: "처리한 사람" },
-  { label: "처리한 때", sort: "createdAt" },
+  { label: "처리한 때", sort: "createdAt", kind: "date" },
 ];
 const LINE_COLUMNS: ListColumn[] = [
-  { label: "처리 번호", sort: "transactionNo" },
+  { label: "처리 번호", sort: "transactionNo", kind: "code" },
   { label: "유형" },
-  { label: "처리 날짜", sort: "businessDate" },
-  { label: "Item Code", sort: "itemCode" },
+  { label: "처리 날짜", sort: "businessDate", kind: "date" },
+  { label: "Item Code", sort: "itemCode", kind: "code" },
   { label: "제품명" },
-  { label: "위치" },
+  { label: "위치", kind: "code" },
   { label: "상태" },
   { label: "수량", numeric: true },
-  { label: "시리얼" },
+  { label: "시리얼", kind: "code" },
   { label: "취소" },
 ];
 

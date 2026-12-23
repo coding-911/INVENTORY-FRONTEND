@@ -8,6 +8,7 @@ import {
   formatDateTime,
   hasFilters,
   nextSearch,
+  type ListColumn,
 } from "../common/lists";
 import { FilterBar, ListTable } from "../common/ListTable";
 import { PageHeader, PageTabs } from "../common/PageHeader";
@@ -21,8 +22,8 @@ import {
   useCostChanges,
 } from "./costChanges";
 
-const COLUMNS = [
-  { label: "바꾼 때" },
+const COLUMNS: ListColumn[] = [
+  { label: "바꾼 때", kind: "date" },
   { label: "대상" },
   { label: "항목" },
   { label: "전" },

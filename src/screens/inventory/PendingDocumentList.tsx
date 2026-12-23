@@ -114,11 +114,11 @@ export function PendingDocumentList({
       <ListTable
         label={label}
         columns={[
-          { label: "문서번호" },
+          { label: "문서번호", kind: "code" },
           { label: "구분" },
           { label: "거래처" },
           { label: "프로젝트" },
-          { label: "문서일" },
+          { label: "문서일", kind: "date" },
         ]}
         query={list}
         rowCount={rows.length}
